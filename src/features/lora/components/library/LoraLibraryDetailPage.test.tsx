@@ -348,4 +348,31 @@ describe('LoraLibraryDetailPage（库 B 详情页）', () => {
     }
     expect(heart(true)).not.toBe(heart(false))
   })
+
+  it('shows co-mounted companion LoRAs in the detail sidebar when recipes share extras', async () => {
+    const version = makeVersion(2, 'Illustrious', 'roccia')
+    api.versions = [version]
+    api.recipes = [
+      {
+        imageUrl: 'https://image.civitai.com/x/1.jpg',
+        source: 'model_version_image',
+        prompt: '1girl',
+        nsfwLevel: 1,
+        extraLoras: [{ modelVersionId: 501, name: 'Soft Lighting' }],
+      },
+      {
+        imageUrl: 'https://image.civitai.com/x/2.jpg',
+        source: 'model_version_image',
+        prompt: '1girl, night',
+        nsfwLevel: 1,
+        extraLoras: [{ modelVersionId: 501, name: 'Soft Lighting' }],
+      },
+    ]
+    renderPage(version)
+
+    expect(await screen.findByText('Soft Lighting')).toBeInTheDocument()
+    expect(
+      screen.getByText('LoraWorkbench:generate.oftenMountedWith'),
+    ).toBeInTheDocument()
+  })
 })

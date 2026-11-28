@@ -21,7 +21,8 @@ import { SearchField } from '@/components/ui/search-field'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PageLoadError } from '@/components/business/PageLoadError'
 import { lookLabel } from '@/lib/character-looks'
-import { proxyCivitaiImageUrl } from '@/features/lora/lib/civitai-image-url'
+import { LORA_CHIP_THUMBNAIL_WIDTH } from '@/constants/lora'
+import { civitaiDisplayImageUrl } from '@/features/lora/lib/civitai-image-url'
 import { cn } from '@/lib/utils'
 
 /**
@@ -298,7 +299,7 @@ function Cover({
   return url ? (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={proxyCivitaiImageUrl(url)}
+      src={civitaiDisplayImageUrl(url, LORA_CHIP_THUMBNAIL_WIDTH)}
       alt=""
       loading="lazy"
       decoding="async"

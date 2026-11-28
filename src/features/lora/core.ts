@@ -3,9 +3,11 @@
  *（见 docs/design/features-migration.md）。
  */
 export {
+  canonicalLoraBaseModelLabel,
   getBaseOnlyGenerationBases,
   getCompatibleBases,
   getDefaultBase,
+  LORA_BASE_DIT_FAMILIES,
   LORA_BASE_MODELS,
   type LoraBaseFamily,
   normalizeToLoraBaseFamily,
@@ -32,6 +34,14 @@ export {
   cleanTriggerToken,
   hasVerifiedLoraTrigger,
 } from './lib/lora-trigger-clean'
+export {
+  inspectLocalSafetensorsFile,
+  parseSafetensorsHeader,
+  readSafetensorsHeaderLength,
+  SAFETENSORS_HEADER_LENGTH_BYTES,
+  SAFETENSORS_MAX_HEADER_BYTES,
+  type ParsedSafetensorsMetadata,
+} from './lib/safetensors-metadata'
 export {
   loraTemplateFallbackName,
   readRecipeAspectRatio,

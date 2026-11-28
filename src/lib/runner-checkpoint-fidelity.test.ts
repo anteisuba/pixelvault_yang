@@ -185,14 +185,63 @@ describe('determineRunnerCheckpointFidelity', () => {
     })
   })
 
+  it('T1 faithful: Krea 2 and Z-Image checkpoints route to their DiT families', async () => {
+    const krea = ckpt({ baseModel: 'Krea 2 Turbo', name: 'turbo-fp8' })
+    expect(
+      await determineRunnerCheckpointFidelity(
+        { checkpointVersionId: 4001, checkpointName: 'Krea 2 Turbo' },
+        async () => krea,
+      ),
+    ).toEqual({
+      tier: 'faithful',
+      checkpoint: krea,
+      family: 'krea2',
+    })
+
+    const zimage = ckpt({ baseModel: 'ZImageTurbo', name: 'bf16' })
+    expect(
+      await determineRunnerCheckpointFidelity(
+        { checkpointVersionId: 4002, checkpointName: 'Z-Image Turbo' },
+        async () => zimage,
+      ),
+    ).toEqual({
+      tier: 'faithful',
+      checkpoint: zimage,
+      family: 'z-image',
+    })
+  })
+
+  it('T2 approximate: Krea 2 and Z-Image LoRAs stay supported when checkpoint is private', async () => {
+    expect(
+      await determineRunnerCheckpointFidelity(
+        { checkpointName: 'Krea2 Turbo' },
+        async () => null,
+      ),
+    ).toEqual({
+      tier: 'approximate',
+      family: 'krea2',
+      requestedName: 'Krea2 Turbo',
+    })
+    expect(
+      await determineRunnerCheckpointFidelity(
+        { loraBaseModel: 'ZImageBase' },
+        async () => null,
+      ),
+    ).toEqual({
+      tier: 'approximate',
+      family: 'z-image',
+      requestedName: null,
+    })
+  })
+
   it('T3 unsupported: unknown / unclassifiable name', async () => {
     const result = await determineRunnerCheckpointFidelity(
-      { checkpointName: 'Krea2 Turbo' },
+      { checkpointName: 'MOSS Image Base' },
       async () => null,
     )
     expect(result).toEqual({
       tier: 'unsupported',
-      requestedName: 'Krea2 Turbo',
+      requestedName: 'MOSS Image Base',
       baseModelRaw: null,
     })
   })

@@ -71,6 +71,9 @@ export const USER_VIDEO_UPLOAD_DIRECT_URL_EXPIRES_SECONDS = 60 * 60
 /** Large audio files use the same one-hour direct-upload window as videos. */
 export const USER_AUDIO_UPLOAD_DIRECT_URL_EXPIRES_SECONDS = 60 * 60
 
+/** Local .safetensors LoRA weights can reach up to 2 GiB — give a 1-hour PUT window. */
+export const LORA_WEIGHT_UPLOAD_DIRECT_URL_EXPIRES_SECONDS = 60 * 60
+
 /**
  * Accepted image MIME types. Deliberately narrow — `image/svg+xml` is excluded
  * because SVG can carry inline scripts that execute when opened from the CDN.

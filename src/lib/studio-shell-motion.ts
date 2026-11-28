@@ -16,17 +16,34 @@ interface ShellMotionFrom {
 /**
  * 进场：先把起点**同步**写上，再起动画 —— motion 的 `animate` 下一帧才开始，⛔ 先闪一帧
  * 落定的样子再跳回起点。在 layout effect 里调，第一帧画出来就在起点。
+ *
+ * ⚠ 后台标签页里 rAF 会暂停，不能把 `transform: translateX(-100%)` 留在节点上把整页锁死
+ * 在视口外（2026-11-28 实测 `/library/*` 后台直开整页停在屏幕外）：
+ *   - 隐藏标签页直接跳过动画并清掉内联样式；
+ *   - 播完（或超过兜底时长）统一清掉内联 transform / opacity，避免残留；
+ *   - 返回清理函数供 layout effect 卸载时取消。
  */
 export function shellEnter(
   element: HTMLElement,
   from: ShellMotionFrom,
   durationS: number,
-): void {
+): () => void {
+  const clearInline = () => {
+    element.style.transform = ''
+    if (from.opacity !== undefined) element.style.opacity = ''
+  }
+  if (
+    typeof document !== 'undefined' &&
+    document.visibilityState === 'hidden'
+  ) {
+    clearInline()
+    return () => {}
+  }
   const startX = typeof from.x === 'number' ? `${from.x}px` : from.x
   const endX = typeof from.x === 'number' ? 0 : '0%'
   element.style.transform = `translateX(${startX})`
   if (from.opacity !== undefined) element.style.opacity = String(from.opacity)
-  animate(
+  const animation = animate(
     element,
     {
       x: [from.x, endX],
@@ -34,6 +51,25 @@ export function shellEnter(
     },
     { duration: durationS, ease: EASE_STANDARD },
   )
+  let settled = false
+  const finish = () => {
+    if (settled) return
+    settled = true
+    window.clearTimeout(fallbackTimer)
+    clearInline()
+  }
+  const fallbackTimer = window.setTimeout(
+    finish,
+    durationS * 1000 + LEAVE_GRACE_MS,
+  )
+  void animation.then(finish, finish)
+  return () => {
+    if (settled) return
+    settled = true
+    window.clearTimeout(fallbackTimer)
+    animation.stop()
+    clearInline()
+  }
 }
 
 /**

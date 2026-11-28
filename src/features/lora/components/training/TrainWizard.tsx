@@ -1,16 +1,22 @@
 'use client'
 
+import { useState } from 'react'
 import dynamic from 'next/dynamic'
 import { useTranslations } from 'next-intl'
 
+import { Upload } from '@/components/icons'
+import { Button } from '@/components/ui/button'
 import type { LoraTrainingPresetId } from '@/constants/lora'
 import { useIsMobile } from '@/hooks/use-mobile'
+import { useOptionalActiveLoraStack } from '@/features/lora/hooks/use-active-lora-stack'
+import { registerLoraAssetInCache } from '@/features/lora/hooks/use-lora-assets'
 import { useLoraTraining } from '@/features/lora/hooks/use-lora-training'
 import { useLoraTrainWizard } from '@/features/lora/hooks/use-lora-train-wizard'
 import {
   LoraTrainingForm,
   LoraTrainingHistorySidebar,
 } from '@/features/lora/components/LoraTrainingDialog'
+import { LocalLoraUploadDialog } from '@/features/lora/components/library/LocalLoraUploadDialog'
 import { PresetGrid } from '@/features/lora/components/training/PresetGrid'
 
 // Lazy-loaded so the Vaul-backed Drawer doesn't bloat the desktop SSR
@@ -58,7 +64,10 @@ function PresetPanel({
 export function TrainWizard() {
   const isMobile = useIsMobile()
   const tTraining = useTranslations('LoraTraining')
+  const tUpload = useTranslations('LoraWorkbench.localUpload')
   const { jobs } = useLoraTraining()
+  const stack = useOptionalActiveLoraStack()
+  const [uploadOpen, setUploadOpen] = useState(false)
   const { presetId, presetPanelRef, selectPreset, clearPreset, requestPreset } =
     useLoraTrainWizard()
 
@@ -84,12 +93,41 @@ export function TrainWizard() {
 
   const sideColumn = (
     <aside className="flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-border/70 bg-muted/35 px-3.5 py-2.5">
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-foreground">
+            {tUpload('trainEntryTitle')}
+          </p>
+          <p className="text-2xs text-muted-foreground">
+            {tUpload('trainEntryHint')}
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          className="shrink-0 gap-1.5 rounded-full"
+          onClick={() => setUploadOpen(true)}
+        >
+          <Upload className="size-3.5" aria-hidden />
+          {tUpload('tileLabel')}
+        </Button>
+      </div>
       <LoraTrainingHistorySidebar />
       {/* CD：训练产物去向——完成的 LoRA 进「我的资源」，在库里可挂载（把训练与生成两侧连起来）。 */}
       <p className="text-2xs leading-relaxed text-muted-foreground">
         {tTraining('historyOutputHint')}
       </p>
     </aside>
+  )
+
+  const uploadDialog = (
+    <LocalLoraUploadDialog
+      open={uploadOpen}
+      onOpenChange={setUploadOpen}
+      onUploaded={registerLoraAssetInCache}
+      onMountNow={stack ? (asset) => stack.push(asset) : undefined}
+    />
   )
 
   if (isMobile) {
@@ -99,9 +137,20 @@ export function TrainWizard() {
       return (
         <section className="mx-auto max-w-5xl space-y-5 pb-6">
           {formColumn}
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="gap-1.5 rounded-full"
+            onClick={() => setUploadOpen(true)}
+          >
+            <Upload className="size-3.5" aria-hidden />
+            {tUpload('tileLabel')}
+          </Button>
           <p className="text-2xs leading-relaxed text-muted-foreground">
             {tTraining('historyOutputHint')}
           </p>
+          {uploadDialog}
         </section>
       )
     }
@@ -109,6 +158,7 @@ export function TrainWizard() {
       <section className="mx-auto max-w-5xl space-y-4 pb-24">
         {sideColumn}
         <MobileTrainingSheet>{formColumn}</MobileTrainingSheet>
+        {uploadDialog}
       </section>
     )
   }
@@ -118,6 +168,7 @@ export function TrainWizard() {
     <section className="mx-auto grid max-w-7xl gap-12 md:grid-cols-12 md:items-start">
       <div className="md:col-span-7">{formColumn}</div>
       <div className="md:col-span-5">{sideColumn}</div>
+      {uploadDialog}
     </section>
   )
 }

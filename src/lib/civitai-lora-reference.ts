@@ -1,6 +1,43 @@
 import { repairUtf8Mojibake } from '@/lib/text-encoding-repair'
 
 const CIVITAI_HASH_PATTERN = /^[0-9a-fA-F]{8,64}$/
+const CIVITAI_AIR_RESOURCE_PATTERN =
+  /^urn:air:[^:]+:([^:]+):civitai:(\d+)@(\d+)$/i
+
+export interface ParsedCivitaiAirResource {
+  type: string
+  modelId: number
+  modelVersionId: number
+}
+
+/**
+ * 解析 Civitai AIR URN（例如 `urn:air:sdxl:lora:civitai:915918@1244133`）。
+ * `additionalResources[].name` 常直接写 URN；直接取 `@` 后的精确版本号，
+ * 不把它当普通文件名去搜（搜必 404）。
+ */
+export function parseCivitaiAirResource(
+  value: string | null | undefined,
+): ParsedCivitaiAirResource | null {
+  const trimmed = value?.trim()
+  if (!trimmed) return null
+  const match = CIVITAI_AIR_RESOURCE_PATTERN.exec(trimmed)
+  if (!match) return null
+  const modelId = Number(match[2])
+  const modelVersionId = Number(match[3])
+  if (
+    !Number.isSafeInteger(modelId) ||
+    modelId <= 0 ||
+    !Number.isSafeInteger(modelVersionId) ||
+    modelVersionId <= 0
+  ) {
+    return null
+  }
+  return {
+    type: match[1]!.toLowerCase(),
+    modelId,
+    modelVersionId,
+  }
+}
 
 /** Cap multi-query name resolve so one mount attempt cannot fan out unboundedly. */
 export const CIVITAI_LORA_NAME_SEARCH_QUERY_MAX = 4

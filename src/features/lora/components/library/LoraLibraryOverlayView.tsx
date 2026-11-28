@@ -64,6 +64,9 @@ const LIBRARY_SHOW_SECTION_DELAY_MS = 300
 export function useLoraLibrarySections(
   view: LoraLibraryView,
   onViewChange: (next: LoraLibraryView) => void,
+  options?: {
+    initialFavoritesFamily?: string
+  },
 ) {
   const router = useRouter()
   const characterLoras = useCharacterLoras()
@@ -79,6 +82,7 @@ export function useLoraLibrarySections(
     unfavoriteByUrl,
     deleteAsset,
     isFavorited,
+    registerAsset,
   } = useLoraAssets()
   const characterLoraCount = useMemo(
     () =>
@@ -113,7 +117,9 @@ export function useLoraLibrarySections(
         onDelete={deleteAsset}
         onVisibilityChange={setVisibility}
         isFavorited={isFavorited}
+        initialFamily={options?.initialFavoritesFamily}
         onGoLibrary={() => onViewChange('library')}
+        onRegisterUploaded={registerAsset}
         onGoTrain={() =>
           router.push(
             `${ROUTES.STUDIO_LORA}?${LORA_WORKBENCH_SEARCH_PARAM}=${LORA_WORKBENCH_SECTIONS.TRAIN}`,

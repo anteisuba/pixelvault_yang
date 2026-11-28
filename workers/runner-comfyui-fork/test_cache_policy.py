@@ -32,6 +32,9 @@ class CachePolicyTest(unittest.TestCase):
     def test_lists_only_pixelvault_managed_dynamic_files(self):
         managed_lora = self.write(self.loras, "civitai-1.safetensors", 10, 1)
         managed_hf = self.write(self.loras, "hf-abc-style.safetensors", 10, 2)
+        managed_own = self.write(
+            self.loras, "pv-lora-0123456789abcdef.safetensors", 10, 2
+        )
         managed_ckpt = self.write(
             self.checkpoints, "civitai-ckpt-2.safetensors", 10, 3
         )
@@ -45,7 +48,13 @@ class CachePolicyTest(unittest.TestCase):
                     self.loras, self.checkpoints, self.diffusion
                 )
             ),
-            {managed_lora, managed_hf, managed_ckpt, managed_anima_ckpt},
+            {
+                managed_lora,
+                managed_hf,
+                managed_own,
+                managed_ckpt,
+                managed_anima_ckpt,
+            },
         )
 
     def test_evicts_oldest_managed_file_and_preserves_protected_file(self):

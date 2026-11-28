@@ -2,11 +2,13 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { CivitaiImageRecipe, LoraAssetRecord } from '@/types'
 
+import { formatLoraDisplayName } from './lora-display-name'
 import {
   aggregateOftenMountedExtras,
   extraLoraKey,
   extraLoraLabel,
   mountRecipeExtraLoras,
+  recipeIncludesExtraLora,
 } from './lora-recipe-extra-mount'
 
 function makeAsset(overrides: Partial<LoraAssetRecord> = {}): LoraAssetRecord {
@@ -79,8 +81,8 @@ describe('mountRecipeExtraLoras', () => {
     expect(setLoraScale).not.toHaveBeenCalled()
     expect(statuses).toEqual([
       ['aabbcc', 'loading'],
-      ['aabbcc', 'mounted', 'extra-hash'],
       ['v777', 'loading'],
+      ['aabbcc', 'mounted', 'extra-hash'],
       ['v777', 'mounted', 'extra-version'],
     ])
   })
@@ -505,5 +507,62 @@ describe('aggregateOftenMountedExtras', () => {
     ]
 
     expect(aggregateOftenMountedExtras(recipes)).toHaveLength(3)
+  })
+
+  it('coalesces the same LoRA when one recipe carries hash+versionId and another only carries versionId or name', () => {
+    const recipes = [
+      makeRecipe([
+        { hash: '7715e3cb75', modelVersionId: 2979460, name: 'bakalight' },
+      ]),
+      makeRecipe([{ modelVersionId: 2979460 }]),
+      makeRecipe([{ name: 'bakalight', weight: 0.4 }]),
+    ]
+
+    expect(aggregateOftenMountedExtras(recipes)).toEqual([
+      {
+        extra: {
+          hash: '7715e3cb75',
+          modelVersionId: 2979460,
+          name: 'bakalight',
+          weight: 0.4,
+        },
+        count: 3,
+      },
+    ])
+  })
+
+  it('matches coalesced companion LoRAs via recipeIncludesExtraLora across hash / versionId / name', () => {
+    const coalesced = {
+      hash: '7715e3cb75',
+      modelVersionId: 2979460,
+      name: 'bakalight',
+    }
+    expect(
+      recipeIncludesExtraLora(
+        makeRecipe([{ modelVersionId: 2979460 }]),
+        coalesced,
+      ),
+    ).toBe(true)
+    expect(
+      recipeIncludesExtraLora(makeRecipe([{ hash: '7715E3CB75' }]), coalesced),
+    ).toBe(true)
+    expect(
+      recipeIncludesExtraLora(
+        makeRecipe([{ name: 'Bakalight', weight: 0.5 }]),
+        coalesced,
+      ),
+    ).toBe(true)
+    expect(
+      recipeIncludesExtraLora(makeRecipe([{ name: 'other' }]), coalesced),
+    ).toBe(false)
+  })
+})
+
+describe('formatLoraDisplayName', () => {
+  it('unescapes Danbooru/Civitai backslash-escaped brackets for display', () => {
+    expect(
+      formatLoraDisplayName('鸣潮-莉莉 | lily \\(wuthering waves\\)'),
+    ).toBe('鸣潮-莉莉 | lily (wuthering waves)')
+    expect(formatLoraDisplayName('style \\[v2\\]')).toBe('style [v2]')
   })
 })

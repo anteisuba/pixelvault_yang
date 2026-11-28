@@ -593,7 +593,7 @@ describe('LoraWorkbench GenerateBranch — H1 HF showcase strip', () => {
       screen.queryByText('LoraWorkbench:showcaseTitle'),
     ).not.toBeInTheDocument()
     expect(
-      screen.getByText('LoraWorkbench:generate.band.empty'),
+      screen.getByText('LoraWorkbench.generate.band:empty'),
     ).toBeInTheDocument()
   })
 

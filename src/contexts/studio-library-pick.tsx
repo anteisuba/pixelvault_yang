@@ -13,7 +13,11 @@ import {
 import { ROUTES } from '@/constants/routes'
 import { useRouter } from '@/i18n/navigation'
 import type { LoraStageContextValue } from '@/features/lora'
-import type { CivitaiImageRecipe, CivitaiRecipeExtraLora } from '@/types'
+import type {
+  CivitaiImageRecipe,
+  CivitaiRecipeExtraLora,
+  LoraAssetRecord,
+} from '@/types'
 
 /**
  * 「选给 XX 台」（第 9f 步方向 E 规矩 1）：台上「参考图 / 角色 / 模板 / 添加 LoRA」打开的都是
@@ -58,6 +62,8 @@ export interface LoraBenchArrival {
   assetId: string
   /** 这一下才挂上的（已经挂着的不再说「已挂上」）。 */
   newlyMounted: boolean
+  /** 就地应用配方时附带刚挂载的资产引用（避免同一拍里读不到尚未 flush 的 stack.items）。 */
+  asset?: LoraAssetRecord
   recipe?: {
     recipe: CivitaiImageRecipe
     includeSeed: boolean
@@ -176,15 +182,38 @@ export function useSendToLoraBench():
   return ctx.sendToLoraBench
 }
 
+const LoraRecipeApplyContext = createContext<
+  ((arrival: LoraBenchArrival) => void) | null
+>(null)
+
 /**
- * 「用这张的配方」：台没开就跳过去，台开着（库盖在台上）也跳 —— 回到台上才看得见做同款改了
- * 什么。框里 / 外壳外面 = `null`（库里不给这颗键）。
+ * 工作台内嵌库就地接管「用这张的配方」：不跳路由，直接交给台上的 `onMakeSame` 并收起面板。
+ */
+export function LoraRecipeApplyProvider({
+  onApply,
+  children,
+}: {
+  onApply: (arrival: LoraBenchArrival) => void
+  children: ReactNode
+}) {
+  return (
+    <LoraRecipeApplyContext.Provider value={onApply}>
+      {children}
+    </LoraRecipeApplyContext.Provider>
+  )
+}
+
+/**
+ * 「用这张的配方」：台内嵌库时优先走 `LoraRecipeApplyProvider` 就地做同款；
+ * 独立 `/library/lora` 时跳回台；挑选框 / 外壳外面 = `null`。
  */
 export function useSendRecipeToLoraBench():
   | ((arrival: LoraBenchArrival) => void)
   | null {
+  const override = useContext(LoraRecipeApplyContext)
   const ctx = useContext(StudioLibraryPickContext)
   const off = useContext(LoraBenchHandoffOffContext)
+  if (override) return override
   if (!ctx || off) return null
   return ctx.sendToLoraBench
 }

@@ -2,20 +2,41 @@ import 'server-only'
 
 import { randomBytes } from 'node:crypto'
 
-import { LORA_CIVITAI_BACKFILL_MAX_PER_REQUEST } from '@/constants/lora'
+import {
+  HUGGINGFACE_LORA_ALLOWED_EXTENSION,
+  LORA_CIVITAI_BACKFILL_MAX_PER_REQUEST,
+  LORA_WEIGHT_MAX_BYTES,
+} from '@/constants/lora'
+import { LORA_WEIGHT_UPLOAD_DIRECT_URL_EXPIRES_SECONDS } from '@/constants/uploads'
 import { canonicalLoraBaseModelLabel } from '@/features/lora/constants/lora-base-models'
 import { parseCivitaiVersionIdFromDownloadUrl } from '@/features/lora/lib/civitai-lora-url'
+import {
+  parseSafetensorsHeader,
+  readSafetensorsHeaderLength,
+  SAFETENSORS_HEADER_LENGTH_BYTES,
+} from '@/features/lora/lib/safetensors-metadata'
 import { db, isUniqueConstraintError } from '@/lib/db'
+import { ApiRequestError } from '@/lib/errors'
 import { logger } from '@/lib/logger'
 import {
   fetchCivitaiVersionIdentifiers,
   normalizeLoraNameKey,
 } from '@/features/lora/services/civitai-lora.service'
-import { isOwnedStorageUrl } from '@/services/storage/r2'
+import {
+  createPresignedR2PutUrl,
+  deleteFromR2,
+  getR2ObjectMetadata,
+  getR2ObjectRange,
+  getR2PublicUrl,
+  isOwnedStorageUrl,
+} from '@/services/storage/r2'
 import { ensureUser } from '@/services/user.service'
 import { LoraSourceSnapshotSchema } from '@/types'
 import type {
+  CompleteLocalLoraUploadRequest,
+  CreateLocalLoraUploadRequest,
   FavoriteLoraRequest,
+  LocalLoraUploadPrepare,
   LoraAssetRecord,
   LoraAssetSource,
   LoraAssetType,
@@ -629,26 +650,46 @@ export async function deleteOwnedLoraAsset(
 }
 
 /**
- * Map the LoraTrainingJob.baseModel column (a provider-routed string like
- * 'flux-dev', 'flux-dev-fal', 'sdxl', 'illustrious') onto the
- * baseModelFamily bucket used by the Studio LoRA chip + capability matching.
- * Trainers we support today land in flux or sdxl families; this helper is the
- * single place to extend when new trainer base options come online.
+ * Map the LoraTrainingJob.baseModel column (e.g. 'flux-dev', 'anima-base',
+ * 'moss-image', 'krea2', 'z-image', 'illustrious', 'pony', 'sdxl') onto the
+ * canonical baseModelFamily bucket used by Studio capability matching.
+ * Preserves unrecognized strings rather than silently mislabeling them as FLUX.
  */
-function inferBaseModelFamily(jobBaseModel: string): LoraAssetBaseFamily {
-  const v = jobBaseModel.toLowerCase()
-  if (v.includes('flux')) return 'flux'
-  // Illustrious and Pony are both SDXL-architecture finetunes — Studio's
-  // SDXL family bucket already groups them with NoobAI / delta-lock.
+export function inferBaseModelFamily(
+  jobBaseModel: string,
+): LoraAssetBaseFamily {
+  const raw = jobBaseModel.trim()
+  const v = raw.toLowerCase()
+  const compact = v.replace(/[\s_-]/g, '')
+  if (!v) return 'flux'
+  if (v.includes('illustrious') || v.includes('noob')) return 'illustrious'
+  if (v.includes('pony') && !v.includes('v7')) return 'pony'
+  if (v.includes('moss')) return 'moss-image'
+  if (compact.startsWith('zimage')) return 'z-image'
+  if (compact.startsWith('krea2')) return 'krea2'
+  if (v.includes('qwen')) return 'qwen'
+  if (
+    v === 'anima' ||
+    v.startsWith('anima-dit') ||
+    v.startsWith('anima-base') ||
+    v.startsWith('anima-turbo') ||
+    v.startsWith('anima_base') ||
+    v.startsWith('anima_turbo')
+  ) {
+    return 'anima-dit'
+  }
   if (
     v.includes('sdxl') ||
-    v.includes('illustrious') ||
-    v.includes('pony') ||
-    v.includes('noobai')
+    v.includes('anima-pencil') ||
+    v.includes('animapencil')
   ) {
     return 'sdxl'
   }
-  return 'flux'
+  if (v.includes('sd15') || v.includes('sd1.5') || v.includes('sd 1.5')) {
+    return 'sd15'
+  }
+  if (v.includes('flux')) return 'flux'
+  return raw
 }
 
 /** Resolve an R2 storage key (e.g. `lora-training/{userId}/{ts}-0.png`) to
@@ -743,4 +784,196 @@ async function reserveUniqueStyleCode(
     if (!existing) return code
   }
   throw new Error('Failed to mint unique style code after 5 attempts')
+}
+
+// ─── Local .safetensors Direct Upload ────────────────────────────
+
+function localLoraWeightPrefix(userId: string): string {
+  return `lora-weights/${userId}/`
+}
+
+function assertLocalLoraUploadSize(sizeBytes: number): void {
+  if (sizeBytes <= LORA_WEIGHT_MAX_BYTES) return
+  const maxMb = Math.round(LORA_WEIGHT_MAX_BYTES / (1024 * 1024))
+  throw new ApiRequestError(
+    'LORA_FILE_TOO_LARGE',
+    413,
+    'LoraWorkbench.localUpload.errorTooLarge',
+    `LoRA file exceeds the ${maxMb} MB limit.`,
+  )
+}
+
+function assertLocalLoraStorageKeyForUser(
+  storageKey: string,
+  userId: string,
+): void {
+  const prefix = localLoraWeightPrefix(userId)
+  const remainder = storageKey.startsWith(prefix)
+    ? storageKey.slice(prefix.length)
+    : ''
+  const valid =
+    storageKey.startsWith(prefix) &&
+    remainder.length > 0 &&
+    !remainder.includes('/') &&
+    !remainder.includes('\\') &&
+    !remainder.includes('..') &&
+    remainder.toLowerCase().endsWith(HUGGINGFACE_LORA_ALLOWED_EXTENSION)
+  if (!valid) {
+    throw new ApiRequestError(
+      'LORA_UPLOAD_KEY_INVALID',
+      403,
+      'LoraWorkbench.localUpload.errorInvalidFile',
+      'Upload storage key is not valid for this user.',
+    )
+  }
+}
+
+/**
+ * Stage 1 of local `.safetensors` LoRA upload: issue a presigned R2 PUT URL
+ * under `lora-weights/<userId>/` so gigabyte-scale weights travel directly
+ * from browser to R2 without buffering through Next.js.
+ */
+export async function createLocalLoraDirectUpload(
+  clerkId: string,
+  input: CreateLocalLoraUploadRequest,
+): Promise<LocalLoraUploadPrepare> {
+  if (
+    !input.filename
+      .trim()
+      .toLowerCase()
+      .endsWith(HUGGINGFACE_LORA_ALLOWED_EXTENSION)
+  ) {
+    throw new ApiRequestError(
+      'LORA_FILE_EXTENSION_INVALID',
+      400,
+      'LoraWorkbench.localUpload.errorOnlySafetensors',
+      'Only .safetensors LoRA files are supported.',
+    )
+  }
+  assertLocalLoraUploadSize(input.sizeBytes)
+
+  const dbUser = await ensureUser(clerkId)
+  const storageKey = `${localLoraWeightPrefix(dbUser.id)}${Date.now()}-${randomBytes(6).toString('hex')}.safetensors`
+  const uploadUrl = await createPresignedR2PutUrl({
+    key: storageKey,
+    mimeType: 'application/octet-stream',
+    expiresInSeconds: LORA_WEIGHT_UPLOAD_DIRECT_URL_EXPIRES_SECONDS,
+  })
+
+  return {
+    uploadUrl,
+    storageKey,
+    headers: {
+      'Content-Type': 'application/octet-stream',
+      'If-None-Match': '*',
+    },
+    maxBytes: LORA_WEIGHT_MAX_BYTES,
+  }
+}
+
+/**
+ * Stage 3 of local `.safetensors` LoRA upload: inspect ONLY the R2 object
+ * size + SafeTensors header byte range (never downloading the full weight
+ * into Node RAM), reject & delete corrupted/spoofed uploads, and register
+ * the verified weight as a `source: 'trained'`, `provider: 'local'` LoraAsset.
+ */
+export async function completeLocalLoraDirectUpload(
+  clerkId: string,
+  input: CompleteLocalLoraUploadRequest,
+): Promise<LoraAssetRecord> {
+  assertLocalLoraUploadSize(input.sizeBytes)
+
+  const dbUser = await ensureUser(clerkId)
+  assertLocalLoraStorageKeyForUser(input.storageKey, dbUser.id)
+
+  const cleanup = async () => {
+    await deleteFromR2(input.storageKey).catch(() => undefined)
+  }
+
+  let storedSizeBytes: number
+  try {
+    const metadata = await getR2ObjectMetadata({ key: input.storageKey })
+    storedSizeBytes = metadata.sizeBytes
+  } catch (error) {
+    await cleanup()
+    throw new ApiRequestError(
+      'LORA_UPLOAD_MISSING',
+      400,
+      'LoraWorkbench.localUpload.errorVerifyFailed',
+      error instanceof Error
+        ? error.message
+        : 'Uploaded LoRA weight could not be inspected in storage.',
+    )
+  }
+
+  if (
+    storedSizeBytes > LORA_WEIGHT_MAX_BYTES ||
+    storedSizeBytes !== input.sizeBytes
+  ) {
+    await cleanup()
+    throw new ApiRequestError(
+      'LORA_UPLOAD_SIZE_MISMATCH',
+      400,
+      'LoraWorkbench.localUpload.errorInvalidFile',
+      'Uploaded LoRA file size does not match the prepared upload.',
+    )
+  }
+
+  try {
+    const { buffer: prefixBytes } = await getR2ObjectRange({
+      key: input.storageKey,
+      startByte: 0,
+      endByteInclusive: SAFETENSORS_HEADER_LENGTH_BYTES - 1,
+    })
+    const headerLength = readSafetensorsHeaderLength(
+      prefixBytes,
+      storedSizeBytes,
+    )
+    const { buffer: headerBytes } = await getR2ObjectRange({
+      key: input.storageKey,
+      startByte: SAFETENSORS_HEADER_LENGTH_BYTES,
+      endByteInclusive: SAFETENSORS_HEADER_LENGTH_BYTES + headerLength - 1,
+    })
+    parseSafetensorsHeader(headerBytes, storedSizeBytes, input.name)
+  } catch (error) {
+    await cleanup()
+    throw new ApiRequestError(
+      'LORA_SAFETENSORS_INVALID',
+      400,
+      'LoraWorkbench.localUpload.errorInvalidSafetensors',
+      error instanceof Error
+        ? error.message
+        : 'File is not a valid .safetensors LoRA archive.',
+    )
+  }
+
+  const styleCode = await reserveUniqueStyleCode(input.name, input.type)
+  const created = await db.loraAsset.create({
+    data: {
+      userId: dbUser.id,
+      name: input.name,
+      styleCode,
+      source: 'trained',
+      type: input.type,
+      baseModelFamily: canonicalLoraBaseModelLabel(input.baseModelFamily),
+      provider: 'local',
+      triggerWord: input.triggerWord,
+      loraUrl: getR2PublicUrl(input.storageKey),
+      storageKey: input.storageKey,
+      defaultScale: input.defaultScale,
+      isPublic: false,
+      inLibrary: true,
+    },
+  })
+
+  logger.info('Local LoRA weight uploaded and registered', {
+    userId: dbUser.id,
+    loraAssetId: created.id,
+    styleCode,
+    storageKey: input.storageKey,
+    baseModelFamily: created.baseModelFamily,
+    sizeBytes: storedSizeBytes,
+  })
+
+  return toLoraAssetRecord(created, dbUser.id)
 }

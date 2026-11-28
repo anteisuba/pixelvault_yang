@@ -15,8 +15,8 @@ import type { CivitaiCheckpointResolution } from '@/features/lora/server'
 
 /**
  * runner 能自托管的底模家族：SDXL 系（illustrious/pony/anima/sdxl）共用 ComfyUI 的
- * `CheckpointLoaderSimple` 图，SD1.5 也原生可跑。flux/krea/qwen/... 是另一套管线，
- * 本期不自托管（flux 由 fal 兜；其余 T3 拦）。
+ * `CheckpointLoaderSimple` 图，SD1.5 也原生可跑；DiT 系（anima-dit/z-image/krea2）
+ * 走各自 profile 的 `buildDitWorkflow`。flux/moss/qwen 等其余架构 T3 拦。
  */
 const RUNNER_SUPPORTED_FAMILIES: readonly LoraBaseFamily[] = [
   'illustrious',
@@ -24,8 +24,10 @@ const RUNNER_SUPPORTED_FAMILIES: readonly LoraBaseFamily[] = [
   'anima',
   'sdxl',
   'sd15',
-  // v4：DiT「Anima」走独立的 Qwen-Image 工作流（Worker 按 manifest architecture 分派）。
+  // DiT 家族（Worker 按 manifest architecture 分派到 buildDitWorkflow）。
   'anima-dit',
+  'z-image',
+  'krea2',
 ]
 
 function isRunnerSupportedFamily(

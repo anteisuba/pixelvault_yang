@@ -39,6 +39,8 @@ interface LoraReferenceImageCardsProps {
    * 输入框自己排在提示词上方。手机端由「＋」菜单受控唤起同一份 `chip` 抽屉。
    */
   layout?: 'grid' | 'chip'
+  /** `micro` = 输入框底边浮条的无框小图标键（Option 2 紧凑底栏）。 */
+  triggerVariant?: 'pill' | 'micro'
   open?: boolean
   onOpenChange?: (open: boolean) => void
   hideTrigger?: boolean
@@ -59,6 +61,7 @@ export function LoraReferenceImageCards({
   strengthConfig,
   disabled,
   layout = 'grid',
+  triggerVariant = 'pill',
   open: controlledOpen,
   onOpenChange: controlledOnOpenChange,
   hideTrigger = false,
@@ -172,13 +175,28 @@ export function LoraReferenceImageCards({
                 type="button"
                 disabled={disabled}
                 aria-label={t('referenceLabel')}
-                className={cn(
-                  chip.trigger,
-                  'w-8 justify-center px-0',
-                  addOpen && chip.open,
-                )}
+                title={t('referenceLabel')}
+                className={
+                  triggerVariant === 'micro'
+                    ? cn(
+                        'touch-target relative inline-flex size-6.5 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast ease-standard hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45',
+                        addOpen && 'bg-fill-strong text-foreground',
+                      )
+                    : cn(
+                        chip.trigger,
+                        'w-8 justify-center px-0',
+                        addOpen && chip.open,
+                      )
+                }
               >
-                <Plus className="size-4 shrink-0" aria-hidden />
+                <Plus
+                  className={
+                    triggerVariant === 'micro'
+                      ? 'size-3.5 shrink-0'
+                      : 'size-4 shrink-0'
+                  }
+                  aria-hidden
+                />
               </button>
             )}
           </StudioToolSurfaceTrigger>

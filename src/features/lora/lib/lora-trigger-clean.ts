@@ -7,10 +7,9 @@
  * 词，不知道是 subject 还是 style）。语义抽取在 `lora-trigger-extract.ts`。
  */
 
-// SD WebUI 的 LoRA 激活语法：`<lora:name:weight>`。出现在 trainedWords
-// 里通常是因为作者把自己的「完整 prompt 示例」粘了进来 — 我们不应该把
-// 它当 trigger 透传，否则 prompt 里会出现一个不可解析的尖括号块。
-const LORA_SYNTAX_RE = /<lora:[^>]+>/g
+// SD WebUI 的 LoRA / LyCORIS 激活语法：`<lora:name:weight>` / `<lyco:name:weight>`。
+// 出现在 trainedWords 或推荐 prompt 里时要剥掉，否则会被 provider 当普通文本传下去。
+const LORA_SYNTAX_RE = /<(?:lora|lyco):[^>]+>/gi
 
 // SD prompt 的转义括号：`\(text\)` 表示字面括号。Civitai trainedWords
 // 直接给 `'\\(...\\)'` —— JSON 解码后是 `\(...\)`，写进 ANTEI prompt

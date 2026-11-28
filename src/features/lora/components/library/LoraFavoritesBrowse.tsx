@@ -5,29 +5,36 @@ import { AnimatePresence } from 'motion/react'
 import { useTranslations } from 'next-intl'
 import { toast } from 'sonner'
 
-import { Trash2 } from '@/components/icons'
+import { Trash2, Upload } from '@/components/icons'
 import {
   DEFAULT_LORA_NSFW_FILTER,
   LORA_LIBRARY_NSFW_STORAGE_KEY,
+  LORA_SAMPLE_THUMBNAIL_WIDTH,
   LORA_TOAST_DURATION_MS,
   isCivitaiBaseModelGeneratable,
   isLoraNsfwFilter,
 } from '@/constants/lora'
-import { useSendToLoraBench } from '@/contexts/studio-library-pick'
+import {
+  useSendRecipeToLoraBench,
+  useSendToLoraBench,
+} from '@/contexts/studio-library-pick'
 import { useActiveLoraStack } from '@/features/lora/hooks/use-active-lora-stack'
 import { useCivitaiDownloadGate } from '@/features/lora/hooks/use-civitai-download-gate'
 import { useHandMentionToAssistant } from '@/features/assistant/hooks'
 import { useLocalPreference } from '@/hooks/use-local-preference'
 import { useReportLibraryItem } from '@/hooks/use-library-view'
 import { useSearchExpansion } from '@/hooks/use-search-expansion'
-import { proxyCivitaiImageUrl } from '@/features/lora/lib/civitai-image-url'
+import { civitaiDisplayImageUrl } from '@/features/lora/lib/civitai-image-url'
 import { characterLorasToMount } from '@/features/lora/lib/character-lora-mount'
 import { assetToLibraryItem } from '@/features/lora/lib/lora-asset-library-item'
+import { formatLoraDisplayName } from '@/features/lora/lib/lora-display-name'
 import { buildLibraryFavoriteRequest } from '@/features/lora/lib/lora-source-snapshot'
 import { withWordMatches } from '@/lib/search-words'
 import type {
   CharacterLoraGroup,
+  CivitaiImageRecipe,
   CivitaiLoraLibraryItem,
+  CivitaiRecipeExtraLora,
   LoraAssetRecord,
 } from '@/types'
 import {
@@ -53,6 +60,8 @@ import { LiquidSegmented } from '@/components/ui/liquid-segmented'
 import { FeedTail } from '@/components/business/FeedTail'
 import { PageLoadError } from '@/components/business/PageLoadError'
 
+import { FAMILY_LABEL_KEYS } from '../LoraMountPills'
+import { LocalLoraUploadDialog } from './LocalLoraUploadDialog'
 import {
   LoraLibraryDetailPage,
   type LoraLibraryDetailMenuItem,
@@ -92,6 +101,10 @@ interface LoraFavoritesBrowseProps {
   isFavorited: (loraUrl: string) => boolean
   onGoLibrary: () => void
   onGoTrain: () => void
+  /** 本地上传 .safetensors 完成后即时写进本地列表缓存（不必等二次刷新）。 */
+  onRegisterUploaded?: (asset: LoraAssetRecord) => void
+  /** 内嵌在 LoRA 台且台上有挂载时，默认预筛到底模家族；收藏里没有该家族则自动回落全部。 */
+  initialFamily?: string
 }
 
 /**
@@ -119,12 +132,15 @@ export function LoraFavoritesBrowse({
   isFavorited,
   onGoLibrary,
   onGoTrain,
+  onRegisterUploaded,
+  initialFamily,
 }: LoraFavoritesBrowseProps) {
   const t = useTranslations('LoraWorkbench')
   const tb = useTranslations('LoraWorkbench.browse')
   const hand = useHandMentionToAssistant()
   const stack = useActiveLoraStack()
   const sendToBench = useSendToLoraBench()
+  const sendRecipe = useSendRecipeToLoraBench()
   const { ensureMountable } = useCivitaiDownloadGate()
   const [storedNsfwFilter] = useLocalPreference(LORA_LIBRARY_NSFW_STORAGE_KEY)
   const nsfwFilter =
@@ -137,12 +153,13 @@ export function LoraFavoritesBrowse({
   // 训练入口 = 「自训」那一栏第一格虚线「训练新 LoRA」（ui-spec ㊲，owner 10-25）；挑选框里只管挑，不给。
   const picking = useLoraPickSelection() !== null
   const showTrainTile = section === 'trained' && !picking
-  const [family, setFamily] = useState('all')
+  const [family, setFamily] = useState(initialFamily || 'all')
   const [sort, setSort] = useState<FavoritesSort>('newest')
   const [openAsset, setOpenAsset] = useState<LoraAssetRecord | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<LoraAssetRecord | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [mountingId, setMountingId] = useState<string | null>(null)
+  const [uploadOpen, setUploadOpen] = useState(false)
 
   /**
    * 「角色」格点她的一枚 → 连同这套造型的、她通用的一起挂（与手机端同一条
@@ -257,56 +274,93 @@ export function LoraFavoritesBrowse({
       ) ?? null,
     [favorites],
   )
-  // 挂收藏记录本身；详情页里切到了另一版（Civitai 条目）就过一遍下载闸再挂那一版。
-  const mount = useCallback(
-    async (asset: LoraAssetRecord, target?: CivitaiLoraLibraryItem) => {
+  /** 挂上收藏（或切到的版本）并返回栈内挂载结果，供「挂载」和「用这张的配方」共用。 */
+  const mountOnly = useCallback(
+    async (
+      asset: LoraAssetRecord,
+      target?: CivitaiLoraLibraryItem,
+    ): Promise<{
+      assetId: string
+      newlyMounted: boolean
+      asset: LoraAssetRecord
+    } | null> => {
       const version =
         target && target.modelVersionId !== asset.modelVersionId ? target : null
-      if (mountingId) return
-      // 台没开：去台上，台落地后说「已挂上 XXX」（带撤销与触发词，与库页同一处认领）。
-      // 台开着（`sendToBench` 为 null）留在原地。
       if (!version) {
         const already = mountedIdOf(asset)
         for (const item of characterMountList(asset)) {
           if (!isMounted(item)) stack.push(item)
         }
-        sendToBench?.({
+        return {
           assetId: already ?? asset.id,
           newlyMounted: already === null,
-        })
-        return
+          asset,
+        }
       }
       const already = mountedIdOf(version)
       if (already) {
-        sendToBench?.({ assetId: already, newlyMounted: false })
-        return
+        return { assetId: already, newlyMounted: false, asset: version }
       }
-      setMountingId(version.id)
+      if (!(await ensureMountable(version))) return null
+      if (!isCivitaiBaseModelGeneratable(version.baseModelFamily)) {
+        window.open(version.modelPageUrl, '_blank', 'noopener,noreferrer')
+        toast.info(t('externalUseRedirect', { name: version.name }), {
+          duration: LORA_TOAST_DURATION_MS,
+        })
+        return null
+      }
+      stack.push(version)
+      return { assetId: version.id, newlyMounted: true, asset: version }
+    },
+    [characterMountList, ensureMountable, isMounted, mountedIdOf, stack, t],
+  )
+  const unmountTarget = useCallback(
+    (target: { id: string; loraUrl: string; modelVersionId?: number }) => {
+      const id = mountedIdOf(target)
+      if (id) stack.remove(id)
+    },
+    [mountedIdOf, stack],
+  )
+  // 挂收藏记录本身；详情页里切到了另一版（Civitai 条目）就过一遍下载闸再挂那一版。
+  const mount = useCallback(
+    async (asset: LoraAssetRecord, target?: CivitaiLoraLibraryItem) => {
+      if (mountingId) return
+      const version =
+        target && target.modelVersionId !== asset.modelVersionId ? target : null
+      if (version) setMountingId(version.id)
       try {
-        if (!(await ensureMountable(version))) return
-        if (!isCivitaiBaseModelGeneratable(version.baseModelFamily)) {
-          window.open(version.modelPageUrl, '_blank', 'noopener,noreferrer')
-          toast.info(t('externalUseRedirect', { name: version.name }), {
-            duration: LORA_TOAST_DURATION_MS,
+        const mounted = await mountOnly(asset, target)
+        if (mounted) sendToBench?.(mounted)
+      } finally {
+        if (version) setMountingId(null)
+      }
+    },
+    [mountOnly, mountingId, sendToBench],
+  )
+  /** 「用这张的配方」：挂上这一把，带着配方去 LoRA 台做同款。 */
+  const handleUseRecipe = useCallback(
+    async (
+      asset: LoraAssetRecord,
+      target: CivitaiLoraLibraryItem,
+      recipe: CivitaiImageRecipe,
+      includeSeed: boolean,
+      extraLoras: readonly CivitaiRecipeExtraLora[],
+    ) => {
+      if (mountingId || !sendRecipe) return
+      setMountingId(target.id)
+      try {
+        const mounted = await mountOnly(asset, target)
+        if (mounted) {
+          sendRecipe({
+            ...mounted,
+            recipe: { recipe, includeSeed, extraLoras },
           })
-          return
         }
-        stack.push(version)
-        sendToBench?.({ assetId: version.id, newlyMounted: true })
       } finally {
         setMountingId(null)
       }
     },
-    [
-      characterMountList,
-      ensureMountable,
-      isMounted,
-      mountedIdOf,
-      mountingId,
-      sendToBench,
-      stack,
-      t,
-    ],
+    [mountOnly, mountingId, sendRecipe],
   )
 
   // 格子上的书签：收着就取消（按记录自己的链接），角色里没收藏的那把就收进来。
@@ -324,7 +378,10 @@ export function LoraFavoritesBrowse({
   const familyOptions = useMemo(
     () => [
       { value: 'all', label: t('familyLabel.all') },
-      ...families.map((value) => ({ value, label: value })),
+      ...families.map((value) => {
+        const key = FAMILY_LABEL_KEYS[value]
+        return { value, label: key ? t(`familyLabel.${key}`) : value }
+      }),
     ],
     [families, t],
   )
@@ -432,6 +489,11 @@ export function LoraFavoritesBrowse({
         ) : source.length === 0 && showTrainTile ? (
           <LibraryGrid>
             <LibraryNewTile label={t('trainTitle')} onClick={onGoTrain} />
+            <LibraryNewTile
+              label={t('localUpload.tileLabel')}
+              icon={<Upload className="size-4" aria-hidden />}
+              onClick={() => setUploadOpen(true)}
+            />
           </LibraryGrid>
         ) : source.length === 0 ? (
           // 这一格还没有东西（ui-defaults §7 空态）：一句标题 + 一句怎么来 + 一颗去处。
@@ -476,24 +538,39 @@ export function LoraFavoritesBrowse({
           <>
             <LibraryGrid>
               {showTrainTile && !trimmedQuery ? (
-                <LibraryNewTile label={t('trainTitle')} onClick={onGoTrain} />
+                <>
+                  <LibraryNewTile label={t('trainTitle')} onClick={onGoTrain} />
+                  <LibraryNewTile
+                    label={t('localUpload.tileLabel')}
+                    icon={<Upload className="size-4" aria-hidden />}
+                    onClick={() => setUploadOpen(true)}
+                  />
+                </>
               ) : null}
               {shown.map((asset) => (
                 <LoraLibraryTile
                   key={asset.id}
-                  name={asset.name}
+                  name={formatLoraDisplayName(asset.name)}
                   meta={[
-                    asset.baseModelFamily,
+                    FAMILY_LABEL_KEYS[asset.baseModelFamily]
+                      ? t(
+                          `familyLabel.${FAMILY_LABEL_KEYS[asset.baseModelFamily]}`,
+                        )
+                      : asset.baseModelFamily,
                     asset.triggerWord.trim() || tb('noTrigger'),
                   ].join(' · ')}
                   coverUrl={
                     asset.coverImageUrl
-                      ? proxyCivitaiImageUrl(asset.coverImageUrl)
+                      ? civitaiDisplayImageUrl(
+                          asset.coverImageUrl,
+                          LORA_SAMPLE_THUMBNAIL_WIDTH,
+                        )
                       : null
                   }
                   mounted={isMounted(asset)}
                   onOpen={() => setOpenAsset(asset)}
                   onMount={() => mount(asset)}
+                  onUnmount={() => unmountTarget(asset)}
                   pickId={asset.id}
                   favorite={
                     asset.source === 'trained'
@@ -530,6 +607,7 @@ export function LoraFavoritesBrowse({
             isMounted={isMounted}
             mountingId={mountingId}
             onMount={(target) => void mount(openAsset, target)}
+            onUnmount={(target) => unmountTarget(target)}
             isFavorited={(target) =>
               favoriteFor(target) !== null || isFavorited(target.loraUrl)
             }
@@ -548,6 +626,18 @@ export function LoraFavoritesBrowse({
               buildLibraryFavoriteRequest(favoriteFor(target) ?? target)
             }
             nsfwFilter={nsfwFilter}
+            onUseRecipe={
+              sendRecipe
+                ? (target, recipe, includeSeed, extraLoras) =>
+                    void handleUseRecipe(
+                      openAsset,
+                      target,
+                      recipe,
+                      includeSeed,
+                      extraLoras,
+                    )
+                : undefined
+            }
             onClose={() => setOpenAsset(null)}
             origin={
               openIsTrained
@@ -602,6 +692,15 @@ export function LoraFavoritesBrowse({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <LocalLoraUploadDialog
+        open={uploadOpen}
+        onOpenChange={setUploadOpen}
+        onUploaded={(asset) => {
+          onRegisterUploaded?.(asset)
+          if (!onRegisterUploaded) void onRefresh()
+        }}
+        onMountNow={(asset) => void mount(asset)}
+      />
     </div>
   )
 }

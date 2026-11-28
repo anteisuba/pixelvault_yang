@@ -2,7 +2,8 @@
 
 import type { ReactNode, Ref } from 'react'
 
-import { proxyCivitaiImageUrl } from '@/features/lora/lib/civitai-image-url'
+import { LORA_SAMPLE_THUMBNAIL_WIDTH } from '@/constants/lora'
+import { civitaiDisplayImageUrl } from '@/features/lora/lib/civitai-image-url'
 import { cn } from '@/lib/utils'
 import { useMediaReveal } from '@/components/ui/load-reveal'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -78,7 +79,9 @@ export function LoraCoverTile({
   // Route civitai covers through our edge-cache proxy so the browser never
   // hotlinks image.civitai.com directly (that burst is what trips the rate
   // limit). No-op for R2/own covers and when the proxy env is unset.
-  const resolvedUrl = coverUrl ? proxyCivitaiImageUrl(coverUrl) : null
+  const resolvedUrl = coverUrl
+    ? civitaiDisplayImageUrl(coverUrl, LORA_SAMPLE_THUMBNAIL_WIDTH)
+    : null
   const {
     phase: revealPhase,
     imageRef: revealRef,

@@ -29,8 +29,9 @@ describe('normalizeToLoraBaseFamily', () => {
     expect(normalizeToLoraBaseFamily('Illustrious')).toBe('illustrious')
     expect(normalizeToLoraBaseFamily('NoobAI')).toBe('illustrious')
     expect(normalizeToLoraBaseFamily('Pony')).toBe('pony')
-    // Krea 2 是独立 DiT；Flux.1 Krea 仍是 Flux.1 dev 的同架构变体。
+    // Krea 2 / Krea 2 Turbo 是独立 DiT；Flux.1 Krea 仍是 Flux.1 dev 的同架构变体。
     expect(normalizeToLoraBaseFamily('Krea 2')).toBe('krea2')
+    expect(normalizeToLoraBaseFamily('Krea 2 Turbo')).toBe('krea2')
     expect(normalizeToLoraBaseFamily('krea2')).toBe('krea2')
     expect(normalizeToLoraBaseFamily('Flux.1 Krea')).toBe('flux')
     expect(normalizeToLoraBaseFamily('Flux.1 D')).toBe('flux')

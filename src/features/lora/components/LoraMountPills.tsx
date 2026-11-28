@@ -20,8 +20,10 @@ import {
   studioToolPopoverBaseClass,
   useStudioChipPopoverMotion,
 } from '@/components/business/studio-shared/primitives/tool-surface'
+import { LORA_CHIP_THUMBNAIL_WIDTH } from '@/constants/lora'
 import { useActiveLoraStack } from '@/features/lora/hooks/use-active-lora-stack'
-import { proxyCivitaiImageUrl } from '@/features/lora/lib/civitai-image-url'
+import { civitaiDisplayImageUrl } from '@/features/lora/lib/civitai-image-url'
+import { formatLoraDisplayName } from '@/features/lora/lib/lora-display-name'
 import { isLoraBaseModelMountCompatible } from '@/features/lora/lib/lora-model-compatibility'
 import { cn } from '@/lib/utils'
 
@@ -35,6 +37,10 @@ export const FAMILY_LABEL_KEYS: Record<string, string> = {
   anima: 'anima',
   'anima-dit': 'anima',
   krea2: 'krea2',
+  'Krea 2': 'krea2',
+  'Krea 2 Turbo': 'krea2',
+  'moss-image': 'mossImage',
+  'MOSS Image': 'mossImage',
   qwen: 'qwen',
   'z-image': 'zImage',
   chroma: 'chroma',
@@ -177,6 +183,7 @@ function LoraPill({
     sideOffset: 8,
   })
   const bad = compatible === false
+  const displayName = formatLoraDisplayName(asset.name)
   const familyKey = FAMILY_LABEL_KEYS[asset.baseModelFamily]
   const family = familyKey
     ? t(`familyLabel.${familyKey}`)
@@ -191,7 +198,10 @@ function LoraPill({
     asset.coverImageUrl ? (
       // eslint-disable-next-line @next/next/no-img-element
       <img
-        src={proxyCivitaiImageUrl(asset.coverImageUrl)}
+        src={civitaiDisplayImageUrl(
+          asset.coverImageUrl,
+          LORA_CHIP_THUMBNAIL_WIDTH,
+        )}
         alt=""
         loading="lazy"
         decoding="async"
@@ -223,15 +233,15 @@ function LoraPill({
           aria-label={
             bad
               ? `${t('pill.openLabel', {
-                  name: asset.name,
+                  name: displayName,
                   scale: scale.toFixed(1),
                 })} · ${incompatibleLine}`
               : t('pill.openLabel', {
-                  name: asset.name,
+                  name: displayName,
                   scale: scale.toFixed(1),
                 })
           }
-          title={bad ? `${asset.name} · ${incompatibleLine}` : asset.name}
+          title={bad ? `${displayName} · ${incompatibleLine}` : displayName}
           className={cn(
             'touch-target-y inline-flex h-8 min-w-0 max-w-44 shrink-0 items-center gap-1.5 rounded-full bg-muted pr-3 pl-1 text-2sm text-foreground transition-[background-color,opacity] duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none md:max-w-56',
             open && studioOutlineChipOpenClass,
@@ -241,7 +251,7 @@ function LoraPill({
           )}
         >
           {cover('size-6 rounded-full')}
-          <span className="min-w-0 truncate">{asset.name}</span>
+          <span className="min-w-0 truncate">{displayName}</span>
           <span className="shrink-0 font-mono text-2xs tabular-nums text-muted-foreground">
             {scale.toFixed(1)}
           </span>
@@ -254,7 +264,7 @@ function LoraPill({
         </button>
       </ResponsivePopoverTrigger>
       <ResponsivePopoverContent
-        label={asset.name}
+        label={displayName}
         side="top"
         align="start"
         sideOffset={8}
@@ -271,7 +281,7 @@ function LoraPill({
           {cover('size-9 rounded-md')}
           <div className="min-w-0 flex-1">
             <p className="truncate text-md font-semibold text-foreground">
-              {asset.name}
+              {displayName}
             </p>
             <p className="truncate text-2xs text-muted-foreground">
               {t(sourceLabelKey(asset))} · {family}
@@ -281,7 +291,7 @@ function LoraPill({
             checked={enabled}
             onCheckedChange={onEnabledChange}
             aria-label={t(enabled ? 'spine.disableLora' : 'spine.enableLora', {
-              name: asset.name,
+              name: displayName,
             })}
           />
         </div>
@@ -294,7 +304,7 @@ function LoraPill({
           </span>
           {loraScaleConfig ? (
             <Slider
-              aria-label={t('spine.weightBarLabel', { name: asset.name })}
+              aria-label={t('spine.weightBarLabel', { name: displayName })}
               min={loraScaleConfig.min}
               max={loraScaleConfig.max}
               step={loraScaleConfig.step}

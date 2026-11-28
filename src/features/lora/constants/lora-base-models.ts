@@ -297,9 +297,10 @@ export function normalizeToLoraBaseFamily(raw: string): LoraBaseFamily | null {
   if (s === 'anima' || s === 'anima-dit') return 'anima-dit'
   // Civitai 'ZImageBase' / 'ZImageTurbo'，库的家族桶 'Z-Image'，HF 的 'z-image'。
   if (s.replace(/[\s_-]/g, '').startsWith('zimage')) return 'z-image'
-  // Civitai 'Krea 2'，库的 slug 'krea2'。⚠ 必须在 flux 之前，且只认精确值：
+  // Civitai 'Krea 2' / 'Krea 2 Turbo'，库的 slug 'krea2'。⚠ 必须在 flux 之前，且只认精确值：
   // 'Flux.1 Krea' 是 Flux.1 dev 的同架构变体，仍归下面的 flux。
-  if (s.replace(/[\s_-]/g, '') === 'krea2') return 'krea2'
+  const compact = s.replace(/[\s_-]/g, '')
+  if (compact === 'krea2' || compact === 'krea2turbo') return 'krea2'
   if (s.includes('anima')) return 'anima'
   if (s.includes('flux')) return 'flux'
   if (
@@ -328,7 +329,10 @@ const LORA_BASE_MODEL_LABEL_BY_SLUG: Record<string, string> = {
   flux: 'Flux.1 D',
   illustrious: 'Illustrious',
   pony: 'Pony',
+  'z-image': 'Z-Image',
   krea2: 'Krea 2',
+  'moss-image': 'MOSS Image',
+  qwen: 'Qwen',
 }
 
 export function canonicalLoraBaseModelLabel(raw: string): string {

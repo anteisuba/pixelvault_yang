@@ -28,6 +28,7 @@ export const LORA_LIBRARY_FAMILY_LABEL_KEYS: Record<LoraLibraryFamily, string> =
     sd15: 'familyLabel.sd15',
     anima: 'familyLabel.anima',
     krea2: 'familyLabel.krea2',
+    'moss-image': 'familyLabel.mossImage',
     qwen: 'familyLabel.qwen',
     'z-image': 'familyLabel.zImage',
     chroma: 'familyLabel.chroma',

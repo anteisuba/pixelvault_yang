@@ -37,8 +37,14 @@ interface LoraBasePillProps {
   hasMountedLora: boolean
   /** 界面上那个名字（`spine.<translationKey>` 优先）。 */
   baseLabel: (base: LoraBaseModel) => string
+  /** 关闭态药丸上显示的文字（未应用配方时展示真实回落底模名，如「Anima Base v1.0（自动）」）。 */
+  triggerLabel?: string | null
   /** 列表最底下那一行（本月 Runner 剩余）。 */
   footer?: ReactNode
+  /** `ghost` = 贴底 44px 单行栏里的无框紧凑底模触发器。 */
+  variant?: 'pill' | 'ghost'
+  /** 弹层对齐，默认 `end`；底模在左端时传 `start` 防止贴出左边界。 */
+  popoverAlign?: 'start' | 'end'
   disabled?: boolean
   className?: string
 }
@@ -55,7 +61,10 @@ export function LoraBasePill({
   onSelect,
   hasMountedLora,
   baseLabel,
+  triggerLabel,
   footer,
+  variant = 'pill',
+  popoverAlign = 'end',
   disabled = false,
   className,
 }: LoraBasePillProps) {
@@ -64,7 +73,7 @@ export function LoraBasePill({
   const [onlyCompatible, setOnlyCompatible] = useState(true)
   const motion = useStudioChipPopoverMotion({
     side: 'top',
-    align: 'end',
+    align: popoverAlign,
     sideOffset: 8,
   })
   const compatibleIds = new Set(compatibleBases.map((base) => base.id))
@@ -96,15 +105,22 @@ export function LoraBasePill({
             selectedBase ? baseLabel(selectedBase) : ''
           }`}
           className={cn(
-            studioOutlineChipClass,
-            'min-w-0 max-w-48 text-foreground group-data-compact/toolrow:max-w-32',
-            open && studioOutlineChipOpenClass,
+            variant === 'ghost'
+              ? 'touch-target-y relative inline-flex h-7 min-w-0 max-w-56 items-center gap-1 whitespace-nowrap rounded-md px-1.5 text-xs font-medium text-foreground transition-colors duration-fast ease-standard hover:bg-muted focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45'
+              : cn(
+                  studioOutlineChipClass,
+                  'min-w-0 max-w-48 text-foreground group-data-compact/toolrow:max-w-32',
+                ),
+            open &&
+              (variant === 'ghost'
+                ? 'bg-fill-strong text-foreground'
+                : studioOutlineChipOpenClass),
             className,
           )}
         >
           <span className="min-w-0 truncate">
             {selectedBase
-              ? baseLabel(selectedBase)
+              ? (triggerLabel ?? baseLabel(selectedBase))
               : t('spine.baseModelPending')}
           </span>
           <ChevronDown
@@ -119,7 +135,7 @@ export function LoraBasePill({
       <ResponsivePopoverContent
         label={t('spine.baseModel')}
         side="top"
-        align="end"
+        align={popoverAlign}
         sideOffset={8}
         collisionPadding={12}
         style={motion.style}

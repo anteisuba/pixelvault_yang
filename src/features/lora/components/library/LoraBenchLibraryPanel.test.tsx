@@ -14,6 +14,7 @@ import {
 } from '@/features/lora/hooks/use-active-lora-stack'
 import { __resetCivitaiLibraryCacheForTests } from '@/features/lora/hooks/use-civitai-lora-library'
 import { __resetMinedPromptsCacheForTests } from '@/features/lora/hooks/use-civitai-mined-prompts'
+import { __resetModelDescriptionCacheForTests } from '@/features/lora/hooks/use-civitai-model-description'
 import { queryClient } from '@/lib/query-client'
 import {
   LORA_STACK_CLERK_ID,
@@ -25,7 +26,9 @@ import type { CivitaiImageRecipe } from '@/types'
 import { LoraBenchLibraryPanel } from './LoraBenchLibraryPanel'
 
 /**
- * LoRA 台「+ LoRA」面板（11-18 工作台里开库）：真挂载栈；三份数据 hook 与挖配方在 hook 边界上假。
+ * LoRA 台「+ LoRA」（统一复用完整 LoRA 库）：
+ * 默认打开「收藏」并直接露出「全部 LoRA」页签；已有挂载时通过真实「底模」下拉预筛；
+ * 卡片快捷挂/卸；点卡升起完整 `LoraLibraryDetailPage`（含「常与它同挂」与就地「用这张的配方」）。
  */
 
 const intl = vi.hoisted(() => {
@@ -33,7 +36,13 @@ const intl = vi.hoisted(() => {
     string,
     (key: string, values?: Record<string, unknown>) => string
   >()
+  const formatter = {
+    number: (value: number) => String(Math.round(value)),
+    relativeTime: () => 'now',
+    dateTime: () => 'Aug 14',
+  }
   return {
+    formatter,
     t(ns: string) {
       let t = byNamespace.get(ns)
       if (!t) {
@@ -47,41 +56,45 @@ const intl = vi.hoisted(() => {
 })
 vi.mock('next-intl', () => ({
   useTranslations: (ns: string) => intl.t(ns),
-  useFormatter: () => ({ number: (value: number) => String(value) }),
+  useFormatter: () => intl.formatter,
 }))
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), error: vi.fn() } }))
 vi.mock('@clerk/nextjs', () => ({
   useAuth: () => ({ isLoaded: true, userId: LORA_STACK_CLERK_ID }),
 }))
+vi.mock('@/i18n/navigation', () => ({
+  usePathname: () => '/studio/lora',
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
+}))
 
 const data = vi.hoisted(() => ({
   mine: [] as unknown[],
-  recipes: [] as unknown[],
-  civitaiFails: false,
-  civitaiCalls: 0,
+  recipes: [] as CivitaiImageRecipe[],
+  civitaiRequests: [] as Array<Record<string, unknown>>,
 }))
-// 只假 api-client 边界：真 useLoraAssets / useCharacterLoras / useCivitaiLoraLibrary / 挖配方。
 vi.mock('@/lib/api-client/lora-assets', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api-client/lora-assets')>()),
   listLoraAssetsAPI: async () => ({ success: true, data: data.mine }),
   listDiscoverLoraAssetsAPI: async () => ({ success: true, data: [] }),
-  listCivitaiLoraAssetsAPI: async () => {
-    data.civitaiCalls += 1
-    return data.civitaiFails
-      ? { success: false, error: 'boom' }
-      : {
-          success: true,
-          data: {
-            items: [],
-            page: 1,
-            pageSize: 24,
-            total: 0,
-            totalCapped: false,
-            hasNextPage: false,
-            literalTotal: 0,
-          },
-        }
+  listCivitaiLoraAssetsAPI: async (params?: Record<string, unknown>) => {
+    data.civitaiRequests.push(params ?? {})
+    return {
+      success: true,
+      data: {
+        items: [],
+        page: 1,
+        pageSize: 24,
+        total: 0,
+        totalCapped: false,
+        hasNextPage: false,
+        literalTotal: 0,
+      },
+    }
   },
+  fetchCivitaiModelDescriptionAPI: async () => ({
+    success: true,
+    data: { descriptionText: 'Author notes', versions: [] },
+  }),
   mineCivitaiLoraPromptsAPI: async () => ({
     success: true,
     data: { outfits: [], recipes: data.recipes, previewImages: [] },
@@ -101,11 +114,12 @@ const L = (key: string, values?: Record<string, unknown>) =>
     ? `LoraWorkbench.benchLibrary:${key}:${JSON.stringify(values)}`
     : `LoraWorkbench.benchLibrary:${key}`
 
-// 一个具体的 Illustrious 底模（⚠ 表里第一条是「来源图底模（自动）」，要跳过）。
 const illustriousBase = LORA_BASE_MODELS.find(
   (base) => base.family === 'illustrious' && !base.translationKey,
 )!
-const stage = { base: illustriousBase, baseLabel: 'Illustrious XL' }
+const animaBase = LORA_BASE_MODELS.find(
+  (base) => base.family === 'anima-dit' && !base.translationKey,
+)!
 
 const fit = loraAsset('fit', {
   name: 'Fits',
@@ -119,11 +133,16 @@ const flux = loraAsset('flux', {
   baseModelFamily: 'Flux.1 D',
 })
 
-const recipe = (n: number): CivitaiImageRecipe =>
-  ({
-    imageUrl: `https://image.civitai.com/x/${n}.jpg`,
-    prompt: `prompt ${n}`,
-  }) as CivitaiImageRecipe
+const recipe = (
+  n: number,
+  extraLoras?: CivitaiImageRecipe['extraLoras'],
+): CivitaiImageRecipe => ({
+  imageUrl: `https://image.civitai.com/x/${n}.jpg`,
+  source: 'model_version_image',
+  prompt: `prompt ${n}`,
+  nsfwLevel: 1,
+  ...(extraLoras ? { extraLoras } : {}),
+})
 
 function StackProbe() {
   const stack = useActiveLoraStack()
@@ -136,21 +155,31 @@ function StackProbe() {
 
 function renderPanel(
   props: Partial<Parameters<typeof LoraBenchLibraryPanel>[0]> = {},
+  options?: { waitForSeededStack?: boolean },
 ) {
   const onClose = vi.fn()
   const onMakeSame = vi.fn()
-  render(
-    <LoraStackProvider>
+  const onOpenFullLibrary = vi.fn()
+  function Harness() {
+    const stack = useActiveLoraStack()
+    if (options?.waitForSeededStack && stack.items.length === 0) return null
+    return (
       <LoraBenchLibraryPanel
-        stage={stage}
+        stage={{ base: illustriousBase, baseLabel: 'Illustrious XL' }}
         onClose={onClose}
+        onOpenFullLibrary={onOpenFullLibrary}
         onMakeSame={onMakeSame}
         {...props}
       />
+    )
+  }
+  render(
+    <LoraStackProvider>
+      <Harness />
       <StackProbe />
     </LoraStackProvider>,
   )
-  return { onClose, onMakeSame }
+  return { onClose, onMakeSame, onOpenFullLibrary }
 }
 
 beforeEach(() => {
@@ -158,123 +187,127 @@ beforeEach(() => {
   queryClient.clear()
   __resetCivitaiLibraryCacheForTests()
   __resetMinedPromptsCacheForTests()
+  __resetModelDescriptionCacheForTests()
   data.mine = [fit, flux]
   data.recipes = []
-  data.civitaiFails = false
-  data.civitaiCalls = 0
+  data.civitaiRequests = []
 })
 
-const card = (name: string) =>
-  screen.findByRole('button', { name: L('cardLabel', { name }) })
-
-describe('LoraBenchLibraryPanel', () => {
-  it('空台：底模跟第一把走，哪一把都列出来、都能挂', async () => {
+describe('LoraBenchLibraryPanel（统一复用完整 LoRA 库）', () => {
+  it('默认打开「收藏」并直接露出「全部 LoRA」页签；空台不预筛底模，卡片可直接快捷挂/卸', async () => {
     renderPanel()
-    expect(await card('Fits')).toBeInTheDocument()
-    fireEvent.click(await card('FluxOnly'))
-    const detail = screen.getByRole('article', {
-      name: L('detailLabel', { name: 'FluxOnly' }),
-    })
     expect(
-      within(detail).getByRole('button', { name: L('mount') }),
-    ).toBeEnabled()
+      await screen.findByRole('button', { name: 'Fits' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'FluxOnly' })).toBeInTheDocument()
+
+    // 「收藏」默认选中，「全部 LoRA」直接可见
+    expect(
+      screen.getByRole('tab', {
+        name: /LoraWorkbench\.benchLibrary:tabFavorites/,
+      }),
+    ).toHaveAttribute('aria-selected', 'true')
+    expect(
+      screen.getByRole('tab', { name: 'LoraWorkbench:librarySectionAllLoras' }),
+    ).toBeInTheDocument()
+
+    // 卡片右上角一键挂上 & 卸下
+    fireEvent.click(
+      screen.getByRole('button', { name: L('quickMount', { name: 'Fits' }) }),
+    )
+    expect(screen.getByLabelText('stack')).toHaveTextContent('Fits')
+    fireEvent.click(
+      screen.getByRole('button', { name: L('quickUnmount', { name: 'Fits' }) }),
+    )
+    expect(screen.getByLabelText('stack')).toHaveTextContent('')
   })
 
-  it('台上已有一把：默认只看能配当前底模的；关掉后装不上的那把详情说清楚且挂上不可点', async () => {
+  it('台上已有挂载时，底模下拉默认预筛到当前家族；切到「全部 LoRA」同步按该家族请求服务端', async () => {
     seedLoraStack([
       { asset: loraAsset('seed', { baseModelFamily: 'Illustrious' }) },
     ])
-    renderPanel()
-    expect(await card('Fits')).toBeInTheDocument()
-    expect(
-      screen.queryByRole('button', {
-        name: L('cardLabel', { name: 'FluxOnly' }),
-      }),
-    ).toBeNull()
+    renderPanel({}, { waitForSeededStack: true })
 
-    fireEvent.click(screen.getByRole('switch'))
-    fireEvent.click(await card('FluxOnly'))
-    const detail = screen.getByRole('article', {
-      name: L('detailLabel', { name: 'FluxOnly' }),
-    })
     expect(
-      within(detail).getByText(/LoraWorkbench.benchLibrary:incompatible:/),
-    ).toHaveTextContent('Illustrious XL')
-    expect(
-      within(detail).getByRole('button', { name: L('mount') }),
-    ).toBeDisabled()
-  })
-
-  it('底模是「来源图底模（自动）」时开关按解析到的家族说', async () => {
-    const auto = LORA_BASE_MODELS.find(
-      (base) =>
-        base.translationKey === 'sourceCheckpointAuto' &&
-        base.family === 'illustrious',
-    )!
-    renderPanel({ stage: { base: auto, baseLabel: '来源图底模（自动）' } })
-    expect(await card('Fits')).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        L('fitOnly', { base: 'LoraWorkbench:familyLabel.illustrious' }),
-      ),
+      await screen.findByRole('button', { name: 'Fits' }),
     ).toBeInTheDocument()
-    expect(screen.queryByText(/来源图底模/)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'FluxOnly' })).toBeNull()
+
+    fireEvent.click(
+      screen.getByRole('tab', { name: 'LoraWorkbench:librarySectionAllLoras' }),
+    )
+    await waitFor(() => expect(data.civitaiRequests.length).toBeGreaterThan(0))
+    expect(data.civitaiRequests[0]).toMatchObject({
+      baseModel: 'Illustrious',
+    })
   })
 
-  it('点卡片只开详情不挂；详情里挂上 / 卸下单独一颗', async () => {
-    renderPanel()
-    fireEvent.click(await card('Fits'))
-    expect(screen.getByLabelText('stack')).toHaveTextContent('')
-    const detail = screen.getByRole('article', {
-      name: L('detailLabel', { name: 'Fits' }),
-    })
-    expect(within(detail).getByText('fit_trigger')).toBeInTheDocument()
-    expect(within(detail).getByText('second')).toBeInTheDocument()
-    fireEvent.click(within(detail).getByRole('button', { name: L('mount') }))
-    expect(screen.getByLabelText('stack')).toHaveTextContent('Fits')
-    fireEvent.click(within(detail).getByRole('button', { name: L('unmount') }))
-    expect(screen.getByLabelText('stack')).toHaveTextContent('')
+  it('收藏里没有匹配当前底模家族的条目时，自动回落显示全部收藏避免空屏', async () => {
+    seedLoraStack([{ asset: loraAsset('seed', { baseModelFamily: 'Anima' }) }])
+    renderPanel(
+      { stage: { base: animaBase, baseLabel: 'Anima Base v1.0' } },
+      { waitForSeededStack: true },
+    )
+
+    expect(
+      await screen.findByRole('button', { name: 'Fits' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'FluxOnly' })).toBeInTheDocument()
   })
 
-  it('示例图每张一颗「做同款」：先挂上再交给宿主，面板收起', async () => {
-    data.recipes = [recipe(1), recipe(2), recipe(3)]
-    const { onMakeSame, onClose } = renderPanel({ initialAsset: fit })
-    const detail = screen.getByRole('article', {
-      name: L('detailLabel', { name: 'Fits' }),
+  it('点卡片升起完整详情页（含常与它同挂）；点样例「用这张的配方」就地落台并收起面板', async () => {
+    data.recipes = [
+      recipe(1, [{ modelVersionId: 901, name: 'Companion Style' }]),
+      recipe(2, [{ modelVersionId: 901, name: 'Companion Style' }]),
+    ]
+    const { onMakeSame, onClose } = renderPanel()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Fits' }))
+    const detail = await screen.findByTestId('lora-library-detail')
+    expect(
+      await within(detail).findByText('Companion Style'),
+    ).toBeInTheDocument()
+
+    // 点样例打开查看器 → 点「用这张的配方」
+    const samples = await within(detail).findAllByRole('button', {
+      name: /LoraWorkbench:viewer\.imageAlt/,
     })
-    const buttons = await within(detail).findAllByRole('button', {
-      name: L('makeSame'),
-    })
-    expect(buttons).toHaveLength(3)
-    fireEvent.click(buttons[1]!)
-    await waitFor(() => expect(onMakeSame).toHaveBeenCalled())
+    fireEvent.click(samples[0]!)
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: /LoraWorkbench\.browse:useRecipe/,
+      }),
+    )
+
+    await waitFor(() => expect(onMakeSame).toHaveBeenCalledTimes(1))
     expect(onMakeSame.mock.calls[0]![0]).toMatchObject({ id: 'fit' })
     expect(onMakeSame.mock.calls[0]![1]).toMatchObject({
-      imageUrl: recipe(2).imageUrl,
+      imageUrl: 'https://image.civitai.com/x/1.jpg',
     })
-    expect(screen.getByLabelText('stack')).toHaveTextContent('Fits')
-    expect(onClose).toHaveBeenCalled()
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 
-  it('「全部」取失败只在那一栏给重试，别的栏照常', async () => {
-    data.civitaiFails = true
-    renderPanel()
-    fireEvent.click(screen.getByRole('tab', { name: L('tabAll') }))
-    const alert = await screen.findByRole('alert')
-    const calls = data.civitaiCalls
-    fireEvent.click(within(alert).getByRole('button', { name: L('retry') }))
-    await waitFor(() => expect(data.civitaiCalls).toBeGreaterThan(calls))
-    fireEvent.click(screen.getByRole('tab', { name: L('tabFavorites') }))
-    expect(screen.queryByRole('alert')).toBeNull()
-    expect(await card('Fits')).toBeInTheDocument()
+  it('从已挂药丸「看详情」带 initialAsset 进来时直接开完整详情页；Esc 先收详情不关面板', async () => {
+    const { onClose } = renderPanel({ initialAsset: fit })
+    expect(await screen.findByTestId('lora-library-detail')).toBeInTheDocument()
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await waitFor(() =>
+      expect(screen.queryByTestId('lora-library-detail')).toBeNull(),
+    )
+    expect(onClose).not.toHaveBeenCalled()
   })
 
-  it('空栏给说明；Esc 与收起都关', async () => {
-    data.mine = []
-    const { onClose } = renderPanel()
-    expect(await screen.findByText(L('empty.favorites'))).toBeInTheDocument()
-    fireEvent.keyDown(screen.getByText(L('title')), { key: 'Escape' })
+  it('顶栏「打开完整库」和「收起」正常触发回调', async () => {
+    const { onClose, onOpenFullLibrary } = renderPanel()
+    expect(
+      await screen.findByRole('button', { name: 'Fits' }),
+    ).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: L('openFullLibrary') }))
+    expect(onOpenFullLibrary).toHaveBeenCalledTimes(1)
+
     fireEvent.click(screen.getByRole('button', { name: L('close') }))
-    expect(onClose).toHaveBeenCalledTimes(2)
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 })

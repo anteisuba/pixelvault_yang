@@ -16,6 +16,8 @@ import type {
   CivitaiModelDescriptionResult,
   HuggingFaceLoraSearchResult,
   HuggingFaceRepoShowcase,
+  LocalLoraUploadPrepare,
+  LoraAssetType,
   RunnerUsageResult,
   FavoriteLoraRequest,
   LoraAssetRecord,
@@ -576,6 +578,129 @@ export async function getLoraAssetByCodeAPI(
       }
     }
     return (await response.json()) as SingleResponse
+  } catch (error) {
+    return {
+      success: false,
+      ...getThrownErrorFields(error),
+    }
+  }
+}
+
+function putFileWithProgress(
+  url: string,
+  headers: Record<string, string>,
+  file: File,
+  onProgress?: (percent: number) => void,
+): Promise<{ ok: boolean; status: number; error?: string }> {
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('PUT', url)
+    for (const [key, value] of Object.entries(headers)) {
+      xhr.setRequestHeader(key, value)
+    }
+    xhr.upload.onprogress = (event) => {
+      if (!onProgress || !event.lengthComputable || event.total <= 0) return
+      onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)))
+    }
+    xhr.onload = () => {
+      const ok = xhr.status >= 200 && xhr.status < 300
+      if (ok) onProgress?.(100)
+      resolve({ ok, status: xhr.status })
+    }
+    xhr.onerror = () => {
+      resolve({
+        ok: false,
+        status: 0,
+        error: 'Could not reach model storage (network or CORS error).',
+      })
+    }
+    xhr.onabort = () => {
+      resolve({ ok: false, status: 0, error: 'Upload aborted.' })
+    }
+    xhr.send(file)
+  })
+}
+
+/**
+ * Browser-direct 3-step upload for a locally trained `.safetensors` LoRA:
+ *   1. POST `/api/lora-assets/upload`          → presigned R2 PUT
+ *   2. PUT  presigned URL (with progress)      → browser → R2 directly
+ *   3. POST `/api/lora-assets/upload/complete` → server verifies header & registers LoraAsset
+ */
+export async function uploadLocalLoraWeightAPI(params: {
+  file: File
+  name: string
+  baseModelFamily: string
+  triggerWord: string
+  type?: LoraAssetType
+  defaultScale?: number
+  onProgress?: (percent: number) => void
+}): Promise<SingleAssetResponse> {
+  try {
+    const prepareResponse = await apiFetch(API_ENDPOINTS.LORA_ASSETS_UPLOAD, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        filename: params.file.name,
+        sizeBytes: params.file.size,
+      }),
+    })
+    if (!prepareResponse.ok) {
+      return {
+        success: false,
+        ...(await getErrorPayload(prepareResponse)),
+      }
+    }
+    const prepared = (await prepareResponse.json()) as {
+      success?: boolean
+      data?: LocalLoraUploadPrepare
+      error?: string
+    }
+    if (!prepared.success || !prepared.data) {
+      return {
+        success: false,
+        error: prepared.error ?? 'Upload prepare failed',
+      }
+    }
+
+    const putResult = await putFileWithProgress(
+      prepared.data.uploadUrl,
+      prepared.data.headers,
+      params.file,
+      params.onProgress,
+    )
+    if (!putResult.ok) {
+      return {
+        success: false,
+        error:
+          putResult.error ??
+          `Storage rejected the upload (status ${putResult.status})`,
+      }
+    }
+
+    const completeResponse = await apiFetch(
+      API_ENDPOINTS.LORA_ASSETS_UPLOAD_COMPLETE,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          storageKey: prepared.data.storageKey,
+          sizeBytes: params.file.size,
+          name: params.name,
+          baseModelFamily: params.baseModelFamily,
+          triggerWord: params.triggerWord,
+          type: params.type ?? 'subject',
+          defaultScale: params.defaultScale ?? 1.0,
+        }),
+      },
+    )
+    if (!completeResponse.ok) {
+      return {
+        success: false,
+        ...(await getErrorPayload(completeResponse)),
+      }
+    }
+    return (await completeResponse.json()) as SingleAssetResponse
   } catch (error) {
     return {
       success: false,

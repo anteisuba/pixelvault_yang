@@ -404,6 +404,10 @@ export const API_ENDPOINTS = {
   LORA_ASSET_BY_CODE: '/api/lora-assets/by-code',
   /** Import an external (Civitai/Hugging Face) LoRA into the viewer's favorites */
   LORA_ASSETS_FAVORITE: '/api/lora-assets/favorite',
+  /** Presign one browser-direct R2 PUT for a local .safetensors LoRA weight */
+  LORA_ASSETS_UPLOAD: '/api/lora-assets/upload',
+  /** Verify an uploaded .safetensors header in R2 and register it as a LoraAsset */
+  LORA_ASSETS_UPLOAD_COMPLETE: '/api/lora-assets/upload/complete',
 
   /** "Use this image" payload — style codes (and later prompt/seed/model) */
   GENERATIONS_BASE: '/api/generations',

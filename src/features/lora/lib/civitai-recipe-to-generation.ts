@@ -47,16 +47,27 @@ function parseSizeRaw(
  */
 function parseBaseDimensions(
   recipe: CivitaiImageRecipe,
+  maxDimension?: number,
 ): { width: number; height: number } | null {
   if (recipe.baseWidth && recipe.baseHeight) {
-    return clampRunnerDimensionsToNative(recipe.baseWidth, recipe.baseHeight)
+    return clampRunnerDimensionsToNative(
+      recipe.baseWidth,
+      recipe.baseHeight,
+      maxDimension,
+    )
   }
   const sized = parseSizeRaw(recipe.sizeRaw)
-  if (sized) return clampRunnerDimensionsToNative(sized.width, sized.height)
+  if (sized) {
+    return clampRunnerDimensionsToNative(
+      sized.width,
+      sized.height,
+      maxDimension,
+    )
+  }
   if (recipe.sizeRaw !== undefined) return null
   const { width, height } = recipe
   if (!width || !height) return null
-  return clampRunnerDimensionsToNative(width, height)
+  return clampRunnerDimensionsToNative(width, height, maxDimension)
 }
 
 /**
@@ -105,8 +116,14 @@ function toRunnerSeed(seed: CivitaiImageRecipe['seed']): string | undefined {
   return parsed.success ? parsed.data : undefined
 }
 
+export interface BuildCivitaiRecipePlanOptions {
+  /** 目标底模的单边尺寸上限（例如 Anima DiT 为 1536，其余 Runner 底模 2048）。 */
+  maxDimension?: number
+}
+
 export function buildCivitaiRecipeGenerationPlan(
   recipe: CivitaiImageRecipe,
+  options: BuildCivitaiRecipePlanOptions = {},
 ): CivitaiRecipeGenerationPlan {
   const skippedParams: string[] = []
   const appliedParams: string[] = ['prompt']
@@ -202,7 +219,7 @@ export function buildCivitaiRecipeGenerationPlan(
     }
   }
 
-  const baseDimensions = parseBaseDimensions(recipe)
+  const baseDimensions = parseBaseDimensions(recipe, options.maxDimension)
   if (baseDimensions) {
     const widthValid = AdvancedParamsSchema.shape.runnerWidth.safeParse(
       baseDimensions.width,

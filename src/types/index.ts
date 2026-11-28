@@ -4198,6 +4198,43 @@ export const FavoriteLoraRequestSchema = z.object({
 })
 export type FavoriteLoraRequest = z.infer<typeof FavoriteLoraRequestSchema>
 
+/** Stage 1: prepare a browser-direct R2 PUT for a locally trained .safetensors LoRA. */
+export const CreateLocalLoraUploadRequestSchema = z.object({
+  filename: z.string().trim().min(1).max(300),
+  sizeBytes: z.number().int().positive(),
+})
+export type CreateLocalLoraUploadRequest = z.infer<
+  typeof CreateLocalLoraUploadRequestSchema
+>
+
+export interface LocalLoraUploadPrepare {
+  uploadUrl: string
+  storageKey: string
+  headers: {
+    'Content-Type': 'application/octet-stream'
+    'If-None-Match': '*'
+  }
+  maxBytes: number
+}
+
+/** Stage 3: verify the uploaded .safetensors header in R2 and register the LoraAsset. */
+export const CompleteLocalLoraUploadRequestSchema = z.object({
+  storageKey: z.string().trim().min(1).max(1024),
+  sizeBytes: z.number().int().positive(),
+  name: z.string().trim().min(1).max(FAVORITE_LORA_NAME_MAX_LENGTH),
+  baseModelFamily: LoraAssetBaseFamilySchema,
+  triggerWord: z
+    .string()
+    .trim()
+    .max(FAVORITE_LORA_TRIGGER_WORD_MAX_LENGTH)
+    .default(''),
+  type: LoraAssetTypeSchema.default('subject'),
+  defaultScale: z.number().min(0.1).max(2).default(1.0),
+})
+export type CompleteLocalLoraUploadRequest = z.infer<
+  typeof CompleteLocalLoraUploadRequestSchema
+>
+
 /**
  * 这个 LoRA 属于哪些角色 —— 整组替换（勾掉的就不再收）。带的是收藏同一份 LoRA
  * 描述：没收藏的外部 LoRA 第一次加到角色时，服务端按它在你名下记一行（不进库）。

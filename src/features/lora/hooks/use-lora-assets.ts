@@ -41,6 +41,7 @@ export interface UseLoraAssetsReturn {
   unfavoriteByUrl: (loraUrl: string) => Promise<boolean>
   deleteAsset: (assetId: string) => Promise<boolean>
   isFavorited: (loraUrl: string) => boolean
+  registerAsset: (asset: LoraAssetRecord) => void
 }
 
 const EMPTY: LoraAssetRecord[] = []
@@ -74,6 +75,14 @@ function writeMine(
     QUERY_KEYS.loraAssets,
     (current) => update(current ?? []),
   )
+}
+
+/** Prepend a newly uploaded or created LoRA asset into the shared myAssets query cache. */
+export function registerLoraAssetInCache(asset: LoraAssetRecord): void {
+  writeMine((prev) => {
+    if (prev.some((existing) => existing.id === asset.id)) return prev
+    return [asset, ...prev]
+  })
 }
 
 /**
@@ -246,6 +255,10 @@ export function useLoraAssets(): UseLoraAssetsReturn {
     [favoriteAssets, unfavoriteAsset],
   )
 
+  const registerAsset = useCallback((asset: LoraAssetRecord) => {
+    registerLoraAssetInCache(asset)
+  }, [])
+
   return {
     myAssets,
     trainedAssets,
@@ -262,5 +275,6 @@ export function useLoraAssets(): UseLoraAssetsReturn {
     unfavoriteByUrl,
     deleteAsset,
     isFavorited,
+    registerAsset,
   }
 }

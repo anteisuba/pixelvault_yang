@@ -1611,6 +1611,216 @@ describe('mineCivitaiUserPrompts', () => {
       { name: 'Twin B', weight: 0.5, modelVersionId: 999 },
     ])
   })
+
+  it('recovers untyped civitaiResources, AIR URNs, meta.hashes, and multi-LoRA modelVersionIds (2026-11-28 实测)', async () => {
+    const versionDirectory: Record<
+      number,
+      {
+        name: string
+        type: string
+        file: string
+        hashes?: Record<string, string>
+      }
+    > = {
+      2514310: {
+        name: 'WAI-illustrious-SDXL',
+        type: 'Checkpoint',
+        file: 'wai.safetensors',
+      },
+      1214240: {
+        name: 'Sign LoRA',
+        type: 'LORA',
+        file: 'sign_lora.safetensors',
+      },
+      1668031: {
+        name: 'Smooth Embeddings',
+        type: 'TextualInversion',
+        file: 'smooth.pt',
+      },
+      1244133: {
+        name: 'MoriiMee Gothic Niji',
+        type: 'LORA',
+        file: 'moriimee.safetensors',
+      },
+      2945328: {
+        name: 'Anima Quality Enhance Slider',
+        type: 'LORA',
+        file: 'anima_base_slider_step800.safetensors',
+        hashes: { AutoV2: '4A0DC474D2' },
+      },
+      2979460: {
+        name: 'bakalight',
+        type: 'LORA',
+        file: 'bakav3-000012.safetensors',
+        hashes: { AutoV2: '7715E3CB75' },
+      },
+    }
+    mockFetch.mockImplementation(async (input) => {
+      const url = new URL(String(input))
+      if (url.pathname === '/api/v1/model-versions/3035441') {
+        return jsonResponse({
+          id: 3035441,
+          name: 'v1',
+          files: [
+            {
+              type: 'Model',
+              primary: true,
+              name: 'kibro_anima_multires_v1-000040.safetensors',
+              hashes: { AutoV2: '90DC27B96B', AutoV3: 'AABBCCDDEEFF' },
+            },
+          ],
+          images: [
+            {
+              url: 'https://image.civitai.com/x/11111111-1111-1111-1111-111111111111/author.jpeg',
+              nsfwLevel: 1,
+              meta: {
+                prompt: '1girl, okitatsuki',
+              },
+            },
+          ],
+        })
+      }
+      const match = url.pathname.match(/^\/api\/v1\/model-versions\/(\d+)$/)
+      if (match && versionDirectory[Number(match[1])]) {
+        const entry = versionDirectory[Number(match[1])]!
+        return jsonResponse({
+          id: Number(match[1]),
+          model: { name: entry.name, type: entry.type },
+          files: [{ type: 'Model', name: entry.file, hashes: entry.hashes }],
+        })
+      }
+      if (url.pathname === '/api/v1/images') {
+        return jsonResponse({
+          items: [
+            // 与作者图同一张 UUID，但 /images 独带 modelVersionIds
+            {
+              id: 1,
+              url: 'https://image.civitai.com/x/11111111-1111-1111-1111-111111111111/1.jpeg',
+              nsfwLevel: 1,
+              modelVersionIds: [3035441, 2979460],
+              meta: { prompt: '1girl, okitatsuki' },
+            },
+            // untyped civitaiResources + AIR URN
+            {
+              id: 2,
+              url: 'https://image.civitai.com/x/22222222-2222-2222-2222-222222222222/2.jpeg',
+              nsfwLevel: 1,
+              meta: {
+                prompt: '1girl, gothic',
+                civitaiResources: [
+                  { weight: 1, modelVersionId: 2514310 },
+                  { weight: 0.7, modelVersionId: 1214240 },
+                  { weight: 1, modelVersionId: 1668031 },
+                  { weight: 0.8, modelVersionId: 3035441 },
+                ],
+                additionalResources: [
+                  {
+                    name: 'urn:air:sdxl:lora:civitai:915918@1244133',
+                    type: 'lora',
+                    strength: 0.6,
+                  },
+                ],
+              },
+            },
+            // okitatsuki 社区图 134537044 形态：resources 只有底模，LoRA 全在 meta.hashes + modelVersionIds
+            {
+              id: 134537044,
+              url: 'https://image.civitai.com/x/33333333-3333-3333-3333-333333333333/3.jpeg',
+              nsfwLevel: 1,
+              modelVersionIds: [2514310, 2945328, 2979460, 3035441],
+              meta: {
+                prompt: '1girl, scenic',
+                resources: [
+                  { name: 'JANIMA_v10', type: 'model', hash: '38694ed21a' },
+                ],
+                hashes: {
+                  model: '38694ed21a',
+                  'LORA:细节\\光影\\bakav3-000012.safetensors': '7715e3cb75',
+                  'LORA:细节\\anima_base_slider_step800.safetensors':
+                    '4a0dc474d2',
+                  'LORA:画师\\kibro_anima_multires_v1-000040.safetensors':
+                    '90dc27b96b',
+                },
+              },
+            },
+          ],
+        })
+      }
+      return jsonResponse({})
+    })
+
+    const result = await mineCivitaiUserPrompts({
+      modelId: 2702998,
+      modelVersionId: 3035441,
+      fileHashAutoV3: 'aabbccddeeff',
+    })
+
+    // 作者图合并了重合社区图的 modelVersionIds
+    expect(result.recipes?.[0]?.extraLoras).toEqual([
+      { name: 'bakalight', modelVersionId: 2979460 },
+    ])
+    // untyped civitaiResources 分流：Checkpoint 补 checkpointVersionId、LoRA 进 extraLoras、TextualInversion 丢弃；AIR URN 直接出版本号
+    expect(result.recipes?.[1]?.checkpointVersionId).toBe(2514310)
+    expect(result.recipes?.[1]?.extraLoras).toEqual([
+      { name: 'MoriiMee Gothic Niji', weight: 0.6, modelVersionId: 1244133 },
+      { name: 'Sign LoRA', weight: 0.7, modelVersionId: 1214240 },
+    ])
+    // meta.hashes + modelVersionIds 精确归并，不重复且剔除主 LoRA 自己
+    expect(result.recipes?.[2]?.checkpointVersionId).toBe(2514310)
+    expect(result.recipes?.[2]?.extraLoras).toEqual([
+      { name: 'bakalight', hash: '7715e3cb75', modelVersionId: 2979460 },
+      {
+        name: 'Anima Quality Enhance Slider',
+        hash: '4a0dc474d2',
+        modelVersionId: 2945328,
+      },
+    ])
+  })
+
+  it('does not falsely fold an unrelated name-only extra into a version-id extra just because both have default weight 1', async () => {
+    mockFetch.mockImplementation(async (input) => {
+      const url = new URL(String(input))
+      if (url.pathname === '/api/v1/model-versions/555') {
+        return jsonResponse({ id: 555, name: 'v1', images: [] })
+      }
+      if (url.pathname === '/api/v1/model-versions/777') {
+        return jsonResponse({
+          id: 777,
+          model: { name: 'Public Style', type: 'LORA' },
+          files: [{ type: 'Model', name: 'public_style.safetensors' }],
+        })
+      }
+      if (url.pathname === '/api/v1/images') {
+        return jsonResponse({
+          items: [
+            {
+              url: 'https://image.civitai.com/x/bbbbbbbb-2222-3333-4444-555555555555/b.jpeg',
+              nsfwLevel: 1,
+              meta: {
+                prompt: '1girl <lora:my_private_lora:1>',
+                civitaiResources: [
+                  { type: 'lora', weight: 0.7, modelVersionId: 555 },
+                  { type: 'lora', weight: 1, modelVersionId: 777 },
+                ],
+              },
+            },
+          ],
+        })
+      }
+      return jsonResponse({})
+    })
+
+    const result = await mineCivitaiUserPrompts({
+      modelId: 444,
+      modelVersionId: 555,
+      fileHashAutoV3: null,
+    })
+
+    expect(result.recipes?.[0]?.extraLoras).toEqual([
+      { name: 'Public Style', weight: 1, modelVersionId: 777 },
+      { name: 'my_private_lora', weight: 1 },
+    ])
+  })
 })
 
 describe('resolveCivitaiLoraByReference — name search guards', () => {
@@ -2264,7 +2474,7 @@ describe('resolveCivitaiLoraByReference', () => {
       limit: 50,
       filter: [
         'type IN [LORA, LoCon, DoRA]',
-        'versions.baseModel IN ["Illustrious", "NoobAI"]',
+        'versions.baseModel IN ["Illustrious", "NoobAI", "SDXL 1.0", "SDXL 0.9", "SDXL Turbo", "SDXL Lightning", "SDXL Hyper", "SDXL 1.0 LCM"]',
       ],
     })
     expect(versionCall).toBeDefined()
@@ -2374,6 +2584,131 @@ describe('resolveCivitaiLoraByReference', () => {
         String(call[0]).includes('search-new.civitai.com'),
       ),
     ).toBe(true)
+  })
+
+  it('accepts compatible SDXL 1.0 LoRAs when resolving extras for Illustrious recipes, preferring exact Illustrious and rejecting Flux', async () => {
+    mockFetch.mockImplementation(async (input) => {
+      const url = new URL(String(input))
+      const q = url.searchParams.get('query') ?? ''
+      if (url.pathname === '/api/v1/models' && q === 'add detail xl') {
+        return jsonResponse({
+          items: [
+            {
+              id: 122359,
+              name: 'Detail Tweaker XL',
+              type: 'LORA',
+              modelVersions: [
+                {
+                  id: 135867,
+                  name: 'v1.0',
+                  baseModel: 'SDXL 1.0',
+                  downloadUrl: 'https://civitai.com/api/download/models/135867',
+                  files: [
+                    {
+                      type: 'Model',
+                      primary: true,
+                      name: 'add-detail-xl.safetensors',
+                      downloadUrl:
+                        'https://civitai.com/api/download/models/135867',
+                      hashes: { AutoV3: '9C783C8CE46C' },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        })
+      }
+      if (url.pathname === '/api/v1/models' && q === 'dual style') {
+        return jsonResponse({
+          items: [
+            {
+              id: 200,
+              name: 'Dual Style',
+              type: 'LORA',
+              modelVersions: [
+                {
+                  id: 201,
+                  name: 'SDXL',
+                  baseModel: 'SDXL 1.0',
+                  downloadUrl: 'https://civitai.com/api/download/models/201',
+                  files: [
+                    {
+                      type: 'Model',
+                      primary: true,
+                      name: 'dual_style.safetensors',
+                      downloadUrl:
+                        'https://civitai.com/api/download/models/201',
+                      hashes: { AutoV3: '111111111111' },
+                    },
+                  ],
+                },
+                {
+                  id: 202,
+                  name: 'IL',
+                  baseModel: 'Illustrious',
+                  downloadUrl: 'https://civitai.com/api/download/models/202',
+                  files: [
+                    {
+                      type: 'Model',
+                      primary: true,
+                      name: 'dual_style.safetensors',
+                      downloadUrl:
+                        'https://civitai.com/api/download/models/202',
+                      hashes: { AutoV3: '222222222222' },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        })
+      }
+      if (url.pathname === '/api/v1/models') {
+        return jsonResponse({ items: [] })
+      }
+      if (String(input).includes('search-new.civitai.com')) {
+        return jsonResponse({
+          results: [
+            {
+              hits: [
+                {
+                  id: 300,
+                  name: 'Flux Only Style',
+                  type: 'LORA',
+                  versions: [{ id: 301, baseModel: 'Flux.1 D' }],
+                },
+              ],
+            },
+          ],
+        })
+      }
+      return jsonResponse({})
+    })
+
+    const sdxlOnIl = await resolveLoraItem({
+      name: 'add-detail-xl',
+      baseModelFamily: 'Illustrious',
+    })
+    expect(sdxlOnIl).toMatchObject({
+      id: 'civitai:122359:135867',
+      baseModelFamily: 'SDXL 1.0',
+    })
+
+    const preferredIl = await resolveLoraItem({
+      name: 'dual_style',
+      baseModelFamily: 'Illustrious',
+    })
+    expect(preferredIl).toMatchObject({
+      id: 'civitai:200:202',
+      baseModelFamily: 'Illustrious',
+    })
+
+    const rejectedFlux = await resolveLoraItem({
+      name: 'flux_only_style',
+      baseModelFamily: 'Illustrious',
+    })
+    expect(rejectedFlux).toBeNull()
   })
 })
 

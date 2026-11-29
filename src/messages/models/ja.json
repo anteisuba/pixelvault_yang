@@ -208,6 +208,10 @@
       "label": "Krea 2 Turbo（Runner）",
       "description": "Krea の 12B ステップ蒸留モデル Krea 2 を ANTEI Runner で実行。CFG 1・8 ステップ、自然文プロンプト向きで、スタイル表現と写実の両方に強い。Krea 2 Community License。CFG 1 ではネガティブプロンプトは効きません。"
     },
+    "mossImageSftRunner": {
+      "label": "MOSS Image SFT（Runner）",
+      "description": "OpenMOSS の 5B DiT（Qwen3.5-9B テキストエンコーダ + FLUX.2 VAE、Apache-2.0）を ANTEI Runner で実行。25 ステップ・CFG 2.5、英語 / 中国語の自然文や文字描画、MOSS Image 系 LoRA に強い。"
+    },
     "fishAudioS2Pro": {
       "label": "Fish Audio S2.1 Pro",
       "description": "完成作品にもおすすめの読み上げモデル。83言語、感情タグ、ボイスクローンに対応"

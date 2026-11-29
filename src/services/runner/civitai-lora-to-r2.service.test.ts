@@ -7,6 +7,7 @@ vi.mock('server-only', () => ({}))
 
 import {
   createPresignedR2GetUrl,
+  createPresignedR2PutUrl,
   getR2ObjectMetadata,
   R2SourceChecksumMismatchError,
   r2ObjectExists,
@@ -33,6 +34,7 @@ vi.mock('@/services/storage/r2', async (importOriginal) => ({
   r2ObjectExists: vi.fn(),
   uploadVerifiedHttpToR2: vi.fn(),
   createPresignedR2GetUrl: vi.fn(),
+  createPresignedR2PutUrl: vi.fn(),
 }))
 vi.mock('@/lib/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -42,6 +44,7 @@ const mockHead = vi.mocked(getR2ObjectMetadata)
 const mockExists = vi.mocked(r2ObjectExists)
 const mockUpload = vi.mocked(uploadVerifiedHttpToR2)
 const mockPresign = vi.mocked(createPresignedR2GetUrl)
+const mockPresignPut = vi.mocked(createPresignedR2PutUrl)
 const mockFetch = vi.fn<typeof fetch>()
 const PUBLISHED_SHA = 'ab'.repeat(32)
 const CIVITAI_VERSIONS_API = 'https://civitai.com/api/v1/model-versions/'
@@ -487,8 +490,61 @@ describe('civitai-lora-to-r2.service', () => {
       })
     })
 
-    // 一把一把排着下，三把没缓存过的就能吃满出图请求的时限。
-    it('downloads uncached LoRAs at the same time and keeps their order', async () => {
+    it('offloads uncached public Civitai and Hugging Face LoRAs to Modal direct fetch with R2 backfill PUT', async () => {
+      mockExists.mockResolvedValue(false)
+      mockPresignPut.mockImplementation(
+        async ({ key }) => `https://r2/${key}?put-sig`,
+      )
+      mockFetch.mockImplementation(async (input) => {
+        const url = String(input)
+        if (url.startsWith(CIVITAI_VERSIONS_API)) {
+          const id = Number(url.slice(CIVITAI_VERSIONS_API.length))
+          return Response.json({
+            id,
+            name: 'v1',
+            files: [
+              {
+                type: 'Model',
+                hashes: { SHA256: PUBLISHED_SHA.toUpperCase() },
+              },
+            ],
+          })
+        }
+        return new Response(null, {
+          status: 302,
+          headers: { 'x-linked-etag': `"${PUBLISHED_SHA}"` },
+        })
+      })
+
+      const specs = await prepareRunnerLoras([
+        { url: 'https://civitai.com/api/download/models/111', scale: 0.9 },
+        { url: HF_URL, scale: 0.5 },
+      ])
+
+      expect(mockUpload).not.toHaveBeenCalled()
+      expect(specs[0]).toEqual({
+        filename: 'civitai-111.safetensors',
+        downloadUrl: 'https://civitai.com/api/download/models/111',
+        scale: 0.9,
+        source: 'civitai',
+        sha256: PUBLISHED_SHA,
+        r2CachePutUrl:
+          'https://r2/runner-loras/civitai-111.safetensors?put-sig',
+      })
+      expect(specs[1]).toMatchObject({
+        filename: expect.stringMatching(/^hf-[a-f0-9]{16}-anima\.safetensors$/),
+        downloadUrl: HF_URL,
+        scale: 0.5,
+        source: 'huggingface',
+        sha256: PUBLISHED_SHA,
+        r2CachePutUrl: expect.stringMatching(
+          /^https:\/\/r2\/runner-loras\/hf-.*\?put-sig$/,
+        ),
+      })
+    })
+
+    // 带用户个人 Civitai token 时留在服务端并行进 R2（不把用户密钥发给 Worker/Modal）。
+    it('downloads uncached user-token Civitai LoRAs in parallel and keeps their order', async () => {
       mockExists.mockResolvedValue(false)
       mockPresign.mockImplementation(async ({ key }) => `https://r2/${key}?sig`)
       const started: string[] = []
@@ -502,10 +558,13 @@ describe('civitai-lora-to-r2.service', () => {
         )
       })
 
-      const pending = prepareRunnerLoras([
-        { url: 'https://civitai.com/api/download/models/111', scale: 0.9 },
-        { url: 'https://civitai.com/api/download/models/222', scale: 0.5 },
-      ])
+      const pending = prepareRunnerLoras(
+        [
+          { url: 'https://civitai.com/api/download/models/111', scale: 0.9 },
+          { url: 'https://civitai.com/api/download/models/222', scale: 0.5 },
+        ],
+        'user-private-token',
+      )
       await vi.waitFor(() => expect(started).toHaveLength(2))
       release[1]!()
       release[0]!()
@@ -521,7 +580,7 @@ describe('civitai-lora-to-r2.service', () => {
       mockUpload.mockRejectedValue(new Error('boom'))
 
       await expect(
-        prepareRunnerLoras([{ url: URL_3118200, scale: 1 }]),
+        prepareRunnerLoras([{ url: URL_3118200, scale: 1 }], 'user-token'),
       ).rejects.toMatchObject({ code: 'DOWNLOAD_FAILED' })
     })
   })

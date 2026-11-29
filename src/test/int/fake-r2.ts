@@ -124,6 +124,9 @@ export function fakeR2Module(real: R2Module): R2Module {
     createPresignedR2GetUrl: vi.fn(
       async ({ key }: { key: string }) => `${FAKE_CDN}/${key}?signed`,
     ),
+    createPresignedR2PutUrl: vi.fn(
+      async ({ key }: { key: string }) => `${FAKE_CDN}/${key}?signed-put`,
+    ),
     uploadVerifiedHttpToR2: vi.fn((params) =>
       fakeBucket.verifiedUpload(params),
     ),

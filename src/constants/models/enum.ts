@@ -113,6 +113,8 @@ export enum AI_MODELS {
   Z_IMAGE_TURBO_RUNNER = 'z-image-turbo-runner',
   /** Comfy Runner — Krea 2 Turbo (12B DiT, step-distilled; Krea 2 Community License). */
   KREA2_TURBO_RUNNER = 'krea2-turbo-runner',
+  /** Comfy Runner — MOSS Image SFT (OpenMOSS 5B DiT, Qwen3.5-9B + FLUX.2 VAE, Apache-2.0). */
+  MOSS_IMAGE_SFT_RUNNER = 'moss-image-sft-runner',
   QWEN_IMAGE_21_RUNNER = 'qwen-image-2.1-runner',
 
   // Audio models

@@ -194,6 +194,36 @@ export const LORA_PROMPT_DIALECTS: Record<LoraBaseFamily, LoraPromptDialect> = {
       },
     ],
   },
+  // MOSS Image SFT (OpenMOSS 5B DiT, Qwen3.5-9B text encoder, FLUX.2 VAE, Apache-2.0):
+  // bilingual English/Chinese natural language, CFG 2.5 so negative prompts are active.
+  'moss-image': {
+    fingerprint:
+      'natural-language sentences in English or Chinese describing subject, style, lighting, and exact quoted text; no tag wall, no score prefix, no parenthesis weighting',
+    order:
+      'style / medium + trigger → subject, appearance, pose and expression → clothing & props → setting and background → lighting, color palette and composition',
+    skeleton: {
+      subject:
+        '{trigger}, a detailed portrait of {subject} with a calm natural expression, soft directional lighting, clean depth of field, and harmonious colors',
+      style:
+        '{trigger}, an evocative scene rendered in {style} with clear focal framing, rich atmospheric depth, and balanced natural light',
+    },
+    weightedParens: false,
+    negative: ['worst quality', 'bad anatomy', 'watermark', 'jpeg artifacts'],
+    parameters: sdxlRunnerParameters(
+      'mossImageSft_bf16',
+      'about 1 MP (16px aligned)',
+    ),
+    forbidden: [
+      {
+        pattern: SCORE_PREFIX_PATTERN,
+        why: 'score_N tags are Pony and Anima conventions and do nothing on MOSS Image.',
+      },
+      {
+        pattern: /(?:^|,)\s*(?:very awa|newest|year 20\d\d)\s*(?=,|$)/i,
+        why: 'very awa / newest / year tags are NoobAI and Anima conventions; MOSS Image reads them as noise.',
+      },
+    ],
+  },
   sdxl: SDXL_BASE_DIALECT,
   illustrious: SDXL_DIALECT,
   pony: {

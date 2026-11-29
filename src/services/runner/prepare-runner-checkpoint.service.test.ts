@@ -217,8 +217,15 @@ describe('prepareRunnerCheckpoint', () => {
 
   it('T3: no reference resolvable / classifiable → throws', async () => {
     await expect(
-      prepareRunnerCheckpoint({ checkpointName: 'MOSS Image Base' }),
+      prepareRunnerCheckpoint({ checkpointName: 'Qwen Image Base' }),
     ).rejects.toBeInstanceOf(RunnerCheckpointError)
+  })
+
+  it('T2 MOSS Image: unsupported private checkpoint classified as MOSS Image → approximate', async () => {
+    const res = await prepareRunnerCheckpoint({
+      checkpointName: 'MOSS Image Base',
+    })
+    expect(res).toEqual({ approximate: true })
   })
 
   it('T2 Anima: loraBaseModel "Anima" (DiT) + private checkpoint → approximate (anima-base default)', async () => {

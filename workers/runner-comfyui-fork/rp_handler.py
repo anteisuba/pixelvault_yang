@@ -49,8 +49,10 @@ from comfy_models import wait_for_workflow_models
 from runner_payload import (
     attach_model_evidence,
     build_input_image_specs,
+    extract_primary_image_payload,
     normalize_workflow_seeds,
     optional_sha256,
+    parse_output_upload_spec,
     safe_basename,
 )
 from cache_policy import cache_inventory, ensure_cache_capacity, touch_cache_hit
@@ -93,7 +95,16 @@ MODEL_VISIBILITY_POLL_SECONDS = float(
     os.environ.get("RUNNER_MODEL_VISIBILITY_POLL", "1")
 )
 OBJECT_INFO_TIMEOUT_SECONDS = 10
-ALLOWED_LORA_SOURCE = "r2"
+ALLOWED_LORA_SOURCES = frozenset({"r2", "civitai", "huggingface"})
+LORA_MAX_BYTES = int(
+    os.environ.get("RUNNER_LORA_MAX_BYTES", str(2 * 1024 * 1024 * 1024))
+)
+OUTPUT_UPLOAD_TIMEOUT_SECONDS = int(
+    os.environ.get("RUNNER_OUTPUT_UPLOAD_TIMEOUT", "120")
+)
+LORA_BACKFILL_TIMEOUT_SECONDS = int(
+    os.environ.get("RUNNER_LORA_BACKFILL_TIMEOUT", "300")
+)
 ALLOWED_CHECKPOINT_SOURCE = "civitai"
 # v3：worker 发的是不带 token 的 civitai URL，fork 用自己的 secret 加鉴权。
 CIVITAI_TOKEN = os.environ.get("CIVITAI_KEY") or os.environ.get("CIVITAI_API_TOKEN")
@@ -108,15 +119,20 @@ DOWNLOAD_HISTORY_PATH = os.environ.get(
 )
 
 # 载入官方 handler 模块。因其 serverless.start 有 __main__ 卫，import 不会用官方
-# handler 抢先 start —— 由本 wrapper 统一 start（见文件末）。
-_spec = importlib.util.spec_from_file_location("handler_base", BASE_HANDLER_PATH)
-if _spec is None or _spec.loader is None:
-    raise RuntimeError(
-        f"Cannot load base worker-comfyui handler at {BASE_HANDLER_PATH!r}"
-    )
-_base = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_base)
-base_handler = _base.handler
+# handler 抢先 start —— 由本 wrapper 统一 start（见文件末）。容器里存在
+# /handler_base.py 时启动即加载；本地单测按需替换 base_handler。
+def _load_base_handler():
+    spec = importlib.util.spec_from_file_location("handler_base", BASE_HANDLER_PATH)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(
+            f"Cannot load base worker-comfyui handler at {BASE_HANDLER_PATH!r}"
+        )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.handler
+
+
+base_handler = _load_base_handler() if os.path.exists(BASE_HANDLER_PATH) else None
 
 
 def _is_civitai_url(url: str) -> bool:
@@ -193,6 +209,7 @@ def _download_to(
     headers=None,
     protected_paths=(),
     expected_sha256=None,
+    max_bytes=None,
 ) -> list:
     tmp = dest + ".part"
     try:
@@ -201,6 +218,11 @@ def _download_to(
         ) as resp:
             resp.raise_for_status()
             incoming_bytes = int(resp.headers.get("content-length") or 0)
+            if max_bytes is not None and incoming_bytes > max_bytes:
+                raise ValueError(
+                    f"Remote file {os.path.basename(dest)!r} exceeds maximum size of {max_bytes} bytes "
+                    f"(declared {incoming_bytes})."
+                )
             evicted = ensure_cache_capacity(
                 dest,
                 incoming_bytes,
@@ -218,10 +240,16 @@ def _download_to(
                     source="runner",
                     path=path,
                 )
+            written = 0
             try:
                 with open(tmp, "wb") as fh:
                     for chunk in resp.iter_content(chunk_size=1024 * 1024):
                         if chunk:
+                            written += len(chunk)
+                            if max_bytes is not None and written > max_bytes:
+                                raise ValueError(
+                                    f"Remote file {os.path.basename(dest)!r} exceeds maximum size of {max_bytes} bytes."
+                                )
                             fh.write(chunk)
             except OSError as error:
                 # 卷配额写满（EDQUOT）或盘满：说成「存储满」，app 据此归类，别让它落到
@@ -349,24 +377,85 @@ def ensure_companions(companions_to_fetch, protected_paths=()) -> None:
         print(f"[runner-fork] cached companion {filename}", flush=True)
 
 
+def _backfill_lora_to_r2(dest: str, put_url: str) -> None:
+    """Best-effort R2 cache backfill after Modal fetches an uncached public LoRA."""
+    if not isinstance(put_url, str) or not put_url.lower().startswith("https://"):
+        return
+    try:
+        with open(dest, "rb") as fh:
+            resp = requests.put(
+                put_url,
+                data=fh,
+                headers={
+                    "Content-Type": "application/octet-stream",
+                    "If-None-Match": "*",
+                },
+                timeout=LORA_BACKFILL_TIMEOUT_SECONDS,
+            )
+        if resp.status_code in (200, 201, 204):
+            print(
+                f"[runner-fork] backfilled LoRA {os.path.basename(dest)} to R2 cache",
+                flush=True,
+            )
+        elif resp.status_code == 412:
+            print(
+                f"[runner-fork] LoRA {os.path.basename(dest)} already present in R2 cache",
+                flush=True,
+            )
+        else:
+            print(
+                f"[runner-fork] R2 backfill skipped ({resp.status_code}) for {os.path.basename(dest)}",
+                flush=True,
+            )
+    except Exception as error:
+        print(
+            f"[runner-fork] R2 backfill failed for {os.path.basename(dest)}: {error}",
+            flush=True,
+        )
+
+
 def ensure_loras(loras_to_fetch, protected_paths=()) -> None:
     if not loras_to_fetch:
         return
     os.makedirs(LORA_DIR, exist_ok=True)
     for spec in loras_to_fetch:
         source = spec.get("source")
-        if source != ALLOWED_LORA_SOURCE:
+        if source not in ALLOWED_LORA_SOURCES:
             raise ValueError(f"Refusing LoRA from disallowed source: {source!r}")
         filename = safe_basename(spec.get("filename", ""))
         url = spec.get("url")
         if not url:
             raise ValueError(f"Missing download url for LoRA {filename!r}")
+        if source == "civitai" and not _is_civitai_url(url):
+            raise ValueError(
+                f"Refusing LoRA from non-civitai url (SSRF blocked): {url!r}"
+            )
+        if source == "huggingface" and not _is_huggingface_url(url):
+            raise ValueError(
+                f"Refusing LoRA from non-huggingface url (SSRF blocked): {url!r}"
+            )
+        if source == "r2" and not str(url).lower().startswith("https://"):
+            raise ValueError(f"LoRA url must be https: {filename!r}")
+        expected_sha256 = optional_sha256(spec.get("sha256"), f"LoRA {filename!r}")
         dest = os.path.join(LORA_DIR, filename)
         if os.path.exists(dest):
             touch_cache_hit(dest)
             continue  # 缓存命中：Volume 上已有，跳过下载
-        print(f"[runner-fork] downloading LoRA {filename} …", flush=True)
-        _download_to(url, dest, protected_paths=protected_paths)
+        headers = None
+        if source == "civitai" and CIVITAI_TOKEN:
+            headers = {
+                "Authorization": f"Bearer {CIVITAI_TOKEN}",
+                "User-Agent": "pixelvault-runner/1.0",
+            }
+        print(f"[runner-fork] downloading LoRA {filename} ({source}) …", flush=True)
+        _download_to(
+            url,
+            dest,
+            headers=headers,
+            protected_paths=protected_paths,
+            expected_sha256=expected_sha256,
+            max_bytes=LORA_MAX_BYTES,
+        )
         _record_cache_event(
             action="downloaded",
             kind="lora",
@@ -375,6 +464,9 @@ def ensure_loras(loras_to_fetch, protected_paths=()) -> None:
             size_bytes=os.path.getsize(dest),
         )
         print(f"[runner-fork] cached LoRA {filename}", flush=True)
+        r2_put_url = spec.get("r2_cache_put_url")
+        if r2_put_url and source in ("civitai", "huggingface"):
+            _backfill_lora_to_r2(dest, r2_put_url)
 
 
 def ensure_upscaler(spec, protected_paths=()) -> None:
@@ -498,8 +590,55 @@ def await_model_visibility(workflow) -> None:
     )
 
 
-def handler(job):
+def _emit_progress(progress_callback, phase: str) -> None:
+    if progress_callback is None:
+        return
+    try:
+        progress_callback(phase)
+    except Exception as error:
+        print(f"[runner-fork] progress callback failed ({phase}): {error}", flush=True)
+
+
+def _upload_output_to_r2(output, workflow, upload_spec):
+    """PUT rendered image bytes directly to R2 and return lightweight metadata JSON."""
+    if not isinstance(output, dict) or output.get("error"):
+        return output
+    extracted = extract_primary_image_payload(output, workflow)
+    if extracted is None:
+        return output
+    headers = {
+        "Content-Type": upload_spec["content_type"],
+        "If-None-Match": "*",
+    }
+    if upload_spec.get("cache_control"):
+        headers["Cache-Control"] = upload_spec["cache_control"]
+    resp = requests.put(
+        upload_spec["url"],
+        data=extracted["raw"],
+        headers=headers,
+        timeout=OUTPUT_UPLOAD_TIMEOUT_SECONDS,
+    )
+    if resp.status_code != 412:
+        resp.raise_for_status()
+    result = {
+        "uploaded": True,
+        "width": extracted["width"],
+        "height": extracted["height"],
+        "sizeBytes": len(extracted["raw"]),
+        "contentType": upload_spec["content_type"],
+    }
+    if extracted["runnerExecution"] is not None:
+        result["runnerExecution"] = extracted["runnerExecution"]
+    print(
+        f"[runner-fork] uploaded output directly to R2 ({result['sizeBytes']} bytes, {result['width']}x{result['height']})",
+        flush=True,
+    )
+    return result
+
+
+def handler(job, progress_callback=None):
     inp = (job or {}).get("input", {}) or {}
+    output_upload = parse_output_upload_spec(inp.get("output_upload"))
     os.makedirs(LORA_DIR, exist_ok=True)
     os.makedirs(CHECKPOINT_DIR, exist_ok=True)
     protected_paths = set()
@@ -530,8 +669,9 @@ def handler(job):
         f"[runner-fork] cache inventory before job: {cache_inventory(LORA_DIR, CHECKPOINT_DIR, DIFFUSION_MODELS_DIR)}",
         flush=True,
     )
-    # 底模先于 LoRA：checkpoint 就位后 LoRA 才有意义。v4：Anima 的共享配件（编码器/VAE/
+    # 底模先于 LoRA：checkpoint 就位后 LoRA 才有意义。v4：DiT 的共享配件（编码器/VAE/
     # 默认底模）也先备好，UNETLoader/CLIPLoader/VAELoader 才找得到。
+    _emit_progress(progress_callback, "downloading_models")
     try:
         ensure_checkpoint(inp.get("checkpoint_to_fetch"), protected_paths)
         ensure_companions(inp.get("companions_to_fetch"), protected_paths)
@@ -547,11 +687,18 @@ def handler(job):
     if fetched_images:
         inp.setdefault("images", []).extend(fetched_images)
     normalize_workflow_seeds(job)
+    _emit_progress(progress_callback, "waiting_for_models")
     await_model_visibility(inp.get("workflow"))
     inventory = cache_inventory(LORA_DIR, CHECKPOINT_DIR, DIFFUSION_MODELS_DIR)
     print(f"[runner-fork] cache inventory after job: {inventory}", flush=True)
     _persist_cache_manifest(inventory)
-    return attach_model_evidence(base_handler(job), inp.get("workflow"))
+    _emit_progress(progress_callback, "generating")
+    run_base = base_handler if base_handler is not None else _load_base_handler()
+    raw_output = run_base(job)
+    if output_upload is not None:
+        _emit_progress(progress_callback, "uploading_output")
+        return _upload_output_to_r2(raw_output, inp.get("workflow"), output_upload)
+    return attach_model_evidence(raw_output, inp.get("workflow"))
 
 
 if __name__ == "__main__":

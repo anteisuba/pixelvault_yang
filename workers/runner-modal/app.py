@@ -1,11 +1,18 @@
-"""ANTEI Runner on Modal —— 与 RunPod 时期同一个 fork 镜像、同一份 job 契约。
+"""ANTEI Runner on Modal —— 统一 ComfyUI v0.46.0 + GPU Memory Snapshot + R2 直写输出。
 
-2026-10-06 从 RunPod 切过来，2026-10-21 Worker 里的 RunPod 分支已删，Modal 是唯一后端。fork 的 `handler(job)` 本身是普通函数（经 127.0.0.1:8188
-跟 ComfyUI 通信），这里只负责：起 ComfyUI → 调它 → 把新下的模型提交进 Volume。
+2026-10-06 从 RunPod 切过来，2026-10-21 Worker 里的 RunPod 分支已删，Modal 是唯一后端。
+2026-11-29 升级：
+- 统一 MainRunner 与 QwenRunner 到同一个 ComfyUI v0.46.0 底座（支持 MOSS-Image /
+  Qwen-Image 2.1 / Krea 2 / Z-Image / Anima），直接从仓库内嵌 `workers/runner-comfyui-fork/`
+  脚本（不再需要手工同步到外部 fork 仓）。
+- 开启 GPU Memory Snapshot（`@modal.enter(snap=True)` 预热 ComfyUI，`@modal.enter(snap=False)`
+  与每次任务前 `volume.reload()` 保证看见最新网络卷权重）。
+- 通过 `modal.Dict` 区分真 `IN_QUEUE`（排队/冷启动）与 `IN_PROGRESS`（已进 GPU 执行）并带回
+  阶段名，供 Execution Worker 准确区分排队与执行超时。
 
-HTTP（全部要 `Authorization: Bearer $RUNNER_MODAL_TOKEN`），形状照搬 RunPod：
+HTTP（全部要 `Authorization: Bearer $RUNNER_MODAL_TOKEN`）：
   POST /run          {"input": {...}, "target": "main" | "qwen"} -> {"id": "fc-..."}
-  GET  /status/{id}  -> {"status": "IN_PROGRESS" | "COMPLETED" | "FAILED", "output"?, "error"?}
+  GET  /status/{id}  -> {"status": "IN_QUEUE" | "IN_PROGRESS" | "COMPLETED" | "FAILED", "phase"?, "output"?, "error"?}
   POST /cancel/{id}  -> {"ok": true}
   GET  /health       -> {"ok": true}
   POST /tag          {"imageUrl": "https://..."} -> {"style": [[tag, score], ...], "character": ..., ...}
@@ -15,6 +22,7 @@ HTTP（全部要 `Authorization: Bearer $RUNNER_MODAL_TOKEN`），形状照搬 R
 """
 
 import os
+from pathlib import Path
 import subprocess
 import sys
 import time
@@ -24,14 +32,18 @@ import modal
 
 APP_NAME = os.environ.get("RUNNER_MODAL_APP", "pixelvault-runner")
 VOLUME_NAME = os.environ.get("RUNNER_MODAL_VOLUME", "pixelvault-runner-models")
+JOB_STATE_DICT_NAME = os.environ.get(
+    "RUNNER_MODAL_JOB_STATE_DICT", f"{APP_NAME}-job-states"
+)
 # 两把 Secret 分开：`pixelvault-runner` 由 owner 在 Modal 后台建（CIVITAI_KEY，下载
-# Civitai 底模用）；`pixelvault-runner-token` 放 Worker 调这里的 bearer token。
+# Civitai 底模/LoRA 用）；`pixelvault-runner-token` 放 Worker 调这里的 bearer token。
 SECRET_NAME = os.environ.get("RUNNER_MODAL_SECRET", "pixelvault-runner")
 TOKEN_SECRET_NAME = os.environ.get("RUNNER_MODAL_TOKEN_SECRET", "pixelvault-runner-token")
 
-# 与 RunPod template 同一个 tag（runner.md「基础设施标识」）。ghcr 包可匿名拉取。
-MAIN_IMAGE = "ghcr.io/anteisuba/pixelvault-runner-fork:5.10.0-f3b77c521de6c8caf44e6054497f053ba459fe4e"
-QWEN_IMAGE = "ghcr.io/anteisuba/pixelvault-runner-fork:qwen21-eval-a156ba3fa831a95d9a056be1ff8a9829464d177b"
+# 统一 ComfyUI v0.46.0 底座（在 5.10.0-base 的 CUDA 12.8 PyTorch 上升级，不拉 cu130）。
+COMFYUI_BASE_IMAGE = "runpod/worker-comfyui:5.10.0-base"
+COMFYUI_COMMIT = "a277b5bf213e8a44fa34817b7770b54f86ef4cea"
+FORK_DIR = Path(__file__).resolve().parent.parent / "runner-comfyui-fork"
 
 # 挂在 stock `extra_model_paths.yaml` 本来就找的位置，fork 里的路径一个都不用改。
 VOLUME_PATH = "/runpod-volume"
@@ -40,41 +52,88 @@ COMFY_START_TIMEOUT_S = 180
 
 app = modal.App(APP_NAME)
 volume = modal.Volume.from_name(VOLUME_NAME, create_if_missing=True)
+job_states = modal.Dict.from_name(JOB_STATE_DICT_NAME, create_if_missing=True)
 secret = modal.Secret.from_name(SECRET_NAME)
 token_secret = modal.Secret.from_name(TOKEN_SECRET_NAME)
 
-# Modal Volume 没有硬配额（1 TiB 内免费）；fork 的 LRU 按这个数清缓存。
-main_image = modal.Image.from_registry(MAIN_IMAGE).env(
-    {"RUNNER_VOLUME_QUOTA_BYTES": "300000000000"}
+comfy_base_image = (
+    modal.Image.from_registry(COMFYUI_BASE_IMAGE)
+    .run_commands(
+        f"git -C /comfyui fetch --depth 1 origin {COMFYUI_COMMIT} "
+        f"&& git -C /comfyui checkout --detach {COMFYUI_COMMIT} "
+        "&& grep -vE '^(torch|torchvision|torchaudio)([<>=!~ ]|$)' /comfyui/requirements.txt > /tmp/comfy-reqs.txt "
+        '&& uv pip install --python "$(which python)" -r /tmp/comfy-reqs.txt '
+        "&& rm -f /tmp/comfy-reqs.txt",
+        "mv /handler.py /handler_base.py "
+        "&& grep -q -- '--disable-metadata' /start.sh "
+        "&& sed -i 's/ --disable-metadata//g' /start.sh "
+        "&& ! grep -q -- '--disable-metadata' /start.sh",
+    )
+    .add_local_file(str(FORK_DIR / "rp_handler.py"), "/handler.py", copy=True)
+    .add_local_file(str(FORK_DIR / "runner_payload.py"), "/runner_payload.py", copy=True)
+    .add_local_file(str(FORK_DIR / "comfy_models.py"), "/comfy_models.py", copy=True)
+    .add_local_file(str(FORK_DIR / "cache_policy.py"), "/cache_policy.py", copy=True)
+    .add_local_file(str(FORK_DIR / "cache_manifest.py"), "/cache_manifest.py", copy=True)
+    .add_local_file(
+        str(FORK_DIR / "model_evidence.py"),
+        "/comfyui/custom_nodes/pixelvault_model_evidence/__init__.py",
+        copy=True,
+    )
+    .run_commands("cd /comfyui && timeout 300 python main.py --quick-test-for-ci --cpu")
 )
-# Turbo（owner 11-02 换上）：8 步出图。ghcr 评估镜像里只烤了原版 UNet，Turbo 的 int8 UNet
-# 在 Modal 构建时补一层（钉 HF revision + sha256），Worker 侧工作流见
-# workers/execution/src/providers/runner/qwen-workflow-builder.ts。编码器与 VAE 与原版共用。
-QWEN_TURBO_REVISION = "aacf31a6d48e707f352ecba714cee0680da3479b"
-QWEN_TURBO_FILE = "qwen_image_2.1_turbo_int8_convrot.safetensors"
-QWEN_TURBO_SHA256 = "8144a0182964aa8403ad6dbc011db837304167d235161b9aabaa8532e967314c"
+
+# Modal Volume 没有硬配额（1 TiB 内免费）；fork 的 LRU 按这个数清缓存。
+main_image = comfy_base_image.env({"RUNNER_VOLUME_QUOTA_BYTES": "300000000000"})
+# Turbo（owner 11-02 换上）：8 步出图。基于同一套 ComfyUI v0.46.0 底座只下载 Turbo 实际使用的
+# 3 份权重（省掉已淘汰原版 7.25 GB UNet，全部钉 HF revision + sha256），Worker 侧工作流见
+# workers/execution/src/providers/runner/qwen-workflow-builder.ts。
+QWEN_HF_REPO = "https://huggingface.co/Comfy-Org/Qwen-Image-2.1"
+QWEN_TURBO_ASSETS = (
+    (
+        "aacf31a6d48e707f352ecba714cee0680da3479b",
+        "diffusion_models/qwen_image_2.1_turbo_int8_convrot.safetensors",
+        "8144a0182964aa8403ad6dbc011db837304167d235161b9aabaa8532e967314c",
+    ),
+    (
+        "ace0edeb3791a594ddfa36ed5f41a178a394e921",
+        "text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+        "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f",
+    ),
+    (
+        "ace0edeb3791a594ddfa36ed5f41a178a394e921",
+        "vae/qwen_image_2.1_vae_bf16.safetensors",
+        "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9",
+    ),
+)
+QWEN_LICENSE_URL = (
+    "https://raw.githubusercontent.com/QwenLM/Qwen-Image-2.1/"
+    "fb7ae1d1f9611cd91524d03c53c5246b36ac8577/LICENSE"
+)
 
 
-def _fetch_qwen_turbo():
-    """Modal 构建层：下载 Turbo UNet 并校验 sha256（基础镜像不保证有 curl）。"""
+def _fetch_qwen_turbo_assets():
+    """Modal 构建层：下载 Qwen 2.1 Turbo 所需权重并校验 sha256（基础镜像不保证有 curl）。"""
     import hashlib
+    from pathlib import Path
     import urllib.request
 
-    target = f"/comfyui/models/diffusion_models/{QWEN_TURBO_FILE}"
-    url = (
-        "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/"
-        f"{QWEN_TURBO_REVISION}/diffusion_models/{QWEN_TURBO_FILE}"
-    )
-    digest = hashlib.sha256()
-    with urllib.request.urlopen(url, timeout=120) as response, open(target, "wb") as out:
-        while chunk := response.read(8 * 1024 * 1024):
-            out.write(chunk)
-            digest.update(chunk)
-    if digest.hexdigest() != QWEN_TURBO_SHA256:
-        raise ValueError(f"Qwen Turbo checksum mismatch: {digest.hexdigest()}")
+    root = Path("/comfyui/models")
+    for revision, rel_path, expected_sha256 in QWEN_TURBO_ASSETS:
+        target = root / rel_path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        url = f"{QWEN_HF_REPO}/resolve/{revision}/{rel_path}"
+        digest = hashlib.sha256()
+        with urllib.request.urlopen(url, timeout=180) as response, target.open("wb") as out:
+            while chunk := response.read(8 * 1024 * 1024):
+                out.write(chunk)
+                digest.update(chunk)
+        if digest.hexdigest() != expected_sha256:
+            raise ValueError(f"Qwen asset checksum mismatch ({rel_path}): {digest.hexdigest()}")
+    with urllib.request.urlopen(QWEN_LICENSE_URL, timeout=60) as response:
+        (root / "Qwen-Image-2.1-LICENSE.txt").write_bytes(response.read())
 
 
-qwen_image = modal.Image.from_registry(QWEN_IMAGE).run_function(_fetch_qwen_turbo)
+qwen_image = comfy_base_image.run_function(_fetch_qwen_turbo_assets)
 web_image = modal.Image.debian_slim().pip_install("fastapi[standard]")
 
 # PixAI Tagger v1.0（Apache-2.0）：认图出 Danbooru 标签，style 一类多为画师。权重 1.9 GB
@@ -157,25 +216,55 @@ def _start_comfy():
     return handler.handler
 
 
-def _run(fork_handler, job_input: dict) -> dict:
+def _set_job_state(call_id: str | None, status: str, phase: str | None = None) -> None:
+    if not call_id:
+        return
     try:
+        payload = {"status": status, "updatedAt": time.time()}
+        if phase:
+            payload["phase"] = phase
+        job_states[call_id] = payload
+    except Exception as error:
+        print(f"[runner-modal] job state update skipped ({status}/{phase}): {error}", flush=True)
+
+
+def _clear_job_state(call_id: str | None) -> None:
+    if not call_id:
+        return
+    try:
+        job_states.pop(call_id, None)
+    except Exception:
+        pass
+
+
+def _run(fork_handler, job_input: dict) -> dict:
+    call_id = modal.current_function_call_id()
+    _set_job_state(call_id, "IN_PROGRESS", "starting")
+    try:
+        # 每次跑之前刷新网络卷：热容器也能立即看见别的容器刚缓存的底模 / 配件 / LoRA。
+        volume.reload()
         return fork_handler(
-            {"id": modal.current_function_call_id(), "input": job_input}
+            {"id": call_id, "input": job_input},
+            progress_callback=lambda phase: _set_job_state(call_id, "IN_PROGRESS", phase),
         )
     except Exception as error:
         # web 容器没装 fork 的依赖（requests 等），反序列化不了原异常类型，会把原话吞掉；
         # 转成内置 RuntimeError 带回原话。
         raise RuntimeError(f"{type(error).__name__}: {error}") from None
     finally:
-        # 新下的底模 / LoRA 要提交，别的容器下次启动才看得见。
-        # ⚠ 同时开着的另一台看不见，会自己再下一次——慢但不会错。
-        volume.commit()
+        # 新下的底模 / LoRA 要提交，别的容器下次启动或 reload 才看得见。
+        try:
+            volume.commit()
+        finally:
+            _clear_job_state(call_id)
 
 
 common = dict(
     volumes={VOLUME_PATH: volume},
     secrets=[secret],
     timeout=600,  # 与 RunPod 端点的 Execution Timeout 一致
+    enable_memory_snapshot=True,
+    experimental_options={"enable_gpu_snapshot": True},
 )
 
 
@@ -187,9 +276,13 @@ common = dict(
     **common,
 )
 class MainRunner:
-    @modal.enter()
+    @modal.enter(snap=True)
     def start(self):
         self.handler = _start_comfy()
+
+    @modal.enter(snap=False)
+    def after_restore(self):
+        volume.reload()
 
     @modal.method()
     def run(self, job_input: dict) -> dict:
@@ -204,9 +297,13 @@ class MainRunner:
     **common,
 )
 class QwenRunner:
-    @modal.enter()
+    @modal.enter(snap=True)
     def start(self):
         self.handler = _start_comfy()
+
+    @modal.enter(snap=False)
+    def after_restore(self):
+        volume.reload()
 
     @modal.method()
     def run(self, job_input: dict) -> dict:
@@ -357,6 +454,8 @@ def api():
             raise HTTPException(status_code=400, detail="input must be an object")
         runner = QwenRunner() if body.get("target") == "qwen" else MainRunner()
         call = await runner.run.spawn.aio(job_input)
+        # 故意不在 /run 写 IN_QUEUE：避免热容器先写 IN_PROGRESS 后被 /run 竞态覆盖。
+        # /status 在 job_states 未命中且任务未完成时默认回报 IN_QUEUE。
         return {"id": call.object_id}
 
     @web.get("/status/{call_id}")
@@ -366,7 +465,19 @@ def api():
         try:
             output = await call.get.aio(timeout=0)
         except TimeoutError:
-            return {"status": "IN_PROGRESS"}
+            state = None
+            try:
+                state = await job_states.get.aio(call_id)
+            except Exception:
+                state = None
+            if isinstance(state, dict) and state.get("status") == "IN_PROGRESS":
+                phase = state.get("phase")
+                return (
+                    {"status": "IN_PROGRESS", "phase": phase}
+                    if isinstance(phase, str) and phase
+                    else {"status": "IN_PROGRESS"}
+                )
+            return {"status": "IN_QUEUE"}
         except Exception as error:  # 远端抛的错原样带回，Worker 按原话归类
             return {"status": "FAILED", "error": str(error)[:500]}
         return {"status": "COMPLETED", "output": output}
@@ -386,6 +497,10 @@ def api():
     async def cancel(call_id: str, authorization: str | None = Header(default=None)):
         check(authorization)
         await modal.FunctionCall.from_id(call_id).cancel.aio()
+        try:
+            await job_states.pop.aio(call_id, None)
+        except Exception:
+            pass
         return {"ok": True}
 
     return web

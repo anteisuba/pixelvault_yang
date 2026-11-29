@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { RUNNER_NATIVE_DIMENSIONS } from '../../../../../src/constants/runner-dimensions'
-import type { WorkerImageRunContext } from '../../index'
+import type { ExecutionEnv, WorkerImageRunContext } from '../../index'
 import {
   getRunnerCheckpointSpec,
   getRunnerDimensions,
+  getRunnerLoraSpecs,
+  pollAndPersistRunnerImageJob,
   readRunnerClipSkip,
 } from './image'
 
@@ -21,11 +23,34 @@ describe('getRunnerDimensions (default per aspect ratio)', () => {
   })
 
   it('reads the same table the LoRA workbench preview reads, for every architecture', () => {
-    for (const architecture of ['sdxl', 'anima', 'zimage', 'krea2'] as const) {
+    for (const architecture of [
+      'sdxl',
+      'anima',
+      'zimage',
+      'krea2',
+      'moss',
+    ] as const) {
       for (const [ratio, size] of Object.entries(RUNNER_NATIVE_DIMENSIONS)) {
         expect(getRunnerDimensions({}, ratio, architecture)).toEqual(size)
       }
     }
+  })
+
+  it('enforces multiples of 16 for MOSS Image (FLUX.2 16x VAE)', () => {
+    expect(
+      getRunnerDimensions(
+        { runnerWidth: 1024, runnerHeight: 1280 },
+        '1:1',
+        'moss',
+      ),
+    ).toEqual({ width: 1024, height: 1280 })
+    expect(() =>
+      getRunnerDimensions(
+        { runnerWidth: 1032, runnerHeight: 1024 },
+        '1:1',
+        'moss',
+      ),
+    ).toThrow(/multiples of 16/i)
   })
 
   it('still honours exact dimensions', () => {
@@ -84,5 +109,128 @@ describe('getRunnerCheckpointSpec', () => {
     expect(
       getRunnerCheckpointSpec(contextWith({ ...base, predictionType: 'edm' })),
     ).not.toHaveProperty('predictionType')
+  })
+})
+
+describe('getRunnerLoraSpecs', () => {
+  it('preserves direct source, sha256, and r2CachePutUrl for Modal offload', () => {
+    const sha = 'ab'.repeat(32)
+    const context = {
+      providerInput: {
+        advancedParams: {
+          runnerLoras: [
+            {
+              filename: 'civitai-42.safetensors',
+              downloadUrl: 'https://civitai.com/api/download/models/42',
+              scale: 0.8,
+              source: 'civitai',
+              sha256: sha.toUpperCase(),
+              r2CachePutUrl: 'https://r2.test/put/civitai-42',
+            },
+          ],
+        },
+      },
+    } as unknown as WorkerImageRunContext
+    expect(getRunnerLoraSpecs(context)).toEqual([
+      {
+        filename: 'civitai-42.safetensors',
+        downloadUrl: 'https://civitai.com/api/download/models/42',
+        scale: 0.8,
+        source: 'civitai',
+        sha256: sha,
+        r2CachePutUrl: 'https://r2.test/put/civitai-42',
+      },
+    ])
+  })
+})
+
+describe('pollAndPersistRunnerImageJob (direct R2 upload)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('verifies R2 head without touching image bytes when Modal reports uploaded=true', async () => {
+    const evidence = {
+      version: 1,
+      evidence: 'loader-output',
+      imageSha256: 'c'.repeat(64),
+      models: [
+        {
+          kind: 'diffusion_model',
+          filename: 'moss_image_sft_bf16.safetensors',
+          sha256: 'd'.repeat(64),
+          sizeBytes: 10_000,
+        },
+      ],
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({
+          status: 'COMPLETED',
+          output: {
+            uploaded: true,
+            width: 1024,
+            height: 1024,
+            contentType: 'image/png',
+            runnerExecution: evidence,
+          },
+        }),
+      ),
+    )
+    const head = vi.fn(async () => ({ size: 512_000 }))
+    const put = vi.fn()
+    const env = {
+      RUNNER_MODAL_URL: 'https://modal.test',
+      RUNNER_MODAL_TOKEN: 'tok',
+      R2_PUBLIC_URL: 'https://cdn.test',
+      GENERATION_BUCKET: { head, put },
+    } as unknown as ExecutionEnv
+
+    const result = await pollAndPersistRunnerImageJob(
+      'fc-123',
+      env,
+      'image/u1/out.png',
+      false,
+    )
+
+    expect(head).toHaveBeenCalledWith('image/u1/out.png')
+    expect(put).not.toHaveBeenCalled()
+    expect(result).toEqual({
+      status: 'COMPLETED',
+      artifactUrl: 'https://cdn.test/image/u1/out.png',
+      imageR2Key: 'image/u1/out.png',
+      mimeType: 'image/png',
+      width: 1024,
+      height: 1024,
+      runnerExecution: evidence,
+    })
+  })
+
+  it('throws if Modal claims uploaded=true but the R2 object is missing', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({
+          status: 'COMPLETED',
+          output: { uploaded: true, width: 1024, height: 1024 },
+        }),
+      ),
+    )
+    const env = {
+      RUNNER_MODAL_URL: 'https://modal.test',
+      RUNNER_MODAL_TOKEN: 'tok',
+      R2_PUBLIC_URL: 'https://cdn.test',
+      GENERATION_BUCKET: { head: vi.fn(async () => null) },
+    } as unknown as ExecutionEnv
+
+    await expect(
+      pollAndPersistRunnerImageJob(
+        'fc-missing',
+        env,
+        'image/u1/missing.png',
+        false,
+      ),
+    ).rejects.toThrow(/missing in R2/i)
   })
 })

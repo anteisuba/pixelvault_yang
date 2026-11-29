@@ -11,11 +11,11 @@ import {
 } from './lora'
 
 describe('MOSS Image & Krea 2 Turbo family mapping', () => {
-  it('maps MOSS Image across Civitai, HF, and family slug as external', () => {
+  it('maps MOSS Image across Civitai, HF, and family slug as native', () => {
     expect(civitaiBaseModelToFamilySlug('MOSS Image')).toBe('moss-image')
     expect(familySlugToCivitaiBaseModel('moss-image')).toBe('MOSS Image')
     expect(familySlugToHuggingFaceFamily('moss-image')).toBe('moss-image')
-    expect(isCivitaiBaseModelGeneratable('MOSS Image')).toBe(false)
+    expect(isCivitaiBaseModelGeneratable('MOSS Image')).toBe(true)
   })
 
   it('treats Krea 2 Turbo as native alongside Krea 2', () => {

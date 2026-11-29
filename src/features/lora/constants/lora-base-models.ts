@@ -29,6 +29,8 @@ export const LORA_BASE_FAMILIES = [
   'z-image',
   // Krea 2（Civitai baseModel 精确为 "Krea 2"）——from-scratch DiT，与 Flux.1 Krea 无关。
   'krea2',
+  // MOSS Image（OpenMOSS 5B DiT，Qwen3.5-9B + FLUX.2 VAE，Apache-2.0）。
+  'moss-image',
 ] as const
 export type LoraBaseFamily = (typeof LORA_BASE_FAMILIES)[number]
 
@@ -242,6 +244,18 @@ export const LORA_BASE_MODELS: readonly LoraBaseModel[] = [
     // 会让绝大多数配方标红。
     loraStackWeightBudget: 4.0,
   },
+  {
+    id: 'moss-image-sft-runner',
+    displayName: 'MOSS Image SFT',
+    family: 'moss-image',
+    available: runnerAvailable(AI_MODELS.MOSS_IMAGE_SFT_RUNNER),
+    providerModelId: AI_MODELS.MOSS_IMAGE_SFT_RUNNER,
+    runnerCheckpointId: 'mossImageSft_bf16',
+    recipeCheckpointMode: 'fixed',
+    recommended: true,
+    coverImage: '/homepage/production/models/image/moss-image-sft-runner.webp',
+    distilled: false,
+  },
 ]
 
 /**
@@ -301,6 +315,9 @@ export function normalizeToLoraBaseFamily(raw: string): LoraBaseFamily | null {
   // 'Flux.1 Krea' 是 Flux.1 dev 的同架构变体，仍归下面的 flux。
   const compact = s.replace(/[\s_-]/g, '')
   if (compact === 'krea2' || compact === 'krea2turbo') return 'krea2'
+  if (compact === 'mossimage' || compact.startsWith('mossimage')) {
+    return 'moss-image'
+  }
   if (s.includes('anima')) return 'anima'
   if (s.includes('flux')) return 'flux'
   if (
@@ -367,6 +384,7 @@ export const LORA_BASE_DIT_FAMILIES: readonly LoraBaseFamily[] = [
   'anima-dit',
   'z-image',
   'krea2',
+  'moss-image',
 ]
 
 export type LoraBaseArchitectureGroup = 'sdxl' | 'dit'

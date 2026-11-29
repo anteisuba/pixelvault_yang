@@ -230,6 +230,10 @@ type CallbackKind = (typeof CALLBACK_KINDS)[number]
 type WorkerWorkflowId = (typeof QUEUE_WORKFLOW_IDS)[number]
 
 interface R2Bucket {
+  head(key: string): Promise<{
+    size: number
+    httpMetadata?: { contentType?: string }
+  } | null>
   get(key: string): Promise<{
     body: ReadableStream<Uint8Array>
     size: number

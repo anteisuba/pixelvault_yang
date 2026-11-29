@@ -682,6 +682,13 @@ export const MODEL_STRENGTHS: Partial<Record<AI_MODELS, ModelStrength>> = {
     enhanceHint:
       'Krea 2 Turbo (12B DiT, step-distilled, Qwen3-VL text encoder) on the Comfy runner. Write a long natural-language description in full sentences: name the style or medium first, then the subject, pose and expression, clothing, setting, light and color, and camera framing; English. No tag wall, no quality or score prefix, no parenthesis weighting. It samples at CFG 1, where the negative prompt has no effect: do not propose negatives unless the creator raises CFG above 1.',
   },
+  [AI_MODELS.MOSS_IMAGE_SFT_RUNNER]: {
+    bestFor: ['illustration', 'photorealistic', 'text', 'general'],
+    promptStyle: 'natural-language',
+    negativePrompt: 'supported',
+    enhanceHint:
+      'MOSS Image SFT (OpenMOSS 5B single-stream DiT, Qwen3.5-9B text encoder, FLUX.2 VAE, Apache-2.0) on the Comfy runner. Write detailed natural-language sentences in English or Chinese describing subject, style, composition, lighting, and any exact quoted text to render. Avoid Danbooru tag walls, score_N prefixes, or parenthesis weights. Samples at 25 steps (er_sde + simple, CFG 2.5), so negative prompts are active.',
+  },
   [AI_MODELS.Z_IMAGE_TURBO_RUNNER]: {
     bestFor: ['photorealistic', 'general', 'illustration', 'text-in-image'],
     promptStyle: 'natural-language',

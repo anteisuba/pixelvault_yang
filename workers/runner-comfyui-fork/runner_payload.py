@@ -94,12 +94,45 @@ def normalize_workflow_seeds(job):
     return job
 
 
-def attach_model_evidence(output, workflow):
-    """Read evidence produced by loaders from the returned artifact, never the request."""
-    if not any(node.get("class_type") == "PixelVaultSaveImage" for node in (workflow or {}).values() if isinstance(node, dict)):
-        return output
+def parse_output_upload_spec(spec):
+    """Validate optional `input.output_upload` for direct Modal -> R2 PUT.
+
+    When provided, Modal uploads the rendered PNG straight to R2 via presigned PUT
+    and returns lightweight metadata (~1 KB JSON) instead of megabytes of base64
+    through the 128 MB Cloudflare Execution Worker.
+    """
+    if not spec:
+        return None
+    if not isinstance(spec, dict):
+        raise ValueError("output_upload must be an object")
+    url = spec.get("url")
+    if not url or not isinstance(url, str):
+        raise ValueError("Missing upload url in output_upload")
+    if not url.lower().startswith("https://"):
+        raise ValueError("output_upload url must be https")
+    content_type = (
+        "image/png"
+        if "content_type" not in spec or spec["content_type"] is None
+        else spec["content_type"]
+    )
+    if not isinstance(content_type, str) or not content_type.strip():
+        raise ValueError("output_upload content_type must be a non-empty string")
+    cache_control = spec.get("cache_control")
+    if cache_control is not None and (
+        not isinstance(cache_control, str) or not cache_control.strip()
+    ):
+        raise ValueError("output_upload cache_control must be a non-empty string")
+    return {
+        "url": url,
+        "content_type": content_type.strip(),
+        "cache_control": cache_control.strip() if cache_control else None,
+    }
+
+
+def extract_primary_image_payload(output, workflow):
+    """Decode the primary output image bytes, dimensions, and verified loader evidence."""
     if not isinstance(output, dict) or output.get("error"):
-        return output
+        return None
     import base64
     import hashlib
     import io
@@ -108,10 +141,48 @@ def attach_model_evidence(output, workflow):
 
     images = output.get("images") or []
     if not images:
-        raise ValueError("Runner output has no image carrying model evidence")
-    raw = base64.b64decode(images[0]["data"], validate=True)
+        raise ValueError("Runner output has no image data")
+    first = images[0]
+    if not isinstance(first, dict) or not isinstance(first.get("data"), str):
+        raise ValueError("Runner output image is missing base64 data")
+    raw = base64.b64decode(first["data"], validate=True)
+    requires_evidence = any(
+        node.get("class_type") == "PixelVaultSaveImage"
+        for node in (workflow or {}).values()
+        if isinstance(node, dict)
+    )
     with Image.open(io.BytesIO(raw)) as image:
-        evidence = json.loads(image.info["pixelvaultExecution"])
-    if evidence.get("version") != 1 or evidence.get("evidence") != "loader-output" or not evidence.get("models"):
-        raise ValueError("Invalid model load evidence")
-    return {**output, "runnerExecution": {**evidence, "imageSha256": hashlib.sha256(raw).hexdigest()}}
+        width, height = image.size
+        runner_execution = None
+        if requires_evidence:
+            evidence = json.loads(image.info["pixelvaultExecution"])
+            if (
+                evidence.get("version") != 1
+                or evidence.get("evidence") != "loader-output"
+                or not evidence.get("models")
+            ):
+                raise ValueError("Invalid model load evidence")
+            runner_execution = {
+                **evidence,
+                "imageSha256": hashlib.sha256(raw).hexdigest(),
+            }
+    return {
+        "raw": raw,
+        "width": width,
+        "height": height,
+        "runnerExecution": runner_execution,
+    }
+
+
+def attach_model_evidence(output, workflow):
+    """Read evidence produced by loaders from the returned artifact, never the request."""
+    if not any(
+        node.get("class_type") == "PixelVaultSaveImage"
+        for node in (workflow or {}).values()
+        if isinstance(node, dict)
+    ):
+        return output
+    if not isinstance(output, dict) or output.get("error"):
+        return output
+    extracted = extract_primary_image_payload(output, workflow)
+    return {**output, "runnerExecution": extracted["runnerExecution"]}

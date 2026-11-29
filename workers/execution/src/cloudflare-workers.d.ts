@@ -16,6 +16,7 @@ interface R2Object {
 }
 
 interface R2Bucket {
+  head(key: string): Promise<R2Object | null>
   put(
     key: string,
     value: ArrayBuffer | ArrayBufferView | ReadableStream | string | null,

@@ -21,13 +21,17 @@ export function StudioTemplatesChip({
   open,
   onToggle,
   disabled,
+  variant = 'default',
 }: {
   open: boolean
   onToggle: () => void
   disabled?: boolean
+  /** `micro` = 无框小图标键，用于 LoRA 左侧栏输入区底边浮条。 */
+  variant?: 'default' | 'micro'
 }) {
   const t = useTranslations('PromptLibrary')
   const chip = useStudioChipClasses()
+  const isMicro = variant === 'micro'
   return (
     <Toolbar.Button
       type="button"
@@ -38,13 +42,20 @@ export function StudioTemplatesChip({
       aria-controls={open ? STUDIO_TEMPLATES_PANEL_ID : undefined}
       onClick={onToggle}
       className={
-        chip.look === 'outline'
-          ? cn(chip.trigger, chip.compact, open && chip.open)
-          : cn(studioColumnChipClass, open && studioColumnChipOpenClass)
+        isMicro
+          ? cn(
+              'touch-target relative inline-flex size-6.5 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast ease-standard hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45',
+              open && 'bg-fill-strong text-foreground',
+            )
+          : chip.look === 'outline'
+            ? cn(chip.trigger, chip.compact, open && chip.open)
+            : cn(studioColumnChipClass, open && studioColumnChipOpenClass)
       }
     >
-      <FileText className="size-4" aria-hidden />
-      <span className={chip.compactLabel}>{t('templatePicker')}</span>
+      <FileText className={isMicro ? 'size-3.5' : 'size-4'} aria-hidden />
+      <span className={isMicro ? 'sr-only' : chip.compactLabel}>
+        {t('templatePicker')}
+      </span>
     </Toolbar.Button>
   )
 }

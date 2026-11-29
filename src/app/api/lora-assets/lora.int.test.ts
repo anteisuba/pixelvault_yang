@@ -56,6 +56,29 @@ vi.mock('@/services/storage/r2', async (importOriginal) => {
       if (!object) throw new Error(`R2 object not found: ${key}`)
       return { buffer: object }
     }),
+    getR2ObjectMetadata: vi.fn(async ({ key }: { key: string }) => {
+      const object = bucket.objects.get(key)
+      if (!object) throw new Error(`R2 object not found: ${key}`)
+      return {
+        sizeBytes: object.byteLength,
+        mimeType: 'application/octet-stream',
+      }
+    }),
+    getR2ObjectRange: vi.fn(
+      async ({
+        key,
+        startByte,
+        endByteInclusive,
+      }: {
+        key: string
+        startByte: number
+        endByteInclusive: number
+      }) => {
+        const object = bucket.objects.get(key)
+        if (!object) throw new Error(`R2 object not found: ${key}`)
+        return { buffer: object.subarray(startByte, endByteInclusive + 1) }
+      },
+    ),
     deleteFromR2: vi.fn(async (key: string) => {
       bucket.objects.delete(key)
     }),
@@ -87,6 +110,8 @@ import { GET as RESOLVE } from '@/app/api/lora-assets/civitai/resolve/route'
 import { GET as SOURCE } from '@/app/api/lora-assets/civitai/source/route'
 import { GET as SEARCH_HF } from '@/app/api/lora-assets/huggingface/route'
 import { GET as HF_SHOWCASE } from '@/app/api/lora-assets/huggingface/showcase/route'
+import { POST as LOCAL_LORA_UPLOAD } from '@/app/api/lora-assets/upload/route'
+import { POST as LOCAL_LORA_UPLOAD_COMPLETE } from '@/app/api/lora-assets/upload/complete/route'
 import { POST as TRAINING_UPLOAD } from '@/app/api/lora-training/uploads/route'
 import { POST as TRAINING_COMPLETE } from '@/app/api/lora-training/uploads/complete/route'
 import { GET as CRONS } from '@/app/api/health/crons/route'
@@ -762,5 +787,114 @@ describe('GET /api/health/crons（假 Redis + 假索引）', () => {
   it('心跳存储连不上：503', async () => {
     redisStore.down = true
     expect((await request(HEALTH_TOKEN)).status).toBe(503)
+  })
+})
+
+describe('本地 .safetensors LoRA 直传（/api/lora-assets/upload + /complete）', () => {
+  function buildSafetensors(payloadBytes = 32): Buffer {
+    const header = Buffer.from(
+      JSON.stringify({
+        __metadata__: { 'modelspec.title': 'Local Anima' },
+        'diffusion_model.blocks.0.lora_A.weight': {
+          dtype: 'BF16',
+          shape: [16, 16],
+          data_offsets: [0, payloadBytes],
+        },
+      }),
+      'utf8',
+    )
+    const prefix = Buffer.alloc(8)
+    prefix.writeUInt32LE(header.byteLength, 0)
+    prefix.writeUInt32LE(0, 4)
+    return Buffer.concat([prefix, header, Buffer.alloc(payloadBytes)])
+  }
+
+  it('两步直传：校验 SafeTensors 头并落库成自训本地资产，坏文件与越权均拒绝并清理', async () => {
+    mockAuthenticated(me.clerkId)
+
+    // 非 .safetensors 直接在 Stage 1 被拒
+    const badExt = await LOCAL_LORA_UPLOAD(
+      createPOST('/api/lora-assets/upload', {
+        filename: 'checkpoint.ckpt',
+        sizeBytes: 1024,
+      }),
+    )
+    expect(badExt.status).toBe(400)
+
+    const validBytes = buildSafetensors(32)
+    const prepRes = await LOCAL_LORA_UPLOAD(
+      createPOST('/api/lora-assets/upload', {
+        filename: 'my_anima_style.safetensors',
+        sizeBytes: validBytes.byteLength,
+      }),
+    )
+    expect(prepRes.status).toBe(200)
+    const prep = await parseJSON<{
+      data: { storageKey: string; uploadUrl: string }
+    }>(prepRes)
+    expect(prep.data.storageKey).toMatch(
+      new RegExp(`^lora-weights/${me.id}/.*\\.safetensors$`),
+    )
+
+    bucket.objects.set(prep.data.storageKey, validBytes)
+    const doneRes = await LOCAL_LORA_UPLOAD_COMPLETE(
+      createPOST('/api/lora-assets/upload/complete', {
+        storageKey: prep.data.storageKey,
+        sizeBytes: validBytes.byteLength,
+        name: 'My Local Anima',
+        baseModelFamily: 'anima-dit',
+        triggerWord: 'local_trigger',
+        type: 'style',
+      }),
+    )
+    expect(doneRes.status).toBe(200)
+    const created = await parseJSON<{
+      data: {
+        id: string
+        source: string
+        provider: string
+        baseModelFamily: string
+        loraUrl: string
+      }
+    }>(doneRes)
+    expect(created.data).toMatchObject({
+      source: 'trained',
+      provider: 'local',
+      baseModelFamily: 'Anima',
+    })
+    const dbRow = await db.loraAsset.findUnique({
+      where: { id: created.data.id },
+    })
+    expect(dbRow?.storageKey).toBe(prep.data.storageKey)
+
+    // 假文件（PNG 冒充 .safetensors）：拒收并删除 R2 对象
+    const fakeKey = `lora-weights/${me.id}/fake-upload.safetensors`
+    const pngBytes = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0,
+    ])
+    bucket.objects.set(fakeKey, pngBytes)
+    const badDone = await LOCAL_LORA_UPLOAD_COMPLETE(
+      createPOST('/api/lora-assets/upload/complete', {
+        storageKey: fakeKey,
+        sizeBytes: pngBytes.byteLength,
+        name: 'Spoofed',
+        baseModelFamily: 'Anima',
+        triggerWord: '',
+      }),
+    )
+    expect(badDone.status).toBe(400)
+    expect(bucket.objects.has(fakeKey)).toBe(false)
+
+    // 越权认领他人 key：403
+    const crossRes = await LOCAL_LORA_UPLOAD_COMPLETE(
+      createPOST('/api/lora-assets/upload/complete', {
+        storageKey: `lora-weights/${other.id}/x.safetensors`,
+        sizeBytes: validBytes.byteLength,
+        name: 'Stolen',
+        baseModelFamily: 'Anima',
+        triggerWord: '',
+      }),
+    )
+    expect(crossRes.status).toBe(403)
   })
 })

@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/select'
 import { Slider } from '@/components/ui/slider'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
+import { useStudioChipClasses } from '@/components/ui/chip'
 import {
   studioToolPopoverBaseClass,
   useStudioChipPopoverMotion,
@@ -59,6 +60,8 @@ interface LoraParamsChipProps {
    * chip 直接写它，滑杆也从它起。缺省 = 通用默认，chip 写「默认参数」。
    */
   defaults?: { sampler: string; steps: number; cfg?: number } | null
+  /** `micro` = 输入框底边浮条里的无框紧凑小字触发器。 */
+  variant?: 'default' | 'micro'
   disabled?: boolean
 }
 
@@ -89,9 +92,11 @@ export function LoraParamsChip({
   error,
   customCount,
   defaults = null,
+  variant = 'default',
   disabled = false,
 }: LoraParamsChipProps) {
   const t = useTranslations('LoraWorkbench')
+  const chip = useStudioChipClasses()
   const [open, setOpen] = useState(false)
   const motion = useStudioChipPopoverMotion({
     side: 'top',
@@ -222,22 +227,35 @@ export function LoraParamsChip({
           type="button"
           disabled={disabled}
           aria-label={`${t('generate.advanced.title')} · ${summary}`}
-          className={cn(
-            'touch-target-y inline-flex h-8 min-w-0 items-center justify-center rounded-full text-2sm transition-[background-color,color,box-shadow] duration-fast ease-standard',
-            'max-md:size-8 max-md:shrink-0 max-md:px-0 md:max-w-56 md:gap-1.5 md:px-3',
-            'focus-visible:outline-none focus-visible:shadow-focus',
-            'disabled:pointer-events-none disabled:opacity-45',
-            error
-              ? 'bg-status-risk-surface text-status-risk'
-              : open
-                ? 'bg-fill-strong text-foreground'
-                : 'bg-muted text-foreground hover:tint-hover',
-          )}
+          className={
+            variant === 'micro'
+              ? cn(
+                  'touch-target-y relative inline-flex h-6.5 min-w-0 max-w-44 items-center gap-1 rounded-md px-1.5 text-2xs text-foreground/80 transition-colors duration-fast ease-standard hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45',
+                  error
+                    ? 'bg-status-risk-surface text-status-risk hover:bg-status-risk-surface hover:text-status-risk'
+                    : open
+                      ? 'bg-fill-strong text-foreground'
+                      : customCount > 0
+                        ? 'text-foreground'
+                        : undefined,
+                )
+              : cn(
+                  chip.trigger,
+                  'touch-target-y min-w-0 justify-center max-md:size-8 max-md:shrink-0 max-md:px-0 md:max-w-56',
+                  error
+                    ? 'bg-status-risk-surface text-status-risk hover:bg-status-risk-surface hover:text-status-risk'
+                    : open
+                      ? chip.open
+                      : customCount > 0
+                        ? chip.set
+                        : undefined,
+                )
+          }
         >
           <SlidersHorizontal
             aria-hidden
             className={cn(
-              'size-3.75 shrink-0',
+              variant === 'micro' ? 'size-3 shrink-0' : 'size-3.75 shrink-0',
               error
                 ? 'text-status-risk'
                 : customCount > 0
@@ -245,13 +263,18 @@ export function LoraParamsChip({
                   : 'text-muted-foreground',
             )}
           />
-          {customCount > 0 && !error ? (
+          {variant !== 'micro' && customCount > 0 && !error ? (
             <span
               aria-hidden
               className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-foreground md:hidden"
             />
           ) : null}
-          <span className="hidden min-w-0 flex-1 truncate text-left md:inline">
+          <span
+            className={cn(
+              'min-w-0 flex-1 truncate text-left',
+              variant === 'micro' ? 'inline' : 'hidden md:inline',
+            )}
+          >
             {summary}
           </span>
         </button>

@@ -38,7 +38,7 @@ def list_managed_files(lora_dir, checkpoint_dir, diffusion_dir=None):
     """Only files created by ANTEI's dynamic paths are evictable."""
     managed = []
     roots = [
-        (lora_dir, ("civitai-", "hf-")),
+        (lora_dir, ("civitai-", "hf-", "pv-lora-")),
         (checkpoint_dir, ("civitai-ckpt-",)),
     ]
     if diffusion_dir:

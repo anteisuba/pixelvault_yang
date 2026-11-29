@@ -27,10 +27,18 @@ import { cn } from '@/lib/utils'
 import type { PromptPolarity, PromptTagSearchResult } from '@/types/prompt-tags'
 
 interface PromptTagAutocompletePosition {
-  top: number
+  placement: 'bottom' | 'top'
+  top?: number
+  bottom?: number
   left: number
   width: number
+  maxHeight: number
 }
+
+const AUTOCOMPLETE_MAX_HEIGHT_PX = 160
+const AUTOCOMPLETE_MIN_HEIGHT_PX = 88
+const AUTOCOMPLETE_OFFSET_PX = 4
+const AUTOCOMPLETE_VIEWPORT_PADDING_PX = 12
 
 interface PromptTagAutocompleteProps {
   /** 已挂载的正文/负面 textarea——组件不渲染它，只挂监听 + 锚定浮层。 */
@@ -203,7 +211,39 @@ export function PromptTagAutocomplete({
       const textarea = textareaRef.current
       if (!textarea) return
       const rect = textarea.getBoundingClientRect()
-      setPosition({ top: rect.bottom, left: rect.left, width: rect.width })
+      const viewportHeight = window.innerHeight
+      const spaceBelow =
+        viewportHeight -
+        rect.bottom -
+        AUTOCOMPLETE_OFFSET_PX -
+        AUTOCOMPLETE_VIEWPORT_PADDING_PX
+      const spaceAbove =
+        rect.top - AUTOCOMPLETE_OFFSET_PX - AUTOCOMPLETE_VIEWPORT_PADDING_PX
+      const flipAbove =
+        spaceBelow < AUTOCOMPLETE_MAX_HEIGHT_PX && spaceAbove > spaceBelow
+      if (flipAbove) {
+        setPosition({
+          placement: 'top',
+          bottom: viewportHeight - rect.top + AUTOCOMPLETE_OFFSET_PX,
+          left: rect.left,
+          width: rect.width,
+          maxHeight: Math.min(
+            AUTOCOMPLETE_MAX_HEIGHT_PX,
+            Math.max(AUTOCOMPLETE_MIN_HEIGHT_PX, Math.floor(spaceAbove)),
+          ),
+        })
+      } else {
+        setPosition({
+          placement: 'bottom',
+          top: rect.bottom + AUTOCOMPLETE_OFFSET_PX,
+          left: rect.left,
+          width: rect.width,
+          maxHeight: Math.min(
+            AUTOCOMPLETE_MAX_HEIGHT_PX,
+            Math.max(AUTOCOMPLETE_MIN_HEIGHT_PX, Math.floor(spaceBelow)),
+          ),
+        })
+      }
     }
     updatePosition()
     window.addEventListener('scroll', updatePosition, true)
@@ -295,11 +335,19 @@ export function PromptTagAutocomplete({
   return createPortal(
     <div
       role="listbox"
+      data-placement={position.placement}
       aria-label={t('generate.autocompleteAriaLabel')}
-      style={{ top: position.top, left: position.left, width: position.width }}
+      style={{
+        ...(position.placement === 'top'
+          ? { bottom: position.bottom }
+          : { top: position.top }),
+        left: position.left,
+        width: position.width,
+        maxHeight: position.maxHeight,
+      }}
       // 标准浮层 token（bg-popover/border-border/text-muted-foreground）：
       // 有意脱离 .studio-composer 的纸面反相作用域，见文件头注释。
-      className="fixed z-30 mt-1 max-h-40 overflow-y-auto rounded-12 bg-popover p-1 text-2xs shadow-pop"
+      className="fixed z-30 overflow-y-auto rounded-12 bg-popover p-1 text-2xs shadow-pop"
     >
       {results.map((result, index) => {
         const tier = getPromptTagPopularityTier(result.tag.popularity)

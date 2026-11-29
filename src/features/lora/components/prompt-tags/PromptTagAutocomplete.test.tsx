@@ -247,4 +247,36 @@ describe('PromptTagAutocomplete', () => {
     fireEvent.blur(textarea)
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
   })
+
+  it('flips the listbox upward when space below the textarea is tight', async () => {
+    const originalInnerHeight = window.innerHeight
+    Object.defineProperty(window, 'innerHeight', {
+      configurable: true,
+      value: 800,
+    })
+    try {
+      render(<Harness />)
+      const textarea = getPromptTextarea()
+      vi.spyOn(textarea, 'getBoundingClientRect').mockReturnValue({
+        top: 700,
+        bottom: 760,
+        left: 20,
+        right: 420,
+        width: 400,
+        height: 60,
+        x: 20,
+        y: 700,
+        toJSON: () => ({}),
+      })
+      typeInto(textarea, 'long')
+
+      const listbox = await screen.findByRole('listbox')
+      expect(listbox).toHaveAttribute('data-placement', 'top')
+    } finally {
+      Object.defineProperty(window, 'innerHeight', {
+        configurable: true,
+        value: originalInnerHeight,
+      })
+    }
+  })
 })

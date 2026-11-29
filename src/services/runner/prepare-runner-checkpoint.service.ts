@@ -5,6 +5,7 @@ import {
   getRunnerCheckpointById,
   getRunnerSourceCheckpointDefaultsId,
 } from '@/constants/runner-checkpoints'
+import { LORA_BASE_DIT_FAMILIES } from '@/features/lora/core'
 import { determineRunnerCheckpointFidelity } from '@/lib/runner-checkpoint-fidelity'
 import {
   resolveCivitaiCheckpointByReference,
@@ -82,7 +83,7 @@ export async function prepareRunnerCheckpoint(ref: {
       return {
         runnerCheckpoint: toRunnerCheckpointSpec(
           fidelity.checkpoint,
-          fidelity.family === 'anima-dit',
+          LORA_BASE_DIT_FAMILIES.includes(fidelity.family),
           defaultsCheckpointId,
         ),
         approximate: false,
@@ -120,7 +121,7 @@ export async function prepareOnDemandRunnerCheckpoint(
   }
   return toRunnerCheckpointSpec(
     resolved,
-    entry.architecture === 'anima',
+    entry.architecture != null && entry.architecture !== 'sdxl',
     entry.id,
   )
 }

@@ -43,17 +43,17 @@ test('LoRA：挂上 → 卸下 → 再挂回', async ({ page }) => {
   const mount = async (dumpName?: string) => {
     await page.getByRole('button', { name: 'Add LoRA' }).first().click()
     const panel = page.getByRole('region', { name: 'Add LoRA', exact: true })
-    // 面板默认就开在「Favorites」那一栏；点一下只为写明意图（「All」是 Civitai，CI 里没配）。
-    await panel.getByRole('tab', { name: 'Favorites', exact: true }).click()
+    // 面板默认就开在「Favorites」那一栏（带计数如 "Favorites 1"）；点一下只为写明意图。
+    await panel.getByRole('tab', { name: /^Favorites\b/ }).click()
     const card = panel.getByRole('button', {
-      name: `View ${name} details`,
+      name,
       exact: true,
     })
     await card.waitFor({ timeout: 15_000 })
     if (dumpName) await dumpPage(page, dumpName)
     await card.click()
     await panel
-      .getByRole('article', { name: `${name} details`, exact: true })
+      .getByRole('region', { name, exact: true })
       .getByRole('button', { name: 'Mount', exact: true })
       .click()
     await expect(pill).toBeVisible({ timeout: 15_000 })

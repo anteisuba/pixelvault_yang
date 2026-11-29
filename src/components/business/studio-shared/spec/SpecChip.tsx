@@ -111,6 +111,8 @@ export interface SpecChipProps {
     onChange(next: number): void
   }
   readonly triggerClassName?: string
+  /** `micro` = 无框小字触发器（用于紧凑浮条），保留 open / flash 高亮。 */
+  readonly triggerVariant?: 'pill' | 'micro'
   /** 弹层对齐，缺省 `start`（chip 在一行左边时往右长）。 */
   readonly popoverAlign?: 'start' | 'end'
   readonly 'data-testid'?: string
@@ -195,6 +197,7 @@ export function SpecChip({
   flashSignal,
   ariaLabel,
   triggerClassName,
+  triggerVariant = 'pill',
   summarySuffix,
   summaryPrefix,
   summaryLead,
@@ -479,7 +482,10 @@ export function SpecChip({
           data-testid={testId}
           data-spec-chip-state={flashing ? 'flash' : open ? 'open' : 'default'}
           className={cn(
-            'nodrag nopan touch-target-y inline-flex h-8 min-w-0 items-center gap-1.5 rounded-full px-3 text-2sm transition-[background-color,color,box-shadow] duration-fast ease-standard',
+            'nodrag nopan touch-target-y inline-flex min-w-0 items-center transition-[background-color,color,box-shadow] duration-fast ease-standard',
+            triggerVariant === 'micro' && !compact
+              ? 'h-6.5 gap-1 rounded-md px-1.5 text-2xs'
+              : 'h-8 gap-1.5 rounded-full px-3 text-2sm',
             compact &&
               'h-7 gap-1 border-0 bg-surface-fill px-2.5 text-2sm transition-colors duration-fast hover:bg-surface-fill-hover',
             'focus-visible:outline-none focus-visible:shadow-focus',
@@ -492,7 +498,9 @@ export function SpecChip({
                 ? 'bg-status-warning-surface text-status-warning'
                 : open
                   ? 'bg-fill-strong text-foreground'
-                  : 'bg-muted text-foreground hover:tint-hover',
+                  : triggerVariant === 'micro'
+                    ? 'text-foreground/80 hover:bg-muted hover:text-foreground'
+                    : 'bg-muted text-foreground hover:tint-hover',
             triggerClassName,
           )}
           whileTap={compact && !reduceMotion ? { scale: 0.96 } : undefined}
@@ -538,7 +546,11 @@ export function SpecChip({
             transition={motionTransition('base', reduceMotion)}
             className="inline-flex shrink-0 text-muted-foreground"
           >
-            <ChevronDown className={compact ? 'size-3' : 'size-3.5'} />
+            <ChevronDown
+              className={
+                compact || triggerVariant === 'micro' ? 'size-3' : 'size-3.5'
+              }
+            />
           </motion.span>
         </motion.button>
       </ResponsivePopoverTrigger>

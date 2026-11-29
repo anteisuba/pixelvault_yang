@@ -2,12 +2,18 @@ import 'server-only'
 
 import { createHash } from 'node:crypto'
 
-import { HUGGINGFACE_LORA_ALLOWED_EXTENSION } from '@/constants/lora'
+import {
+  HUGGINGFACE_LORA_ALLOWED_EXTENSION,
+  LORA_WEIGHT_MAX_BYTES,
+} from '@/constants/lora'
+import { db } from '@/lib/db'
 import { logger } from '@/lib/logger'
 import { getSystemCivitaiToken } from '@/lib/platform-keys'
 import { fetchCivitaiModelFileSha256s } from '@/features/lora/server'
 import {
   createPresignedR2GetUrl,
+  getR2ObjectMetadata,
+  parseOwnedStorageKey,
   R2SourceChecksumMismatchError,
   r2ObjectExists,
   uploadVerifiedHttpToR2,
@@ -18,16 +24,18 @@ import type { RunnerLoraSpec } from '@/types'
 // LoRA 缓存进 R2 权威仓库，供 fork worker 每次从 R2 拉。R2 前缀 + 确定性文件名——**文件名派生规则
 // 必须与 fork worker（②a）侧一致**（契约见设计包 §3）。
 const RUNNER_LORA_R2_PREFIX = 'runner-loras/'
+/** 自训 / 本地上传的 LoRA 落在 `lora-weights/<userId>/<file>.safetensors`，直接复用对象免二次搬运。 */
+const OWNED_LORA_R2_PREFIX = 'lora-weights/'
 const CIVITAI_DOWNLOAD_VERSION_PATTERN =
   /civitai\.com\/api\/download\/models\/(\d+)/
 
 /**
- * Hard cap for a single LoRA weight cached into R2 for the Runner path.
- * Real LoRAs are typically tens–hundreds of MB; multi-GB files are almost
- * always base checkpoints mis-attached as LoRAs (which used to hang the
- * Vercel request and leave GenerationJob stuck RUNNING forever).
+ * Hard cap for a single LoRA weight served through the Runner path (2 GiB).
+ * Aligned with `LORA_WEIGHT_MAX_BYTES` / HF library discovery so high-rank DiT
+ * LoRAs that pass library/upload checks never get rejected at generation time,
+ * while 4 GB+ base checkpoints mis-attached as LoRAs are still blocked.
  */
-export const RUNNER_LORA_MAX_BYTES = 512 * 1024 * 1024
+export const RUNNER_LORA_MAX_BYTES = LORA_WEIGHT_MAX_BYTES
 
 /**
  * 每把 LoRA 下载 + 写入 R2 的截止时间。它跑在出图请求里（`/api/studio/generate`、
@@ -50,6 +58,7 @@ export class RunnerLoraR2Error extends Error {
     readonly code:
       | 'INVALID_LORA_URL'
       | 'AUTH_REQUIRED'
+      | 'ACCESS_DENIED'
       | 'DOWNLOAD_FAILED'
       | 'TOO_LARGE'
       | 'CHECKSUM_MISMATCH',
@@ -365,16 +374,141 @@ export async function ensureHuggingFaceLoraInR2(
   return { filename, r2Key, downloaded: true }
 }
 
-/** Resolve either a Civitai or Hugging Face source into the shared R2 cache. */
+export interface OwnedRunnerLoraReference {
+  key: string
+  ownerUserId: string
+  basename: string
+}
+
+export interface RunnerLoraAccessOptions {
+  /** Authenticated caller's internal DB user ID (required to mount private own-R2 LoRAs). */
+  requesterUserId?: string | null
+  /** Injectable visibility lookup for tests; defaults to querying public LoraAsset rows. */
+  isPublicStorageKey?: (storageKey: string) => Promise<boolean>
+}
+
+/**
+ * Parse a self-hosted ANTEI R2 LoRA URL (`lora-weights/<ownerUserId>/<file>.safetensors`).
+ * Other bucket prefixes (`generations/`, `lora-training/`, etc.) are rejected so users
+ * cannot turn Runner LoRA loading into an arbitrary-bucket presign oracle.
+ */
+export function parseOwnedRunnerLoraReference(
+  input: string,
+): OwnedRunnerLoraReference | null {
+  const key = parseOwnedStorageKey(input)
+  if (!key || !key.startsWith(OWNED_LORA_R2_PREFIX)) return null
+
+  const segments = key.split('/')
+  if (segments.length !== 3) return null
+  const [, ownerUserId, basename] = segments
+  if (
+    !ownerUserId ||
+    !basename ||
+    basename === '.' ||
+    basename === '..' ||
+    !basename.toLowerCase().endsWith(HUGGINGFACE_LORA_ALLOWED_EXTENSION)
+  ) {
+    return null
+  }
+  return { key, ownerUserId, basename }
+}
+
+/** `pv-lora-<sha256(key).slice(0,16)>.safetensors` —— 与 fork `cache_policy.py` 白名单一致。 */
+export function deriveOwnedRunnerLoraFilename(storageKey: string): string {
+  const digest = createHash('sha256')
+    .update(storageKey)
+    .digest('hex')
+    .slice(0, 16)
+  return `pv-lora-${digest}.safetensors`
+}
+
+async function defaultIsPublicLoraStorageKey(
+  storageKey: string,
+): Promise<boolean> {
+  const row = await db.loraAsset.findFirst({
+    where: { storageKey, isPublic: true },
+    select: { id: true },
+  })
+  return row !== null
+}
+
+/**
+ * Validate and resolve an ANTEI-owned R2 LoRA weight (self-trained or locally
+ * uploaded) without copying bytes. Enforces owner-or-public authorization plus
+ * R2 object existence and size bounds before handing the key to presign.
+ */
+export async function ensureOwnedR2LoraInR2(
+  loraDownloadUrl: string,
+  options?: RunnerLoraAccessOptions,
+): Promise<EnsuredRunnerLora> {
+  const reference = parseOwnedRunnerLoraReference(loraDownloadUrl)
+  if (!reference) {
+    throw new RunnerLoraR2Error(
+      `Unsupported ANTEI LoRA storage URL: ${loraDownloadUrl}`,
+      'INVALID_LORA_URL',
+    )
+  }
+
+  const isOwner =
+    Boolean(options?.requesterUserId) &&
+    reference.ownerUserId === options?.requesterUserId
+  if (!isOwner) {
+    const checkPublic =
+      options?.isPublicStorageKey ?? defaultIsPublicLoraStorageKey
+    const isPublic = await checkPublic(reference.key)
+    if (!isPublic) {
+      throw new RunnerLoraR2Error(
+        'Not authorized to use this private LoRA weight.',
+        'ACCESS_DENIED',
+      )
+    }
+  }
+
+  let sizeBytes: number
+  try {
+    const metadata = await getR2ObjectMetadata({ key: reference.key })
+    sizeBytes = metadata.sizeBytes
+  } catch (error) {
+    logger.warn('Owned R2 LoRA weight missing or unreadable', {
+      key: reference.key,
+      error: error instanceof Error ? error.message : 'Unknown',
+    })
+    throw new RunnerLoraR2Error(
+      'Stored LoRA weight could not be found in storage.',
+      'DOWNLOAD_FAILED',
+    )
+  }
+
+  if (sizeBytes > RUNNER_LORA_MAX_BYTES) {
+    const maxMb = Math.round(RUNNER_LORA_MAX_BYTES / (1024 * 1024))
+    const actualMb = Math.round(sizeBytes / (1024 * 1024))
+    throw new RunnerLoraR2Error(
+      `Runner LoRA is ${actualMb} MB, over the ${maxMb} MB limit. Base checkpoints belong in the checkpoint path, not as LoRA attachments.`,
+      'TOO_LARGE',
+    )
+  }
+
+  return {
+    filename: deriveOwnedRunnerLoraFilename(reference.key),
+    r2Key: reference.key,
+    downloaded: false,
+  }
+}
+
+/** Resolve a Civitai, Hugging Face, or owned ANTEI R2 LoRA into a presignable R2 key. */
 export async function ensureRunnerLoraInR2(
   loraDownloadUrl: string,
   preferredCivitaiToken?: string | null,
+  options?: RunnerLoraAccessOptions,
 ): Promise<EnsuredRunnerLora> {
   if (extractCivitaiModelVersionId(loraDownloadUrl) !== null) {
     return ensureCivitaiLoraInR2(loraDownloadUrl, preferredCivitaiToken)
   }
   if (parseHuggingFaceLoraReference(loraDownloadUrl)) {
     return ensureHuggingFaceLoraInR2(loraDownloadUrl)
+  }
+  if (parseOwnedRunnerLoraReference(loraDownloadUrl)) {
+    return ensureOwnedR2LoraInR2(loraDownloadUrl, options)
   }
   throw new RunnerLoraR2Error(
     `Unsupported Runner LoRA source URL: ${loraDownloadUrl}`,
@@ -394,12 +528,14 @@ const RUNNER_LORA_PRESIGN_TTL_SECONDS = 900
 export async function prepareRunnerLoras(
   loras: readonly { url: string; scale?: number | null }[],
   preferredCivitaiToken?: string | null,
+  options?: RunnerLoraAccessOptions,
 ): Promise<RunnerLoraSpec[]> {
   return Promise.all(
     loras.map(async (lora) => {
       const { filename, r2Key } = await ensureRunnerLoraInR2(
         lora.url,
         preferredCivitaiToken,
+        options,
       )
       const downloadUrl = await createPresignedR2GetUrl({
         key: r2Key,

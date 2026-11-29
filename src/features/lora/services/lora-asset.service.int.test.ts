@@ -395,7 +395,7 @@ describe('ensureLoraAssetFromTrainingJob', () => {
     ])
   })
 
-  it('maps SDXL-family trainer base models to the sdxl bucket', async () => {
+  it('preserves Illustrious family for illustrious-xl trainer base models', async () => {
     const done = await job({
       name: 'IllustriousChar',
       baseModel: 'illustrious-xl',
@@ -406,7 +406,7 @@ describe('ensureLoraAssetFromTrainingJob', () => {
 
     // illustrious-xl doesn't end with '-fal', so falls through to replicate.
     expect(await assetOf(done.id)).toMatchObject({
-      baseModelFamily: 'SDXL 1.0',
+      baseModelFamily: 'Illustrious',
       provider: 'replicate',
     })
   })

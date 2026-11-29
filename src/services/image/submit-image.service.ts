@@ -433,24 +433,30 @@ export async function submitImageGeneration(
           const userCivitaiToken = await getCivitaiTokenByInternalUserId(
             dbUser.id,
           ).catch(() => null)
-          const runnerLoras = await prepareRunnerLoras(loras, userCivitaiToken)
+          const runnerLoras = await prepareRunnerLoras(
+            loras,
+            userCivitaiToken,
+            {
+              requesterUserId: dbUser.id,
+            },
+          )
           runnerAdvancedParams = { ...workerAdvancedParams, runnerLoras }
         } catch (error) {
           // 大声失败：LoRA 下载/缓存失败 → 明确报错而非静默出一张没挂 LoRA 的图。
+          const runnerCode =
+            error instanceof Error && 'code' in error ? error.code : undefined
           throw new GenerateImageServiceError(
-            error instanceof Error &&
-              'code' in error &&
-              error.code === 'AUTH_REQUIRED'
+            runnerCode === 'AUTH_REQUIRED'
               ? 'INVALID_API_KEY'
               : 'PROVIDER_ERROR',
             error instanceof Error
               ? error.message
               : 'Failed to prepare runner LoRA',
-            error instanceof Error &&
-              'code' in error &&
-              error.code === 'AUTH_REQUIRED'
+            runnerCode === 'AUTH_REQUIRED'
               ? 401
-              : 502,
+              : runnerCode === 'ACCESS_DENIED'
+                ? 403
+                : 502,
           )
         }
       }

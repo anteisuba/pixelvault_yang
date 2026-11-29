@@ -133,7 +133,9 @@ export function StudioLibraryOverlay({
 
   return createPortal(
     <StudioOperatorDetachedScope>
-      <StudioLibraryFrame category={category}>{children}</StudioLibraryFrame>
+      <StudioLibraryFrame category={category} fromSlot={fromSlot}>
+        {children}
+      </StudioLibraryFrame>
     </StudioOperatorDetachedScope>,
     slot.target,
   )
@@ -155,7 +157,10 @@ function categoryIndex(category: StudioShellOverlayId): number {
  * 库的「叠」与「滑」（9f-4）：库从左栏那一侧盖满白板；库里换类时正文按类在顶上的先后左右滑。
  * 台不卸载，只是被盖住。
  */
-function useLibraryFrameMotion(category: StudioShellOverlayId) {
+function useLibraryFrameMotion(
+  category: StudioShellOverlayId,
+  fromSlot: boolean,
+) {
   const reduceMotion = useReducedMotion()
   const frameRef = useRef<HTMLElement | null>(null)
   const bodyRef = useRef<HTMLDivElement | null>(null)
@@ -170,6 +175,7 @@ function useLibraryFrameMotion(category: StudioShellOverlayId) {
       before !== null &&
       before.category === category &&
       performance.now() - before.at < CATEGORY_SWITCH_WINDOW_MS
+    let cancelMotion: (() => void) | undefined
     if (frame && body && !reduceMotion && !sameCategoryRemount) {
       if (
         before &&
@@ -178,33 +184,38 @@ function useLibraryFrameMotion(category: StudioShellOverlayId) {
       ) {
         const dir =
           categoryIndex(category) >= categoryIndex(before.category) ? 1 : -1
-        shellEnter(
+        cancelMotion = shellEnter(
           body,
           { x: dir * SHELL_MOTION.slideOffsetPx, opacity: 0 },
           SHELL_MOTION.slideS,
         )
-      } else {
-        shellEnter(frame, { x: '-100%' }, SHELL_MOTION.stackS)
+      } else if (fromSlot) {
+        // 仅从工作台软跳转叠上来时（拦截路由 `@library`）从左侧滑入；
+        // 直接打开 / 刷新 `/library/*` 时底下没有工作台，原地直接呈现。
+        cancelMotion = shellEnter(frame, { x: '-100%' }, SHELL_MOTION.stackS)
       }
     }
     return () => {
+      cancelMotion?.()
       lastFrameGone = { category, at: performance.now() }
     }
-  }, [category, reduceMotion])
+  }, [category, fromSlot, reduceMotion])
 
   return { frameRef, bodyRef }
 }
 
 function StudioLibraryFrame({
   category,
+  fromSlot,
   children,
 }: {
   category: StudioShellOverlayId
+  fromSlot: boolean
   children: ReactNode
 }) {
   const t = useTranslations('StudioShell')
   const tAll = useTranslations()
-  const { frameRef, bodyRef } = useLibraryFrameMotion(category)
+  const { frameRef, bodyRef } = useLibraryFrameMotion(category, fromSlot)
   const pageItem = isLibraryTab(category)
     ? undefined
     : STUDIO_LIBRARY_ITEMS.find((item) => item.id === category)

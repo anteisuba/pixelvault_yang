@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useTranslations } from 'next-intl'
 
 import { ArrowUpRight, Check, Eye, Plus, Sparkles } from '@/components/icons'
@@ -48,6 +48,8 @@ interface LoraLibraryTileProps {
   onOpen: () => void
   /** 不给 = 这张卡没有「挂载」（例如只能在 Civitai 站内出图的）。 */
   onMount?: () => unknown
+  /** 已挂载时卡面右上角点一下卸下（不给 = 只展示静态 ✓）。 */
+  onUnmount?: () => void
   /** 封面还在找（Hugging Face 的 README 首图懒取）：只铺底色，⛔ 先闪占位图标。 */
   coverPending?: boolean
   /**
@@ -103,6 +105,7 @@ export function LoraLibraryTile({
   mounting = false,
   onOpen,
   onMount,
+  onUnmount,
   coverPending = false,
   mountChooses = false,
   agentPick = false,
@@ -112,6 +115,7 @@ export function LoraLibraryTile({
 }: LoraLibraryTileProps) {
   const t = useTranslations('LoraWorkbench.browse')
   const tPicker = useTranslations('LoraWorkbench.picker')
+  const tBench = useTranslations('LoraWorkbench.benchLibrary')
   // 挑选框里（ui-spec ㉔）：整格 = 圈 / 不圈（同素材挑选框），详情收进「更多」；已挂的写「已挂」。
   const pick = useLoraPickSelection()
   // 台没开：「挂载」换成「去 LoRA 台用」，已挂的也能点（直接跳过去）。
@@ -123,8 +127,16 @@ export function LoraLibraryTile({
     pickable && onMount
       ? () => pick.toggle({ id: pickId, mount: onMount })
       : onOpen
+  const imgRef = useRef<HTMLImageElement | null>(null)
   const [loadedUrl, setLoadedUrl] = useState<string | null>(null)
   const loaded = coverUrl !== null && loadedUrl === coverUrl
+  useEffect(() => {
+    if (!coverUrl) return
+    const raf = window.requestAnimationFrame(() => {
+      if (imgRef.current?.complete) setLoadedUrl(coverUrl)
+    })
+    return () => window.cancelAnimationFrame(raf)
+  }, [coverUrl])
   const coverStyle = coverColor
     ? ({ backgroundColor: coverColor } as CSSProperties)
     : undefined
@@ -151,12 +163,14 @@ export function LoraLibraryTile({
         {coverUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
+            ref={imgRef}
             src={coverUrl}
             alt=""
             loading="lazy"
             decoding="async"
             draggable={false}
             onLoad={() => setLoadedUrl(coverUrl)}
+            onError={() => setLoadedUrl(coverUrl)}
             className={cn(
               'absolute inset-0 size-full object-cover transition-[filter,scale,opacity] duration-base ease-standard motion-reduce:transition-none',
               loaded ? 'opacity-100' : 'scale-118 opacity-0 blur-md',
@@ -185,13 +199,44 @@ export function LoraLibraryTile({
             {tPicker('mounted')}
           </span>
         ) : mounted ? (
-          <span
-            role="img"
-            aria-label={t('mounted')}
-            className="pointer-events-none absolute right-2 top-2 z-20 grid size-5.5 animate-in place-items-center rounded-full bg-media-chip text-status-applied fade-in duration-base"
+          onUnmount && !handoff ? (
+            <button
+              type="button"
+              onClick={onUnmount}
+              aria-label={tBench('quickUnmount', { name })}
+              title={tBench('unmount')}
+              className="touch-target-y absolute right-2 top-2 z-20 inline-flex h-6 animate-in items-center gap-0.5 rounded-full bg-media-chip px-2 text-2xs font-semibold text-status-applied shadow-ring fade-in duration-base transition-colors hover:bg-background focus-visible:outline-none focus-visible:shadow-focus"
+            >
+              <span
+                role="img"
+                aria-label={t('mounted')}
+                className="inline-flex items-center"
+              >
+                <Check className="size-3" aria-hidden />
+              </span>
+              {tBench('mounted')}
+            </button>
+          ) : (
+            <span
+              role="img"
+              aria-label={t('mounted')}
+              className="pointer-events-none absolute right-2 top-2 z-20 grid size-5.5 animate-in place-items-center rounded-full bg-media-chip text-status-applied fade-in duration-base"
+            >
+              <Check className="size-3" aria-hidden />
+            </span>
+          )
+        ) : !picking && onMount && !mountChooses ? (
+          <button
+            type="button"
+            disabled={mounting}
+            onClick={() => onMount()}
+            aria-label={tBench('quickMount', { name })}
+            title={handoff ? t('useOnBench') : tBench('mount')}
+            className="touch-target-y absolute right-2 top-2 z-20 inline-flex h-6 items-center gap-0.5 rounded-full bg-foreground/90 px-2 text-2xs font-semibold text-background opacity-0 shadow-ring transition-opacity duration-fast hover:bg-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:shadow-focus group-hover/tile:opacity-100 coarse:opacity-100 disabled:opacity-50"
           >
-            <Check className="size-3" aria-hidden />
-          </span>
+            <Plus className="size-3" aria-hidden />
+            {tBench('mount')}
+          </button>
         ) : null}
         <MediaTileActions
           handToAssistant={

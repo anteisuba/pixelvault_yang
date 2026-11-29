@@ -19,6 +19,7 @@ import {
 } from '@/components/icons'
 import {
   LORA_CARD_SOURCE_IMAGE_WIDTH,
+  LORA_CHIP_THUMBNAIL_WIDTH,
   isCivitaiLoraCommerciallyUsable,
   type LoraNsfwFilter,
 } from '@/constants/lora'
@@ -34,13 +35,14 @@ import { useActiveLoraStack } from '@/features/lora/hooks/use-active-lora-stack'
 import { useHuggingFaceLoraShowcase } from '@/features/lora/hooks/use-huggingface-lora-showcase'
 import { useCivitaiModelDetail } from '@/features/lora/hooks/use-civitai-model-description'
 import { useCivitaiMinedPrompts } from '@/features/lora/hooks/use-civitai-mined-prompts'
-import {
-  civitaiDisplayImageUrl,
-  proxyCivitaiImageUrl,
-} from '@/features/lora/lib/civitai-image-url'
+import { civitaiDisplayImageUrl } from '@/features/lora/lib/civitai-image-url'
 import { formatCompactNumber } from '@/lib/format-compact-number'
 import { parseHuggingFaceLoraSourceUrl } from '@/features/lora/lib/huggingface-lora-source'
-import { extraLoraKey } from '@/features/lora/lib/lora-recipe-extra-mount'
+import { formatLoraDisplayName } from '@/features/lora/lib/lora-display-name'
+import {
+  aggregateOftenMountedExtras,
+  extraLoraKey,
+} from '@/features/lora/lib/lora-recipe-extra-mount'
 import { buildLibraryFavoriteRequest } from '@/features/lora/lib/lora-source-snapshot'
 import { isLoraBaseModelMountCompatible } from '@/features/lora/lib/lora-model-compatibility'
 import {
@@ -56,6 +58,7 @@ import type {
   LoraCandidateLicense,
 } from '@/types'
 
+import { LoraOftenMountedWithList } from '../LoraOftenMountedWithList'
 import { LoraCharactersSection } from './LoraCharactersSection'
 import { LoraSampleVideo } from './LoraSampleVideo'
 
@@ -120,6 +123,8 @@ interface LoraLibraryDetailPageProps {
   isMounted: (item: CivitaiLoraLibraryItem) => boolean
   mountingId: string | null
   onMount: (item: CivitaiLoraLibraryItem) => void
+  /** 已挂载时允许从详情头直接卸下。 */
+  onUnmount?: (item: CivitaiLoraLibraryItem) => void
   /** 按条目认（收藏记录与取回的版本条目下载链接写法不同，宿主会连版本号一起比）。 */
   isFavorited: (item: CivitaiLoraLibraryItem) => boolean
   onToggleFavorite: (item: CivitaiLoraLibraryItem) => void
@@ -173,6 +178,7 @@ export function LoraLibraryDetailPage({
   isMounted,
   mountingId,
   onMount,
+  onUnmount,
   isFavorited,
   onToggleFavorite,
   nsfwFilter,
@@ -292,6 +298,11 @@ export function LoraLibraryDetailPage({
       ),
     [mined.recipes, nsfwFilter],
   )
+  const oftenMountedExtras = useMemo(
+    () => aggregateOftenMountedExtras(visibleRecipes),
+    [visibleRecipes],
+  )
+  const displayName = formatLoraDisplayName(current.name)
   const visiblePreviewImages = useMemo(
     () =>
       mined.previewImages.filter((image) =>
@@ -466,7 +477,7 @@ export function LoraLibraryDetailPage({
         </button>
         <div className="flex min-w-0 flex-col gap-1 max-md:flex-1">
           <h2 className="truncate text-lg font-semibold leading-5.5 text-foreground">
-            {current.name}
+            {displayName}
           </h2>
           <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
             <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-foreground/80">
@@ -501,13 +512,31 @@ export function LoraLibraryDetailPage({
         </div>
         <div className="relative ml-auto flex shrink-0 items-center gap-2 max-md:ml-0 max-md:w-full">
           {mounted && !handoff ? (
-            <span
-              aria-disabled="true"
-              className={cn(ghost, 'cursor-default bg-muted text-foreground')}
-            >
-              <Check className="size-3.5" aria-hidden />
-              {tb('mounted')}
-            </span>
+            onUnmount ? (
+              <button
+                type="button"
+                onClick={() => onUnmount(current)}
+                aria-label={t('benchLibrary.quickUnmount', {
+                  name: displayName,
+                })}
+                title={t('benchLibrary.unmount')}
+                className={cn(
+                  ghost,
+                  'touch-target-y bg-muted text-foreground hover:bg-fill-strong',
+                )}
+              >
+                <Check className="size-3.5 text-status-applied" aria-hidden />
+                {tb('mounted')}
+              </button>
+            ) : (
+              <span
+                aria-disabled="true"
+                className={cn(ghost, 'cursor-default bg-muted text-foreground')}
+              >
+                <Check className="size-3.5" aria-hidden />
+                {tb('mounted')}
+              </span>
+            )
           ) : (
             <button
               type="button"
@@ -900,6 +929,14 @@ export function LoraLibraryDetailPage({
                 titleClassName={blockTitle}
               />
 
+              <LoraOftenMountedWithList
+                extras={oftenMountedExtras}
+                baseModelFamily={current.baseModelFamily}
+                stageBaseFamily={stage.base?.family ?? null}
+                titleClassName={blockTitle}
+                className="border-t-0 pt-0"
+              />
+
               {rating !== null || license ? (
                 <section className="flex flex-col gap-2">
                   <h5 className={blockTitle}>
@@ -944,7 +981,10 @@ export function LoraLibraryDetailPage({
                     {current.creatorAvatarUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
-                        src={proxyCivitaiImageUrl(current.creatorAvatarUrl)}
+                        src={civitaiDisplayImageUrl(
+                          current.creatorAvatarUrl,
+                          LORA_CHIP_THUMBNAIL_WIDTH,
+                        )}
                         alt=""
                         className="size-7 shrink-0 rounded-full bg-muted object-cover"
                       />

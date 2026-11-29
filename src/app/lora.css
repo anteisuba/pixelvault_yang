@@ -209,6 +209,12 @@
   -webkit-mask-image: linear-gradient(180deg, #000 52%, transparent);
   mask-image: linear-gradient(180deg, #000 52%, transparent);
 }
+@container bench (min-width: 56rem) {
+  .domain-lora .lora-prompt-clamped {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+}
 
 /* CD④ Prompt 内联触发词高亮：背板层里命中触发词的片段。只用不占宽度的装饰
  * （底色 + 下边线），不改字体/内边距——背板必须与 textarea 逐字对齐，任何改变

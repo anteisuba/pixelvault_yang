@@ -22,6 +22,7 @@ import {
   LORA_LIBRARY_FAMILY_VALUES_BY_SOURCE,
   LORA_LIBRARY_SOURCES,
   LORA_NSFW_FILTER_VALUES,
+  LORA_SAMPLE_THUMBNAIL_WIDTH,
   LORA_TOAST_DURATION_MS,
   civitaiBaseModelToFamilySlug,
   familySlugToCivitaiBaseModel,
@@ -56,7 +57,8 @@ import {
   parseCivitaiLibraryItemId,
   resolvedAssetToLibraryItem,
 } from '@/features/lora/lib/lora-asset-library-item'
-import { proxyCivitaiImageUrl } from '@/features/lora/lib/civitai-image-url'
+import { civitaiDisplayImageUrl } from '@/features/lora/lib/civitai-image-url'
+import { formatLoraDisplayName } from '@/features/lora/lib/lora-display-name'
 import { formatCompactNumber } from '@/lib/format-compact-number'
 import { cn } from '@/lib/utils'
 import type {
@@ -304,9 +306,19 @@ export function LoraLibraryBrowse({
   const mountItem = useCallback(
     async (
       item: CivitaiLoraLibraryItem,
-    ): Promise<{ assetId: string; newlyMounted: boolean } | null> => {
+    ): Promise<{
+      assetId: string
+      newlyMounted: boolean
+      asset: LoraAssetRecord
+    } | null> => {
       const existing = mountedEntry(item)
-      if (existing) return { assetId: existing.asset.id, newlyMounted: false }
+      if (existing) {
+        return {
+          assetId: existing.asset.id,
+          newlyMounted: false,
+          asset: existing.asset,
+        }
+      }
       // ⛔ 作者关了下载的挂上去只是陷阱——判据在下载闸里（与库 modal 同一份）。
       if (!(await ensureMountable(item))) return null
       // 没有可用推理端点的家族：去 Civitai 站内出图，⛔ 挂上一个注定失败的。
@@ -320,9 +332,16 @@ export function LoraLibraryBrowse({
       stack.push(item)
       // 挂的是助手圈的那一把：那张撤圈，线程里落一行「你挂上了…」。
       markLoraLibraryPickMounted(item.id)
-      return { assetId: item.id, newlyMounted: true }
+      return { assetId: item.id, newlyMounted: true, asset: item }
     },
     [ensureMountable, mountedEntry, stack, t],
+  )
+  const handleUnmount = useCallback(
+    (item: CivitaiLoraLibraryItem) => {
+      const existing = mountedEntry(item)
+      if (existing) stack.remove(existing.asset.id)
+    },
+    [mountedEntry, stack],
   )
   const handleMount = useCallback(
     async (item: CivitaiLoraLibraryItem) => {
@@ -522,9 +541,13 @@ export function LoraLibraryBrowse({
     const cover = item.cardImageUrl ?? item.thumbImageUrl ?? item.coverImageUrl
     return (
       <LoraLibraryTile
-        name={item.name}
+        name={formatLoraDisplayName(item.name)}
         meta={`${item.baseModelFamily} · ↓ ${formatCompactNumber(item.downloadCount)}`}
-        coverUrl={cover ? proxyCivitaiImageUrl(cover) : null}
+        coverUrl={
+          cover
+            ? civitaiDisplayImageUrl(cover, LORA_SAMPLE_THUMBNAIL_WIDTH)
+            : null
+        }
         coverColor={item.coverColor ?? null}
         coverVideoUrl={item.cardVideoUrl ?? null}
         coverVideoActive={openItem === null}
@@ -536,6 +559,7 @@ export function LoraLibraryBrowse({
         }
         onOpen={() => openDetail(item)}
         onMount={() => handleMount(item)}
+        onUnmount={() => handleUnmount(item)}
         pickId={item.id}
         favorite={{
           saved: isFavorited(item.loraUrl),
@@ -777,6 +801,7 @@ export function LoraLibraryBrowse({
             isMounted={isMounted}
             mountingId={mountingId}
             onMount={(target) => void handleMount(target)}
+            onUnmount={handleUnmount}
             isFavorited={(target) => isFavorited(target.loraUrl)}
             onToggleFavorite={(target) => void handleFavoriteToggle(target)}
             nsfwFilter={library.nsfwFilter}

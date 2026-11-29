@@ -66,4 +66,13 @@ describe('clampRunnerDimensionsToNative', () => {
       RUNNER_NATIVE_MAX_PIXELS,
     )
   })
+
+  it('clamps tall/wide images to maxEdge (e.g. Anima DiT 1536) even when total pixels are below 1.6MP', () => {
+    // 896×1600 ≈ 1.43MP < 1.6MP, but height 1600 > 1536 would silently disable Anima generation.
+    const tall = clampRunnerDimensionsToNative(896, 1600, 1536)
+    expect(tall.width).toBeGreaterThanOrEqual(512)
+    expect(tall.height).toBeLessThanOrEqual(1536)
+    expect(tall.width % 8).toBe(0)
+    expect(tall.height % 8).toBe(0)
+  })
 })

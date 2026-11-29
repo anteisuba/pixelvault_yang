@@ -17,8 +17,14 @@ import {
 } from '@/features/lora/lib/civitai-image-prompt-mine'
 import {
   buildCivitaiLoraNameSearchQueries,
+  parseCivitaiAirResource,
   stripLoraFolderPath,
 } from '@/lib/civitai-lora-reference'
+import {
+  extractComfyWorkflowLoras,
+  extractMetaHashLoras,
+  parsePromptLoraTags,
+} from '@/features/lora/lib/civitai-recipe-meta-extract'
 import {
   inferCheckpointPredictionType,
   type CheckpointPredictionType,
@@ -460,7 +466,9 @@ export interface ResolveCivitaiLoraReference {
 
 const CIVITAI_RESOLVE_SEARCH_LIMIT = 10
 const CIVITAI_WEB_RESOLVE_SEARCH_LIMIT = 50
-const CIVITAI_WEB_RESOLVE_VERSION_FETCH_LIMIT = 48
+// Civitai Meilisearch (models_v9) 不再返回 files[]（2026-11-28 实测 12/12 次 hasFiles=false）；
+// 48 次盲拉版本详情会让单把未命中名搜拖 15–30s，收敛到 18（3 批 × 6）。
+const CIVITAI_WEB_RESOLVE_VERSION_FETCH_LIMIT = 18
 const CIVITAI_WEB_RESOLVE_VERSION_FETCH_BATCH_SIZE = 6
 
 interface ResolveCivitaiLoraLocatorOptions {
@@ -515,7 +523,10 @@ async function resolveCivitaiLoraByLocator(
   const { modelId, model, ...version } = parsed.data
   if (
     options.baseModelFamily &&
-    !baseModelMatchesCandidate(version.baseModel, options.baseModelFamily)
+    !baseModelMatchesResolveCandidate(
+      version.baseModel,
+      options.baseModelFamily,
+    )
   ) {
     return null
   }
@@ -669,6 +680,43 @@ const CIVITAI_BASE_MODEL_FAMILY_ALIASES: Record<
   sd15: 'SD 1.5',
   sd1: 'SD 1.5',
   illustriousxl: 'Illustrious',
+  krea2: 'Krea 2',
+  krea2turbo: 'Krea 2',
+  'anima-dit': 'Anima',
+  animadit: 'Anima',
+}
+
+/**
+ * 做同款按名字解析额外 LoRA 时允许的同架构兼容家族集合（与挂载闸
+ * `isLoraBaseModelMountCompatible` 对齐）：
+ * - 库浏览筛选（`acceptedBaseModelNames`）保持精确单家族不变；
+ * - 额外 LoRA 解析允许跨同架构兼容家族（例如 Illustrious 配方叠 `Detail Tweaker XL`
+ *   这类 `SDXL 1.0` LoRA），避免在搜索层被错杀成 404。
+ */
+const CIVITAI_RESOLVABLE_COMPATIBLE_FAMILIES: Partial<
+  Record<CivitaiKnownBaseModelFamily, readonly CivitaiKnownBaseModelFamily[]>
+> = {
+  Illustrious: ['Illustrious', 'SDXL 1.0'],
+  Pony: ['Pony', 'SDXL 1.0'],
+  'SDXL 1.0': ['SDXL 1.0', 'Illustrious', 'Pony'],
+}
+
+function resolveKnownCivitaiFamily(
+  baseModelFamily: string | null | undefined,
+): CivitaiKnownBaseModelFamily | null {
+  const requestedKey = toBaseModelKey(baseModelFamily)
+  if (!requestedKey) return null
+  const aliasFamily = CIVITAI_BASE_MODEL_FAMILY_ALIASES[requestedKey]
+  if (aliasFamily) return aliasFamily
+  for (const [family, members] of Object.entries(
+    CIVITAI_BASE_MODEL_FAMILY_MEMBERS,
+  )) {
+    const keys = [family, ...members].map(normalizeLoraNameKey)
+    if (keys.includes(requestedKey)) {
+      return family as CivitaiKnownBaseModelFamily
+    }
+  }
+  return null
 }
 
 function toBaseModelKey(value: string | null | undefined): string | null {
@@ -682,20 +730,13 @@ function acceptedBaseModelKeys(
   const requestedKey = toBaseModelKey(baseModelFamily)
   if (!requestedKey) return null
 
-  const aliasFamily = CIVITAI_BASE_MODEL_FAMILY_ALIASES[requestedKey]
-  if (aliasFamily) {
+  const known = resolveKnownCivitaiFamily(baseModelFamily)
+  if (known) {
     return new Set(
-      [aliasFamily, ...CIVITAI_BASE_MODEL_FAMILY_MEMBERS[aliasFamily]].map(
+      [known, ...CIVITAI_BASE_MODEL_FAMILY_MEMBERS[known]].map(
         normalizeLoraNameKey,
       ),
     )
-  }
-
-  for (const [family, members] of Object.entries(
-    CIVITAI_BASE_MODEL_FAMILY_MEMBERS,
-  )) {
-    const keys = [family, ...members].map(normalizeLoraNameKey)
-    if (keys.includes(requestedKey)) return new Set(keys)
   }
 
   return new Set([requestedKey])
@@ -707,31 +748,43 @@ export function acceptedBaseModelNames(
   const requestedKey = toBaseModelKey(baseModelFamily)
   if (!requestedKey) return null
 
-  const aliasFamily = CIVITAI_BASE_MODEL_FAMILY_ALIASES[requestedKey]
-  if (aliasFamily) {
+  const known = resolveKnownCivitaiFamily(baseModelFamily)
+  if (known) {
     return Array.from(
-      new Set([aliasFamily, ...CIVITAI_BASE_MODEL_FAMILY_MEMBERS[aliasFamily]]),
+      new Set([known, ...CIVITAI_BASE_MODEL_FAMILY_MEMBERS[known]]),
     )
-  }
-
-  for (const [family, members] of Object.entries(
-    CIVITAI_BASE_MODEL_FAMILY_MEMBERS,
-  )) {
-    const keys = [family, ...members].map(normalizeLoraNameKey)
-    if (keys.includes(requestedKey)) {
-      return Array.from(new Set([family, ...members]))
-    }
   }
 
   return [baseModelFamily?.trim() ?? requestedKey].filter(Boolean)
 }
 
-function buildCivitaiSearchFilters(
+function resolvableBaseModelNames(
+  baseModelFamily: string | null | undefined,
+): string[] | null {
+  const known = resolveKnownCivitaiFamily(baseModelFamily)
+  if (!known) return acceptedBaseModelNames(baseModelFamily)
+  const families = CIVITAI_RESOLVABLE_COMPATIBLE_FAMILIES[known] ?? [known]
+  return Array.from(
+    new Set(
+      families.flatMap((family) => [
+        family,
+        ...CIVITAI_BASE_MODEL_FAMILY_MEMBERS[family],
+      ]),
+    ),
+  )
+}
+
+function resolvableBaseModelKeys(
+  baseModelFamily: string | null | undefined,
+): Set<string> | null {
+  const names = resolvableBaseModelNames(baseModelFamily)
+  return names ? new Set(names.map(normalizeLoraNameKey)) : null
+}
+
+function buildCivitaiResolveSearchFilters(
   baseModelFamily: string | null | undefined,
 ): string[] {
   const filters = [`type IN [${CIVITAI_LORA_MODEL_TYPES.join(', ')}]`]
-  // 'other' 兜底桶：meilisearch 支持 NOT IN，直接把所有 named family 成员
-  // 取补集（REST 路径做不到这点，见 appendBaseModelFamilyParams）。
   if (baseModelFamily === 'other') {
     const quoted = [...CIVITAI_NAMED_BASE_MODEL_MEMBER_SET]
       .map((name) => JSON.stringify(name))
@@ -739,7 +792,7 @@ function buildCivitaiSearchFilters(
     filters.push(`versions.baseModel NOT IN [${quoted}]`)
     return filters
   }
-  const baseModelNames = acceptedBaseModelNames(baseModelFamily)
+  const baseModelNames = resolvableBaseModelNames(baseModelFamily)
   if (baseModelNames && baseModelNames.length > 0) {
     const quoted = baseModelNames.map((name) => JSON.stringify(name)).join(', ')
     filters.push(`versions.baseModel IN [${quoted}]`)
@@ -752,6 +805,16 @@ function baseModelMatchesCandidate(
   requestedBaseModelFamily: string | null | undefined,
 ): boolean {
   const acceptedKeys = acceptedBaseModelKeys(requestedBaseModelFamily)
+  if (!acceptedKeys) return true
+  const candidateKey = toBaseModelKey(candidateBaseModel)
+  return candidateKey !== null && acceptedKeys.has(candidateKey)
+}
+
+function baseModelMatchesResolveCandidate(
+  candidateBaseModel: string | null | undefined,
+  requestedBaseModelFamily: string | null | undefined,
+): boolean {
+  const acceptedKeys = resolvableBaseModelKeys(requestedBaseModelFamily)
   if (!acceptedKeys) return true
   const candidateKey = toBaseModelKey(candidateBaseModel)
   return candidateKey !== null && acceptedKeys.has(candidateKey)
@@ -840,12 +903,24 @@ function matchLibraryItemByFileStem(
   }
   if (matches.length === 0) return { kind: 'miss' }
 
-  const compatible = matches.flatMap(({ model, versions }) => {
+  const exactFamily = matches.flatMap(({ model, versions }) => {
     const ok = versions.filter((version) =>
       baseModelMatchesCandidate(version.baseModel, baseModelFamily),
     )
     return ok.length > 0 ? [{ model, versions: ok }] : []
   })
+  const compatible =
+    exactFamily.length > 0
+      ? exactFamily
+      : matches.flatMap(({ model, versions }) => {
+          const ok = versions.filter((version) =>
+            baseModelMatchesResolveCandidate(
+              version.baseModel,
+              baseModelFamily,
+            ),
+          )
+          return ok.length > 0 ? [{ model, versions: ok }] : []
+        })
   const pool = compatible.length > 0 ? compatible : matches
   if (pool.length > 1) {
     return { kind: 'ambiguous', modelIds: pool.map(({ model }) => model.id) }
@@ -921,7 +996,7 @@ async function resolveCivitaiLoraByWebSearchNameStem(
   if (!trimmed) return { kind: 'miss' }
 
   const queries = buildCivitaiLoraNameSearchQueries(trimmed)
-  const filter = buildCivitaiSearchFilters(baseModelFamily)
+  const filter = buildCivitaiResolveSearchFilters(baseModelFamily)
 
   let payload: unknown
   try {
@@ -948,16 +1023,19 @@ async function resolveCivitaiLoraByWebSearchNameStem(
   if (!parsed.success) return { kind: 'miss' }
 
   const target = normalizeLoraNameKey(trimmed)
-  const candidates: CivitaiSearchVersionCandidate[] = []
+  const exactFamilyCandidates: CivitaiSearchVersionCandidate[] = []
+  const crossFamilyCandidates: CivitaiSearchVersionCandidate[] = []
   const seenVersionIds = new Set<number>()
   // 搜索结果自带文件名、已经对上词干的 model——两个以上就是歧义，同 REST 那路不猜。
-  // 没带文件名的候选要逐个拉版本才知道，照旧按排序取第一个对上的。
+  // 没带文件名的候选要逐个拉版本才知道，照旧按排序取第一个对上的（本家族优先于同架构跨家族）。
   const confirmedModelIds = new Set<number>()
   for (const result of parsed.data.results) {
     for (const hit of result.hits ?? []) {
       if (hit.type && !isCivitaiLoraModelType(hit.type)) continue
       for (const version of hit.versions ?? []) {
-        if (!baseModelMatchesCandidate(version.baseModel, baseModelFamily)) {
+        if (
+          !baseModelMatchesResolveCandidate(version.baseModel, baseModelFamily)
+        ) {
           continue
         }
         const hasSearchFileNames = (version.files?.length ?? 0) > 0
@@ -967,10 +1045,15 @@ async function resolveCivitaiLoraByWebSearchNameStem(
         }
         if (seenVersionIds.has(version.id)) continue
         seenVersionIds.add(version.id)
-        candidates.push({ versionId: version.id })
+        if (baseModelMatchesCandidate(version.baseModel, baseModelFamily)) {
+          exactFamilyCandidates.push({ versionId: version.id })
+        } else {
+          crossFamilyCandidates.push({ versionId: version.id })
+        }
       }
     }
   }
+  const candidates = [...exactFamilyCandidates, ...crossFamilyCandidates]
   if (confirmedModelIds.size > 1) {
     logger.info('Civitai LoRA name resolve ambiguous (web search)', {
       name: trimmed,
@@ -1872,9 +1955,22 @@ function extractCheckpointVersionId(
   const parsed = z
     .array(CivitaiResourceByVersionSchema)
     .safeParse(meta.civitaiResources)
-  if (!parsed.success) return undefined
-  return parsed.data.find((r) => (r.type ?? '').toLowerCase() === 'checkpoint')
-    ?.modelVersionId
+  if (parsed.success) {
+    const fromCivitai = parsed.data.find(
+      (r) => (r.type ?? '').toLowerCase() === 'checkpoint',
+    )?.modelVersionId
+    if (fromCivitai !== undefined) return fromCivitai
+  }
+  const additional = z
+    .array(CivitaiAdditionalResourceSchema)
+    .safeParse(meta.additionalResources)
+  if (additional.success) {
+    for (const r of additional.data) {
+      const air = parseCivitaiAirResource(r.name)
+      if (air && air.type === 'checkpoint') return air.modelVersionId
+    }
+  }
+  return undefined
 }
 
 function extractRecipeMetaParams(
@@ -1942,34 +2038,23 @@ type CivitaiImageResource = z.infer<typeof CivitaiImageResourceSchema>
 type CivitaiResourceByVersion = z.infer<typeof CivitaiResourceByVersionSchema>
 type CivitaiAdditionalResource = z.infer<typeof CivitaiAdditionalResourceSchema>
 
+interface UntypedCivitaiResource {
+  modelVersionId: number
+  weight?: number
+}
+
 interface RecipeLoraResources {
   loraWeight?: number
   extraLoras?: CivitaiRecipeExtraLora[]
+  /** `civitaiResources` 里省略了 `type` 的条目（实测 71% 是 LoRA、21% 是底模），留给版本查表按 `model.type` 分流。 */
+  untypedCivitaiResources: UntypedCivitaiResource[]
+  /** `/api/v1/images` 顶层剩余 `modelVersionIds`（实测 80% 是 LoRA），留给版本查表按 `model.type` 分流与归并。 */
+  candidateVersionIds: number[]
 }
-
-// SD WebUI in-prompt LoRA syntax: `<lora:name:weight>` (weight optional,
-// defaults to 1; can be negative for slider LoRAs). RAW prompt only — the
-// cleaned recipe prompt has these stripped.
-const PROMPT_LORA_TAG_RE = /<lora:([^:>]+?)(?::\s*(-?\d+(?:\.\d+)?))?\s*>/gi
 
 interface PromptLoraTag {
   name: string
   weight?: number
-}
-
-function parsePromptLoraTags(rawPrompt: string): PromptLoraTag[] {
-  const tags: PromptLoraTag[] = []
-  for (const match of rawPrompt.matchAll(PROMPT_LORA_TAG_RE)) {
-    const name = match[1]?.trim()
-    if (!name) continue
-    const weight = match[2] !== undefined ? Number(match[2]) : undefined
-    tags.push({
-      name: stripLoraFolderPath(repairUtf8Mojibake(name)),
-      weight:
-        weight !== undefined && Number.isFinite(weight) ? weight : undefined,
-    })
-  }
-  return tags
 }
 
 /** "add-detail-xl.safetensors" → "add-detail-xl" (in-prompt tag name). */
@@ -1980,48 +2065,58 @@ function fileNameStem(fileName: string): string {
 interface RecipeLoraSignalInput {
   /** RAW (pre-clean) prompt — needed for `<lora:..>` tag parsing. */
   rawPrompt: string
+  /** 原始 meta 对象，用于抽 `meta.hashes` / `Lora hashes` / `Lora_N` / `meta.comfy`。 */
+  meta?: Record<string, unknown>
   resources: readonly CivitaiImageResource[] | undefined
   civitaiResources: readonly CivitaiResourceByVersion[] | undefined
-  /** ComfyUI meta 的 additionalResources（name 带路径，strength = 权重）。 */
+  /** ComfyUI meta 的 additionalResources（name 带路径或 AIR URN，strength = 权重）。 */
   additionalResources?: readonly CivitaiAdditionalResource[]
   targetHashLower: string | null
+  /** 这一版各文件的全部 hash（含 AutoV2 10 位与 AutoV3 12 位，小写）。 */
+  targetHashes?: readonly string[]
   targetModelVersionId: number | null
   /** Lower-cased name hints for the target LoRA's in-prompt tag (file stems). */
   targetNameHints: readonly string[]
   /**
-   * P2: top-level image `modelVersionIds` from /api/v1/images (when present).
-   * Used to attach strong locators to name-only extras when civitaiResources
-   * is empty (common for A1111 offline uploads).
+   * Top-level image `modelVersionIds` from /api/v1/images (when present).
    */
   imageModelVersionIds?: readonly number[]
 }
 
 /**
- * Recover "the target LoRA's real weight in this image" plus "other LoRAs
- * stacked on the same image" from the three places Civitai meta encodes
- * resource usage (verified live 2026-06-11):
- *   1. `resources[].hash` — legacy A1111 metas; often lists ONLY the
- *      checkpoint, so a miss here is normal.
- *   2. `civitaiResources[].modelVersionId` — newer onsite generations.
- *   3. `<lora:name:weight>` tags in the raw prompt — matched against the
- *      version's file-name stems, or assumed when it is the only tag.
- * Non-empty `extraLoras` means mounting only the target LoRA cannot fully
- * reproduce the image — the UI must surface that instead of letting the
- * user blame themselves for a mismatch.
+ * 从 Civitai 图片元数据的全部已知通道回收「主 LoRA 权重 + 额外叠挂的 LoRA」：
+ *   1. `resources[]`（A1111/Forge）
+ *   2. `civitaiResources[]`（站内/新解析器；省略 `type` 的条目进入 `untypedCivitaiResources` 待版本查表分流）
+ *   3. `additionalResources[]`（支持 ComfyUI 文件路径与 Civitai AIR URN `urn:air:...:civitai:<m>@<v>`）
+ *   4. `meta.hashes`（`LORA:*` / `LYCO:*`）+ `meta['Lora hashes']` + `Lora_N Model hash`
+ *   5. 正文 `<lora:...>` / `<lyco:...>` 标签（兼容双权重、lbw、小数点开头）
+ *   6. `meta.comfy` 工作流中连通且启用的 LoRA 节点
+ *   7. 顶层 `imageModelVersionIds`（1↔1 直接绑定，多条/无名条目进入 `candidateVersionIds` 待版本查表分流）
  */
 function resolveRecipeLoraSignals({
   rawPrompt,
+  meta,
   resources,
   civitaiResources,
   additionalResources,
   targetHashLower,
+  targetHashes,
   targetModelVersionId,
   targetNameHints,
   imageModelVersionIds,
 }: RecipeLoraSignalInput): RecipeLoraResources {
-  const matchedResource = targetHashLower
-    ? resources?.find((r) => r.hash?.toLowerCase() === targetHashLower)
-    : undefined
+  const targetHashSet = new Set<string>()
+  if (targetHashLower) targetHashSet.add(targetHashLower.toLowerCase())
+  for (const h of targetHashes ?? []) {
+    if (h) targetHashSet.add(h.toLowerCase())
+  }
+
+  const matchedResource =
+    targetHashSet.size > 0
+      ? resources?.find(
+          (r) => r.hash && targetHashSet.has(r.hash.toLowerCase()),
+        )
+      : undefined
   const matchedByVersion =
     targetModelVersionId !== null
       ? civitaiResources?.find(
@@ -2046,23 +2141,40 @@ function resolveRecipeLoraSignals({
     isKnownTargetLoraName(tag.name, knownTargetNames),
   )
   // A model version's own gallery image with exactly one LoRA tag is, in
-  // practice, that LoRA — accept it when nothing identified the tag by name.
-  if (!targetTag && promptTags.length === 1) targetTag = promptTags[0]
+  // practice, that LoRA — accept it only when neither resources nor
+  // civitaiResources already identified the target LoRA.
+  if (
+    !targetTag &&
+    !matchedResource &&
+    !matchedByVersion &&
+    promptTags.length === 1
+  ) {
+    targetTag = promptTags[0]
+  }
 
-  const loraWeight =
-    matchedResource?.weight ?? matchedByVersion?.weight ?? targetTag?.weight
-
-  // Extras carry their locator (hash / modelVersionId) whenever the meta
-  // had one — that is what powers "一键补挂": hash → by-hash endpoint,
-  // modelVersionId → /:id. Prompt-tag extras only have a name (cannot be
-  // auto-located without name search).
   const extras: CivitaiRecipeExtraLora[] = []
   const seenNames = new Set<string>()
+  const seenHashes = new Set<string>()
   const seenVersionIds = new Set<number>()
+  const untypedCivitaiResources: UntypedCivitaiResource[] = []
+  const seenUntypedVersionIds = new Set<number>()
+
+  const findExtraByName = (
+    name: string,
+  ): CivitaiRecipeExtraLora | undefined => {
+    const key = name.toLowerCase()
+    return (
+      extras.find((extra) => extra.name?.toLowerCase() === key) ??
+      extras.find((extra) => extra.name && loraNameKeysMatch(extra.name, name))
+    )
+  }
+
   for (const r of resources ?? []) {
     if (r === matchedResource || !isCivitaiLoraModelType(r.type)) {
       continue
     }
+    const hash = r.hash?.toLowerCase()
+    if (hash && targetHashSet.has(hash)) continue
     const repairedName = r.name
       ? stripLoraFolderPath(repairUtf8Mojibake(r.name))
       : undefined
@@ -2073,15 +2185,15 @@ function resolveRecipeLoraSignals({
       }
       seenNames.add(key)
     }
+    if (hash) seenHashes.add(hash)
     extras.push({
       name: repairedName,
       weight: r.weight,
-      hash: r.hash?.toLowerCase(),
+      hash,
     })
   }
   for (const r of civitaiResources ?? []) {
     if (r === matchedByVersion) continue
-    if (!isCivitaiLoraModelType(r.type)) continue
     if (r.modelVersionId === undefined) continue
     if (
       targetModelVersionId !== null &&
@@ -2089,37 +2201,133 @@ function resolveRecipeLoraSignals({
     ) {
       continue
     }
+    if (r.type === undefined) {
+      if (
+        !seenVersionIds.has(r.modelVersionId) &&
+        !seenUntypedVersionIds.has(r.modelVersionId)
+      ) {
+        seenUntypedVersionIds.add(r.modelVersionId)
+        untypedCivitaiResources.push({
+          modelVersionId: r.modelVersionId,
+          weight: r.weight,
+        })
+      }
+      continue
+    }
+    if (!isCivitaiLoraModelType(r.type)) continue
     if (seenVersionIds.has(r.modelVersionId)) continue
     seenVersionIds.add(r.modelVersionId)
     extras.push({ weight: r.weight, modelVersionId: r.modelVersionId })
   }
-  // ComfyUI 的 additionalResources 和正文 `<lora:>` 一样只有名字，并成同一路，
-  // 按名字去重（正文里已写过的不重复算）。
-  const additionalTags: PromptLoraTag[] = (additionalResources ?? []).flatMap(
-    (r) =>
-      r.name && isCivitaiLoraModelType(r.type ?? 'lora')
-        ? [
-            {
-              name: stripLoraFolderPath(repairUtf8Mojibake(r.name)),
-              weight: r.strength,
-            },
-          ]
-        : [],
-  )
-  for (const tag of [...promptTags, ...additionalTags]) {
+
+  // additionalResources：若是 Civitai AIR URN 直接解精确版本号，其余按 ComfyUI 文件名走名字路。
+  const additionalTags: PromptLoraTag[] = []
+  let matchedAirWeight: number | undefined
+  for (const r of additionalResources ?? []) {
+    if (!r.name) continue
+    const air = parseCivitaiAirResource(r.name)
+    if (air) {
+      if (!isCivitaiLoraModelType(air.type)) continue
+      if (
+        targetModelVersionId !== null &&
+        air.modelVersionId === targetModelVersionId
+      ) {
+        matchedAirWeight ??= r.strength
+        continue
+      }
+      if (seenVersionIds.has(air.modelVersionId)) {
+        const existing = extras.find(
+          (extra) => extra.modelVersionId === air.modelVersionId,
+        )
+        if (existing && existing.weight == null) existing.weight = r.strength
+        continue
+      }
+      seenVersionIds.add(air.modelVersionId)
+      extras.push({ weight: r.strength, modelVersionId: air.modelVersionId })
+      continue
+    }
+    if (isCivitaiLoraModelType(r.type ?? 'lora')) {
+      additionalTags.push({
+        name: stripLoraFolderPath(repairUtf8Mojibake(r.name)),
+        weight: r.strength,
+      })
+    }
+  }
+
+  // meta.hashes（`LORA:*` / `LYCO:*`）+ `meta['Lora hashes']` + `Lora_N Model hash`
+  let matchedMetaHashWeight: number | undefined
+  for (const entry of extractMetaHashLoras(meta)) {
+    if (entry.hash && targetHashSet.has(entry.hash)) {
+      if (entry.name) knownTargetNames.add(entry.name.toLowerCase())
+      matchedMetaHashWeight ??= entry.weight
+      continue
+    }
+    if (entry.name && isKnownTargetLoraName(entry.name, knownTargetNames)) {
+      matchedMetaHashWeight ??= entry.weight
+      continue
+    }
+    const existingByHash = entry.hash
+      ? extras.find((extra) => extra.hash === entry.hash)
+      : undefined
+    const existingByName =
+      !existingByHash && entry.name ? findExtraByName(entry.name) : undefined
+    const existing = existingByHash ?? existingByName
+    if (existing) {
+      if (!existing.hash && entry.hash) {
+        existing.hash = entry.hash
+        seenHashes.add(entry.hash)
+      }
+      if (!existing.name && entry.name) {
+        existing.name = entry.name
+        seenNames.add(entry.name.toLowerCase())
+      }
+      if (existing.weight == null && entry.weight !== undefined) {
+        existing.weight = entry.weight
+      }
+      continue
+    }
+    if (entry.hash) seenHashes.add(entry.hash)
+    if (entry.name) seenNames.add(entry.name.toLowerCase())
+    extras.push({
+      ...(entry.name ? { name: entry.name } : {}),
+      ...(entry.weight !== undefined ? { weight: entry.weight } : {}),
+      ...(entry.hash ? { hash: entry.hash } : {}),
+    })
+  }
+
+  // ComfyUI 工作流节点 + additionalResources + 正文 `<lora:>` 统一按名字去重合并。
+  const comfyTags = extractComfyWorkflowLoras(meta)
+  let matchedComfyWeight: number | undefined
+  for (const tag of [...promptTags, ...additionalTags, ...comfyTags]) {
     if (tag === targetTag) continue
     const key = tag.name.toLowerCase()
     if (isKnownTargetLoraName(key, knownTargetNames)) {
+      if (matchedComfyWeight === undefined && tag.weight !== undefined) {
+        matchedComfyWeight = tag.weight
+      }
       continue
     }
-    if (seenNames.has(key)) {
-      const existing = extras.find((extra) => extra.name?.toLowerCase() === key)
-      if (existing && existing.weight == null) existing.weight = tag.weight
+    const existing = seenNames.has(key)
+      ? extras.find((extra) => extra.name?.toLowerCase() === key)
+      : findExtraByName(tag.name)
+    if (existing) {
+      if (existing.weight == null && tag.weight !== undefined) {
+        existing.weight = tag.weight
+      }
       continue
     }
     seenNames.add(key)
     extras.push({ name: tag.name, weight: tag.weight })
   }
+
+  const loraWeight =
+    matchedResource?.weight ??
+    matchedByVersion?.weight ??
+    matchedAirWeight ??
+    targetTag?.weight ??
+    matchedMetaHashWeight ??
+    matchedComfyWeight
+
   foldSameTrainingRunExtras(
     extras,
     matchedResource?.name
@@ -2127,22 +2335,20 @@ function resolveRecipeLoraSignals({
       : undefined,
   )
 
-  // P2: community images often expose top-level modelVersionIds even when
-  // civitaiResources is empty. Only bind when the mapping is unambiguous
-  // (exactly one leftover version id ↔ exactly one name-only extra) so we
-  // never attach the wrong version to a name.
+  const candidateVersionIds: number[] = []
   if (imageModelVersionIds && imageModelVersionIds.length > 0) {
-    // civitaiResources 里出现过的版本号（含 checkpoint）都已有主人——以前只排除了
-    // LoRA 类的，剩下的 checkpoint 版本号会被绑到某个 LoRA 名字上。
-    const accountedIds = new Set(
-      (civitaiResources ?? []).flatMap((r) =>
+    // civitaiResources 里已经声明过类型的版本号（含 checkpoint / upscaler / lora）
+    // 以及 untypedCivitaiResources 都已有去处，剩下的交给下面绑定或版本查表分流。
+    const accountedIds = new Set<number>([
+      ...seenVersionIds,
+      ...seenUntypedVersionIds,
+      ...(civitaiResources ?? []).flatMap((r) =>
         r.modelVersionId !== undefined ? [r.modelVersionId] : [],
       ),
-    )
+    ])
     const leftoverIds = imageModelVersionIds.filter(
       (id) =>
         id !== targetModelVersionId &&
-        !seenVersionIds.has(id) &&
         !accountedIds.has(id) &&
         Number.isSafeInteger(id) &&
         id > 0,
@@ -2164,17 +2370,27 @@ function resolveRecipeLoraSignals({
         modelVersionId: versionId,
       }
       seenVersionIds.add(versionId)
+    } else if (leftoverIds.length > 0) {
+      candidateVersionIds.push(...new Set(leftoverIds))
     }
   }
 
   return {
     loraWeight,
     extraLoras: extras.length > 0 ? extras : undefined,
+    untypedCivitaiResources,
+    candidateVersionIds,
   }
 }
 
+interface MinedRecipeDraft {
+  recipe: CivitaiImageRecipe
+  untypedCivitaiResources: UntypedCivitaiResource[]
+  candidateVersionIds: number[]
+}
+
 interface ModelVersionSourceImages {
-  recipes: CivitaiImageRecipe[]
+  drafts: MinedRecipeDraft[]
   // 无配方兜底：静态 + 在天花板内、但没带 prompt 的示例图，供纯预览展示。
   previews: CivitaiPreviewImage[]
   /** 这一版各文件的全部 hash（小写），社区图那一路靠它认出 LoRA 自己。 */
@@ -2184,7 +2400,7 @@ interface ModelVersionSourceImages {
 }
 
 const EMPTY_SOURCE_IMAGES: ModelVersionSourceImages = {
-  recipes: [],
+  drafts: [],
   previews: [],
   targetHashes: [],
   targetNameHints: [],
@@ -2237,7 +2453,7 @@ async function fetchModelVersionSourceRecipes(
     Object.values(file.hashes ?? {}).map((hash) => hash.toLowerCase()),
   )
 
-  const recipes: CivitaiImageRecipe[] = []
+  const drafts: MinedRecipeDraft[] = []
   const previews: CivitaiPreviewImage[] = []
   for (const image of parsed.data.images ?? []) {
     // 挖掘"一键同款"来源配方是用户主动打开某把 LoRA 的动作（无三态语境）——
@@ -2276,28 +2492,42 @@ async function fetchModelVersionSourceRecipes(
       }
       continue
     }
-    recipes.push({
-      imageUrl: image.url,
-      width: image.width,
-      height: image.height,
-      ...(image.nsfwLevel !== undefined ? { nsfwLevel: image.nsfwLevel } : {}),
-      source: 'model_version_image',
-      prompt,
-      ...extractRecipeMetaParams(image.meta ?? {}),
-      ...resolveRecipeLoraSignals({
-        rawPrompt,
-        resources: image.meta?.resources,
-        civitaiResources: image.meta?.civitaiResources,
-        additionalResources: image.meta?.additionalResources,
-        targetHashLower,
-        targetModelVersionId: modelVersionId,
-        targetNameHints,
-      }),
+    const signals = resolveRecipeLoraSignals({
+      rawPrompt,
+      meta: (image.meta ?? undefined) as Record<string, unknown> | undefined,
+      resources: image.meta?.resources,
+      civitaiResources: image.meta?.civitaiResources,
+      additionalResources: image.meta?.additionalResources,
+      targetHashLower,
+      targetHashes,
+      targetModelVersionId: modelVersionId,
+      targetNameHints,
     })
-    if (recipes.length >= CIVITAI_IMAGES_RECIPE_CAP) break
+    drafts.push({
+      recipe: {
+        imageUrl: image.url,
+        width: image.width,
+        height: image.height,
+        ...(image.nsfwLevel !== undefined
+          ? { nsfwLevel: image.nsfwLevel }
+          : {}),
+        source: 'model_version_image',
+        prompt,
+        ...extractRecipeMetaParams(image.meta ?? {}),
+        ...(signals.loraWeight !== undefined
+          ? { loraWeight: signals.loraWeight }
+          : {}),
+        ...(signals.extraLoras !== undefined
+          ? { extraLoras: signals.extraLoras }
+          : {}),
+      },
+      untypedCivitaiResources: signals.untypedCivitaiResources,
+      candidateVersionIds: signals.candidateVersionIds,
+    })
+    if (drafts.length >= CIVITAI_IMAGES_RECIPE_CAP) break
   }
 
-  return { recipes, previews, targetHashes, targetNameHints }
+  return { drafts, previews, targetHashes, targetNameHints }
 }
 
 /**
@@ -2415,24 +2645,40 @@ export async function getCivitaiModelDescription(
 const CivitaiVersionModelInfoSchema = z
   .object({
     model: z
-      .object({ name: z.string().nullable().optional() })
+      .object({
+        name: z.string().nullable().optional(),
+        type: z.string().nullable().optional(),
+      })
       .passthrough()
       .optional(),
     files: z
-      .array(z.object({ name: z.string().optional() }).passthrough())
+      .array(
+        z
+          .object({
+            name: z.string().optional(),
+            hashes: z.record(z.string(), z.string()).optional(),
+          })
+          .passthrough(),
+      )
       .optional(),
   })
   .passthrough()
 
-/** 一次挖掘最多查多少个版本号（每个一次请求，并行）。 */
-const EXTRA_LORA_VERSION_LOOKUP_CAP = 24
+/** 一次挖掘最多查多少个版本号（有界并发 + 总时长预算，优先靠前展示的配方）。 */
+const EXTRA_LORA_VERSION_LOOKUP_CAP = 48
+const EXTRA_LORA_VERSION_LOOKUP_CONCURRENCY = 8
 const EXTRA_LORA_VERSION_LOOKUP_TIMEOUT_MS = 4000
+const EXTRA_LORA_VERSION_LOOKUP_BUDGET_MS = 5500
 
 interface ExtraLoraVersionInfo {
   /** Civitai 上的模型名（弹窗里显示用）。 */
   modelName: string | null
+  /** Civitai 模型类型（`LORA` / `LoCon` / `DoRA` / `Checkpoint` / `TextualInversion` 等）。 */
+  modelType: string | null
   /** 这一版各文件的文件名词干——正文 `<lora:NAME>` 写的就是它。 */
   fileStems: string[]
+  /** 这一版各文件的全部 hash（AutoV2 10 位 / AutoV3 12 位 / SHA256 等，小写）。 */
+  fileHashes: string[]
 }
 
 /** 只有名字、没有版本号的 extra（hash 有没有都算：hash 常是作者本地副本的）。 */
@@ -2441,23 +2687,34 @@ function isNamedWithoutVersion(extra: CivitaiRecipeExtraLora): boolean {
 }
 
 /**
- * 按版本号并行查一次 extra 的模型名 + 文件词干，两个用处：
- * 1. 站内生成的图只记共挂 LoRA 的版本号、不记名字，弹窗里只能写「#3001940」——补名字。
- * 2. 同一把 LoRA 在 meta 里常记两遍（`resources[]` 只有名字、`civitaiResources[]`
- *    只有版本号），拿词干把只有名字的那份认回版本号那份（见 `reconcileRecipeExtras`）。
- * 需要去重的版本号排前面，超出上限的只是少补个名字。拿不到的照旧。
+ * 按版本号有界并发查一次模型名 + 类型 + 文件词干 + 文件哈希，三个用处：
+ * 1. 给 `civitaiResources` 省略 `type` 的条目与顶层 `modelVersionIds` 按 `model.type`
+ *    权威分流（LoRA 进 `extraLoras`、Checkpoint 补 `checkpointVersionId`、Embedding 过滤）。
+ * 2. 拿文件哈希（AutoV2/AutoV3）+ 词干把 `meta.hashes` / `resources[]` / `<lora:>` 的无版本号
+ *    条目精确归并到同一把 LoRA 的版本号条目，保留权重、不重复、不猜错。
+ * 3. 给站内生成只记版本号的条目补上可读模型名。
  */
 async function lookupExtraLoraVersions(
-  recipes: readonly CivitaiImageRecipe[],
+  drafts: readonly MinedRecipeDraft[],
 ): Promise<Map<number, ExtraLoraVersionInfo>> {
   const needed: number[] = []
   const optional: number[] = []
-  for (const recipe of recipes) {
-    const extras = recipe.extraLoras ?? []
-    const hasNamedSibling = extras.some(isNamedWithoutVersion)
+  for (const draft of drafts) {
+    for (const untyped of draft.untypedCivitaiResources) {
+      needed.push(untyped.modelVersionId)
+    }
+    for (const candidateId of draft.candidateVersionIds) {
+      needed.push(candidateId)
+    }
+    const extras = draft.recipe.extraLoras ?? []
+    const hasNamedOrHashedSibling = extras.some(
+      (extra) =>
+        extra.modelVersionId === undefined &&
+        (Boolean(extra.name?.trim()) || extra.hash !== undefined),
+    )
     for (const extra of extras) {
       if (extra.modelVersionId === undefined) continue
-      if (hasNamedSibling) needed.push(extra.modelVersionId)
+      if (hasNamedOrHashedSibling) needed.push(extra.modelVersionId)
       else if (!extra.name) optional.push(extra.modelVersionId)
     }
   }
@@ -2466,34 +2723,66 @@ async function lookupExtraLoraVersions(
     EXTRA_LORA_VERSION_LOOKUP_CAP,
   )
   const infos = new Map<number, ExtraLoraVersionInfo>()
+  if (ids.length === 0) return infos
+
+  const deadline = Date.now() + EXTRA_LORA_VERSION_LOOKUP_BUDGET_MS
+  let cursor = 0
+  const workers = Math.min(EXTRA_LORA_VERSION_LOOKUP_CONCURRENCY, ids.length)
   await Promise.all(
-    ids.map(async (id) => {
-      try {
-        const payload = await fetchCivitaiPayload(
-          new URL(`${CIVITAI_MODEL_VERSIONS_API}/${id}`),
-          { timeoutMs: EXTRA_LORA_VERSION_LOOKUP_TIMEOUT_MS },
-        )
-        const parsed = CivitaiVersionModelInfoSchema.safeParse(payload)
-        if (!parsed.success) return
-        const modelName = parsed.data.model?.name?.trim()
-        infos.set(id, {
-          modelName: modelName ? repairUtf8Mojibake(modelName) : null,
-          fileStems: (parsed.data.files ?? []).flatMap((file) =>
+    Array.from({ length: workers }, async () => {
+      while (cursor < ids.length) {
+        const remaining = deadline - Date.now()
+        if (remaining <= 0) break
+        const id = ids[cursor]!
+        cursor += 1
+        try {
+          const payload = await fetchCivitaiPayload(
+            new URL(`${CIVITAI_MODEL_VERSIONS_API}/${id}`),
+            {
+              timeoutMs: Math.min(
+                EXTRA_LORA_VERSION_LOOKUP_TIMEOUT_MS,
+                remaining,
+              ),
+            },
+          )
+          const parsed = CivitaiVersionModelInfoSchema.safeParse(payload)
+          if (!parsed.success) continue
+          const modelName = parsed.data.model?.name?.trim()
+          const modelType = parsed.data.model?.type?.trim() ?? null
+          const fileStems = (parsed.data.files ?? []).flatMap((file) =>
             file.name ? [fileNameStem(file.name)] : [],
-          ),
-        })
-      } catch {
-        // best-effort：拿不到就继续显示版本号，挂载照样按版本号定位。
+          )
+          const fileHashes = [
+            ...new Set(
+              (parsed.data.files ?? []).flatMap((file) =>
+                Object.values(file.hashes ?? {}).map((h) => h.toLowerCase()),
+              ),
+            ),
+          ]
+          infos.set(id, {
+            modelName: modelName ? repairUtf8Mojibake(modelName) : null,
+            modelType,
+            fileStems,
+            fileHashes,
+          })
+        } catch {
+          // best-effort：拿不到就继续显示版本号，挂载照样按版本号定位。
+        }
       }
     }),
   )
   return infos
 }
 
-function extraNameMatchesVersion(
-  name: string,
+function extraMatchesVersionInfo(
+  extra: CivitaiRecipeExtraLora,
   info: ExtraLoraVersionInfo,
 ): boolean {
+  if (extra.hash && info.fileHashes.includes(extra.hash.toLowerCase())) {
+    return true
+  }
+  const name = extra.name?.trim()
+  if (!name) return false
   if (info.fileStems.some((stem) => loraNameKeysMatch(stem, name))) return true
   // 作者本地改过文件名（`lighting` ↔ 上架的 `lighting_v2_1864696`）时词干对不上，
   // 但 meta 名常就是模型名本身。
@@ -2504,20 +2793,81 @@ function extraNameMatchesVersion(
 }
 
 /**
- * 只有名字的 extra 若能认回同一张图里某个版本号 extra，就并进去——版本号是 Civitai
- * 自己解析出来的权威定位，名字那份留着只会去走模糊搜索，挂上同名的陌生 LoRA，或报
- * 「Civitai 上没有」（实测：一张 7 把 LoRA 的图被拆成 13 条 extra）。认不回的保留，
- * 照旧按名字搜。顺手给版本号 extra 补上名字。
+ * 1. 按版本查表结果分流 `untypedCivitaiResources` 与 `candidateVersionIds`：
+ *    - LoRA / LoCon / DoRA / LyCORIS → 归并到已有同名/同 hash 的 extra 或新增带精确版本号的 extra；
+ *    - Checkpoint → 补齐缺失的 `checkpointVersionId`；
+ *    - 其余（Embedding / Upscaler 等）丢弃。
+ * 2. 把只有名字/哈希的 extra 认回同图版本号 extra（先比文件哈希 AutoV2/AutoV3，再比词干/模型名，
+ *    最后仅在非默认权重且唯一时按权重配），并补全可读模型名。
  */
 function reconcileRecipeExtras(
-  recipes: CivitaiImageRecipe[],
+  drafts: readonly MinedRecipeDraft[],
   infos: ReadonlyMap<number, ExtraLoraVersionInfo>,
 ): CivitaiImageRecipe[] {
-  if (infos.size === 0) return recipes
-  return recipes.map((recipe) => {
-    const extras = recipe.extraLoras
-    if (!extras) return recipe
-    const merged = extras.map((extra) => ({ ...extra }))
+  if (infos.size === 0) return drafts.map((draft) => draft.recipe)
+  return drafts.map((draft) => {
+    let checkpointVersionId = draft.recipe.checkpointVersionId
+    const merged: CivitaiRecipeExtraLora[] = (
+      draft.recipe.extraLoras ?? []
+    ).map((extra) => ({ ...extra }))
+
+    const attachClassifiedVersion = (versionId: number, weight?: number) => {
+      const info = infos.get(versionId)
+      if (!info?.modelType) return
+      const lowerType = info.modelType.toLowerCase()
+      if (lowerType === 'checkpoint') {
+        if (checkpointVersionId === undefined) checkpointVersionId = versionId
+        return
+      }
+      if (!isCivitaiLoraModelType(info.modelType)) return
+
+      const existingByVersion = merged.find(
+        (candidate) => candidate.modelVersionId === versionId,
+      )
+      if (existingByVersion) {
+        if (existingByVersion.weight === undefined && weight !== undefined) {
+          existingByVersion.weight = weight
+        }
+        if (!existingByVersion.name && info.modelName) {
+          existingByVersion.name = info.modelName
+        }
+        return
+      }
+
+      const existingSibling = merged.find(
+        (candidate) =>
+          candidate.modelVersionId === undefined &&
+          extraMatchesVersionInfo(candidate, info),
+      )
+      if (existingSibling) {
+        existingSibling.modelVersionId = versionId
+        if (existingSibling.weight === undefined && weight !== undefined) {
+          existingSibling.weight = weight
+        }
+        if (info.modelName) existingSibling.name = info.modelName
+        return
+      }
+
+      merged.push({
+        ...(info.modelName ? { name: info.modelName } : {}),
+        ...(weight !== undefined ? { weight } : {}),
+        modelVersionId: versionId,
+      })
+    }
+
+    for (const untyped of draft.untypedCivitaiResources) {
+      attachClassifiedVersion(untyped.modelVersionId, untyped.weight)
+    }
+    for (const candidateId of draft.candidateVersionIds) {
+      attachClassifiedVersion(candidateId)
+    }
+
+    if (merged.length === 0) {
+      return checkpointVersionId !== draft.recipe.checkpointVersionId
+        ? { ...draft.recipe, checkpointVersionId }
+        : draft.recipe
+    }
+
     const dropped = new Set<number>()
     const claimed = new Set<CivitaiRecipeExtraLora>()
     const fold = (index: number, owner: CivitaiRecipeExtraLora) => {
@@ -2527,26 +2877,30 @@ function reconcileRecipeExtras(
       if (owner.weight === undefined && extra.weight !== undefined) {
         owner.weight = extra.weight
       }
+      if (owner.hash === undefined && extra.hash !== undefined) {
+        owner.hash = extra.hash
+      }
     }
-    // 第一轮：词干 / 模型名认得出来的。
+    // 第一轮：文件哈希（AutoV2/AutoV3）或词干 / 模型名认得出来的。
     merged.forEach((extra, index) => {
-      if (!isNamedWithoutVersion(extra)) return
-      const name = extra.name!.trim()
+      if (extra.modelVersionId !== undefined) return
+      if (!extra.hash && !extra.name?.trim()) return
       const owner = merged.find((candidate) => {
         if (candidate.modelVersionId === undefined) return false
         const info = infos.get(candidate.modelVersionId)
-        return info !== undefined && extraNameMatchesVersion(name, info)
+        return info !== undefined && extraMatchesVersionInfo(extra, info)
       })
       if (owner) fold(index, owner)
     })
     // 第二轮：名字认不出（本地改名 `9_0rizuru` ↔ 上架 `0rizuruIllustrious`）时按权重配，
-    // 只在两头都唯一时才配——这个权重在没被认领的版本号里只有一个、在剩下的名字里
-    // 也只有一个。配不上的名字留着（多半是 Civitai 上没有的私有 LoRA）。
+    // 只在两头都唯一且不是普遍默认权重 `1` 时才配——避免把两把碰巧都用默认权重 1 的
+    // 不同 LoRA 误并掉。
     const unclaimedVersions = () =>
       merged.filter(
         (extra) =>
           extra.modelVersionId !== undefined &&
           extra.weight !== undefined &&
+          extra.weight !== 1 &&
           !claimed.has(extra),
       )
     const leftoverNames = () =>
@@ -2556,7 +2910,8 @@ function reconcileRecipeExtras(
           ({ extra, index }) =>
             !dropped.has(index) &&
             isNamedWithoutVersion(extra) &&
-            extra.weight !== undefined,
+            extra.weight !== undefined &&
+            extra.weight !== 1,
         )
     for (const { extra, index } of leftoverNames()) {
       const sameWeightVersions = unclaimedVersions().filter(
@@ -2576,7 +2931,11 @@ function reconcileRecipeExtras(
         const modelName = infos.get(extra.modelVersionId)?.modelName
         return modelName ? { ...extra, name: modelName } : extra
       })
-    return { ...recipe, extraLoras: next.length > 0 ? next : undefined }
+    return {
+      ...draft.recipe,
+      ...(checkpointVersionId !== undefined ? { checkpointVersionId } : {}),
+      extraLoras: next.length > 0 ? next : undefined,
+    }
   })
 }
 
@@ -2586,25 +2945,31 @@ function reconcileRecipeExtras(
  */
 async function fillRecipeSamplingFromAuthorNotes(
   modelId: number,
-  recipes: CivitaiImageRecipe[],
-): Promise<CivitaiImageRecipe[]> {
+  drafts: MinedRecipeDraft[],
+): Promise<MinedRecipeDraft[]> {
   if (
-    !recipes.some((r) => r.sampler === undefined || r.scheduler === undefined)
+    !drafts.some(
+      ({ recipe }) =>
+        recipe.sampler === undefined || recipe.scheduler === undefined,
+    )
   )
-    return recipes
+    return drafts
   const authored = extractAuthorSamplingFromDescription(
     await fetchCivitaiModelDescriptionText(modelId),
   )
-  if (!authored.sampler && !authored.scheduler) return recipes
-  return recipes.map((recipe) => ({
-    ...recipe,
-    sampler: recipe.sampler ?? authored.sampler,
-    scheduler: recipe.scheduler ?? authored.scheduler,
+  if (!authored.sampler && !authored.scheduler) return drafts
+  return drafts.map((draft) => ({
+    ...draft,
+    recipe: {
+      ...draft.recipe,
+      sampler: draft.recipe.sampler ?? authored.sampler,
+      scheduler: draft.recipe.scheduler ?? authored.scheduler,
+    },
   }))
 }
 
 interface CommunityImageRecipes {
-  recipes: CivitaiImageRecipe[]
+  drafts: MinedRecipeDraft[]
   /** Activation segments for the outfit chips (needs the in-prompt tag name). */
   segments: string[]
   consideredCount: number
@@ -2697,20 +3062,20 @@ async function fetchCommunityImageRecipes(
   const parsed = CivitaiImagesResponseSchema.parse(payload)
 
   const segments: string[] = []
-  const recipes: CivitaiImageRecipe[] = []
+  const drafts: MinedRecipeDraft[] = []
   let consideredCount = 0
   for (const item of parsed.items) {
     // 社区图只挖文字配方：视频条目不挖（图片台没法拿它做同款）。
     if (isCivitaiVideo(item)) continue
     // Civitai serves both `meta.{prompt,resources}` (single layer) and
     // `meta.meta.{prompt,resources}` (double-nested) depending on query
-    // params. Try inner first, then outer — whichever has a non-empty
-    // prompt wins.
+    // params. Merge outer under inner when inner carries the prompt so
+    // outer-level `hashes` / `civitaiResources` are never hidden.
     const inner = item.meta?.meta
     const outer = item.meta
     const sdMeta =
       inner?.prompt && inner.prompt.trim().length > 0
-        ? inner
+        ? { ...outer, ...inner }
         : outer?.prompt && outer.prompt.trim().length > 0
           ? outer
           : null
@@ -2737,24 +3102,35 @@ async function fetchCommunityImageRecipes(
     // 得先和作者图去重再截（样本本身受 CIVITAI_IMAGES_SAMPLE_LIMIT 限制）。
     if (item.url && cleanedPrompt) {
       const nsfwLevel = civitaiImageNsfwLevel(item.nsfwLevel)
-      recipes.push({
-        imageUrl: item.url,
-        width: item.width,
-        height: item.height,
-        ...(nsfwLevel !== undefined ? { nsfwLevel } : {}),
-        source: 'community_image',
-        prompt: cleanedPrompt,
-        ...extractRecipeMetaParams(sdMeta),
-        ...resolveRecipeLoraSignals({
-          rawPrompt: prompt,
-          resources: sdMeta.resources,
-          civitaiResources: sdMeta.civitaiResources,
-          additionalResources: sdMeta.additionalResources,
-          targetHashLower: targetHash,
-          targetModelVersionId: modelVersionId ?? null,
-          targetNameHints: [],
-          imageModelVersionIds: item.modelVersionIds,
-        }),
+      const signals = resolveRecipeLoraSignals({
+        rawPrompt: prompt,
+        meta: sdMeta as Record<string, unknown>,
+        resources: sdMeta.resources,
+        civitaiResources: sdMeta.civitaiResources,
+        additionalResources: sdMeta.additionalResources,
+        targetHashLower: targetHash,
+        targetModelVersionId: modelVersionId ?? null,
+        targetNameHints: [],
+        imageModelVersionIds: item.modelVersionIds,
+      })
+      drafts.push({
+        recipe: {
+          imageUrl: item.url,
+          width: item.width,
+          height: item.height,
+          ...(nsfwLevel !== undefined ? { nsfwLevel } : {}),
+          source: 'community_image',
+          prompt: cleanedPrompt,
+          ...extractRecipeMetaParams(sdMeta),
+          ...(signals.loraWeight !== undefined
+            ? { loraWeight: signals.loraWeight }
+            : {}),
+          ...(signals.extraLoras !== undefined
+            ? { extraLoras: signals.extraLoras }
+            : {}),
+        },
+        untypedCivitaiResources: signals.untypedCivitaiResources,
+        candidateVersionIds: signals.candidateVersionIds,
       })
     }
 
@@ -2767,7 +3143,69 @@ async function fetchCommunityImageRecipes(
     if (seg) segments.push(seg)
   }
 
-  return { recipes, segments, consideredCount }
+  return { drafts, segments, consideredCount }
+}
+
+/**
+ * 同一张图同时出现在 `/model-versions/:id`（作者图）与 `/images`（社区接口）时，
+ * 保留作者图排位，但把 `/images` 独有的 `modelVersionIds` / 缺 type 条目 / 缺失的
+ * checkpointVersionId 合并过来，避免去重时丢掉强定位信息。
+ */
+function mergeOverlappingCommunityIntoAuthorDraft(
+  authorDraft: MinedRecipeDraft,
+  communityDraft: MinedRecipeDraft,
+): MinedRecipeDraft {
+  const seenCandidateIds = new Set(authorDraft.candidateVersionIds)
+  for (const extra of authorDraft.recipe.extraLoras ?? []) {
+    if (extra.modelVersionId !== undefined) {
+      seenCandidateIds.add(extra.modelVersionId)
+    }
+  }
+  const seenUntypedIds = new Set(
+    authorDraft.untypedCivitaiResources.map((u) => u.modelVersionId),
+  )
+  const mergedUntyped = [...authorDraft.untypedCivitaiResources]
+  for (const untyped of communityDraft.untypedCivitaiResources) {
+    if (
+      !seenUntypedIds.has(untyped.modelVersionId) &&
+      !seenCandidateIds.has(untyped.modelVersionId)
+    ) {
+      seenUntypedIds.add(untyped.modelVersionId)
+      mergedUntyped.push(untyped)
+    }
+  }
+  const mergedCandidates = [...authorDraft.candidateVersionIds]
+  for (const id of communityDraft.candidateVersionIds) {
+    if (!seenCandidateIds.has(id) && !seenUntypedIds.has(id)) {
+      seenCandidateIds.add(id)
+      mergedCandidates.push(id)
+    }
+  }
+  const mergedExtras = [...(authorDraft.recipe.extraLoras ?? [])]
+  for (const commExtra of communityDraft.recipe.extraLoras ?? []) {
+    if (
+      commExtra.modelVersionId !== undefined &&
+      !mergedExtras.some((e) => e.modelVersionId === commExtra.modelVersionId)
+    ) {
+      mergedExtras.push(commExtra)
+    } else if (
+      commExtra.hash !== undefined &&
+      !mergedExtras.some((e) => e.hash === commExtra.hash)
+    ) {
+      mergedExtras.push(commExtra)
+    }
+  }
+  return {
+    recipe: {
+      ...authorDraft.recipe,
+      checkpointVersionId:
+        authorDraft.recipe.checkpointVersionId ??
+        communityDraft.recipe.checkpointVersionId,
+      extraLoras: mergedExtras.length > 0 ? mergedExtras : undefined,
+    },
+    untypedCivitaiResources: mergedUntyped,
+    candidateVersionIds: mergedCandidates,
+  }
 }
 
 export async function mineCivitaiUserPrompts({
@@ -2791,28 +3229,48 @@ export async function mineCivitaiUserPrompts({
     ),
   ])
   // 社区图拉挂了：作者图有配方就照常返回，连作者配方都没有才往上抛。
-  if (!community.ok && source.recipes.length === 0) throw community.error
+  if (!community.ok && source.drafts.length === 0) throw community.error
 
-  const authorImageKeys = new Set(
-    source.recipes.map((recipe) => civitaiImageKey(recipe.imageUrl)),
-  )
   const targetHashes = new Set(source.targetHashes)
   const targetNames = new Set(source.targetNameHints)
-  const communityRecipes = community.ok
-    ? community.value.recipes
+  const cleanCommunityDraft = (draft: MinedRecipeDraft): MinedRecipeDraft => ({
+    ...draft,
+    recipe: dropTargetFromExtras(draft.recipe, targetHashes, targetNames),
+  })
+
+  const communityByKey = new Map<string, MinedRecipeDraft>()
+  if (community.ok) {
+    for (const draft of community.value.drafts) {
+      const key = civitaiImageKey(draft.recipe.imageUrl)
+      if (!communityByKey.has(key)) {
+        communityByKey.set(key, cleanCommunityDraft(draft))
+      }
+    }
+  }
+
+  const authorDrafts = source.drafts.map((draft) => {
+    const overlap = communityByKey.get(civitaiImageKey(draft.recipe.imageUrl))
+    return overlap
+      ? mergeOverlappingCommunityIntoAuthorDraft(draft, overlap)
+      : draft
+  })
+  const authorImageKeys = new Set(
+    authorDrafts.map((draft) => civitaiImageKey(draft.recipe.imageUrl)),
+  )
+  const communityDrafts = community.ok
+    ? community.value.drafts
         .filter(
-          (recipe) => !authorImageKeys.has(civitaiImageKey(recipe.imageUrl)),
+          (draft) =>
+            !authorImageKeys.has(civitaiImageKey(draft.recipe.imageUrl)),
         )
         .slice(0, CIVITAI_IMAGES_RECIPE_CAP)
-        .map((recipe) =>
-          dropTargetFromExtras(recipe, targetHashes, targetNames),
-        )
+        .map(cleanCommunityDraft)
     : []
-  const recipes = [...source.recipes, ...communityRecipes]
+  const drafts = [...authorDrafts, ...communityDrafts]
 
   const outfits =
-    source.recipes.length > 0
-      ? deriveOutfitsFromRecipes(source.recipes)
+    authorDrafts.length > 0
+      ? deriveOutfitsFromRecipes(authorDrafts.map((draft) => draft.recipe))
       : summariseActivationSegments(
           community.ok ? community.value.segments : [],
         )
@@ -2827,24 +3285,24 @@ export async function mineCivitaiUserPrompts({
   // 无配方兜底（方案 B）：到处都挖不到配方时，额外拉一次模型描述，原样给用户
   // 自读+复制（best-effort，失败不阻塞）。
   const descriptionText =
-    recipes.length === 0
+    drafts.length === 0
       ? await fetchCivitaiModelDescriptionText(modelId)
       : undefined
 
-  const [extraVersions, sampledRecipes] = await Promise.all([
-    lookupExtraLoraVersions(recipes),
-    recipes.length > 0
-      ? fillRecipeSamplingFromAuthorNotes(modelId, recipes)
-      : recipes,
+  const [extraVersions, sampledDrafts] = await Promise.all([
+    lookupExtraLoraVersions(drafts),
+    drafts.length > 0
+      ? fillRecipeSamplingFromAuthorNotes(modelId, drafts)
+      : drafts,
   ])
 
   return {
     outfits,
     totalSampled:
-      source.recipes.length > 0 || !community.ok
-        ? recipes.length
+      authorDrafts.length > 0 || !community.ok
+        ? drafts.length
         : community.value.consideredCount,
-    recipes: reconcileRecipeExtras(sampledRecipes, extraVersions),
+    recipes: reconcileRecipeExtras(sampledDrafts, extraVersions),
     previewImages: source.previews.length > 0 ? source.previews : undefined,
     descriptionText,
   }

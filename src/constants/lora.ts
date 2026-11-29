@@ -267,6 +267,7 @@ export const HUGGINGFACE_LORA_FAMILY_VALUES = [
   'sdxl',
   'flux',
   'sd15',
+  'moss-image',
   'qwen-image',
   'z-image',
   'other',
@@ -299,6 +300,7 @@ export const HUGGINGFACE_LORA_FAMILY_SEARCH_SEEDS: Partial<
   sdxl: 'sdxl',
   flux: 'flux',
   sd15: 'sd15',
+  'moss-image': 'moss image',
   'qwen-image': 'qwen-image',
   'z-image': 'z-image',
 }
@@ -314,11 +316,12 @@ export const HUGGINGFACE_LORA_MAX_CURSOR_SCANS = 8
 export const HUGGINGFACE_LORA_MAX_SEARCH_LENGTH = 120
 export const HUGGINGFACE_LORA_MAX_CURSOR_LENGTH = 4096
 export const HUGGINGFACE_LORA_ALLOWED_EXTENSION = '.safetensors'
-// Hub repositories are community-authored and can be mistagged as `lora`.
-// Anima's complete UNET is ~4.18 GB while even the published rank-512
-// extracted adapters stay below 2 GiB, so files above this boundary belong in
-// the Runner base-model catalog rather than the user LoRA library.
-export const HUGGINGFACE_LORA_MAX_FILE_BYTES = 2 * 1024 * 1024 * 1024
+// Shared upper bound for any single LoRA adapter weight (HF discovery, Runner
+// R2 caching, and local .safetensors upload). Anima's complete UNET is ~4.18 GB
+// while even published rank-512 DiT adapters stay below 2 GiB, so files above
+// this boundary belong in the Runner base-model catalog rather than LoRAs.
+export const LORA_WEIGHT_MAX_BYTES = 2 * 1024 * 1024 * 1024
+export const HUGGINGFACE_LORA_MAX_FILE_BYTES = LORA_WEIGHT_MAX_BYTES
 export const HUGGINGFACE_LORA_DETAIL_CONCURRENCY = 4
 
 // HF Hub `/api/models` 排序实测（2026-07-17，S1 开工验证，见
@@ -441,6 +444,7 @@ export const CIVITAI_LORA_BASE_MODEL_VALUES = [
   'SD 1.5',
   'Anima',
   'Krea 2',
+  'MOSS Image',
   'Qwen',
   'Z-Image',
   'Chroma',
@@ -476,10 +480,12 @@ export const CIVITAI_BASE_MODEL_FAMILY_MEMBERS = {
   Pony: ['Pony'],
   'SD 1.5': ['SD 1.5', 'SD 1.5 LCM', 'SD 1.5 Hyper', 'SD 1.4'],
   Anima: ['Anima'],
-  // 单成员：Civitai 只有 "Krea 2" 这一个值（2026-08-09 实测 `baseModels=Krea 2
-  // Turbo` 返回 0 条，官方 Raw/Turbo 两个形态在 Civitai 不分值，与 Z-Image 的
-  // ZImageBase/ZImageTurbo 双值不同）。
-  'Krea 2': ['Krea 2'],
+  // 2026-11-28 实测：Civitai 新增了独立 `baseModel: "Krea 2 Turbo"`（本月 Top 40 已出现），
+  // 与 `Krea 2` 同属 Krea 2 架构并共用 Runner 的 Krea 2 Turbo 底模。
+  'Krea 2': ['Krea 2', 'Krea 2 Turbo'],
+  // 2026-11-28 实测：MOSS Image 已成 Civitai 本月下载榜第一（Top 40 占 12 个），
+  // 精确 baseModel 值为 `'MOSS Image'`；Runner 暂未接入，先标 external 供库浏览与筛选。
+  'MOSS Image': ['MOSS Image'],
   Qwen: ['Qwen'],
   // Turbo 是 Z-Image 的蒸馏版，浏览归同一家族桶（Civitai 上供给以 Turbo 为主）。
   'Z-Image': ['ZImageBase', 'ZImageTurbo'],
@@ -516,13 +522,16 @@ type CivitaiBaseModelGeneratability = 'native' | 'external'
 
 export const CIVITAI_BASE_MODEL_GENERATABILITY = {
   Illustrious: 'native',
-  'Flux.1 D': 'native',
+  // 2026-09-17 托管 FLUX_LORA 下线且 Runner 无 FLUX 底模，改标 external 避免库里误放行挂载。
+  'Flux.1 D': 'external',
   'SDXL 1.0': 'native',
   Pony: 'native',
   'SD 1.5': 'external',
   Anima: 'native',
   // 2026-10-07 接通：Krea 2 Turbo 上 Runner（Modal，ComfyUI 0.34）。
   'Krea 2': 'native',
+  // Runner 尚未接入 MOSS Image 推理；先供浏览/筛选，后续接上 Runner 后翻 native。
+  'MOSS Image': 'external',
   Qwen: 'external',
   // 2026-09-28 接通：Z-Image Turbo 上 Runner（ZImageBase / ZImageTurbo 的 LoRA 都挂它）。
   'Z-Image': 'native',
@@ -581,6 +590,7 @@ export const LORA_LIBRARY_FAMILY_VALUES = [
   'sd15',
   'anima',
   'krea2',
+  'moss-image',
   'qwen',
   'z-image',
   'chroma',
@@ -605,6 +615,7 @@ const CIVITAI_BASE_MODEL_TO_FAMILY_SLUG: Record<
   'SD 1.5': 'sd15',
   Anima: 'anima',
   'Krea 2': 'krea2',
+  'MOSS Image': 'moss-image',
   Qwen: 'qwen',
   'Z-Image': 'z-image',
   Chroma: 'chroma',
@@ -629,6 +640,7 @@ const FAMILY_SLUG_TO_CIVITAI_BASE_MODEL: Record<
   sd15: 'SD 1.5',
   anima: 'Anima',
   krea2: 'Krea 2',
+  'moss-image': 'MOSS Image',
   qwen: 'Qwen',
   'z-image': 'Z-Image',
   chroma: 'Chroma',
@@ -652,6 +664,7 @@ const HUGGINGFACE_FAMILY_TO_FAMILY_SLUG: Record<
   sdxl: 'sdxl',
   flux: 'flux',
   sd15: 'sd15',
+  'moss-image': 'moss-image',
   'qwen-image': 'qwen',
   'z-image': 'z-image',
   other: 'other',
@@ -675,6 +688,7 @@ const FAMILY_SLUG_TO_HUGGINGFACE_FAMILY: Partial<
   pony: 'pony',
   sd15: 'sd15',
   anima: 'anima-dit',
+  'moss-image': 'moss-image',
   qwen: 'qwen-image',
   'z-image': 'z-image',
   other: 'other',

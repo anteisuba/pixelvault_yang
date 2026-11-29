@@ -39,18 +39,37 @@ export const RUNNER_NATIVE_TARGET_PIXELS = 1024 * 1024
 const RUNNER_NATIVE_ALIGN = 64
 
 /**
- * 把一个来源尺寸夹进 Runner 的原生档：线内原样返回；超线按原比例缩回 ≈1MP 并对齐 64。
+ * 把一个来源尺寸夹进 Runner 的原生档：线内原样返回；超像素上限按原比例缩回 ≈1MP，
+ * 若单边仍超过 `maxEdge`（例如 Anima DiT 上限 1536）再按原比例缩回线内并对齐 64。
  */
 export function clampRunnerDimensionsToNative(
   width: number,
   height: number,
+  maxEdge?: number,
 ): { width: number; height: number } {
-  if (width * height <= RUNNER_NATIVE_MAX_PIXELS) return { width, height }
-  const scale = Math.sqrt(RUNNER_NATIVE_TARGET_PIXELS / (width * height))
-  return {
-    width:
-      Math.round((width * scale) / RUNNER_NATIVE_ALIGN) * RUNNER_NATIVE_ALIGN,
-    height:
-      Math.round((height * scale) / RUNNER_NATIVE_ALIGN) * RUNNER_NATIVE_ALIGN,
+  let nextWidth = width
+  let nextHeight = height
+  if (nextWidth * nextHeight > RUNNER_NATIVE_MAX_PIXELS) {
+    const scale = Math.sqrt(
+      RUNNER_NATIVE_TARGET_PIXELS / (nextWidth * nextHeight),
+    )
+    nextWidth =
+      Math.round((nextWidth * scale) / RUNNER_NATIVE_ALIGN) *
+      RUNNER_NATIVE_ALIGN
+    nextHeight =
+      Math.round((nextHeight * scale) / RUNNER_NATIVE_ALIGN) *
+      RUNNER_NATIVE_ALIGN
   }
+  if (maxEdge !== undefined && Math.max(nextWidth, nextHeight) > maxEdge) {
+    const edgeScale = maxEdge / Math.max(nextWidth, nextHeight)
+    const alignDown = (value: number) =>
+      Math.max(
+        512,
+        Math.floor((value * edgeScale) / RUNNER_NATIVE_ALIGN) *
+          RUNNER_NATIVE_ALIGN,
+      )
+    nextWidth = Math.min(maxEdge, alignDown(nextWidth))
+    nextHeight = Math.min(maxEdge, alignDown(nextHeight))
+  }
+  return { width: nextWidth, height: nextHeight }
 }

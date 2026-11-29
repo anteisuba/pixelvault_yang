@@ -174,9 +174,50 @@ describe('prepareRunnerCheckpoint', () => {
     ).rejects.toBeInstanceOf(RunnerCheckpointError)
   })
 
+  it('T1 DiT (Krea 2 / Z-Image): resolvable checkpoint targets diffusion_models', async () => {
+    civitaiHas({
+      modelVersionId: 41001,
+      name: 'krea2-v1',
+      baseModel: 'Krea 2',
+      downloadUrl: 'https://civitai.com/api/download/models/41001',
+      sizeKB: 8000000,
+      fileHashAutoV3: 'abc',
+      sha256: null,
+    })
+    civitaiHas({
+      modelVersionId: 41002,
+      name: 'zimage-v1',
+      baseModel: 'ZImageTurbo',
+      downloadUrl: 'https://civitai.com/api/download/models/41002',
+      sizeKB: 8000000,
+      fileHashAutoV3: 'def',
+      sha256: null,
+    })
+
+    const krea = await prepareRunnerCheckpoint({ checkpointVersionId: 41001 })
+    expect(krea).toEqual({
+      runnerCheckpoint: {
+        filename: 'civitai-ckpt-41001.safetensors',
+        downloadUrl: 'https://civitai.com/api/download/models/41001',
+        targetDir: 'diffusion_models',
+      },
+      approximate: false,
+    })
+
+    const zimage = await prepareRunnerCheckpoint({ checkpointVersionId: 41002 })
+    expect(zimage).toEqual({
+      runnerCheckpoint: {
+        filename: 'civitai-ckpt-41002.safetensors',
+        downloadUrl: 'https://civitai.com/api/download/models/41002',
+        targetDir: 'diffusion_models',
+      },
+      approximate: false,
+    })
+  })
+
   it('T3: no reference resolvable / classifiable → throws', async () => {
     await expect(
-      prepareRunnerCheckpoint({ checkpointName: 'Krea2 Turbo' }),
+      prepareRunnerCheckpoint({ checkpointName: 'MOSS Image Base' }),
     ).rejects.toBeInstanceOf(RunnerCheckpointError)
   })
 

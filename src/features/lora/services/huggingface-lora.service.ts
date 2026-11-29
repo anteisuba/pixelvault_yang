@@ -631,6 +631,13 @@ function inferBaseModelFamily(
     return 'illustrious'
   }
   if (haystack.includes('pony')) return 'pony'
+  if (
+    haystack.includes('moss-image') ||
+    haystack.includes('moss_image') ||
+    haystack.includes('moss image')
+  ) {
+    return 'moss-image'
+  }
   if (haystack.includes('qwen-image') || haystack.includes('qwen_image')) {
     return 'qwen-image'
   }
@@ -666,6 +673,13 @@ function inferFileBaseModelFamily(
     return 'illustrious'
   }
   if (value.includes('pony')) return 'pony'
+  if (
+    value.includes('moss-image') ||
+    value.includes('moss_image') ||
+    value.includes('mossimage')
+  ) {
+    return 'moss-image'
+  }
   if (value.includes('qwen-image') || value.includes('qwen_image')) {
     return 'qwen-image'
   }

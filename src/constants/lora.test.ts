@@ -1,10 +1,32 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  civitaiBaseModelToFamilySlug,
   DEFAULT_LORA_WORKBENCH_SECTION,
+  familySlugToCivitaiBaseModel,
+  familySlugToHuggingFaceFamily,
+  isCivitaiBaseModelGeneratable,
   isHuggingFaceSocialThumbnailCoverUrl,
   LORA_WORKBENCH_SECTIONS,
 } from './lora'
+
+describe('MOSS Image & Krea 2 Turbo family mapping', () => {
+  it('maps MOSS Image across Civitai, HF, and family slug as external', () => {
+    expect(civitaiBaseModelToFamilySlug('MOSS Image')).toBe('moss-image')
+    expect(familySlugToCivitaiBaseModel('moss-image')).toBe('MOSS Image')
+    expect(familySlugToHuggingFaceFamily('moss-image')).toBe('moss-image')
+    expect(isCivitaiBaseModelGeneratable('MOSS Image')).toBe(false)
+  })
+
+  it('treats Krea 2 Turbo as native alongside Krea 2', () => {
+    expect(isCivitaiBaseModelGeneratable('Krea 2 Turbo')).toBe(true)
+  })
+
+  it('marks retired Flux.1 D family as external', () => {
+    expect(isCivitaiBaseModelGeneratable('Flux.1 D')).toBe(false)
+    expect(isCivitaiBaseModelGeneratable('Flux.1 Krea')).toBe(false)
+  })
+})
 
 describe('LoRA workbench navigation', () => {
   it('opens Generate when the URL has no explicit section', () => {

@@ -208,6 +208,10 @@
       "label": "Krea 2 Turbo (Runner)",
       "description": "Krea's 12B step-distilled Krea 2 via ANTEI Runner — 8 steps at CFG 1, natural-language prompts, strong at stylized and photoreal images; Krea 2 Community License. Negative prompts have no effect at CFG 1."
     },
+    "mossImageSftRunner": {
+      "label": "MOSS Image SFT (Runner)",
+      "description": "OpenMOSS 5B single-stream DiT (Qwen3.5-9B text encoder + FLUX.2 VAE, Apache-2.0) via ANTEI Runner — 25 steps at CFG 2.5, strong at bilingual English / Chinese prompts, text rendering, and MOSS Image LoRAs."
+    },
     "fishAudioS2Pro": {
       "label": "Fish Audio S2.1 Pro",
       "description": "A recommended choice for finished voice work, with 83 languages, emotion tags, and voice cloning."

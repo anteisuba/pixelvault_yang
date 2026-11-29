@@ -64,6 +64,7 @@ const BASE_FAMILY_TO_CIVITAI_MODEL: Record<
   illustrious: 'Illustrious',
   'anima-dit': 'Anima',
   krea2: 'Krea 2',
+  'moss-image': 'MOSS Image',
   'z-image': 'Z-Image',
   pony: 'Pony',
   sdxl: 'SDXL 1.0',

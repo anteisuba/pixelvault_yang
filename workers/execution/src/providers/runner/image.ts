@@ -11,8 +11,10 @@ import {
   readStringField,
 } from '../../lib/fields'
 import {
+  buildR2PublicUrl,
   getImageReferenceInputs,
   invertReferenceStrength,
+  R2_OBJECT_CACHE_CONTROL,
   readAdvancedRecord,
   uploadImageBytesToKey,
 } from '../../lib/image-io'
@@ -50,15 +52,20 @@ import { getWorkerImageOutputKey } from '../../lib/image-io'
 import { RETRY_TWICE } from '../multi-step'
 import { imageStepNames, type MultiStepImageDriver } from '../types'
 
+export type RunnerLoraSource = 'r2' | 'civitai' | 'huggingface'
+
 export interface RunnerLoraSpecInput {
   filename: string
   downloadUrl: string
   scale?: number
+  source?: RunnerLoraSource
+  sha256?: string
+  r2CachePutUrl?: string
 }
 
-// v2 runner：app 侧 `prepareRunnerLoras` 已把每把 LoRA 确保进 R2 + 生成预签名 GET，
-// 结果放在 advancedParams.runnerLoras（{filename, downloadUrl, scale}）。Worker 据此
-// 组 workflow（filename）+ loras_to_fetch（downloadUrl）发给 fork worker。
+// v2 runner：app 侧 `prepareRunnerLoras` 产出每把 LoRA 的规格（R2 预签名 GET 或公开源直拉 +
+// 可选 sha256 / r2CachePutUrl），放在 advancedParams.runnerLoras。Worker 据此组 workflow
+// （filename）+ loras_to_fetch 发给 Modal runner。
 export function getRunnerLoraSpecs(
   context: WorkerImageRunContext,
 ): RunnerLoraSpecInput[] {
@@ -70,11 +77,25 @@ export function getRunnerLoraSpecs(
     const filename = readStringField(candidate, 'filename')
     const downloadUrl = readStringField(candidate, 'downloadUrl')
     if (!filename || !downloadUrl) return []
+    const rawSource = readStringField(candidate, 'source')
+    const source: RunnerLoraSource | undefined =
+      rawSource === 'r2' ||
+      rawSource === 'civitai' ||
+      rawSource === 'huggingface'
+        ? rawSource
+        : undefined
+    const sha256 = readStringField(candidate, 'sha256')
+    const r2CachePutUrl = readStringField(candidate, 'r2CachePutUrl')
     return [
       {
         filename,
         downloadUrl,
         scale: readNumberField(candidate, 'scale') ?? undefined,
+        ...(source ? { source } : {}),
+        ...(sha256 && /^[a-f0-9]{64}$/i.test(sha256)
+          ? { sha256: sha256.toLowerCase() }
+          : {}),
+        ...(r2CachePutUrl ? { r2CachePutUrl } : {}),
       },
     ]
   })
@@ -153,6 +174,11 @@ export const ZIMAGE_HF_BASE = `https://huggingface.co/Comfy-Org/z_image_turbo/re
 export const KREA2_HF_REVISION = 'eb1eddd3983a54678545a9b2c178c5853b30f7be'
 
 export const KREA2_HF_BASE = `https://huggingface.co/Comfy-Org/Krea-2/resolve/${KREA2_HF_REVISION}`
+
+// Comfy-Org/MOSS-Image（官方 ComfyUI 分包，Apache-2.0，2026-11-29 回读）。
+export const MOSS_HF_REVISION = '2929efe3cdd506c0a430bcfca70a9a8d805cc095'
+
+export const MOSS_HF_BASE = `https://huggingface.co/Comfy-Org/MOSS-Image/resolve/${MOSS_HF_REVISION}`
 
 export const RUNNER_DIT_COMPANIONS: Readonly<
   Record<
@@ -263,6 +289,36 @@ export const RUNNER_DIT_COMPANIONS: Readonly<
       },
     },
   },
+  moss: {
+    shared: [
+      {
+        filename: 'qwen3.5_9b_int8_convrot.safetensors',
+        url: `${MOSS_HF_BASE}/text_encoders/qwen3.5_9b_int8_convrot.safetensors`,
+        target_dir: 'clip',
+        source: 'huggingface',
+        sha256:
+          '32e3787472f708fa5f83624acbf5ef23f7fc89c439e05065ea57cfe5a97f025a',
+      },
+      {
+        filename: 'flux2-vae_small.safetensors',
+        url: `${MOSS_HF_BASE}/vae/flux2-vae_small.safetensors`,
+        target_dir: 'vae',
+        source: 'huggingface',
+        sha256:
+          'd8d52ba036475f5fb07c8b435e176d3d97ebfa82f0d1a1c317f9cc1e25bd013b',
+      },
+    ],
+    checkpoints: {
+      mossImageSft_bf16: {
+        filename: 'moss_image_sft_bf16.safetensors',
+        url: `${MOSS_HF_BASE}/diffusion_models/moss_image_sft_bf16.safetensors`,
+        target_dir: 'unet',
+        source: 'huggingface',
+        sha256:
+          'f96738d8116d78b7316b57c663d8c98591ddafab7488f48e3099b7655e34ab6f',
+      },
+    },
+  },
 }
 
 export const RUNNER_UINT64_MAX = '18446744073709551615'
@@ -305,22 +361,24 @@ export function getRunnerDimensions(
     // SDXL 系与 DiT 系同一张 ~1MP 表，前端装配台预览读的也是它。
     return getRunnerNativeDimensions(aspectRatio)
   }
-  // Anima 沿用 1536 的上限；Z-Image 与 SDXL 到 2048。
+  // Anima 沿用 1536 的上限；Z-Image / Krea 2 / MOSS / SDXL 到 2048。
+  // MOSS Image 使用 FLUX.2 16× 下采样 VAE，宽高必须是 16 的倍数；其余为 8 的倍数。
   const max = architecture === 'anima' ? 1536 : 2048
+  const align = architecture === 'moss' ? 16 : 8
   if (
     width == null ||
     height == null ||
     !Number.isInteger(width) ||
     !Number.isInteger(height) ||
-    width % 8 !== 0 ||
-    height % 8 !== 0 ||
+    width % align !== 0 ||
+    height % align !== 0 ||
     width < 512 ||
     height < 512 ||
     width > max ||
     height > max
   ) {
     throw new WorkerProviderError({
-      message: `Runner dimensions must be multiples of 8 between 512 and ${max}.`,
+      message: `Runner dimensions must be multiples of ${align} between 512 and ${max}.`,
       provider: 'runner',
       phase: 'request_validation',
     })
@@ -521,15 +579,28 @@ export async function submitRunnerImageJob(
     throw error
   }
 
-  // v2：fork worker 据此在跑前把每把 LoRA 从 R2 拉到 models/loras/（缺则下、有则
-  // 跳）。source 限 'r2'（fork 侧只认我们的预签名链，防 SSRF）。
+  // v2：Modal runner 在跑前按 source（r2 / civitai / huggingface）把每把 LoRA 拉到
+  // models/loras/（缺则下、有则跳）。公开源未命中 R2 时还可附带 r2_cache_put_url 回填 R2。
   const lorasToFetch = runnerLoras.map((lora) => ({
     filename: lora.filename,
     url: lora.downloadUrl,
-    source: 'r2' as const,
+    source: lora.source ?? ('r2' as const),
+    ...(lora.sha256 ? { sha256: lora.sha256 } : {}),
+    ...(lora.r2CachePutUrl ? { r2_cache_put_url: lora.r2CachePutUrl } : {}),
   }))
 
   const runnerInput: Record<string, unknown> = { workflow }
+  const runnerOutputUploadUrl = readStringField(
+    advancedParams,
+    'runnerOutputUploadUrl',
+  )
+  if (runnerOutputUploadUrl) {
+    runnerInput.output_upload = {
+      url: runnerOutputUploadUrl,
+      content_type: 'image/png',
+      cache_control: R2_OBJECT_CACHE_CONTROL,
+    }
+  }
   if (referenceImagesToFetch)
     runnerInput.images_to_fetch = referenceImagesToFetch
   if (lorasToFetch.length > 0) runnerInput.loras_to_fetch = lorasToFetch
@@ -627,6 +698,15 @@ export type RunnerPollResult =
   | { status: 'FAILED'; error: string }
   | {
       status: 'COMPLETED'
+      uploaded: true
+      contentType?: string
+      width?: number
+      height?: number
+      runnerExecution?: RunnerModelEvidence
+    }
+  | {
+      status: 'COMPLETED'
+      uploaded?: false
       imageBase64: string
       runnerExecution?: RunnerModelEvidence
     }
@@ -679,6 +759,22 @@ export async function pollRunnerImageJob(
   if (status !== 'COMPLETED') return { status }
 
   const output = isRecord(data.output) ? data.output : null
+  const runnerExecution = parseRunnerModelEvidence(output?.runnerExecution)
+
+  if (output?.uploaded === true) {
+    const width = readPositiveNumberField(output, 'width') ?? undefined
+    const height = readPositiveNumberField(output, 'height') ?? undefined
+    const contentType = readStringField(output, 'contentType') ?? undefined
+    return {
+      status: 'COMPLETED',
+      uploaded: true,
+      ...(contentType ? { contentType } : {}),
+      ...(width ? { width } : {}),
+      ...(height ? { height } : {}),
+      ...(runnerExecution ? { runnerExecution } : {}),
+    }
+  }
+
   const images = output && Array.isArray(output.images) ? output.images : []
   const firstImage = images.find(isRecord)
   const imageBase64 = firstImage ? readStringField(firstImage, 'data') : null
@@ -690,7 +786,6 @@ export async function pollRunnerImageJob(
     }
   }
 
-  const runnerExecution = parseRunnerModelEvidence(output?.runnerExecution)
   return {
     status: 'COMPLETED',
     imageBase64,
@@ -727,6 +822,27 @@ export async function pollAndPersistRunnerImageJob(
 ): Promise<PersistedRunnerPollResult> {
   const pollResult = await pollRunnerImageJob(jobId, env)
   if (pollResult.status !== 'COMPLETED') return pollResult
+
+  if (pollResult.uploaded) {
+    // Modal 已校验 PNG 与模型加载证据并直写 R2：这里只做零内存 head 验收，不再经 128MB CF Worker 转手字节。
+    const head = await env.GENERATION_BUCKET.head(imageR2Key)
+    if (!head || head.size <= 0) {
+      throw new Error(
+        'Runner reported direct upload but output object is missing in R2.',
+      )
+    }
+    return {
+      status: 'COMPLETED',
+      artifactUrl: buildR2PublicUrl(env, imageR2Key),
+      imageR2Key,
+      mimeType: pollResult.contentType ?? 'image/png',
+      ...(pollResult.width ? { width: pollResult.width } : {}),
+      ...(pollResult.height ? { height: pollResult.height } : {}),
+      ...(pollResult.runnerExecution
+        ? { runnerExecution: pollResult.runnerExecution }
+        : {}),
+    }
+  }
 
   const imageBytes = base64ToBytes(pollResult.imageBase64)
   if (pollResult.runnerExecution) {

@@ -530,8 +530,8 @@ export const CIVITAI_BASE_MODEL_GENERATABILITY = {
   Anima: 'native',
   // 2026-10-07 接通：Krea 2 Turbo 上 Runner（Modal，ComfyUI 0.34）。
   'Krea 2': 'native',
-  // Runner 尚未接入 MOSS Image 推理；先供浏览/筛选，后续接上 Runner 后翻 native。
-  'MOSS Image': 'external',
+  // 2026-11-29 接通：MOSS Image SFT 上 Runner（Modal，ComfyUI v0.46.0，Apache-2.0）。
+  'MOSS Image': 'native',
   Qwen: 'external',
   // 2026-09-28 接通：Z-Image Turbo 上 Runner（ZImageBase / ZImageTurbo 的 LoRA 都挂它）。
   'Z-Image': 'native',

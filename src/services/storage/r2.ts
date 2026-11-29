@@ -281,6 +281,7 @@ export async function createPresignedR2PutUrl(params: {
   key: string
   mimeType: string
   expiresInSeconds: number
+  cacheControl?: string
 }): Promise<string> {
   return await getSignedUrl(
     r2,
@@ -288,6 +289,7 @@ export async function createPresignedR2PutUrl(params: {
       Bucket: process.env.R2_BUCKET_NAME!,
       Key: params.key,
       ContentType: params.mimeType,
+      ...(params.cacheControl ? { CacheControl: params.cacheControl } : {}),
       IfNoneMatch: '*',
     }),
     { expiresIn: params.expiresInSeconds },

@@ -10,18 +10,18 @@
 
 ## 1. 基础设施标识
 
-| 项           | 当前生产值                                                                                     | 说明                                                                                     |
-| ------------ | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Modal App    | `pixelvault-runner`（`workers/runner-modal/app.py`，`modal deploy` 发布）                      | `MainRunner`（target `main`）与 `QwenRunner`（target `qwen`）两个类                      |
-| HTTP 入口    | `RUNNER_MODAL_URL`（`workers/execution/wrangler.jsonc`）                                       | `POST /run` · `GET /status/{id}` · `POST /cancel/{id}` · `GET /health`，全部 Bearer 鉴权 |
-| 凭证         | Worker secret `RUNNER_MODAL_TOKEN` ↔ Modal Secret `pixelvault-runner-token`                    | Next 侧不持有任何 Runner 凭证，Worker 不再为 Runner 回调 resolve-key                     |
-| 下载凭证     | Modal Secret `pixelvault-runner`（`CIVITAI_KEY`）                                              | fork 下 Civitai 底模用，不进 job 载荷                                                    |
-| Volume       | `pixelvault-runner-models`，挂 `/runpod-volume`（沿用 fork 的路径，不用改镜像）                | 无硬配额；fork LRU 按 `RUNNER_VOLUME_QUOTA_BYTES=300000000000` 清缓存                    |
-| 镜像         | main `ghcr.io/anteisuba/pixelvault-runner-fork:5.10.0-f3b77c5…`；qwen `…:qwen21-eval-a156ba3…` | 与 RunPod 时期同一个 fork 镜像（`workers/runner-comfyui-fork`），换平台没改镜像          |
-| GPU / 伸缩   | L40S → A100-40GB；main 最多 2 个容器、空闲 60s 缩容；qwen 最多 1 个、10s 缩容；单次时限 600s   | 以 `app.py` 为准                                                                         |
-| 端点配置真值 | `workers/runner-modal/app.py` + `workers/execution/wrangler.jsonc`                             | 本机环境变量可能过时                                                                     |
+| 项           | 当前生产值                                                                                                                                                                                           | 说明                                                                                                                                 |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Modal App    | `pixelvault-runner`（`workers/runner-modal/app.py`，`modal deploy` 发布）                                                                                                                            | `MainRunner`（target `main`）与 `QwenRunner`（target `qwen`）两个类                                                                  |
+| HTTP 入口    | `RUNNER_MODAL_URL`（`workers/execution/wrangler.jsonc`）                                                                                                                                             | `POST /run` · `GET /status/{id}` · `POST /cancel/{id}` · `GET /health`，全部 Bearer 鉴权                                             |
+| 凭证         | Worker secret `RUNNER_MODAL_TOKEN` ↔ Modal Secret `pixelvault-runner-token`                                                                                                                          | Next 侧不持有任何 Runner 凭证，Worker 不再为 Runner 回调 resolve-key                                                                 |
+| 下载凭证     | Modal Secret `pixelvault-runner`（`CIVITAI_KEY`）                                                                                                                                                    | fork 下 Civitai 底模用，不进 job 载荷                                                                                                |
+| Volume       | `pixelvault-runner-models`，挂 `/runpod-volume`（沿用 fork 的路径，不用改镜像）                                                                                                                      | 无硬配额；fork LRU 按 `RUNNER_VOLUME_QUOTA_BYTES=300000000000` 清缓存                                                                |
+| 镜像         | 统一 ComfyUI `v0.46.0`（`5.10.0-base` CUDA 12.8 底座，Modal 直接内嵌 `workers/runner-comfyui-fork/*.py` 构建）                                                                                       | `MainRunner` 与 `QwenRunner` 共用同一底座，不再需要手推外部 fork 镜像；`ci.yml` 监听 `runner-modal` + `runner-comfyui-fork` 两个目录 |
+| GPU / 伸缩   | L40S → A100-40GB；开启 GPU Memory Snapshot（`@modal.enter(snap=True)` 预热 ComfyUI，`snap=False` 与每任务前 `volume.reload()`）；main 最多 2 容器 / 60s 缩容；qwen 最多 1 容器 / 10s 缩容；单次 600s | 以 `app.py` 为准                                                                                                                     |
+| 端点配置真值 | `workers/runner-modal/app.py` + `workers/execution/wrangler.jsonc`                                                                                                                                   | 本机环境变量可能过时                                                                                                                 |
 
-⚠ Modal 的 `/status` 只回 `IN_PROGRESS` / `COMPLETED` / `FAILED`，没有 `IN_QUEUE`：Worker 首次轮询就会报 `runnerRunning`，主站分不出「排队等 GPU」和「正在出图」。待 Worker 设计第 3 步统一处理。
+Modal `/status/{call_id}`（2026-11-29 起）：经 `modal.Dict`（`pixelvault-runner-job-states`）区分真 `IN_QUEUE`（未进入 `_run`）与 `IN_PROGRESS`（附 `phase`：`starting` / `downloading_models` / `waiting_for_models` / `generating` / `uploading_output`）；成图由 GPU 容器直写 R2 预签 PUT（`input.output_upload`，Worker 侧只 `HEAD` 核验字节数，不再过 128 MB Worker 内存的 base64）。未命中 R2 缓存的公开 Civitai / HF LoRA（无用户私密 token）也下放到 GPU 容器直拉并回填 R2，上限统一 2 GiB。
 
 RunPod 时期的端点（`dt0wyuid7lywic`、Qwen 评估 `ok6riemrmpdiic`）、模板与 Network Volume `ivchraoqjv` 由 owner 在 RunPod 控制台删除；代码里已无任何引用。
 
@@ -150,11 +150,8 @@ RunPod 时期的端点（`dt0wyuid7lywic`、Qwen 评估 `ok6riemrmpdiic`）、�
 - 托管 LoRA 底模 2026-09-17 全部退役。它们挂社区 LoRA 报的 `layer ... not supported`（错误码
   `lora_incompatible_hosted`）只为历史记录的文案保留；为它而设的「能力路由」（托管 Illustrious 遇到
   白名单 LoRA 升到 Runner）与 LoRA 白名单 2026-09-28 删除——任意 LoRA 早已按需从 R2 下到卷上。
-- **没缓存过的 LoRA 在出图请求里下进 R2**（`prepareRunnerLoras`，R2 `runner-loras/`）。2026-10-21
-  两次 `/api/studio/generate` 内存不足被杀（新 LoCon 整个读进内存再上传，Vercel 函数 2 GB），留下两条
-  RUNNING 任务等 sweeper 收。现在边下边传（8 MB 分片 × 4），超过 512 MB 当场掐断，SHA-256 对不上时
-  分片上传取消、R2 不落对象；几把并行，每把 240 s 截止，入口路由 `maxDuration` 300。若 300 s 也不够，
-  再把下载挪到 Cloudflare Worker。
+- **MOSS Image SFT（2026-11-29 接入，待 release 部署后首张 GPU 验收）**：固定档 `mossImageSft_bf16`（应用模型 `moss-image-sft-runner`，家族 `moss-image`，Civitai baseModel 精确值 `"MOSS Image"`；许可证 Apache-2.0）。三份权重钉 HF `Comfy-Org/MOSS-Image` revision `2929efe3…`，按需作为 companion 落 Modal Volume（不烤镜像）：`diffusion_models/moss_image_sft_bf16.safetensors`（10.16 GB，SHA `f96738d8…ab6f`）→ `models/unet/`、`text_encoders/qwen3.5_9b_int8_convrot.safetensors`（9.75 GB，SHA `32e37874…025a`）→ `models/clip/`、`vae/flux2-vae_small.safetensors`（249.5 MB，SHA `d8d52ba0…013b`）→ `models/vae/`。工作流照 Comfy-Org 官方模板 `image_moss_image_t2i.json`（要求 ComfyUI `v0.46.0`）：CLIPLoader `type=moss_image` · `EmptyFlux2LatentImage`（16 像素对齐）· `SkipLayerGuidanceDiTSimple`（`single_layers='22'`, `start_percent=0`, `end_percent=0.5`）· er_sde · simple · 25 步 · CFG 2.5，支持显式负面词与 LoRA（model-only）。
+- **没缓存过的 LoRA 缓存策略（2026-11-29 升级）**：命中 R2 缓存直接预签 GET；用户自有 R2 权重（`lora-weights/`）按权鉴权预签 GET；带用户个人 Civitai token 时仍留在 Next 服务端边下边传进 R2（不把用户密钥发给 Worker/Modal，上限统一 **2 GiB**）；未缓存的公开 Civitai / HF LoRA 直接下放给 Modal GPU 容器按 URL + SHA-256 下载并顺手经预签 PUT 回填 R2，避免 Vercel 请求超时与内存压力。
 
 ---
 
@@ -172,6 +169,4 @@ modal app list && modal app logs pixelvault-runner
 
 ## Last Verified
 
-2026-09-01 · 事实来自 `runner-r4-krea2-multiref-2026-07`（2026-07-18 S3+REST 审计）与
-`comfy-runner-HANDOFF-2026-07`（2026-07-11 交付）两份任务包，两份已按「完成即删」清除。
-⚠ 值本身最后一次实测是 **2026-07-18**，距本次沉淀已 6 周，用前请按 §6 现查。
+2026-11-29 · 代码契约（ComfyUI v0.46.0 统一底座、GPU Memory Snapshot、`volume.reload()`、`modal.Dict` 真 `IN_QUEUE`/`IN_PROGRESS`、MOSS Image SFT、R2 直写输出与 LoRA 下放）已落地分支并过全套单测；真实 GPU 冷启动/快照与 MOSS 首张成图待 `release` 触发 `modal deploy` 后实测补记。

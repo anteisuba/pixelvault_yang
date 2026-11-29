@@ -531,8 +531,10 @@ jobs:
           # 没有自己的 package.json，借 execution 锁定的 wrangler 版本。
           - worker: civitai-image-proxy
             deploy: npm --prefix ../execution ci && ../execution/node_modules/.bin/wrangler deploy
-          # Runner on Modal（2026-10-06 迁移）。镜像已缓存时部署只要几秒。
+          # Runner on Modal（2026-10-06 迁移）。镜像已缓存时部署只要几秒；内嵌
+          # ../runner-comfyui-fork 脚本，所以那边改动也要触发重部署。
           - worker: runner-modal
+            watch_paths: ". ../runner-comfyui-fork"
             # ubuntu-latest 的系统 Python 不让直接 pip install（PEP 668），装进 venv。
             deploy: python3 -m venv /tmp/modal-venv && /tmp/modal-venv/bin/pip install --quiet "modal>=1.6,<2" && /tmp/modal-venv/bin/modal deploy app.py
     defaults:
@@ -551,12 +553,13 @@ jobs:
         id: changes
         env:
           BEFORE: ${{ github.event.before }}
+          WATCH_PATHS: ${{ matrix.watch_paths || '.' }}
         run: |
           if [ "${{ github.event_name }}" = "push" ] \
             && git cat-file -e "${BEFORE}^{commit}" 2>/dev/null \
-            && git diff --quiet "$BEFORE" HEAD -- .; then
+            && git diff --quiet "$BEFORE" HEAD -- $WATCH_PATHS; then
             echo "deploy=false" >> "$GITHUB_OUTPUT"
-            echo "No changes under workers/${{ matrix.worker }}; skipping deploy."
+            echo "No changes under $WATCH_PATHS; skipping deploy."
           else
             echo "deploy=true" >> "$GITHUB_OUTPUT"
           fi

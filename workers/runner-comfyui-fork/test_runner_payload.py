@@ -9,8 +9,10 @@ from runner_payload import (
     UINT64_MAX,
     attach_model_evidence,
     build_input_image_specs,
+    extract_primary_image_payload,
     normalize_workflow_seeds,
     optional_sha256,
+    parse_output_upload_spec,
     safe_basename,
 )
 
@@ -159,6 +161,66 @@ class AttachModelEvidenceTest(unittest.TestCase):
     def test_failed_handler_preserves_original_error(self):
         output = {'error': 'execution failed'}
         self.assertIs(attach_model_evidence(output, self.workflow), output)
+
+
+class OutputUploadSpecTest(unittest.TestCase):
+    def test_absent_returns_none(self):
+        self.assertIsNone(parse_output_upload_spec(None))
+        self.assertIsNone(parse_output_upload_spec({}))
+
+    def test_accepts_https_url_and_optional_cache_control(self):
+        spec = parse_output_upload_spec({
+            "url": "https://r2.example.com/put/image/123.png?sig=1",
+            "content_type": "image/png",
+            "cache_control": "public, max-age=31536000, immutable",
+        })
+        self.assertEqual(
+            spec,
+            {
+                "url": "https://r2.example.com/put/image/123.png?sig=1",
+                "content_type": "image/png",
+                "cache_control": "public, max-age=31536000, immutable",
+            },
+        )
+
+    def test_rejects_non_https_or_invalid_specs(self):
+        for bad in (
+            "https://example.com",
+            {"url": "http://example.com/x.png"},
+            {"url": ""},
+            {"url": "https://example.com/x.png", "content_type": ""},
+        ):
+            with self.assertRaises(ValueError):
+                parse_output_upload_spec(bad)
+
+    def test_extract_primary_image_payload_reads_dimensions_and_evidence(self):
+        evidence = {
+            "version": 1,
+            "evidence": "loader-output",
+            "models": [
+                {
+                    "kind": "diffusion_model",
+                    "filename": "moss_image_sft_bf16.safetensors",
+                    "sha256": "b" * 64,
+                    "sizeBytes": 100,
+                }
+            ],
+        }
+        stream = io.BytesIO()
+        info = PngImagePlugin.PngInfo()
+        info.add_text("pixelvaultExecution", json.dumps(evidence))
+        Image.new("RGB", (64, 96)).save(stream, format="PNG", pnginfo=info)
+        raw = stream.getvalue()
+        payload = extract_primary_image_payload(
+            {"images": [{"data": base64.b64encode(raw).decode()}]},
+            {"save": {"class_type": "PixelVaultSaveImage"}},
+        )
+        self.assertEqual(payload["width"], 64)
+        self.assertEqual(payload["height"], 96)
+        self.assertEqual(payload["raw"], raw)
+        self.assertEqual(
+            payload["runnerExecution"]["imageSha256"], hashlib.sha256(raw).hexdigest()
+        )
 
 
 if __name__ == "__main__":

@@ -223,6 +223,15 @@ export const RunnerLoraSpecSchema = z.object({
   filename: z.string().min(1),
   downloadUrl: z.string().url(),
   scale: z.number(),
+  /** 下载源：缺省 'r2'（R2 缓存命中或自有权重）；公开未缓存 LoRA 交由 Modal 直拉。 */
+  source: z.enum(['r2', 'civitai', 'huggingface']).optional(),
+  /** 来源公布的 SHA-256（小写 64 位 hex），Modal 落盘前核对。 */
+  sha256: z
+    .string()
+    .regex(/^[a-fA-F0-9]{64}$/)
+    .optional(),
+  /** Modal 直拉校验通过后回填 R2 缓存的预签名 PUT URL（best-effort）。 */
+  r2CachePutUrl: z.string().url().optional(),
 })
 export type RunnerLoraSpec = z.infer<typeof RunnerLoraSpecSchema>
 
@@ -392,8 +401,10 @@ export const AdvancedParamsSchema = z.object({
   inpaintMask: z.string().optional(),
   /** LoRA models to apply (up to 5, FAL/Replicate only) */
   loras: z.array(LoraSchema).max(5).optional(),
-  /** v2 runner：R2 缓存后的 LoRA 规格（服务端 prepareRunnerLoras 注入，不由客户端填）。 */
-  runnerLoras: z.array(RunnerLoraSpecSchema).max(3).optional(),
+  /** v2 runner：R2 缓存或直拉 LoRA 规格（服务端 prepareRunnerLoras 注入，不由客户端填）。 */
+  runnerLoras: z.array(RunnerLoraSpecSchema).max(10).optional(),
+  /** Modal 直写 R2 成图的预签名 PUT URL（服务端按 outputStorageKey 生成，不入库）。 */
+  runnerOutputUploadUrl: z.string().url().optional(),
   // v3 runner 底模按需下载：checkpointVersionId/Name = 客户端从源图配方转发的底模
   // 引用；runnerCheckpoint = 服务端分级(T1)解析出的精确下载规格（fork GPU 侧下）；
   // runnerCheckpointApproximate = T2 近似（无精确底模、用兼容档，UI 提示差异）。

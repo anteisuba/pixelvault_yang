@@ -12,6 +12,7 @@ import { getSystemCivitaiToken } from '@/lib/platform-keys'
 import { fetchCivitaiModelFileSha256s } from '@/features/lora/server'
 import {
   createPresignedR2GetUrl,
+  createPresignedR2PutUrl,
   getR2ObjectMetadata,
   parseOwnedStorageKey,
   R2SourceChecksumMismatchError,
@@ -518,12 +519,113 @@ export async function ensureRunnerLoraInR2(
 
 // R2 预签名 GET 时效：要覆盖冷启动 + 逐个 LoRA 下载窗口（设计包 §5）。
 const RUNNER_LORA_PRESIGN_TTL_SECONDS = 900
+// Modal 直拉公开 LoRA 后回填 R2 的预签名 PUT 时效（30 分钟，覆盖冷启动 + 下载）。
+const RUNNER_LORA_BACKFILL_PUT_TTL_SECONDS = 1800
 
 /**
- * v2 ①a 收口：把一组 LoRA（主 + 挂载）确保进 R2，并各生成 R2 预签名 GET，组成
- * `RunnerLoraSpec[]` 交给 Cloudflare Worker → Modal runner。几把同时下（每把只占几个
- * 分片的内存，见 `uploadVerifiedHttpToR2`），结果按原顺序排（配方叠挂顺序有意义）。
- * 任一把失败即抛（RunnerLoraR2Error），上层归类成友好错误。
+ * 为单把 LoRA 准备 Modal Runner 下载规格：
+ * - 自有 R2 权重（`lora-weights/<userId>/...`）：鉴权 + 查大小，直接发 R2 预签名 GET；
+ * - R2 缓存已命中（`runner-loras/...`）：直接发 R2 预签名 GET，零下载；
+ * - 公开 Civitai（无用户个人 token）或公开 Hugging Face 缓存未命中：
+ *   不再在 Vercel 同步 HTTP 路由里代拉几百 MB–2 GiB 权重，改为下发源地址 + 可选 SHA-256 +
+ *   预签名 PUT（`r2CachePutUrl`），由 Modal GPU 容器直接下载、校验、缓存进 Volume 并异步回填 R2；
+ * - 带用户个人 Civitai token 的未命中 LoRA：仍留在 Vercel 侧流式进 R2，不把用户密钥放进 Worker/Modal。
+ */
+async function prepareSingleRunnerLora(
+  lora: { url: string; scale?: number | null },
+  preferredCivitaiToken?: string | null,
+  options?: RunnerLoraAccessOptions,
+): Promise<RunnerLoraSpec> {
+  const scale = lora.scale ?? 1
+  const civitaiVersionId = extractCivitaiModelVersionId(lora.url)
+  if (civitaiVersionId !== null) {
+    const filename = deriveRunnerLoraFilename(civitaiVersionId)
+    const r2Key = `${RUNNER_LORA_R2_PREFIX}${filename}`
+    if (await r2ObjectExists(r2Key)) {
+      const downloadUrl = await createPresignedR2GetUrl({
+        key: r2Key,
+        expiresInSeconds: RUNNER_LORA_PRESIGN_TTL_SECONDS,
+      })
+      return { filename, downloadUrl, scale }
+    }
+    if (!preferredCivitaiToken?.trim()) {
+      const [acceptedSha256s, r2CachePutUrl] = await Promise.all([
+        fetchCivitaiModelFileSha256s(civitaiVersionId),
+        createPresignedR2PutUrl({
+          key: r2Key,
+          mimeType: 'application/octet-stream',
+          expiresInSeconds: RUNNER_LORA_BACKFILL_PUT_TTL_SECONDS,
+        }),
+      ])
+      const sha256 =
+        acceptedSha256s && acceptedSha256s.length === 1
+          ? acceptedSha256s[0]
+          : undefined
+      return {
+        filename,
+        downloadUrl: lora.url,
+        scale,
+        source: 'civitai',
+        ...(sha256 ? { sha256 } : {}),
+        r2CachePutUrl,
+      }
+    }
+    const ensured = await ensureCivitaiLoraInR2(lora.url, preferredCivitaiToken)
+    const downloadUrl = await createPresignedR2GetUrl({
+      key: ensured.r2Key,
+      expiresInSeconds: RUNNER_LORA_PRESIGN_TTL_SECONDS,
+    })
+    return { filename: ensured.filename, downloadUrl, scale }
+  }
+
+  const hfRef = parseHuggingFaceLoraReference(lora.url)
+  if (hfRef) {
+    const filename = deriveHuggingFaceLoraFilename(hfRef)
+    const r2Key = `${RUNNER_LORA_R2_PREFIX}${filename}`
+    if (await r2ObjectExists(r2Key)) {
+      const downloadUrl = await createPresignedR2GetUrl({
+        key: r2Key,
+        expiresInSeconds: RUNNER_LORA_PRESIGN_TTL_SECONDS,
+      })
+      return { filename, downloadUrl, scale }
+    }
+    const [acceptedSha256s, r2CachePutUrl] = await Promise.all([
+      fetchHuggingFaceFileSha256s(lora.url),
+      createPresignedR2PutUrl({
+        key: r2Key,
+        mimeType: 'application/octet-stream',
+        expiresInSeconds: RUNNER_LORA_BACKFILL_PUT_TTL_SECONDS,
+      }),
+    ])
+    const sha256 = acceptedSha256s?.[0]
+    return {
+      filename,
+      downloadUrl: lora.url,
+      scale,
+      source: 'huggingface',
+      ...(sha256 ? { sha256 } : {}),
+      r2CachePutUrl,
+    }
+  }
+
+  if (parseOwnedRunnerLoraReference(lora.url)) {
+    const ensured = await ensureOwnedR2LoraInR2(lora.url, options)
+    const downloadUrl = await createPresignedR2GetUrl({
+      key: ensured.r2Key,
+      expiresInSeconds: RUNNER_LORA_PRESIGN_TTL_SECONDS,
+    })
+    return { filename: ensured.filename, downloadUrl, scale }
+  }
+
+  throw new RunnerLoraR2Error(
+    `Unsupported Runner LoRA source URL: ${lora.url}`,
+    'INVALID_LORA_URL',
+  )
+}
+
+/**
+ * v2 ①a 收口：把一组 LoRA（主 + 挂载）解析成 `RunnerLoraSpec[]` 交给 Cloudflare Worker →
+ * Modal runner。全部并行准备并保留原始叠挂顺序；任一把失败即抛（RunnerLoraR2Error）。
  */
 export async function prepareRunnerLoras(
   loras: readonly { url: string; scale?: number | null }[],
@@ -531,17 +633,8 @@ export async function prepareRunnerLoras(
   options?: RunnerLoraAccessOptions,
 ): Promise<RunnerLoraSpec[]> {
   return Promise.all(
-    loras.map(async (lora) => {
-      const { filename, r2Key } = await ensureRunnerLoraInR2(
-        lora.url,
-        preferredCivitaiToken,
-        options,
-      )
-      const downloadUrl = await createPresignedR2GetUrl({
-        key: r2Key,
-        expiresInSeconds: RUNNER_LORA_PRESIGN_TTL_SECONDS,
-      })
-      return { filename, downloadUrl, scale: lora.scale ?? 1 }
-    }),
+    loras.map((lora) =>
+      prepareSingleRunnerLora(lora, preferredCivitaiToken, options),
+    ),
   )
 }

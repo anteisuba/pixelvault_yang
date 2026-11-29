@@ -4,7 +4,13 @@ import {
   type LoraBaseFamily,
 } from '@/features/lora/constants/lora-base-models'
 
-type LoraArchitecture = 'sdxl' | 'anima-dit' | 'z-image' | 'krea2' | 'flux'
+type LoraArchitecture =
+  | 'sdxl'
+  | 'anima-dit'
+  | 'z-image'
+  | 'krea2'
+  | 'moss-image'
+  | 'flux'
 
 /**
  * Weight architecture per fine-grained family. Mount compatibility is decided
@@ -26,6 +32,7 @@ const LORA_FAMILY_ARCHITECTURE: Record<
   // Z-Image 与 Anima 同为 DiT，但权重结构各一套，互不通。
   'z-image': 'z-image',
   krea2: 'krea2',
+  'moss-image': 'moss-image',
   flux: 'flux',
   sd15: null,
 }

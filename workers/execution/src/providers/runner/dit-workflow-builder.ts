@@ -36,11 +36,21 @@ export interface DitWorkflowProfile {
   /** Shared companion in `models/vae/`. */
   vaeFilename: string
   /** txt2img latent node. */
-  emptyLatentClass: 'EmptyLatentImage' | 'EmptySD3LatentImage'
+  emptyLatentClass:
+    | 'EmptyLatentImage'
+    | 'EmptySD3LatentImage'
+    | 'EmptyFlux2LatentImage'
   /** No negative text: encode an empty string, or zero out the positive conditioning. */
   emptyNegative: 'encode' | 'zero-out'
-  /** ModelSamplingAuraFlow shift；`null` = 官方模板不包这一层（Krea 2）。 */
+  /** ModelSamplingAuraFlow shift；`null` = 官方模板不包这一层（Krea 2 / MOSS Image）。 */
   modelSamplingShift: number | null
+  /** Optional SkipLayerGuidanceDiTSimple config (MOSS Image official template skips single layer 22). */
+  skipLayerGuidance?: {
+    doubleLayers: string
+    singleLayers: string
+    startPercent: number
+    endPercent: number
+  } | null
 }
 
 export const DIT_WORKFLOW_PROFILES = {
@@ -72,6 +82,23 @@ export const DIT_WORKFLOW_PROFILES = {
     emptyLatentClass: 'EmptyLatentImage',
     emptyNegative: 'zero-out',
     modelSamplingShift: null,
+  },
+  // MOSS Image SFT（Comfy-Org `image_moss_image_t2i.json`，ComfyUI v0.42+ / v0.46）：
+  // Qwen3.5-9B int8 编码器（type: moss_image）、FLUX.2 small VAE + EmptyFlux2LatentImage、
+  // SkipLayerGuidanceDiTSimple（single_layers: "22", 0.0–0.5）、CFG 2.5 正常编码负面词。
+  moss: {
+    clipType: 'moss_image',
+    textEncoderFilename: 'qwen3.5_9b_int8_convrot.safetensors',
+    vaeFilename: 'flux2-vae_small.safetensors',
+    emptyLatentClass: 'EmptyFlux2LatentImage',
+    emptyNegative: 'encode',
+    modelSamplingShift: null,
+    skipLayerGuidance: {
+      doubleLayers: '',
+      singleLayers: '22',
+      startPercent: 0,
+      endPercent: 0.5,
+    },
   },
 } as const satisfies Record<string, DitWorkflowProfile>
 
@@ -105,6 +132,7 @@ export interface DitWorkflowInput {
 const NODE_ID = {
   unet: 'unet',
   modelSampling: 'model-sampling',
+  skipLayerGuidance: 'skip-layer-guidance',
   clip: 'clip-loader',
   vae: 'vae-loader',
   positivePrompt: 'positive-prompt',
@@ -174,6 +202,21 @@ export function buildDitWorkflow(input: DitWorkflowInput): ComfyWorkflow {
       inputs: { model: modelSource, shift: profile.modelSamplingShift },
     }
     modelSource = [NODE_ID.modelSampling, 0]
+  }
+
+  // Optional SkipLayerGuidanceDiTSimple (MOSS Image official template skips layer 22 on uncond).
+  if (profile.skipLayerGuidance) {
+    workflow[NODE_ID.skipLayerGuidance] = {
+      class_type: 'SkipLayerGuidanceDiTSimple',
+      inputs: {
+        model: modelSource,
+        double_layers: profile.skipLayerGuidance.doubleLayers,
+        single_layers: profile.skipLayerGuidance.singleLayers,
+        start_percent: profile.skipLayerGuidance.startPercent,
+        end_percent: profile.skipLayerGuidance.endPercent,
+      },
+    }
+    modelSource = [NODE_ID.skipLayerGuidance, 0]
   }
 
   workflow[NODE_ID.positivePrompt] = {

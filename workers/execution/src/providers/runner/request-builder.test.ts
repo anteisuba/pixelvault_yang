@@ -768,3 +768,51 @@ describe('Krea 2 Turbo dispatch (architecture: "krea2")', () => {
     })
   })
 })
+
+describe('MOSS Image SFT dispatch (architecture: "moss")', () => {
+  it('mirrors the official Comfy-Org template: moss_image CLIP, FLUX.2 small VAE, EmptyFlux2LatentImage, SLG layer 22', () => {
+    const workflow = buildRunnerWorkflowFromRequest(
+      baseRequest({
+        architecture: 'moss',
+        externalModelId: 'mossImageSft_bf16',
+        negativePrompt: 'worst quality',
+        loras: [{ filename: 'civitai-4000000.safetensors', scale: 0.75 }],
+      }),
+      fixedRandomSeed,
+    )
+    expect(workflow.unet.inputs.unet_name).toBe(
+      'moss_image_sft_bf16.safetensors',
+    )
+    expect(workflow['clip-loader'].inputs).toMatchObject({
+      clip_name: 'qwen3.5_9b_int8_convrot.safetensors',
+      type: 'moss_image',
+    })
+    expect(workflow['vae-loader'].inputs.vae_name).toBe(
+      'flux2-vae_small.safetensors',
+    )
+    expect(workflow.latent.class_type).toBe('EmptyFlux2LatentImage')
+    expect(workflow['model-sampling']).toBeUndefined()
+    expect(workflow['skip-layer-guidance']).toEqual({
+      class_type: 'SkipLayerGuidanceDiTSimple',
+      inputs: {
+        model: ['lora-0', 0],
+        double_layers: '',
+        single_layers: '22',
+        start_percent: 0,
+        end_percent: 0.5,
+      },
+    })
+    expect(workflow.sampler.inputs.model).toEqual(['skip-layer-guidance', 0])
+    expect(workflow['negative-prompt']).toEqual({
+      class_type: 'CLIPTextEncode',
+      inputs: { clip: ['clip-loader', 0], text: 'worst quality' },
+    })
+    expect(workflow.sampler.inputs).toMatchObject({
+      sampler_name: 'er_sde',
+      scheduler: 'simple',
+      steps: 25,
+      cfg: 2.5,
+    })
+    expect(workflow['save-image'].inputs.audit).toEqual(['lora-0', 1])
+  })
+})

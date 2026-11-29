@@ -788,4 +788,21 @@ export const IMAGE_MODEL_OPTIONS: ModelOption[] = [
     supportsLora: true,
     timeoutMs: RUNNER_TIMEOUT_MS,
   },
+  // MOSS Image SFT——OpenMOSS 5B DiT（Qwen3.5-9B 编码器 + FLUX.2 VAE，Worker 按
+  // architecture:'moss' 分派），25 步 · CFG 2.5，Apache-2.0。MOSS Image 系 LoRA 都挂它。
+  {
+    id: AI_MODELS.MOSS_IMAGE_SFT_RUNNER,
+    cost: 3,
+    adapterType: AI_ADAPTER_TYPES.RUNNER,
+    providerConfig: getDefaultProviderConfig(AI_ADAPTER_TYPES.RUNNER),
+    externalModelId: getRunnerCheckpointById('mossImageSft_bf16')!.id,
+    outputType: 'IMAGE',
+    available: FEATURE_FLAGS.comfyRunner,
+    officialUrl: 'https://huggingface.co/Comfy-Org/MOSS-Image',
+    qualityTier: 'standard',
+    styleTag: 'general',
+    imageKind: IMAGE_KIND.LORA_BASE,
+    supportsLora: true,
+    timeoutMs: RUNNER_TIMEOUT_MS,
+  },
 ]

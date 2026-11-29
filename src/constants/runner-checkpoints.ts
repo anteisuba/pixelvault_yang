@@ -25,6 +25,8 @@ export const RUNNER_CHECKPOINT_FAMILIES = [
   'z-image',
   // Krea 2（from-scratch 12B DiT，Qwen3-VL 编码器）——与 Flux.1 Krea 无关。
   'krea2',
+  // MOSS Image（OpenMOSS 5B single-stream DiT，Qwen3.5-9B 编码器 + FLUX.2 VAE，Apache-2.0）。
+  'moss-image',
 ] as const
 
 export type RunnerCheckpointFamily = (typeof RUNNER_CHECKPOINT_FAMILIES)[number]
@@ -55,8 +57,8 @@ export interface RunnerCheckpointManifestEntry {
   clipSkip: number
   /** Prefixed onto the positive prompt for checkpoints with quality-tag conventions (e.g. Pony's score_9 tags). */
   recommendedPositivePrefix?: string
-  /** Workflow architecture. Omitted = 'sdxl' (CheckpointLoaderSimple). 'anima' / 'zimage' / 'krea2' = DiT. */
-  architecture?: 'sdxl' | 'anima' | 'zimage' | 'krea2'
+  /** Workflow architecture. Omitted = 'sdxl' (CheckpointLoaderSimple). 'anima' / 'zimage' / 'krea2' / 'moss' = DiT. */
+  architecture?: 'sdxl' | 'anima' | 'zimage' | 'krea2' | 'moss'
 }
 
 export const RUNNER_CHECKPOINTS: readonly RunnerCheckpointManifestEntry[] = [
@@ -188,6 +190,21 @@ export const RUNNER_CHECKPOINTS: readonly RunnerCheckpointManifestEntry[] = [
     recommendedCfg: 1,
     clipSkip: 1,
     architecture: 'krea2',
+  },
+  // MOSS Image SFT bf16（Comfy-Org/MOSS-Image 官方分包，Apache-2.0）：采样照官方
+  // image_moss_image_t2i.json 模板 er_sde · simple · 25 步 · CFG 2.5 + SLG layer 22。
+  // 权重走 Modal Volume 按需下载（BF16 DiT 10.16 GB + Qwen3.5-9B int8 9.75 GB + FLUX.2 VAE 249 MB）。
+  {
+    id: 'mossImageSft_bf16',
+    family: 'moss-image',
+    displayName: 'MOSS Image SFT',
+    filename: 'moss_image_sft_bf16.safetensors',
+    recommendedSampler: 'er_sde',
+    recommendedScheduler: 'simple',
+    recommendedSteps: 25,
+    recommendedCfg: 2.5,
+    clipSkip: 1,
+    architecture: 'moss',
   },
 ] as const
 

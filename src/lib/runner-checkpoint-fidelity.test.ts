@@ -232,16 +232,26 @@ describe('determineRunnerCheckpointFidelity', () => {
       family: 'z-image',
       requestedName: null,
     })
+    expect(
+      await determineRunnerCheckpointFidelity(
+        { loraBaseModel: 'MOSS Image' },
+        async () => null,
+      ),
+    ).toEqual({
+      tier: 'approximate',
+      family: 'moss-image',
+      requestedName: null,
+    })
   })
 
   it('T3 unsupported: unknown / unclassifiable name', async () => {
     const result = await determineRunnerCheckpointFidelity(
-      { checkpointName: 'MOSS Image Base' },
+      { checkpointName: 'Qwen Image Base' },
       async () => null,
     )
     expect(result).toEqual({
       tier: 'unsupported',
-      requestedName: 'MOSS Image Base',
+      requestedName: 'Qwen Image Base',
       baseModelRaw: null,
     })
   })

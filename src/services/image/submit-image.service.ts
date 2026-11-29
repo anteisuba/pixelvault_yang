@@ -62,7 +62,10 @@ import { ensureUser } from '@/services/user.service'
 import { isWaitingForSlot } from '@/services/execution-slot.service'
 import { getCivitaiTokenByInternalUserId } from '@/features/lora/server'
 import { findCivitaiLorasWithDownloadDisabled } from '@/features/lora/server'
-import { generateStorageKey } from '@/services/storage/r2'
+import {
+  createPresignedR2PutUrl,
+  generateStorageKey,
+} from '@/services/storage/r2'
 import { prepareRunnerLoras } from '@/services/runner/civitai-lora-to-r2.service'
 import {
   prepareOnDemandRunnerCheckpoint,
@@ -427,6 +430,17 @@ export async function submitImageGeneration(
     // 每把 240 s 截止；入口路由的 maxDuration 因此是 300（2026-10-21 撞过 60 s 与内存上限）。
     let runnerAdvancedParams = workerAdvancedParams
     if (route.adapterType === AI_ADAPTER_TYPES.RUNNER) {
+      // 为 Modal 直写 R2 成图预签 PUT（1h 有效，不写入 DB metadata），避免几十 MB base64 经过 128MB CF Worker。
+      const runnerOutputUploadUrl = await createPresignedR2PutUrl({
+        key: outputStorageKey,
+        mimeType: 'image/png',
+        expiresInSeconds: 3600,
+        cacheControl: 'public, max-age=31536000, immutable',
+      })
+      runnerAdvancedParams = {
+        ...runnerAdvancedParams,
+        runnerOutputUploadUrl,
+      }
       const loras = input.advancedParams?.loras ?? []
       if (loras.length > 0) {
         try {
@@ -440,7 +454,7 @@ export async function submitImageGeneration(
               requesterUserId: dbUser.id,
             },
           )
-          runnerAdvancedParams = { ...workerAdvancedParams, runnerLoras }
+          runnerAdvancedParams = { ...runnerAdvancedParams, runnerLoras }
         } catch (error) {
           // 大声失败：LoRA 下载/缓存失败 → 明确报错而非静默出一张没挂 LoRA 的图。
           const runnerCode =

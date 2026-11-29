@@ -33,6 +33,8 @@ describe('normalizeToLoraBaseFamily', () => {
     expect(normalizeToLoraBaseFamily('Krea 2')).toBe('krea2')
     expect(normalizeToLoraBaseFamily('Krea 2 Turbo')).toBe('krea2')
     expect(normalizeToLoraBaseFamily('krea2')).toBe('krea2')
+    expect(normalizeToLoraBaseFamily('MOSS Image')).toBe('moss-image')
+    expect(normalizeToLoraBaseFamily('moss-image')).toBe('moss-image')
     expect(normalizeToLoraBaseFamily('Flux.1 Krea')).toBe('flux')
     expect(normalizeToLoraBaseFamily('Flux.1 D')).toBe('flux')
     expect(normalizeToLoraBaseFamily('SDXL 1.0')).toBe('sdxl')
@@ -172,7 +174,11 @@ describe('getLoraBaseArchitectureGroup', () => {
     // "anima" = Anima Pencil XL）全部落 SDXL 桶——新增架构默认也走这条路，
     // 除非显式加进 LORA_BASE_DIT_FAMILIES。
     const nonDit = LORA_BASE_FAMILIES.filter(
-      (f) => f !== 'anima-dit' && f !== 'z-image' && f !== 'krea2',
+      (f) =>
+        f !== 'anima-dit' &&
+        f !== 'z-image' &&
+        f !== 'krea2' &&
+        f !== 'moss-image',
     )
     expect(nonDit.length).toBeGreaterThan(0)
     for (const family of nonDit) {
@@ -268,6 +274,7 @@ describe('canonicalLoraBaseModelLabel', () => {
       ['FLUX', 'Flux.1 D'],
       ['sd15', 'SD 1.5'],
       ['krea2', 'Krea 2'],
+      ['moss-image', 'MOSS Image'],
     ] as const) {
       expect(canonicalLoraBaseModelLabel(slug)).toBe(label)
       expect(normalizeToLoraBaseFamily(label)).toBe(

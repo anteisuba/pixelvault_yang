@@ -28,6 +28,7 @@ const RUNNER_SUPPORTED_FAMILIES: readonly LoraBaseFamily[] = [
   'anima-dit',
   'z-image',
   'krea2',
+  'moss-image',
 ]
 
 function isRunnerSupportedFamily(

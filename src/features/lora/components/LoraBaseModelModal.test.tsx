@@ -94,9 +94,13 @@ describe('LoraBaseModelModal（45 Runner 底模 · ④ 画板）', () => {
     expect(
       within(turbo).getByText('LoraWorkbench:familyLabel.anima'),
     ).toBeInTheDocument()
-    // SDXL 系 5 张（WAI · RIN Flanime · SDXL · Pony · Anima Pencil）+ DiT 系 4 张
-    // （Base · Turbo · Z-Image Turbo · Krea 2 Turbo）。
-    expect(screen.getAllByRole('button', { pressed: false })).toHaveLength(8)
+    // SDXL 系 5 张（WAI · RIN Flanime · SDXL · Pony · Anima Pencil）+ DiT 系 5 张
+    // （Base · Turbo · Z-Image Turbo · Krea 2 Turbo · MOSS Image SFT），减去选中的 1 张。
+    expect(screen.getAllByRole('button', { pressed: false })).toHaveLength(9)
+    const moss = card(/MOSS Image SFT/)
+    expect(
+      within(moss).getByText('LoraWorkbench:familyLabel.mossImage'),
+    ).toBeInTheDocument()
     const zImage = card(/Z-Image Turbo/)
     expect(
       within(zImage).getByText('LoraWorkbench:familyLabel.zImage'),

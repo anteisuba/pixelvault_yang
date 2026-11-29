@@ -507,7 +507,7 @@ describe('submitImageGeneration · LoRA 与 Runner', () => {
   it('LoRA 拉不下来（大得离谱）：任务落 FAILED，⛔ 留一条永远 RUNNING 的', async () => {
     fakeBucket.verifiedUpload = async () => {
       throw new Error(
-        'Remote file exceeds maximum size of 536870912 bytes (declared 4182218328).',
+        'Remote file exceeds maximum size of 2147483648 bytes (declared 4182218328).',
       )
     }
 
@@ -518,11 +518,11 @@ describe('submitImageGeneration · LoRA 与 Runner', () => {
       }),
     ).rejects.toMatchObject({
       code: 'PROVIDER_ERROR',
-      message: expect.stringContaining('512 MB'),
+      message: expect.stringContaining('2048 MB'),
     })
     const job = await onlyJob()
     expect(job.status).toBe('FAILED')
-    expect(job.errorMessage).toContain('512 MB')
+    expect(job.errorMessage).toContain('2048 MB')
     expect(worker.requests).toHaveLength(0)
   })
 

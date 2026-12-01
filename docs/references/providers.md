@@ -12,9 +12,9 @@
 6. **缺 key 不禁用 UI**（CLAUDE.md Hard Rule 8）——2026-09-18 全站收口完成。3D 工作台是最后两处「死控件 + 解释」：模型卡下的缺 key 警告横幅、以及被禁用的多视角按钮。两者现在与生成键同形——仍可点，点了开对应 provider 的 `QuickSetupDialog`；多视角跑在自己的模型上，所以弹它自己那一个，不是 3D 那一个。四条横幅文案随之删除。
 7. **「通盘管理 key」全站只有 `/settings/keys` 一个去处**（见 `pages/settings.md`）。旧的两个 key 抽屉（侧栏 / 画布）与它们共用的 `ApiKeyManager` 已整删。就地补录仍由 `QuickSetupDialog` 负责，两者不重叠。
 
-## Adapter 架构（2026-09-20 复核：registry 实到 14 个）
+## Adapter 架构（2026-12-01 复核：registry 实到 15 个）
 
-- Registry `src/services/providers/registry.ts` 注册 **14 个 adapter**：huggingface · gemini · openai · fal · replicate · novelai · **pixai** · volcengine · **byteplus** · fish_audio · elevenlabs · **minimax** · **minimax_cn** · **runner**（Comfy Runner / Modal 上的 ComfyUI，见 `domains/runner.md`）。⚠ **名册的事实源是 `registry.ts` 里的 `PROVIDER_ADAPTERS` 那张表**，不是这里的数字——加/删 adapter 时以文件为准，别照抄本行。
+- Registry `src/services/providers/registry.ts` 注册 **15 个 adapter**：huggingface · gemini · openai · fal · replicate · novelai · **pixai** · volcengine · **byteplus** · fish_audio · elevenlabs · **minimax** · **minimax_cn** · **sand_ai** · **runner**（Comfy Runner / Modal 上的 ComfyUI，见 `domains/runner.md`）。⚠ **名册的事实源是 `registry.ts` 里的 `PROVIDER_ADAPTERS` 那张表**，不是这里的数字——加/删 adapter 时以文件为准，别照抄本行。
 - **Replicate 2026-09-17 起没有任何在售模型**：`ILLUSTRIOUS_XL` 退役后它的两条目录条目（另一条是 `ANIMA_PENCIL_XL`）全是 `available: false`。`ACTIVE_API_KEY_ADAPTER_OPTIONS` 由「可用模型 ∪ LLM 能力域」推导，所以 key 选择器**自动**把 Replicate 排除掉了（与 HuggingFace / Runway 同处境，无需改代码）。⚠ **adapter 保留在 registry，不照 Runway 先例整删**——Runway 目录里从来没有过条目，Replicate 有两条归档条目、历史 Generation 记录引用着它，且 HuggingFace 就是「registry 在册、key 选择器不在册」的既有形状。`PROVIDER_ADAPTERS` 2026-09-20 起是 **14 个**（进度表 26 加入 pixai）。
 - `runway`（Runway gen4.5）2026-08-24 随死执行链清理**整删**：`runway.adapter.ts` 文件、registry 条目、`ADAPTER_PROMPT_HINTS`/`provider-capabilities.ts` 里的死细节全部移除。目录里从来没有过一个可选的 Runway 模型，adapter 本身在 registry 里存在的全部意义只剩 `healthCheck`——删除前已确认 `AI_ADAPTER_TYPES.RUNWAY` 枚举保留（退役≠删除）且 `apiKey.service.ts` 的 key 校验是自包含 switch（不依赖 registry），已有 Runway key 的用户仍能查看/校验/删除该 key，只是不能再新建。
 - **同一份实现挂多个 adapter type** 是既有形状，不是漏写：`byteplus` = `{ ...volcengineAdapter, adapterType: BYTEPLUS }`（BytePlus ModelArk 国际站 vs 火山 Ark 国内站）；`minimax` / `minimax_cn` 同理（`api.minimax.io` vs `api.minimaxi.com`）。分成两个 type 而不是一个 config flag 的原因只有一个——**两站账号独立、key 不可互换**，而 key 存储按 adapterType 分槽。
@@ -104,6 +104,16 @@
 `model-health.service.ts` 仍读平台 key 做免费的元数据探测，env 清空后对应厂商报「无系统 key」降级，不影响用户。
 
 **Cloudflare AI Gateway（2026-10-07 接入，env 开关）**：配了 `CLOUDFLARE_AI_GATEWAY_URL`（`https://gateway.ai.cloudflare.com/v1/<account>/<gateway>`）后，`llm/llm-core.ts` 的 `fetchLlmText`（补全 / 流式 / 原生联网搜索的唯一出口）把官方默认地址改道网关（`AI_GATEWAY_PROVIDER_ROUTES`：Gemini → `google-ai-studio`、OpenAI → `openai`、Claude → `anthropic`、DeepSeek → `deepseek`、Grok → `grok`），用户 key 照常透传；用户自配的 baseUrl 不改道。网关开了鉴权时再配 `CLOUDFLARE_AI_GATEWAY_TOKEN`（`cf-aig-authorization`）。Worker 里的出图请求暂未改道。
+
+## Sand AI MAGI-2（verified 2026-12-01）
+
+- 独立官方直连 BYOK adapter `AI_ADAPTER_TYPES.SAND_AI`（`'sand_ai'`），不并入字节双站折叠，也不复用 `volcengine` 请求构造器。
+- 官方 Ark 兼容根地址：`https://api.sand.ai/compatible/ark/api/v3`；鉴权头 `Authorization: Bearer <SAND_API_KEY>`（在 `https://api.sand.ai` 控制台签发）。
+- 任务路径：`POST /contents/generations/tasks` → `{ id }`，`GET /contents/generations/tasks/{id}` → `{ status, content: { video_url }, seed?, error }`，`DELETE /contents/generations/tasks/{id}`（仅 `queued` 状态可取消，复用 `cancelArkTaskIfQueued`）。下载链接有效期 60 分钟，Worker 完成后立即落 R2。
+- Key 校验：无轻量 `list models` 路由，探活 `GET {baseUrl}/contents/generations/tasks/healthcheck-probe`（401/403 判无效，404/400 等非鉴权错误判有效，同 MiniMax 模式）。
+- 目录双条目合为一个型号 `magi-2`（系列 `MAGI`）：`MAGI_2`（文生 / 首帧 / 首尾帧 `keyframeSlots: 2`）与 `MAGI_2_REFERENCE`（全能参考：≤10 图、≤5 视频 2–30s 合计 ≤30s、≤5 音频 合计 ≤30s，总计 ≤20 项，支持纯音频参考 `audioRequiresVisual: false`），外部模型 ID 均为 `magi-2`。
+- 参数与差异硬约束：整数时长 `4–30s`（默认 5s）、固定 `1080p`、画幅 `16:9 / 9:16 / 1:1 / 4:3 / 3:4`、`maxPromptChars: 15_000`、`generate_audio` 可开关（默认 true，开关同价 `$0.08/s`）、`seed` `0..4294967295`；**必须省略 `watermark`（传任何布尔值均返回 HTTP 400）**，不发送 `return_last_frame`。
+- 限流保护：Sand AI 组织级 GET 轮询上限为 **20 次 / 60 秒**（最大 5 并发）。`generate-video.service` 下发 `pollIntervalMs: 10_000` / `maxAttempts: 90` / `timeoutMs: 900_000`，同时 `queue-drivers.ts` 对 `sand_ai` 强制 10 秒轮询间隔下限。
 
 ## Ideogram 4.5（verified 2026-10-01）
 

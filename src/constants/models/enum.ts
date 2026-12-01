@@ -203,6 +203,14 @@ export enum AI_MODELS {
   MINIMAX_H3_CN = 'minimax-h3-cn',
   MINIMAX_H3_REFERENCE_CN = 'minimax-h3-reference-cn',
   MINIMAX_H3_MAX_TURBO = 'minimax-h3-max-turbo',
+  /**
+   * Sand AI MAGI-2 official direct BYOK via Ark-compatible API.
+   * Base = T2V / first-frame / first+last-frame; `_REFERENCE` = multimodal
+   * reference (up to 10 images / 5 videos / 5 audio clips, 20 total). Both hit
+   * external model id `magi-2`; only the `content[]` role payload differs.
+   */
+  MAGI_2 = 'magi-2',
+  MAGI_2_REFERENCE = 'magi-2-reference',
 
   // 3D models (image-to-3D)
   HUNYUAN3D_2_1 = 'hunyuan3d-2.1',

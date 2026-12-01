@@ -59,6 +59,7 @@ export interface VideoModelSendContract {
     | 'gemini'
     | 'veo'
     | 'minimax'
+    | 'magi'
     | 'fallback'
   referenceMode: VideoReferenceMode
   slots: VideoReferenceSlots
@@ -134,6 +135,33 @@ const SEEDANCE_25_CLIP_SECONDS: ReferenceClipSeconds = {
   perClipMin: 2,
   perClipMax: 30,
   total: 30,
+}
+
+/**
+ * Sand AI MAGI-2 multimodal reference limits (official Ark-compatible API docs):
+ * up to 10 images, 5 videos (2–30s each, <=30s combined), 5 audio clips (<=30s
+ * combined), total <=20 media items (21 content[] items including text prompt).
+ */
+const MAGI_2_VIDEO_CLIP_SECONDS: ReferenceClipSeconds = {
+  perClipMin: 2,
+  perClipMax: 30,
+  total: 30,
+}
+
+const MAGI_2_AUDIO_CLIP_SECONDS: ReferenceClipSeconds = {
+  perClipMin: 1,
+  perClipMax: 30,
+  total: 30,
+}
+
+const MAGI_2_REFERENCE_SLOTS: VideoReferenceSlots = {
+  images: 10,
+  videos: 5,
+  audio: 5,
+  total: 20,
+  audioRequiresVisual: false,
+  videoSeconds: MAGI_2_VIDEO_CLIP_SECONDS,
+  audioSeconds: MAGI_2_AUDIO_CLIP_SECONDS,
 }
 
 /** Seedance 2.0 系列：图 0-9 + 视频 0-3 + 音频 0-3，音频必须搭配图或视频。 */
@@ -252,6 +280,8 @@ const MINIMAX_IDS = new Set<string>([
   ...MINIMAX_REFERENCE_IDS,
 ])
 
+const MAGI_IDS = new Set<string>([AI_MODELS.MAGI_2, AI_MODELS.MAGI_2_REFERENCE])
+
 /**
  * Adapters the Execution Worker can actually run video on. Must stay in step
  * with `WORKER_CAPABLE_VIDEO_ADAPTERS` in generate-video.service.ts — this one
@@ -267,6 +297,7 @@ const WORKER_READY_VIDEO_ADAPTERS: ReadonlySet<string> = new Set([
   AI_ADAPTER_TYPES.MINIMAX_CN,
   AI_ADAPTER_TYPES.VOLCENGINE,
   AI_ADAPTER_TYPES.BYTEPLUS,
+  AI_ADAPTER_TYPES.SAND_AI,
 ])
 
 function executionStatus(
@@ -378,6 +409,30 @@ export function getVideoModelSendContract(
       imageAspectRatioLock: null,
       // 非参考端点发 first_frame + last_frame（v2 content role）；参考端点与
       // 首尾帧互斥。
+      keyframeSlots: referenceMode ? 1 : 2,
+    }
+  }
+
+  if (MAGI_IDS.has(normalized)) {
+    const referenceMode = normalized === AI_MODELS.MAGI_2_REFERENCE
+    return {
+      family: 'magi',
+      referenceMode: referenceMode
+        ? 'multimodal-reference'
+        : 'text-or-first-frame',
+      slots: referenceMode ? MAGI_2_REFERENCE_SLOTS : FIRST_LAST_FRAME_SLOTS,
+      parameters: {
+        duration: true,
+        aspectRatio: true,
+        // 1080p is the only resolution MAGI-2 exposes, so no resolution picker.
+        resolution: false,
+        negativePrompt: false,
+        generateAudio: true,
+        seed: true,
+      },
+      execution: executionStatus(adapterType),
+      positionalImageTokens: referenceMode,
+      imageAspectRatioLock: null,
       keyframeSlots: referenceMode ? 1 : 2,
     }
   }

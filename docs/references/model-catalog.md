@@ -3,6 +3,12 @@
 > 定位：模型阵容的活文档——现役盘点 + 官方动态核验 + 添加/删除建议。**每月更新一次**；owner 点名（如 Seedream 5.0）随时插审。与每周 CI 分工：`model-doc-monitor` 查「接口还活着吗/文档漂移」，本文档管「阵容该怎么变」。
 > ⚠ 本文档不豁免 WORKFLOW 联网核验规则：改模型代码前仍须查官方一手资料；本文档的建议表只是审计快照。
 
+## Sand AI MAGI-2 官方直连接入（2026-12-01）
+
+- 新增独立官方直连 BYOK 渠道 `AI_ADAPTER_TYPES.SAND_AI`（`https://api.sand.ai/compatible/ark/api/v3`）与双目录条目 `MAGI_2` / `MAGI_2_REFERENCE`（系列 `MAGI`，共用型号 `magi-2`，外部 ID `magi-2`）。
+- 规格：固定 `1080p`、`4–30s`、原生音视频可开关（开关同价 `$0.08/s`）、`seed` 支持、提示词上限 `15,000` 字符；关键帧档支持首尾帧，参考档支持最多 10 图 / 5 视频 / 5 音频（总计 ≤20 项，允许纯音频参考）。
+- Worker 使用独立 `workers/execution/src/providers/sand-ai/` 驱动（省略 `watermark`/`return_last_frame`，强制 ≥10 秒轮询避开 20 req / 60s GET 限流，排队中支持 `DELETE` 取消）。**上线时须同步部署 Execution Worker**；真实付费 API 生成待 owner 配 key 后联调。契约见 [providers](providers.md#sand-ai-magi-2verified-2026-12-01)。
+
 ## 当前文本、音频与 NovelAI 更新（2026-11-26）
 
 - **ElevenLabs SFX v3**：`ELEVENLABS_SFX_V2`（稳定目录 ID `eleven-sfx-v2`）执行 ID 升至 `eleven_text_to_sound_v3`（替代将于 2027-03-01 下线的 v2），并补发 `model_id`。

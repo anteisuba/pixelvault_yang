@@ -67,6 +67,7 @@ import {
 } from './lib/provider-error'
 import { guardWorkflowStep } from './lib/step-failure'
 import {
+  cancelArkTaskIfQueued,
   cancelFalQueueRequest,
   settleProviderCancel,
 } from './lib/provider-cancel'
@@ -80,6 +81,10 @@ import {
   isVolcEngineProviderId,
   VOLCENGINE_DEFAULT_BASE_URL,
 } from './providers/volcengine/video-request-builder'
+import {
+  isSandAiProviderId,
+  SAND_AI_DEFAULT_BASE_URL,
+} from './providers/sand-ai/video-request-builder'
 import { JSON_CONTENT_TYPE } from './lib/http'
 import { base64ToBytes } from './lib/bytes'
 import { reportExecutionStage, reportProviderJobId } from './lib/app-bridge'
@@ -129,6 +134,7 @@ import {
 } from './providers/image-drivers'
 import { submitFalQueue } from './providers/fal/queue'
 import { submitMiniMaxQueue } from './providers/minimax/video'
+import { submitSandAiQueue } from './providers/sand-ai/video'
 import { submitVolcEngineQueue } from './providers/volcengine/video'
 import {
   pollGeminiVideoQueue,
@@ -155,6 +161,8 @@ export { pollGeminiVideoQueue, submitGeminiVideoQueue }
 export { submitVolcEngineQueue }
 
 export { submitMiniMaxQueue }
+
+export { submitSandAiQueue }
 
 export { submitFalQueue }
 
@@ -2312,6 +2320,21 @@ export async function cancelProviderJob(
         }`,
       }
     }
+  }
+
+  if (isSandAiProviderId(provider)) {
+    const apiKey = await resolveSystemApiKeyForCancel(env, jobId, provider)
+    if (!apiKey) {
+      return {
+        attempted: false,
+        ok: false,
+        detail: 'No Sand AI system API key available for cancel.',
+      }
+    }
+    return cancelArkTaskIfQueued(
+      `${SAND_AI_DEFAULT_BASE_URL}/contents/generations/tasks/${providerJobId}`,
+      apiKey,
+    )
   }
 
   return {

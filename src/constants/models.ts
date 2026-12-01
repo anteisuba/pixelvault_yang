@@ -118,6 +118,8 @@ export const MODEL_MESSAGE_KEYS: Record<string, string> = {
   [AI_MODELS.MINIMAX_H3_CN]: 'minimaxH3Cn',
   [AI_MODELS.MINIMAX_H3_REFERENCE_CN]: 'minimaxH3ReferenceCn',
   [AI_MODELS.MINIMAX_H3_MAX_TURBO]: 'minimaxH3MaxTurbo',
+  [AI_MODELS.MAGI_2]: 'magi2',
+  [AI_MODELS.MAGI_2_REFERENCE]: 'magi2Reference',
   [AI_MODELS.HUNYUAN3D_2_1]: 'hunyuan3d21',
   [AI_MODELS.HUNYUAN3D_V3]: 'hunyuan3dV3',
   [AI_MODELS.HUNYUAN3D_V31_PRO]: 'hunyuan3dV31Pro',
@@ -287,6 +289,8 @@ export const MODEL_FAMILIES: Record<string, string> = {
   [AI_MODELS.MINIMAX_H3_CN]: 'MiniMax',
   [AI_MODELS.MINIMAX_H3_REFERENCE_CN]: 'MiniMax',
   [AI_MODELS.MINIMAX_H3_MAX_TURBO]: 'MiniMax',
+  [AI_MODELS.MAGI_2]: 'MAGI',
+  [AI_MODELS.MAGI_2_REFERENCE]: 'MAGI',
   [AI_MODELS.SEEDANCE_20]: 'Seedance',
   [AI_MODELS.SEEDANCE_20_FAST]: 'Seedance',
   [AI_MODELS.SEEDANCE_20_REFERENCE]: 'Seedance',
@@ -387,6 +391,9 @@ export const MODEL_VARIANTS: Record<string, string> = {
   [AI_MODELS.MINIMAX_H3_CN]: 'minimax-h3',
   [AI_MODELS.MINIMAX_H3_REFERENCE_CN]: 'minimax-h3',
   [AI_MODELS.MINIMAX_H3_MAX_TURBO]: 'minimax-h3-max-turbo',
+  // Sand AI MAGI-2：2 条目 = 1 型号 × 1 官方渠道 × 2 端点（关键帧 / 全能参考）
+  [AI_MODELS.MAGI_2]: 'magi-2',
+  [AI_MODELS.MAGI_2_REFERENCE]: 'magi-2',
   // Seedream（图片）：与 Seedance 同构 —— 同一型号在 fal 与火山各一条。
   // 不登记的话每个 id 自成型号，型号栏会并排出现「Seedream 5.0 Pro」与
   // 「Seedream 5.0 Pro（火山方舟）」两行（`deriveVariantLabels` 这时必须保留
@@ -549,6 +556,7 @@ export type ProviderGroup =
   | 'anthropic'
   | 'xai'
   | 'minimax'
+  | 'sand_ai'
   | 'runner'
   | 'pixai'
   | 'ideogram'
@@ -566,6 +574,7 @@ export const PROVIDER_GROUP_ORDER: ProviderGroup[] = [
   'volcengine',
   'byteplus',
   'minimax',
+  'sand_ai',
   'fish_audio',
   'elevenlabs',
   'opensource',
@@ -618,6 +627,8 @@ export function getProviderGroup(adapterType: AI_ADAPTER_TYPES): ProviderGroup {
     case AI_ADAPTER_TYPES.MINIMAX:
     case AI_ADAPTER_TYPES.MINIMAX_CN:
       return 'minimax'
+    case AI_ADAPTER_TYPES.SAND_AI:
+      return 'sand_ai'
     case AI_ADAPTER_TYPES.RUNNER:
       return 'runner'
   }

@@ -480,6 +480,25 @@ export const MODEL_UNIT_PRICES: Partial<Record<AI_MODELS, ModelUnitPrice>> = {
     verifiedAt: '2026-10-01',
   },
 
+  // Sand AI MAGI-2 — fixed 1080p, $0.08/s regardless of generate_audio toggle.
+  // ⚠ `resolutionAmounts` is required because non-720p models fall back to
+  // unpriced if their sole resolution step isn't explicitly listed.
+  [AI_MODELS.MAGI_2]: {
+    amount: 0.08,
+    unit: 'second',
+    resolutionAmounts: { '1080p': 0.08 },
+    source:
+      'Sand AI Open Platform 官方定价：MAGI-2 固定 1080p $0.08/秒（含原生音视频，开关音频同价）',
+    verifiedAt: '2026-12-01',
+  },
+  [AI_MODELS.MAGI_2_REFERENCE]: {
+    amount: 0.08,
+    unit: 'second',
+    resolutionAmounts: { '1080p': 0.08 },
+    source: '同 MAGI_2 —— 按输出秒数计价，多模态参考同价',
+    verifiedAt: '2026-12-01',
+  },
+
   // ══ 图片 ══════════════════════════════════════════════════════════════════
   // 2026-08-18 补（任务包 studio-workbench-redesign-2026-08-14 §4.11 切片 4：
   // owner 拍板「先把单价表补齐」再做成本预览）。口径见文件头「图片」那条 ——

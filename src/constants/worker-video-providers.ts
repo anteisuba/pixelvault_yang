@@ -17,6 +17,8 @@ export const WORKER_VIDEO_PROVIDER_IDS = [
   'volcengine',
   // BytePlus ModelArk = 同一套 Ark API 的国际站。
   'byteplus',
+  // Sand AI (MAGI-2) 官方直连 Ark 兼容端点；独立驱动，禁发 watermark、10s 轮询。
+  'sand_ai',
 ] as const
 
 export type WorkerVideoProviderId = (typeof WORKER_VIDEO_PROVIDER_IDS)[number]

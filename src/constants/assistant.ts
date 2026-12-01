@@ -124,6 +124,7 @@ export const ASSISTANT_MEDIA_CAPABILITIES: Record<
   [AI_ADAPTER_TYPES.BYTEPLUS]: { image: false, video: false },
   [AI_ADAPTER_TYPES.MINIMAX]: { image: false, video: false },
   [AI_ADAPTER_TYPES.MINIMAX_CN]: { image: false, video: false },
+  [AI_ADAPTER_TYPES.SAND_AI]: { image: false, video: false },
   [AI_ADAPTER_TYPES.HUGGINGFACE]: { image: false, video: false },
   [AI_ADAPTER_TYPES.FAL]: { image: false, video: false },
   [AI_ADAPTER_TYPES.RUNWAY]: { image: false, video: false },

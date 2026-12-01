@@ -107,6 +107,8 @@ export const ADAPTER_PROMPT_HINTS: Record<string, string> = {
   // 两个站同一个模型，方言自然也是同一条（见 registry 的 MINIMAX_CN 注释）。
   [AI_ADAPTER_TYPES.MINIMAX_CN]:
     'Target model: MiniMax H3 (video, CN station — same model as the global one). Prefer plain natural-language sentences in shot order: what is in frame, what moves, how the camera moves. Chinese works as well as English. No tag syntax and no weight brackets.',
+  [AI_ADAPTER_TYPES.SAND_AI]:
+    'Target model: Sand AI MAGI-2 (video). Write concrete natural-language cinematography: subject, action, camera movement, lighting, and a trailing Audio: cue line for dialogue, SFX, and music. Assign each mounted reference asset an explicit role (Image 1, Video 1, Audio 1). No tag syntax or negative-prompt field.',
   [AI_ADAPTER_TYPES.RUNNER]:
     'Target model: self-hosted SDXL / Illustrious / Pony checkpoint on the Comfy runner. Prefer English comma-separated danbooru-style tags with quality tags first, then subject, then scene. Parenthesised weights such as (tag:1.2) are parsed here. Negatives are tags, not sentences.',
   /**

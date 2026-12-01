@@ -19,7 +19,13 @@
  * docs/references/domains/runner.md.
  */
 
-import type { ComfyWorkflow } from './workflow-builder'
+import {
+  computeTargetMegapixels,
+  type ComfyWorkflow,
+  type RunnerReferenceFit,
+  type RunnerWorkflowFaceDetailer,
+  type RunnerWorkflowHires,
+} from './workflow-builder'
 
 /** DiT LoRAs patch the diffusion model only (Anima README: don't train the LLM adapter). */
 export interface DitWorkflowLora {
@@ -123,8 +129,14 @@ export interface DitWorkflowInput {
   filenamePrefix?: string
   /** img2img: reference image filename (runner `input.images[].name`). */
   referenceImageName?: string
+  /** 'preserve' (default, zero crop via ImageScaleToTotalPixels) or 'crop' (center crop). */
+  referenceFit?: RunnerReferenceFit
   /** KSampler denoise (0.01–1.0). 1.0 = full txt2img. */
   denoise?: number
+  /** Pixel-space second-pass hires refinement (VAEDecode -> ImageScale -> VAEEncode -> KSampler -> VAEDecode). */
+  hires?: RunnerWorkflowHires
+  /** Optional post-decode MIT ONNX face detection + local crop inpaint pass. */
+  faceDetailer?: RunnerWorkflowFaceDetailer
   /** Optional post-decode super-resolution model in models/upscale_models/. */
   upscalerModelFilename?: string
 }
@@ -241,6 +253,8 @@ export function buildDitWorkflow(input: DitWorkflowInput): ComfyWorkflow {
   // Latent source: img2img (LoadImage → ImageScale → VAEEncode with the family's
   // VAE) when a reference is supplied, else txt2img (the profile's empty latent).
   // Mirrors the SDXL builder's reference handling.
+  const resolutionSteps =
+    profile.emptyLatentClass === 'EmptyFlux2LatentImage' ? 16 : 8
   let latentSource: [string, number]
   let denoise: number
   if (input.referenceImageName) {
@@ -248,16 +262,27 @@ export function buildDitWorkflow(input: DitWorkflowInput): ComfyWorkflow {
       class_type: 'LoadImage',
       inputs: { image: input.referenceImageName, upload: 'image' },
     }
-    workflow[NODE_ID.imageScale] = {
-      class_type: 'ImageScale',
-      inputs: {
-        image: [NODE_ID.loadImage, 0],
-        upscale_method: 'lanczos',
-        width: input.width,
-        height: input.height,
-        crop: 'center',
-      },
-    }
+    workflow[NODE_ID.imageScale] =
+      input.referenceFit === 'crop'
+        ? {
+            class_type: 'ImageScale',
+            inputs: {
+              image: [NODE_ID.loadImage, 0],
+              upscale_method: 'lanczos',
+              width: input.width,
+              height: input.height,
+              crop: 'center',
+            },
+          }
+        : {
+            class_type: 'ImageScaleToTotalPixels',
+            inputs: {
+              image: [NODE_ID.loadImage, 0],
+              upscale_method: 'lanczos',
+              megapixels: computeTargetMegapixels(input.width, input.height),
+              resolution_steps: resolutionSteps,
+            },
+          }
     workflow[NODE_ID.vaeEncode] = {
       class_type: 'VAEEncode',
       inputs: {
@@ -298,6 +323,85 @@ export function buildDitWorkflow(input: DitWorkflowInput): ComfyWorkflow {
   }
 
   let outputImageSource: [string, number] = [NODE_ID.vaeDecode, 0]
+  // DiT（16ch Flow-Matching latent）不在 latent 空间做双线性插值：统一走像素空间二采。
+  if (input.hires) {
+    const preserveRefAspect =
+      Boolean(input.referenceImageName) && input.referenceFit !== 'crop'
+    workflow['hires-scale'] = preserveRefAspect
+      ? {
+          class_type: 'ImageScaleToTotalPixels',
+          inputs: {
+            image: outputImageSource,
+            upscale_method: 'lanczos',
+            megapixels: computeTargetMegapixels(
+              input.hires.width,
+              input.hires.height,
+            ),
+            resolution_steps: resolutionSteps,
+          },
+        }
+      : {
+          class_type: 'ImageScale',
+          inputs: {
+            image: outputImageSource,
+            upscale_method: 'lanczos',
+            width: input.hires.width,
+            height: input.hires.height,
+            crop: 'disabled',
+          },
+        }
+    workflow['hires-vae-encode'] = {
+      class_type: 'VAEEncode',
+      inputs: {
+        pixels: ['hires-scale', 0],
+        vae: [NODE_ID.vae, 0],
+      },
+    }
+    workflow['hires-sampler'] = {
+      class_type: 'KSampler',
+      inputs: {
+        ...workflow[NODE_ID.sampler]!.inputs,
+        latent_image: ['hires-vae-encode', 0],
+        steps: input.hires.steps ?? input.steps,
+        cfg: input.hires.cfg ?? input.cfg,
+        denoise: input.hires.denoise,
+      },
+    }
+    workflow['hires-vae-decode'] = {
+      class_type: 'VAEDecode',
+      inputs: {
+        samples: ['hires-sampler', 0],
+        vae: [NODE_ID.vae, 0],
+      },
+    }
+    outputImageSource = ['hires-vae-decode', 0]
+  }
+
+  if (input.faceDetailer) {
+    workflow['face-detailer'] = {
+      class_type: 'PixelVaultFaceDetailer',
+      inputs: {
+        image: outputImageSource,
+        model: modelSource,
+        vae: [NODE_ID.vae, 0],
+        positive: [NODE_ID.positivePrompt, 0],
+        negative: [NODE_ID.negativePrompt, 0],
+        seed: input.seed,
+        steps: input.faceDetailer.steps ?? input.steps,
+        cfg: input.faceDetailer.cfg ?? input.cfg,
+        sampler_name: input.samplerName,
+        scheduler: input.scheduler,
+        denoise: input.faceDetailer.denoise,
+        guide_size: input.faceDetailer.guideSize ?? 768,
+        max_faces: input.faceDetailer.maxFaces ?? 4,
+        detector_mode: input.faceDetailer.mode ?? 'auto',
+        anime_model: input.faceDetailer.animeModel,
+        photo_model: input.faceDetailer.photoModel,
+      },
+    }
+    outputImageSource = ['face-detailer', 0]
+  }
+
   if (input.upscalerModelFilename) {
     workflow[NODE_ID.upscaleModel] = {
       class_type: 'UpscaleModelLoader',
@@ -307,7 +411,7 @@ export function buildDitWorkflow(input: DitWorkflowInput): ComfyWorkflow {
       class_type: 'ImageUpscaleWithModel',
       inputs: {
         upscale_model: [NODE_ID.upscaleModel, 0],
-        image: [NODE_ID.vaeDecode, 0],
+        image: outputImageSource,
       },
     }
     outputImageSource = [NODE_ID.upscaleImage, 0]

@@ -257,6 +257,64 @@ class RpHandlerV2Test(unittest.TestCase):
         self.assertEqual(result["height"], 48)
         self.assertEqual(result["sizeBytes"], len(raw_png))
 
+    def test_ensure_detectors_caches_allowlisted_hf_models_and_rejects_unknown(self):
+        body = b"fake-onnx-detector-bytes"
+        sha = hashlib.sha256(body).hexdigest()
+        with tempfile.TemporaryDirectory() as tmp:
+            with (
+                patch.object(rp_handler, "DETECTOR_DIR", tmp),
+                patch.object(
+                    rp_handler,
+                    "DETECTOR_SHA256_ALLOWLIST",
+                    {"anime_face_detect_v1.4_s.onnx": sha},
+                ),
+                patch.object(
+                    rp_handler,
+                    "DOWNLOAD_HISTORY_PATH",
+                    os.path.join(tmp, "history.jsonl"),
+                ),
+                patch.object(
+                    rp_handler.requests,
+                    "get",
+                    return_value=FakeResponse(body),
+                ),
+            ):
+                rp_handler.ensure_detectors(
+                    [
+                        {
+                            "filename": "anime_face_detect_v1.4_s.onnx",
+                            "source": "huggingface",
+                            "url": "https://huggingface.co/deepghs/anime_face_detection/resolve/abc/model.onnx",
+                            "sha256": sha,
+                        }
+                    ]
+                )
+                self.assertTrue(
+                    os.path.exists(os.path.join(tmp, "anime_face_detect_v1.4_s.onnx"))
+                )
+                with self.assertRaisesRegex(ValueError, "unknown detector"):
+                    rp_handler.ensure_detectors(
+                        [
+                            {
+                                "filename": "evil.onnx",
+                                "source": "huggingface",
+                                "url": "https://huggingface.co/x/y/resolve/main/evil.onnx",
+                                "sha256": sha,
+                            }
+                        ]
+                    )
+                with self.assertRaisesRegex(ValueError, "SSRF blocked"):
+                    rp_handler.ensure_detectors(
+                        [
+                            {
+                                "filename": "anime_face_detect_v1.4_s.onnx",
+                                "source": "huggingface",
+                                "url": "https://evil.example.com/model.onnx",
+                                "sha256": sha,
+                            }
+                        ]
+                    )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -152,6 +152,12 @@ RunPod 时期的端点（`dt0wyuid7lywic`、Qwen 评估 `ok6riemrmpdiic`）、�
   白名单 LoRA 升到 Runner）与 LoRA 白名单 2026-09-28 删除——任意 LoRA 早已按需从 R2 下到卷上。
 - **MOSS Image SFT（2026-11-29 接入，待 release 部署后首张 GPU 验收）**：固定档 `mossImageSft_bf16`（应用模型 `moss-image-sft-runner`，家族 `moss-image`，Civitai baseModel 精确值 `"MOSS Image"`；许可证 Apache-2.0）。三份权重钉 HF `Comfy-Org/MOSS-Image` revision `2929efe3…`，按需作为 companion 落 Modal Volume（不烤镜像）：`diffusion_models/moss_image_sft_bf16.safetensors`（10.16 GB，SHA `f96738d8…ab6f`）→ `models/unet/`、`text_encoders/qwen3.5_9b_int8_convrot.safetensors`（9.75 GB，SHA `32e37874…025a`）→ `models/clip/`、`vae/flux2-vae_small.safetensors`（249.5 MB，SHA `d8d52ba0…013b`）→ `models/vae/`。工作流照 Comfy-Org 官方模板 `image_moss_image_t2i.json`（要求 ComfyUI `v0.46.0`）：CLIPLoader `type=moss_image` · `EmptyFlux2LatentImage`（16 像素对齐）· `SkipLayerGuidanceDiTSimple`（`single_layers='22'`, `start_percent=0`, `end_percent=0.5`）· er_sde · simple · 25 步 · CFG 2.5，支持显式负面词与 LoRA（model-only）。
 - **没缓存过的 LoRA 缓存策略（2026-11-29 升级）**：命中 R2 缓存直接预签 GET；用户自有 R2 权重（`lora-weights/`）按权鉴权预签 GET；带用户个人 Civitai token 时仍留在 Next 服务端边下边传进 R2（不把用户密钥发给 Worker/Modal，上限统一 **2 GiB**）；未缓存的公开 Civitai / HF LoRA 直接下放给 Modal GPU 容器按 URL + SHA-256 下载并顺手经预签 PUT 回填 R2，避免 Vercel 请求超时与内存压力。
+- **推理工作流升级（2026-12-01 第三刀）**：
+  - **全架构像素空间 Hires Fix**：`runnerHires.mode = 'pixel'` 经 `VAEDecode → ImageScale(lanczos) / ImageScaleToTotalPixels → VAEEncode → KSampler → VAEDecode` 同时支持 SDXL 与全部 4 个 DiT 架构（Anima / Z-Image / Krea 2 / MOSS Image，上限 2048px，MOSS 按 16px 对齐、其余按 8px 对齐）；SDXL 来源配方仍保留 `mode = 'latent'`（DiT 拒收 `latent`）。
+  - **轻量自研 MIT ONNX `PixelVaultFaceDetailer`**：挂载在 `/comfyui/custom_nodes/pixelvault_face_detailer/__init__.py`（零 AGPL `ultralytics` / Impact Pack），CPU `onnxruntime`（MIT）+ 按需拉取到 Volume 的 MIT 检测模型 `deepghs/anime_face_detection`（rev `784dc4c0…`, `face_detect_v1.4_s/model.onnx`, SHA `403b5bc9…1483`）与 `opencv/face_detection_yunet`（rev `3cc26e7f…`, `face_detection_yunet_2023mar.onnx`, SHA `8f2383e4…52fa4`），`auto` 模式动漫优先、写实兜底；SDXL `guide_size=512`、DiT `guide_size=768`，跳过过小（<24px）与大头特写（>50%）人脸，椭圆羽化贴回。
+  - **图生图默认保比例不裁切**：`runnerReferenceFit` 默认 `'preserve'`，使用 ComfyUI `v0.46.0` 内置 `ImageScaleToTotalPixels`（`resolution_steps: 8|16`）按像素预算保持原图长宽比（含像素空间 Hires Fix 联动保比例）；显式选 `'crop'` 时走原 `ImageScale(crop='center')`。
+  - **SDXL 独立 `strength_clip`**：`LoraSchema.clipScale` / `RunnerLoraSpecSchema.clipScale` 透传到 SDXL `PixelVaultLoraLoader.strength_clip`；DiT 架构无 CLIP LoRA，前端隐藏且 Worker 忽略。
+  - **批量抽卡与同 Seed 权重对比**：前端复用 `useUnifiedGenerate` 的 `variantCount` + `imageVariants` 发起独立并发 `GenerationJob`（1/2/4 张抽卡，固定 seed 自动递增 `seed + i`；同 Seed 权重对比锁定单一种子并发扫描主 LoRA `0.5 / 0.8 / 1.0`），遵守 1 Job = 1 Image 与每用户 4 并发契约。
 
 ---
 
@@ -169,4 +175,4 @@ modal app list && modal app logs pixelvault-runner
 
 ## Last Verified
 
-2026-11-29 · 代码契约（ComfyUI v0.46.0 统一底座、GPU Memory Snapshot、`volume.reload()`、`modal.Dict` 真 `IN_QUEUE`/`IN_PROGRESS`、MOSS Image SFT、R2 直写输出与 LoRA 下放）已落地分支并过全套单测；真实 GPU 冷启动/快照与 MOSS 首张成图待 `release` 触发 `modal deploy` 后实测补记。
+2026-12-01 · 第三刀代码契约（全架构像素空间 Hires Fix、MIT ONNX `PixelVaultFaceDetailer`、保比例图生图、SDXL `clipScale`、1/2/4 批量与同 Seed 权重对比）已落地并通过 Python / Worker / Next.js 全套定向测试；真实 GPU 快照、MOSS Image 与 FaceDetailer 首张成图待 `release` 触发 `modal deploy` 后实测补记。

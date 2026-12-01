@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { LoraStackProvider } from '@/features/lora/hooks/use-active-lora-stack'
+import { LORA_BASE_MODELS } from '@/features/lora/constants/lora-base-models'
 import {
   LORA_STACK_CLERK_ID,
   loraAsset,
@@ -93,5 +94,58 @@ describe('LoraMountPills（LoRA 收进输入框，ui-spec ㊲）', () => {
     expect(
       screen.getByRole('button', { name: 'pill.openLabel:Forest light' }),
     ).toBeInTheDocument()
+  })
+
+  it('reveals and resets independent CLIP weight only on SDXL bases, and hides it on DiT bases', async () => {
+    const sdxlBase = LORA_BASE_MODELS.find(
+      (base) =>
+        base.family === 'illustrious' && base.recipeCheckpointMode === 'fixed',
+    )
+    const ditBase = LORA_BASE_MODELS.find(
+      (base) =>
+        base.family === 'anima-dit' && base.recipeCheckpointMode === 'fixed',
+    )
+    expect(sdxlBase).toBeDefined()
+    expect(ditBase).toBeDefined()
+
+    const view = render(
+      <LoraStackProvider>
+        <LoraMountPills
+          selectedBase={sdxlBase ?? null}
+          loraScaleConfig={{ min: 0, max: 2, step: 0.05, default: 1 }}
+          onAddLora={vi.fn()}
+        />
+      </LoraStackProvider>,
+    )
+
+    const pill = await screen.findByRole('button', {
+      name: 'pill.openLabel:Watercolor v3',
+    })
+    fireEvent.click(pill)
+    const splitBtn = screen.getByRole('button', { name: 'pill.clipSplitAdd' })
+    fireEvent.click(splitBtn)
+
+    // 展开后可见 CLIP 重置按钮，且药丸显示「主权重 / CLIP 权重」。
+    const resetBtn = screen.getByRole('button', { name: 'pill.clipSplitReset' })
+    expect(pill).toHaveTextContent('0.8 / 0.8')
+    fireEvent.click(resetBtn)
+    expect(pill).not.toHaveTextContent('0.8 / 0.8')
+    expect(
+      screen.getByRole('button', { name: 'pill.clipSplitAdd' }),
+    ).toBeInTheDocument()
+
+    // 切到 DiT 底模：CLIP 分调入口彻底隐藏。
+    view.rerender(
+      <LoraStackProvider>
+        <LoraMountPills
+          selectedBase={ditBase ?? null}
+          loraScaleConfig={{ min: 0, max: 2, step: 0.05, default: 1 }}
+          onAddLora={vi.fn()}
+        />
+      </LoraStackProvider>,
+    )
+    expect(
+      screen.queryByRole('button', { name: 'pill.clipSplitAdd' }),
+    ).not.toBeInTheDocument()
   })
 })

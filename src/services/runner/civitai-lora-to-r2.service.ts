@@ -532,11 +532,15 @@ const RUNNER_LORA_BACKFILL_PUT_TTL_SECONDS = 1800
  * - 带用户个人 Civitai token 的未命中 LoRA：仍留在 Vercel 侧流式进 R2，不把用户密钥放进 Worker/Modal。
  */
 async function prepareSingleRunnerLora(
-  lora: { url: string; scale?: number | null },
+  lora: { url: string; scale?: number | null; clipScale?: number | null },
   preferredCivitaiToken?: string | null,
   options?: RunnerLoraAccessOptions,
 ): Promise<RunnerLoraSpec> {
   const scale = lora.scale ?? 1
+  const clipScaleField =
+    typeof lora.clipScale === 'number' && Number.isFinite(lora.clipScale)
+      ? { clipScale: lora.clipScale }
+      : {}
   const civitaiVersionId = extractCivitaiModelVersionId(lora.url)
   if (civitaiVersionId !== null) {
     const filename = deriveRunnerLoraFilename(civitaiVersionId)
@@ -546,7 +550,7 @@ async function prepareSingleRunnerLora(
         key: r2Key,
         expiresInSeconds: RUNNER_LORA_PRESIGN_TTL_SECONDS,
       })
-      return { filename, downloadUrl, scale }
+      return { filename, downloadUrl, scale, ...clipScaleField }
     }
     if (!preferredCivitaiToken?.trim()) {
       const [acceptedSha256s, r2CachePutUrl] = await Promise.all([
@@ -565,6 +569,7 @@ async function prepareSingleRunnerLora(
         filename,
         downloadUrl: lora.url,
         scale,
+        ...clipScaleField,
         source: 'civitai',
         ...(sha256 ? { sha256 } : {}),
         r2CachePutUrl,
@@ -575,7 +580,7 @@ async function prepareSingleRunnerLora(
       key: ensured.r2Key,
       expiresInSeconds: RUNNER_LORA_PRESIGN_TTL_SECONDS,
     })
-    return { filename: ensured.filename, downloadUrl, scale }
+    return { filename: ensured.filename, downloadUrl, scale, ...clipScaleField }
   }
 
   const hfRef = parseHuggingFaceLoraReference(lora.url)
@@ -587,7 +592,7 @@ async function prepareSingleRunnerLora(
         key: r2Key,
         expiresInSeconds: RUNNER_LORA_PRESIGN_TTL_SECONDS,
       })
-      return { filename, downloadUrl, scale }
+      return { filename, downloadUrl, scale, ...clipScaleField }
     }
     const [acceptedSha256s, r2CachePutUrl] = await Promise.all([
       fetchHuggingFaceFileSha256s(lora.url),
@@ -602,6 +607,7 @@ async function prepareSingleRunnerLora(
       filename,
       downloadUrl: lora.url,
       scale,
+      ...clipScaleField,
       source: 'huggingface',
       ...(sha256 ? { sha256 } : {}),
       r2CachePutUrl,
@@ -614,7 +620,7 @@ async function prepareSingleRunnerLora(
       key: ensured.r2Key,
       expiresInSeconds: RUNNER_LORA_PRESIGN_TTL_SECONDS,
     })
-    return { filename: ensured.filename, downloadUrl, scale }
+    return { filename: ensured.filename, downloadUrl, scale, ...clipScaleField }
   }
 
   throw new RunnerLoraR2Error(
@@ -628,7 +634,11 @@ async function prepareSingleRunnerLora(
  * Modal runner。全部并行准备并保留原始叠挂顺序；任一把失败即抛（RunnerLoraR2Error）。
  */
 export async function prepareRunnerLoras(
-  loras: readonly { url: string; scale?: number | null }[],
+  loras: readonly {
+    url: string
+    scale?: number | null
+    clipScale?: number | null
+  }[],
   preferredCivitaiToken?: string | null,
   options?: RunnerLoraAccessOptions,
 ): Promise<RunnerLoraSpec[]> {

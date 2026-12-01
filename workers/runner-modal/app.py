@@ -62,7 +62,7 @@ comfy_base_image = (
         f"git -C /comfyui fetch --depth 1 origin {COMFYUI_COMMIT} "
         f"&& git -C /comfyui checkout --detach {COMFYUI_COMMIT} "
         "&& grep -vE '^(torch|torchvision|torchaudio)([<>=!~ ]|$)' /comfyui/requirements.txt > /tmp/comfy-reqs.txt "
-        '&& uv pip install --python "$(which python)" -r /tmp/comfy-reqs.txt '
+        '&& uv pip install --python "$(which python)" -r /tmp/comfy-reqs.txt onnxruntime '
         "&& rm -f /tmp/comfy-reqs.txt",
         "mv /handler.py /handler_base.py "
         "&& grep -q -- '--disable-metadata' /start.sh "
@@ -77,6 +77,11 @@ comfy_base_image = (
     .add_local_file(
         str(FORK_DIR / "model_evidence.py"),
         "/comfyui/custom_nodes/pixelvault_model_evidence/__init__.py",
+        copy=True,
+    )
+    .add_local_file(
+        str(FORK_DIR / "face_detailer.py"),
+        "/comfyui/custom_nodes/pixelvault_face_detailer/__init__.py",
         copy=True,
     )
     .run_commands("cd /comfyui && timeout 300 python main.py --quick-test-for-ci --cpu")

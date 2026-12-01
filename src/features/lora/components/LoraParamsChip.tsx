@@ -19,6 +19,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Slider } from '@/components/ui/slider'
+import { Switch } from '@/components/ui/switch'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
 import { useStudioChipClasses } from '@/components/ui/chip'
 import {
@@ -30,6 +31,19 @@ import { cn } from '@/lib/utils'
 const DEFAULT_OPTION = '__model_default__'
 
 export type LoraRunnerUpscaler = 'none' | '4x-AnimeSharp'
+export type LoraRunnerHiresScale = 1.5 | 2
+export type LoraRunnerFaceDetailerMode = 'auto' | 'anime' | 'photo'
+
+export interface LoraRunnerHiresState {
+  enabled: boolean
+  scale: LoraRunnerHiresScale
+  denoise: number
+}
+
+export interface LoraRunnerFaceDetailerState {
+  enabled: boolean
+  mode: LoraRunnerFaceDetailerMode
+}
 
 interface LoraParamsChipProps {
   sampler: string
@@ -49,8 +63,16 @@ interface LoraParamsChipProps {
   onUpscalerChange: (value: LoraRunnerUpscaler) => void
   /** 放大后的尺寸那一句（选了放大才有）；`warn` = 尺寸大到该提醒耗时。 */
   upscaleNote?: { text: string; warn: boolean } | null
-  /** 来源配方带着精修时那一句。 */
+  /** 手动高分精修开关与参数（SDXL 与全部 DiT 通用）。 */
+  hires?: LoraRunnerHiresState
+  onHiresChange?: (next: LoraRunnerHiresState) => void
+  /** 开启高分精修时的目标像素预览（如 `1248×1824`）。 */
+  hiresPreviewSize?: string | null
+  /** 来源配方带着精修时那一句（未手动开启高分精修时显示）。 */
   hiresNote?: string | null
+  /** 自动修脸（MIT ONNX，SDXL 与全部 DiT 通用）。 */
+  faceDetailer?: LoraRunnerFaceDetailerState
+  onFaceDetailerChange?: (next: LoraRunnerFaceDetailerState) => void
   /** 参数不合法的那一句 —— 出图键此时点不动，原因就说在这里。 */
   error: string | null
   /** 改过几项（chip 上没有采样器 / 步数可写时用它）。 */
@@ -88,7 +110,12 @@ export function LoraParamsChip({
   upscaler,
   onUpscalerChange,
   upscaleNote,
+  hires,
+  onHiresChange,
+  hiresPreviewSize = null,
   hiresNote,
+  faceDetailer,
+  onFaceDetailerChange,
   error,
   customCount,
   defaults = null,
@@ -106,10 +133,18 @@ export function LoraParamsChip({
 
   const shownSampler = sampler.trim() || defaults?.sampler || ''
   const shownSteps = steps.trim() || (defaults ? String(defaults.steps) : '')
+  const refinementParts = [
+    hires?.enabled
+      ? t('generate.hiresSummaryShort', { scale: String(hires.scale) })
+      : null,
+    faceDetailer?.enabled ? t('generate.faceDetailerSummaryShort') : null,
+    upscaler === '4x-AnimeSharp' ? t('generate.upscaleSummaryShort') : null,
+  ].filter((part): part is string => part !== null)
   const summaryParts = [
     shownSampler || null,
     shownSteps ? t('generate.paramsSteps', { steps: shownSteps }) : null,
     cfg.trim() ? t('generate.paramsCfg', { cfg: cfg.trim() }) : null,
+    ...refinementParts,
   ].filter((part): part is string => part !== null)
   const summary =
     summaryParts.length > 0
@@ -346,31 +381,145 @@ export function LoraParamsChip({
               />
             </div>
           ) : null}
-          {toggleField(
-            t('generate.paramsLabels.upscale'),
-            t('generate.advanced.upscaler'),
-            upscaler,
-            [
-              { value: 'none', label: t('generate.upscaleNone') },
-              { value: '4x-AnimeSharp', label: '4x-AnimeSharp' },
-            ],
-            onUpscalerChange,
-          )}
-          {upscaleNote ? (
-            <p
-              className={cn(
-                'text-2xs',
-                upscaleNote.warn
-                  ? 'text-status-warning'
-                  : 'text-muted-foreground',
-              )}
-            >
-              {upscaleNote.text}
-            </p>
-          ) : null}
-          {hiresNote ? (
-            <p className="text-2xs text-muted-foreground">{hiresNote}</p>
-          ) : null}
+          <div className="flex flex-col gap-2.5 border-t border-border/60 pt-2.5">
+            {hires && onHiresChange ? (
+              <div className="flex flex-col gap-2">
+                <div className="flex min-h-7 items-center justify-between gap-2 text-2sm">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="text-foreground">
+                      {t('generate.paramsLabels.hires')}
+                    </span>
+                    {hires.enabled && hiresPreviewSize ? (
+                      <span className="truncate font-mono text-2xs tabular-nums text-muted-foreground">
+                        {hiresPreviewSize}
+                      </span>
+                    ) : null}
+                  </div>
+                  <Switch
+                    checked={hires.enabled}
+                    onCheckedChange={(checked) =>
+                      onHiresChange({ ...hires, enabled: checked })
+                    }
+                    aria-label={t('generate.paramsLabels.hires')}
+                  />
+                </div>
+                {hires.enabled ? (
+                  <div className="flex items-center gap-2 border-l-2 border-border pl-2.5 text-2xs">
+                    <div className="w-24 shrink-0">
+                      <LiquidSegmented
+                        ariaLabel={t('generate.paramsLabels.hires')}
+                        size="row"
+                        semantics="radio"
+                        fill
+                        value={String(hires.scale)}
+                        items={[
+                          { value: '1.5', label: '1.5×' },
+                          { value: '2', label: '2×' },
+                        ]}
+                        onChange={(next) =>
+                          onHiresChange({
+                            ...hires,
+                            scale: next === '2' ? 2 : 1.5,
+                          })
+                        }
+                      />
+                    </div>
+                    <span className="shrink-0 text-muted-foreground">
+                      {t('generate.paramsLabels.hiresDenoise')}
+                    </span>
+                    <Slider
+                      aria-label={t('generate.paramsLabels.hiresDenoise')}
+                      min={0.2}
+                      max={0.6}
+                      step={0.05}
+                      value={[hires.denoise]}
+                      onValueChange={([next]) => {
+                        if (next !== undefined)
+                          onHiresChange({ ...hires, denoise: next })
+                      }}
+                    />
+                    <span className="w-8 shrink-0 text-right font-mono tabular-nums text-foreground">
+                      {hires.denoise.toFixed(2)}
+                    </span>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+            {faceDetailer && onFaceDetailerChange ? (
+              <div className="flex min-h-7 items-center justify-between gap-2 text-2sm">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="shrink-0 text-foreground">
+                    {t('generate.paramsLabels.faceDetailer')}
+                  </span>
+                  {faceDetailer.enabled ? (
+                    <Select
+                      value={faceDetailer.mode}
+                      onValueChange={(next) => {
+                        if (
+                          next === 'auto' ||
+                          next === 'anime' ||
+                          next === 'photo'
+                        ) {
+                          onFaceDetailerChange({ ...faceDetailer, mode: next })
+                        }
+                      }}
+                    >
+                      <SelectTrigger
+                        size="sm"
+                        aria-label={t('generate.paramsLabels.faceDetailer')}
+                        className="h-6.5 w-20 border-0 bg-muted px-2 text-2xs shadow-none"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="auto">
+                          {t('generate.faceDetectorModes.auto')}
+                        </SelectItem>
+                        <SelectItem value="anime">
+                          {t('generate.faceDetectorModes.anime')}
+                        </SelectItem>
+                        <SelectItem value="photo">
+                          {t('generate.faceDetectorModes.photo')}
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                  ) : null}
+                </div>
+                <Switch
+                  checked={faceDetailer.enabled}
+                  onCheckedChange={(checked) =>
+                    onFaceDetailerChange({ ...faceDetailer, enabled: checked })
+                  }
+                  aria-label={t('generate.paramsLabels.faceDetailer')}
+                />
+              </div>
+            ) : null}
+            {toggleField(
+              t('generate.paramsLabels.upscale'),
+              t('generate.advanced.upscaler'),
+              upscaler,
+              [
+                { value: 'none', label: t('generate.upscaleNone') },
+                { value: '4x-AnimeSharp', label: '4x-AnimeSharp' },
+              ],
+              onUpscalerChange,
+            )}
+            {upscaleNote ? (
+              <p
+                className={cn(
+                  'text-2xs',
+                  upscaleNote.warn
+                    ? 'text-status-warning'
+                    : 'text-muted-foreground',
+                )}
+              >
+                {upscaleNote.text}
+              </p>
+            ) : null}
+            {hiresNote && !hires?.enabled ? (
+              <p className="text-2xs text-muted-foreground">{hiresNote}</p>
+            ) : null}
+          </div>
         </div>
       </ResponsivePopoverContent>
     </ResponsivePopover>

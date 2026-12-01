@@ -12,6 +12,7 @@ import {
   StudioToolSurface,
   StudioToolSurfaceTrigger,
 } from '@/components/business/studio-shared/primitives/tool-surface'
+import { LiquidSegmented } from '@/components/ui/liquid-segmented'
 import { ParamSlider } from '@/components/ui/param-slider'
 import { Slider } from '@/components/ui/slider'
 import { ImagePreviewDialog } from '@/components/business/ImagePreviewDialog'
@@ -25,6 +26,8 @@ import type { useImageUpload } from '@/hooks/use-image-upload'
 import { cn } from '@/lib/utils'
 import type { GenerationRecord } from '@/types'
 
+export type LoraReferenceFitMode = 'preserve' | 'crop'
+
 interface LoraReferenceImageCardsProps {
   /** Owned by the parent (GenerateBranch) so handleGenerate can read the
    *  enabled reference URLs; passed in rather than instantiated here. */
@@ -32,6 +35,9 @@ interface LoraReferenceImageCardsProps {
   strength: number
   onStrengthChange: (value: number) => void
   strengthConfig: NumericRange
+  /** 图生图参考图尺寸适配（Runner 专属）：默认保比例不裁切，可选居中裁切。 */
+  referenceFit?: LoraReferenceFitMode
+  onReferenceFitChange?: (value: LoraReferenceFitMode) => void
   disabled?: boolean
   /**
    * `grid` = 两列方卡 + 带说明的强度滑杆；`chip` = 输入框工具行那一颗「参考图」
@@ -59,6 +65,8 @@ export function LoraReferenceImageCards({
   strength,
   onStrengthChange,
   strengthConfig,
+  referenceFit,
+  onReferenceFitChange,
   disabled,
   layout = 'grid',
   triggerVariant = 'pill',
@@ -247,20 +255,49 @@ export function LoraReferenceImageCards({
                   </div>
                   {/* 参考强度只在真有能用的参考图时出现（§3.2.3）。 */}
                   {enabledCount > 0 ? (
-                    <div className="flex items-center gap-2.5 text-2xs text-muted-foreground">
-                      <span className="shrink-0">{t('referenceStrength')}</span>
-                      <Slider
-                        aria-label={t('referenceStrength')}
-                        title={t('referenceStrengthHint')}
-                        value={[strength]}
-                        onValueChange={([value]) => onStrengthChange(value)}
-                        min={strengthConfig.min}
-                        max={strengthConfig.max}
-                        step={strengthConfig.step}
-                      />
-                      <span className="min-w-8 text-right font-mono font-semibold tabular-nums text-foreground">
-                        {strength.toFixed(2)}
-                      </span>
+                    <div className="flex flex-col gap-2">
+                      <div className="flex items-center gap-2.5 text-2xs text-muted-foreground">
+                        <span className="shrink-0">
+                          {t('referenceStrength')}
+                        </span>
+                        <Slider
+                          aria-label={t('referenceStrength')}
+                          title={t('referenceStrengthHint')}
+                          value={[strength]}
+                          onValueChange={([value]) => onStrengthChange(value)}
+                          min={strengthConfig.min}
+                          max={strengthConfig.max}
+                          step={strengthConfig.step}
+                        />
+                        <span className="min-w-8 text-right font-mono font-semibold tabular-nums text-foreground">
+                          {strength.toFixed(2)}
+                        </span>
+                      </div>
+                      {referenceFit && onReferenceFitChange ? (
+                        <div className="flex items-center justify-between gap-2 text-2xs text-muted-foreground">
+                          <span className="shrink-0">
+                            {t('referenceFitLabel')}
+                          </span>
+                          <LiquidSegmented
+                            size="row"
+                            semantics="radio"
+                            ariaLabel={t('referenceFitLabel')}
+                            value={referenceFit}
+                            onChange={onReferenceFitChange}
+                            disabled={disabled}
+                            items={[
+                              {
+                                value: 'preserve',
+                                label: t('referenceFitPreserve'),
+                              },
+                              {
+                                value: 'crop',
+                                label: t('referenceFitCrop'),
+                              },
+                            ]}
+                          />
+                        </div>
+                      ) : null}
                     </div>
                   ) : null}
                 </div>
@@ -363,16 +400,41 @@ export function LoraReferenceImageCards({
           </div>
           {/* §3.2.3：仅当有可用参考图时才显示唯一「参考强度」。 */}
           {enabledCount > 0 ? (
-            <ParamSlider
-              label={t('referenceStrength')}
-              hint={t('referenceStrengthHint')}
-              value={strength}
-              onChange={onStrengthChange}
-              min={strengthConfig.min}
-              max={strengthConfig.max}
-              step={strengthConfig.step}
-              formatValue={(value) => `${Math.round(value * 100)}%`}
-            />
+            <div className="space-y-2">
+              <ParamSlider
+                label={t('referenceStrength')}
+                hint={t('referenceStrengthHint')}
+                value={strength}
+                onChange={onStrengthChange}
+                min={strengthConfig.min}
+                max={strengthConfig.max}
+                step={strengthConfig.step}
+                formatValue={(value) => `${Math.round(value * 100)}%`}
+              />
+              {referenceFit && onReferenceFitChange ? (
+                <div className="flex items-center justify-between gap-2 text-2xs text-muted-foreground">
+                  <span className="shrink-0">{t('referenceFitLabel')}</span>
+                  <LiquidSegmented
+                    size="row"
+                    semantics="radio"
+                    ariaLabel={t('referenceFitLabel')}
+                    value={referenceFit}
+                    onChange={onReferenceFitChange}
+                    disabled={disabled}
+                    items={[
+                      {
+                        value: 'preserve',
+                        label: t('referenceFitPreserve'),
+                      },
+                      {
+                        value: 'crop',
+                        label: t('referenceFitCrop'),
+                      },
+                    ]}
+                  />
+                </div>
+              ) : null}
+            </div>
           ) : null}
         </>
       ) : (

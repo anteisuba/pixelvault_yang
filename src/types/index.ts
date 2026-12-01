@@ -213,6 +213,8 @@ export const LoraSchema = z.object({
   url: z.string().url().max(500),
   /** LoRA weight/scale (0.1–2.0, default 1.0) */
   scale: z.number().min(0.1).max(2).optional(),
+  /** SDXL-only CLIP encoder weight (0–2.0); omitted = follow `scale`. Ignored on DiT. */
+  clipScale: z.number().min(0).max(2).optional(),
 })
 
 // app 侧 `prepareRunnerLoras`
@@ -223,6 +225,8 @@ export const RunnerLoraSpecSchema = z.object({
   filename: z.string().min(1),
   downloadUrl: z.string().url(),
   scale: z.number(),
+  /** SDXL 独立文本编码器权重；缺省跟随 `scale`。DiT 忽略。 */
+  clipScale: z.number().min(0).max(2).optional(),
   /** 下载源：缺省 'r2'（R2 缓存命中或自有权重）；公开未缓存 LoRA 交由 Modal 直拉。 */
   source: z.enum(['r2', 'civitai', 'huggingface']).optional(),
   /** 来源公布的 SHA-256（小写 64 位 hex），Modal 落盘前核对。 */
@@ -318,9 +322,26 @@ export const AdvancedParamsSchema = z.object({
       denoise: z.number().gt(0).max(1),
       steps: z.number().int().min(1).max(100).optional(),
       cfg: z.number().min(0).max(30).optional(),
+      /** 'latent'（SDXL 来源配方兼容）或 'pixel'（像素空间二采，SDXL 与全 DiT 通用）。 */
+      mode: z.enum(['latent', 'pixel']).optional(),
     })
     .strict()
     .optional(),
+  /** Runner-only MIT ONNX 自动修脸（SDXL 与全 DiT 通用）。 */
+  runnerFaceDetailer: z
+    .object({
+      enabled: z.literal(true),
+      denoise: z.number().min(0.05).max(0.9).optional(),
+      steps: z.number().int().min(1).max(100).optional(),
+      cfg: z.number().min(0).max(30).optional(),
+      guideSize: z.number().int().min(256).max(1024).optional(),
+      maxFaces: z.number().int().min(1).max(8).optional(),
+      mode: z.enum(['auto', 'anime', 'photo']).optional(),
+    })
+    .strict()
+    .optional(),
+  /** Runner 图生图参考图缩放模式：'preserve'（默认保比例不裁切）或 'crop'（居中裁切至目标比例）。 */
+  runnerReferenceFit: z.enum(['preserve', 'crop']).optional(),
   referenceStrength: z.number().min(0.01).max(0.99).optional(),
   /** NovelAI 图生图重绘强度 = 官方 `strength` 原值（越大改得越多）。 */
   img2imgStrength: z.number().min(0.01).max(0.99).optional(),

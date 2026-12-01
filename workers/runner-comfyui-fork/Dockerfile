@@ -15,7 +15,7 @@ ARG COMFYUI_COMMIT=a277b5bf213e8a44fa34817b7770b54f86ef4cea
 RUN git -C /comfyui fetch --depth 1 origin ${COMFYUI_COMMIT} \
     && git -C /comfyui checkout --detach ${COMFYUI_COMMIT} \
     && grep -vE '^(torch|torchvision|torchaudio)([<>=!~ ]|$)' /comfyui/requirements.txt > /tmp/comfy-reqs.txt \
-    && uv pip install --python "$(which python)" -r /tmp/comfy-reqs.txt \
+    && uv pip install --python "$(which python)" -r /tmp/comfy-reqs.txt onnxruntime \
     && rm -f /tmp/comfy-reqs.txt
 
 # 保留官方 handler，再把 wrapper 放到官方入口路径。
@@ -30,6 +30,7 @@ COPY comfy_models.py /comfy_models.py
 COPY cache_policy.py /cache_policy.py
 COPY cache_manifest.py /cache_manifest.py
 COPY model_evidence.py /comfyui/custom_nodes/pixelvault_model_evidence/__init__.py
+COPY face_detailer.py /comfyui/custom_nodes/pixelvault_face_detailer/__init__.py
 
 RUN cd /comfyui && timeout 300 python main.py --quick-test-for-ci --cpu
 

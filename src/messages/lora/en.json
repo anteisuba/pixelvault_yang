@@ -302,7 +302,18 @@
         "steps": "Steps",
         "cfg": "CFG",
         "seed": "Seed",
-        "upscale": "Upscale"
+        "upscale": "Upscale",
+        "hires": "Hires Fix",
+        "hiresDenoise": "Denoise",
+        "faceDetailer": "Face detailer"
+      },
+      "hiresSummaryShort": "Hires {scale}×",
+      "faceDetailerSummaryShort": "Face",
+      "upscaleSummaryShort": "4×",
+      "faceDetectorModes": {
+        "auto": "Auto",
+        "anime": "Anime",
+        "photo": "Photo"
       },
       "paramsDefaultShort": "Default",
       "triggerAdd": "Add “{word}” to the prompt",
@@ -314,6 +325,18 @@
       "negativeInert": "This base runs at CFG 1, so the negative prompt has no effect. What you wrote stays and comes back when you switch.",
       "paramsCfg": "CFG {cfg}",
       "runShort": "Generate",
+      "runBatch": "Generate ×{count}",
+      "runSweep": "Sweep ×{count}",
+      "sweepSummaryShort": "Sweep",
+      "batchCountHint": "Parallel jobs, billed per image",
+      "weightSweep": {
+        "label": "Same-seed weight sweep",
+        "hint": "Locks one seed and compares primary LoRA at 0.5 / 0.8 / 1.0",
+        "needsLora": "Enable at least one LoRA to compare weights",
+        "countLocked": "Fixed at 3 images in sweep"
+      },
+      "backToBatch": "Back to grid",
+      "batchCancelled": "Cancelled",
       "handToAssistant": "Hand to assistant",
       "upscaleNone": "No upscale"
     },
@@ -805,6 +828,10 @@
       "addLabel": "Add LoRA",
       "openLabel": "{name} · weight {scale}",
       "weight": "Weight",
+      "clipWeight": "CLIP",
+      "clipWeightBarLabel": "{name} CLIP weight",
+      "clipSplitAdd": "+ Split CLIP weight",
+      "clipSplitReset": "Follow main weight",
       "triggers": "Triggers",
       "remove": "Unmount",
       "sourceTrained": "Trained",

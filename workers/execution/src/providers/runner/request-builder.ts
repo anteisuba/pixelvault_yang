@@ -18,9 +18,18 @@ import {
 } from './checkpoints'
 import type { RunnerSampler, RunnerScheduler } from './sampling'
 import {
+  isRunnerFaceDetectorMode,
+  RUNNER_FACE_DETECTOR_MANIFEST,
+  type RunnerFaceDetectorMode,
+} from './detectors'
+import {
   buildComfyWorkflow,
   type ComfyWorkflow,
+  type RunnerHiresMode,
   type RunnerPredictionType,
+  type RunnerReferenceFit,
+  type RunnerWorkflowFaceDetailer,
+  type RunnerWorkflowHires,
   type RunnerWorkflowLora,
 } from './workflow-builder'
 
@@ -59,6 +68,8 @@ const ANIMA_OVERRIDE_SCHEDULER = 'simple'
 export interface RunnerLoraRequestInput {
   filename: string
   scale?: number | null
+  /** SDXL-only CLIP encoder weight; defaults to `scale` when omitted. Ignored on DiT. */
+  clipScale?: number | null
 }
 
 export interface RunnerGenerationRequestInput {
@@ -86,6 +97,10 @@ export interface RunnerGenerationRequestInput {
    */
   referenceImageName?: string
   /**
+   * How img2img fits the reference image: 'preserve' (default, zero crop) or 'crop' (center crop).
+   */
+  referenceFit?: RunnerReferenceFit
+  /**
    * KSampler denoise for img2img (0.01–1.0). Only applied when
    * `referenceImageName` is set; the Worker computes it from the request's
    * referenceStrength via the same inversion used by the fal/replicate paths.
@@ -105,18 +120,15 @@ export interface RunnerGenerationRequestInput {
   /** 覆盖档底模不是 eps 训练的（v-pred / Rectified-Flow），只用于 SDXL 图。 */
   checkpointOverridePredictionType?: RunnerPredictionType
   /**
-   * v4：底模架构。'anima' / 'zimage' → DiT 工作流（UNETLoader + 独立文本编码器 / VAE +
-   * ModelSamplingAuraFlow）。缺省 'sdxl' 走原 CheckpointLoaderSimple 图（向后兼容）。
+   * v4：底模架构。'anima' / 'zimage' / 'krea2' / 'moss' → DiT 工作流（UNETLoader + 独立文本编码器 / VAE）。
+   * 缺省 'sdxl' 走原 CheckpointLoaderSimple 图（向后兼容）。
    */
   architecture?: RunnerArchitecture
+  /** Second-pass hires refinement (latent or pixel-space; DiT always uses pixel-space). */
+  hires?: RunnerWorkflowHires
+  /** Optional post-decode MIT ONNX face detailer pass (SDXL & all DiT architectures). */
+  faceDetailer?: RunnerWorkflowFaceDetailer
   /** Exact post-decode model filename in models/upscale_models/. */
-  hires?: {
-    width: number
-    height: number
-    denoise: number
-    steps?: number
-    cfg?: number
-  }
   upscalerModelFilename?: string
 }
 
@@ -127,13 +139,24 @@ export function resolveRunnerHires(
   width: number,
   height: number,
   architecture: RunnerArchitecture,
-) {
+): RunnerWorkflowHires | undefined {
   if (value === undefined) return undefined
-  if (!value || typeof value !== 'object' || architecture !== 'sdxl')
-    throw new Error('Latent hires requires an SDXL Runner recipe.')
+  if (!value || typeof value !== 'object')
+    throw new Error('Invalid hires parameters.')
   const v = value as Record<string, unknown>
   const valid = (n: unknown, min: number, max: number): n is number =>
     typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max
+  const rawMode = v.mode
+  if (rawMode !== undefined && rawMode !== 'latent' && rawMode !== 'pixel') {
+    throw new Error('Invalid hires mode.')
+  }
+  // DiT（16ch Flow-Matching latent）不支持 latent 双线性插值放大：显式指定 latent 时拒收，
+  // 缺省或 pixel 统一走像素空间二采（VAEDecode → ImageScale → VAEEncode → KSampler）。
+  if (architecture !== 'sdxl' && rawMode === 'latent') {
+    throw new Error('Latent hires requires an SDXL Runner recipe.')
+  }
+  const mode: RunnerHiresMode =
+    architecture === 'sdxl' ? (rawMode ?? 'latent') : 'pixel'
   if (
     !valid(v.scale, 1, 4) ||
     v.scale <= 1 ||
@@ -147,19 +170,79 @@ export function resolveRunnerHires(
   // 来源配方常是在本地显卡上放大到 2048 以上的（例：672×984 ×2.5 = 1680×2460），
   // 而 Runner 上限 2048。按长边收到上限内照跑，⛔ 不整单失败（2026-10-07 生产）；
   // 底图已经顶到上限时第二遍没有意义，直接不放大。
+  const align = architecture === 'moss' ? 16 : 8
   const scale = Math.min(
     v.scale,
     RUNNER_HIRES_MAX_EDGE / Math.max(width, height),
   )
-  const targetWidth = Math.floor((width * scale + 1e-6) / 8) * 8
-  const targetHeight = Math.floor((height * scale + 1e-6) / 8) * 8
+  const targetWidth = Math.floor((width * scale + 1e-6) / align) * align
+  const targetHeight = Math.floor((height * scale + 1e-6) / align) * align
   if (targetWidth <= width && targetHeight <= height) return undefined
   return {
     width: targetWidth,
     height: targetHeight,
     denoise: v.denoise,
+    mode,
     ...(v.steps !== undefined ? { steps: v.steps as number } : {}),
     ...(v.cfg !== undefined ? { cfg: v.cfg as number } : {}),
+  }
+}
+
+export function resolveRunnerFaceDetailer(
+  value: unknown,
+  architecture: RunnerArchitecture,
+): RunnerWorkflowFaceDetailer | undefined {
+  if (value === undefined || value === false || value === null) return undefined
+  if (typeof value !== 'object') {
+    throw new Error('Invalid FaceDetailer parameters.')
+  }
+  const v = value as Record<string, unknown>
+  if (v.enabled === false) return undefined
+  const valid = (n: unknown, min: number, max: number): n is number =>
+    typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max
+  const denoise = v.denoise === undefined ? 0.4 : v.denoise
+  if (!valid(denoise, 0.05, 0.9)) {
+    throw new Error('Invalid FaceDetailer denoise parameter.')
+  }
+  if (
+    v.steps !== undefined &&
+    (!valid(v.steps, 1, 100) || !Number.isInteger(v.steps))
+  ) {
+    throw new Error('Invalid FaceDetailer steps parameter.')
+  }
+  if (v.cfg !== undefined && !valid(v.cfg, 0, 30)) {
+    throw new Error('Invalid FaceDetailer cfg parameter.')
+  }
+  if (
+    v.guideSize !== undefined &&
+    (!valid(v.guideSize, 256, 1024) || !Number.isInteger(v.guideSize))
+  ) {
+    throw new Error('Invalid FaceDetailer guideSize parameter.')
+  }
+  if (
+    v.maxFaces !== undefined &&
+    (!valid(v.maxFaces, 1, 8) || !Number.isInteger(v.maxFaces))
+  ) {
+    throw new Error('Invalid FaceDetailer maxFaces parameter.')
+  }
+  let mode: RunnerFaceDetectorMode = 'auto'
+  if (v.mode !== undefined) {
+    if (typeof v.mode !== 'string' || !isRunnerFaceDetectorMode(v.mode)) {
+      throw new Error('Invalid FaceDetailer detector mode.')
+    }
+    mode = v.mode
+  }
+  return {
+    denoise,
+    ...(v.steps !== undefined ? { steps: v.steps as number } : {}),
+    ...(v.cfg !== undefined ? { cfg: v.cfg as number } : {}),
+    guideSize:
+      (v.guideSize as number | undefined) ??
+      (architecture === 'sdxl' ? 512 : 768),
+    maxFaces: (v.maxFaces as number | undefined) ?? 4,
+    mode,
+    animeModel: RUNNER_FACE_DETECTOR_MANIFEST.anime.filename,
+    photoModel: RUNNER_FACE_DETECTOR_MANIFEST.photo.filename,
   }
 }
 
@@ -180,10 +263,10 @@ export function buildRunnerWorkflowFromRequest(
   input: RunnerGenerationRequestInput,
   randomSeed: () => number,
 ): ComfyWorkflow {
-  // v4：DiT（Anima · Z-Image）走独立工作流（UNETLoader + 配件）。缺省 SDXL 走下方原图。
+  // v4：DiT（Anima · Z-Image · Krea 2 · MOSS）走独立工作流（UNETLoader + 配件）。缺省 SDXL 走下方原图。
   const architecture = input.architecture ?? 'sdxl'
   if (isDitArchitecture(architecture)) {
-    if (input.hires)
+    if (input.hires && input.hires.mode === 'latent')
       throw new Error('Latent hires is only supported by SDXL Runner.')
     return buildDitWorkflowFromRequest(input, architecture, randomSeed)
   }
@@ -238,7 +321,7 @@ export function buildRunnerWorkflowFromRequest(
     return {
       filename: lora.filename,
       strengthModel: strength,
-      strengthClip: strength,
+      strengthClip: lora.clipScale ?? strength,
     }
   })
 
@@ -256,9 +339,11 @@ export function buildRunnerWorkflowFromRequest(
     clipSkip,
     loras,
     referenceImageName: input.referenceImageName,
+    referenceFit: input.referenceFit,
     denoise: input.denoise,
     upscalerModelFilename: input.upscalerModelFilename,
     hires: input.hires,
+    faceDetailer: input.faceDetailer,
     // 只跟覆盖档走：清单里的预装档都是 eps。
     predictionType: input.checkpointOverrideFilename
       ? input.checkpointOverridePredictionType
@@ -319,7 +404,10 @@ function buildDitWorkflowFromRequest(
     scheduler,
     loras,
     referenceImageName: input.referenceImageName,
+    referenceFit: input.referenceFit,
     denoise: input.denoise,
+    hires: input.hires,
+    faceDetailer: input.faceDetailer,
     upscalerModelFilename: input.upscalerModelFilename,
   })
 }

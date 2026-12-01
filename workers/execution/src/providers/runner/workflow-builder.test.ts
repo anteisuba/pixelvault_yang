@@ -205,18 +205,43 @@ describe('buildComfyWorkflow', () => {
     expect(workflow['clip-skip'].inputs.stop_at_clip_layer).toBe(-1)
   })
 
-  it('swaps EmptyLatentImage for a LoadImage→ImageScale→VAEEncode img2img chain when a reference image is given', () => {
+  it('swaps EmptyLatentImage for a LoadImage→ImageScaleToTotalPixels→VAEEncode non-cropping img2img chain by default', () => {
     const workflow = buildComfyWorkflow(
       baseInput({ referenceImageName: 'reference.png', denoise: 0.3 }),
     )
 
     // txt2img EmptyLatentImage is gone; the sampler denoises from the encoded
-    // reference latent instead of pure noise.
+    // reference latent instead of pure noise, preserving aspect ratio without cropping.
     expect(workflow.latent).toBeUndefined()
     expect(workflow['load-image']).toEqual({
       class_type: 'LoadImage',
       inputs: { image: 'reference.png', upload: 'image' },
     })
+    expect(workflow['image-scale']).toEqual({
+      class_type: 'ImageScaleToTotalPixels',
+      inputs: {
+        image: ['load-image', 0],
+        upscale_method: 'lanczos',
+        megapixels: 1.05,
+        resolution_steps: 8,
+      },
+    })
+    expect(workflow['vae-encode']).toEqual({
+      class_type: 'VAEEncode',
+      inputs: { pixels: ['image-scale', 0], vae: ['checkpoint', 2] },
+    })
+    expect(workflow.sampler.inputs.latent_image).toEqual(['vae-encode', 0])
+    expect(workflow.sampler.inputs.denoise).toBe(0.3)
+  })
+
+  it('uses center-cropping ImageScale when referenceFit is explicitly crop', () => {
+    const workflow = buildComfyWorkflow(
+      baseInput({
+        referenceImageName: 'reference.png',
+        referenceFit: 'crop',
+        denoise: 0.3,
+      }),
+    )
     expect(workflow['image-scale']).toEqual({
       class_type: 'ImageScale',
       inputs: {
@@ -227,12 +252,53 @@ describe('buildComfyWorkflow', () => {
         crop: 'center',
       },
     })
-    expect(workflow['vae-encode']).toEqual({
-      class_type: 'VAEEncode',
-      inputs: { pixels: ['image-scale', 0], vae: ['checkpoint', 2] },
+  })
+
+  it('wires pixel-space hires + PixelVaultFaceDetailer before optional 4x-AnimeSharp upscale', () => {
+    const workflow = buildComfyWorkflow(
+      baseInput({
+        hires: { width: 1536, height: 1536, denoise: 0.4, mode: 'pixel' },
+        faceDetailer: {
+          denoise: 0.35,
+          guideSize: 512,
+          maxFaces: 4,
+          mode: 'auto',
+          animeModel: 'anime_face_detect_v1.4_s.onnx',
+          photoModel: 'face_detection_yunet_2023mar.onnx',
+        },
+        upscalerModelFilename: '4x-AnimeSharp.pth',
+      }),
+    )
+    expect(workflow['hires-latent']).toBeUndefined()
+    expect(workflow['hires-scale']).toEqual({
+      class_type: 'ImageScale',
+      inputs: {
+        image: ['vae-decode', 0],
+        upscale_method: 'lanczos',
+        width: 1536,
+        height: 1536,
+        crop: 'disabled',
+      },
     })
-    expect(workflow.sampler.inputs.latent_image).toEqual(['vae-encode', 0])
-    expect(workflow.sampler.inputs.denoise).toBe(0.3)
+    expect(workflow['hires-vae-encode'].inputs.pixels).toEqual([
+      'hires-scale',
+      0,
+    ])
+    expect(workflow['hires-sampler'].inputs.latent_image).toEqual([
+      'hires-vae-encode',
+      0,
+    ])
+    expect(workflow['face-detailer']).toMatchObject({
+      class_type: 'PixelVaultFaceDetailer',
+      inputs: {
+        image: ['hires-vae-decode', 0],
+        denoise: 0.35,
+        guide_size: 512,
+        detector_mode: 'auto',
+      },
+    })
+    expect(workflow['upscale-image'].inputs.image).toEqual(['face-detailer', 0])
+    expect(workflow['save-image'].inputs.images).toEqual(['upscale-image', 0])
   })
 
   it('keeps txt2img (EmptyLatentImage, denoise 1.0) and ignores denoise without a reference image', () => {

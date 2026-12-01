@@ -583,5 +583,31 @@ describe('civitai-lora-to-r2.service', () => {
         prepareRunnerLoras([{ url: URL_3118200, scale: 1 }], 'user-token'),
       ).rejects.toMatchObject({ code: 'DOWNLOAD_FAILED' })
     })
+
+    it('preserves optional SDXL clipScale on both cached and offloaded Runner LoRA specs', async () => {
+      mockExists.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+      mockPresign.mockResolvedValue(
+        'https://r2/runner-loras/civitai-111.safetensors?sig',
+      )
+      mockPresignPut.mockResolvedValue('https://r2/runner-loras/hf-put?sig')
+      mockFetch.mockResolvedValueOnce(
+        new Response(null, {
+          status: 302,
+          headers: { 'x-linked-etag': `"${PUBLISHED_SHA}"` },
+        }),
+      )
+
+      const specs = await prepareRunnerLoras([
+        {
+          url: 'https://civitai.com/api/download/models/111',
+          scale: 0.9,
+          clipScale: 0.4,
+        },
+        { url: HF_URL, scale: 0.8, clipScale: 0 },
+      ])
+
+      expect(specs[0]).toMatchObject({ scale: 0.9, clipScale: 0.4 })
+      expect(specs[1]).toMatchObject({ scale: 0.8, clipScale: 0 })
+    })
   })
 })

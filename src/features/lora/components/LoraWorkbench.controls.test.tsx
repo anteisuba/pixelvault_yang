@@ -177,6 +177,18 @@ describe('LoraWorkbench 参考图', () => {
     expect(request.advancedParams?.referenceStrength).toEqual(
       expect.any(Number),
     )
+    // 图生图默认走不裁切保比例（ImageScaleToTotalPixels）。
+    expect(request.advancedParams?.runnerReferenceFit).toBe('preserve')
+
+    // 在参考图弹层切到「居中裁切」后，请求体切换为 runnerReferenceFit='crop'。
+    fireEvent.click(
+      screen.getByRole('button', { name: 'ImageChip:referenceLabel' }),
+    )
+    fireEvent.click(
+      screen.getByRole('radio', { name: 'ImageChip:referenceFitCrop' }),
+    )
+    const cropRequest = await generate()
+    expect(cropRequest.advancedParams?.runnerReferenceFit).toBe('crop')
   })
 
   // 参考图按账号记：换了账号，上一个人挂的、还在传的都不算数。（这台底模只收一张参考图，
@@ -385,6 +397,120 @@ describe('LoraWorkbench GenerateBranch — pure base and Runner controls', () =>
       'LoraWorkbench:generate.advanced.dimensionPairError',
     )
     expect(generateButton()).toBeDisabled()
+  })
+
+  it('sends pixel-space Hires Fix and MIT ONNX FaceDetailer settings in the request', async () => {
+    await renderBench(0)
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /LoraWorkbench:generate\.advanced\.title/,
+      }),
+    )
+    fireEvent.click(
+      screen.getByRole('switch', {
+        name: 'LoraWorkbench:generate.paramsLabels.hires',
+      }),
+    )
+    fireEvent.click(screen.getByRole('radio', { name: '2×' }))
+    fireEvent.click(
+      screen.getByRole('switch', {
+        name: 'LoraWorkbench:generate.paramsLabels.faceDetailer',
+      }),
+    )
+    expect(
+      screen.getByRole('combobox', {
+        name: 'LoraWorkbench:generate.paramsLabels.faceDetailer',
+      }),
+    ).toBeInTheDocument()
+    fireEvent.change(promptBox(), {
+      target: { value: 'anime portrait, soft sunlight' },
+    })
+
+    const request = await generate()
+    expect(request.advancedParams?.runnerHires).toEqual({
+      scale: 2,
+      denoise: 0.4,
+      mode: 'pixel',
+    })
+    expect(request.advancedParams?.runnerFaceDetailer).toEqual({
+      enabled: true,
+      denoise: 0.4,
+      mode: 'auto',
+    })
+  })
+
+  it('fires 4 concurrent jobs with sequential uint64 seeds in ×4 batch mode', async () => {
+    await renderBench(0)
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /LoraWorkbench:generate\.advanced\.title/,
+      }),
+    )
+    fireEvent.click(
+      screen.getByRole('radio', { name: 'LoraWorkbench:generate.seedFixed' }),
+    )
+    fireEvent.change(
+      screen.getByLabelText('LoraWorkbench:generate.advanced.seed'),
+      { target: { value: '100' } },
+    )
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'LoraWorkbench:generate.aspectRatioLabel',
+      }),
+    )
+    fireEvent.click(screen.getByRole('radio', { name: '×4' }))
+
+    fireEvent.change(promptBox(), {
+      target: { value: 'four anime girls' },
+    })
+    fireEvent.click(generateButton())
+
+    await waitFor(() => expect(api.studioGenerateAPI).toHaveBeenCalledTimes(4))
+    const seeds = api.studioGenerateAPI.mock.calls.map(
+      ([req]) => req.advancedParams?.runnerSeed,
+    )
+    expect(seeds).toEqual(['100', '101', '102', '103'])
+    expect(screen.getByTestId('lora-result-batch-grid')).toBeInTheDocument()
+    expect(screen.getAllByTestId('lora-result-batch-tile')).toHaveLength(4)
+  })
+})
+
+describe('LoraWorkbench GenerateBranch — same-seed LoRA weight sweep', () => {
+  it('fires 3 concurrent jobs with identical seed across 0.5 / 0.8 / 1.0 scales', async () => {
+    await renderBench(1)
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'LoraWorkbench:generate.aspectRatioLabel',
+      }),
+    )
+    fireEvent.click(
+      screen.getByRole('switch', {
+        name: 'LoraWorkbench:generate.weightSweep.label',
+      }),
+    )
+
+    fireEvent.change(promptBox(), {
+      target: { value: 'portrait study' },
+    })
+    fireEvent.click(generateButton())
+
+    await waitFor(() => expect(api.studioGenerateAPI).toHaveBeenCalledTimes(3))
+    const calls = api.studioGenerateAPI.mock.calls.map(([req]) => req)
+    const sweepSeeds = calls.map((req) => req.advancedParams?.runnerSeed)
+    expect(sweepSeeds[0]).toMatch(/^\d+$/)
+    expect(new Set(sweepSeeds).size).toBe(1)
+    expect(calls.map((req) => req.advancedParams?.loras?.[0]?.scale)).toEqual([
+      0.5, 0.8, 1.0,
+    ])
+    const tiles = screen.getAllByTestId('lora-result-batch-tile')
+    expect(tiles).toHaveLength(3)
+    expect(tiles[0]).toHaveTextContent('×0.5')
+    expect(tiles[1]).toHaveTextContent('×0.8')
+    expect(tiles[2]).toHaveTextContent('×1.0')
   })
 })
 

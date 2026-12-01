@@ -30,10 +30,12 @@ import {
   QWEN_IMAGE_21_MODEL,
   readQwenPngDimensions,
 } from './qwen-workflow-builder'
+import { getDetectorsForMode } from './detectors'
 import {
   buildRunnerWorkflowFromRequest,
   isDitArchitecture,
   parseRunnerModelEvidence,
+  resolveRunnerFaceDetailer,
   resolveRunnerHires,
   type RunnerArchitecture,
   type RunnerModelEvidence,
@@ -46,7 +48,10 @@ import {
   type RunnerScheduler,
 } from './sampling'
 import { isRunnerUpscaler, RUNNER_UPSCALER_MANIFEST } from './upscalers'
-import type { RunnerPredictionType } from './workflow-builder'
+import type {
+  RunnerPredictionType,
+  RunnerReferenceFit,
+} from './workflow-builder'
 import { modalRunnerRequest } from './modal'
 import { getWorkerImageOutputKey } from '../../lib/image-io'
 import { RETRY_TWICE } from '../multi-step'
@@ -58,6 +63,7 @@ export interface RunnerLoraSpecInput {
   filename: string
   downloadUrl: string
   scale?: number
+  clipScale?: number
   source?: RunnerLoraSource
   sha256?: string
   r2CachePutUrl?: string
@@ -86,11 +92,13 @@ export function getRunnerLoraSpecs(
         : undefined
     const sha256 = readStringField(candidate, 'sha256')
     const r2CachePutUrl = readStringField(candidate, 'r2CachePutUrl')
+    const clipScale = readNumberField(candidate, 'clipScale') ?? undefined
     return [
       {
         filename,
         downloadUrl,
         scale: readNumberField(candidate, 'scale') ?? undefined,
+        ...(clipScale !== undefined ? { clipScale } : {}),
         ...(source ? { source } : {}),
         ...(sha256 && /^[a-f0-9]{64}$/i.test(sha256)
           ? { sha256: sha256.toLowerCase() }
@@ -433,6 +441,19 @@ export function readRunnerClipSkip(
   return value
 }
 
+export function readRunnerReferenceFit(
+  advancedParams: Record<string, unknown>,
+): RunnerReferenceFit | undefined {
+  const raw = readStringField(advancedParams, 'runnerReferenceFit')
+  if (!raw) return undefined
+  if (raw === 'preserve' || raw === 'crop') return raw
+  throw new WorkerProviderError({
+    message: `Unsupported Runner reference fit mode: ${raw}`,
+    provider: 'runner',
+    phase: 'request_validation',
+  })
+}
+
 export function readRunnerUpscaler(advancedParams: Record<string, unknown>) {
   const value = readStringField(advancedParams, 'runnerUpscaler')
   if (!value) return null
@@ -475,10 +496,15 @@ export async function submitRunnerImageJob(
   )
   const sampling = readRunnerSampling(advancedParams)
   const upscaler = readRunnerUpscaler(advancedParams)
+  const referenceFit = readRunnerReferenceFit(advancedParams)
   const hires = resolveRunnerHires(
     advancedParams.runnerHires,
     dimensions.width,
     dimensions.height,
+    architecture,
+  )
+  const faceDetailer = resolveRunnerFaceDetailer(
+    advancedParams.runnerFaceDetailer,
     architecture,
   )
 
@@ -519,7 +545,13 @@ export async function submitRunnerImageJob(
       url,
       source: 'r2' as const,
     }))
-    if (runnerLoras.length || runnerCheckpoint || hires || upscaler)
+    if (
+      runnerLoras.length ||
+      runnerCheckpoint ||
+      hires ||
+      faceDetailer ||
+      upscaler
+    )
       throw new Error('Qwen evaluation does not support SDXL recipe modifiers.')
   }
 
@@ -554,6 +586,7 @@ export async function submitRunnerImageJob(
             loras: runnerLoras.map((lora) => ({
               filename: lora.filename,
               scale: lora.scale,
+              clipScale: lora.clipScale,
             })),
             checkpointOverrideFilename: runnerCheckpoint?.filename,
             checkpointOverrideDefaultsId:
@@ -561,9 +594,11 @@ export async function submitRunnerImageJob(
             checkpointOverridePredictionType: runnerCheckpoint?.predictionType,
             architecture,
             referenceImageName,
+            referenceFit,
             denoise: referenceDenoise,
             upscalerModelFilename: upscaler?.filename,
             hires,
+            faceDetailer,
           },
           randomUint32,
         )
@@ -647,6 +682,16 @@ export async function submitRunnerImageJob(
       sha256: upscaler.sha256,
       size_bytes: upscaler.sizeBytes,
     }
+  }
+  if (faceDetailer) {
+    const detectors = getDetectorsForMode(faceDetailer.mode ?? 'auto')
+    runnerInput.detectors_to_fetch = detectors.map((detector) => ({
+      filename: detector.filename,
+      url: detector.downloadUrl,
+      source: 'huggingface' as const,
+      sha256: detector.sha256,
+      size_bytes: detector.sizeBytes,
+    }))
   }
 
   // Modal 侧的单次时限（600s）就是没人再管的作业的兜底。

@@ -21,6 +21,7 @@ import {
   useStudioChipPopoverMotion,
 } from '@/components/business/studio-shared/primitives/tool-surface'
 import { LORA_CHIP_THUMBNAIL_WIDTH } from '@/constants/lora'
+import { getRunnerCheckpointById } from '@/constants/runner-checkpoints'
 import { useActiveLoraStack } from '@/features/lora/hooks/use-active-lora-stack'
 import { civitaiDisplayImageUrl } from '@/features/lora/lib/civitai-image-url'
 import { formatLoraDisplayName } from '@/features/lora/lib/lora-display-name'
@@ -99,6 +100,11 @@ export function LoraMountPills({
     stack.mountEvent && stack.mountEvent.at > seenMountAt
       ? stack.mountEvent.assetId
       : null
+  const supportsClipScale = Boolean(
+    selectedBase?.runnerCheckpointId &&
+    (getRunnerCheckpointById(selectedBase.runnerCheckpointId)?.architecture ??
+      'sdxl') === 'sdxl',
+  )
   return (
     <div
       data-assistant-field="loras"
@@ -111,6 +117,8 @@ export function LoraMountPills({
           asset={item.asset}
           fresh={item.asset.id === freshId}
           scale={item.scale ?? item.asset.defaultScale}
+          clipScale={item.clipScale}
+          supportsClipScale={supportsClipScale}
           enabled={item.enabled !== false}
           compatible={
             selectedBase
@@ -124,6 +132,9 @@ export function LoraMountPills({
           disabled={disabled}
           onEnabledChange={(value) => stack.setEnabled(item.asset.id, value)}
           onScaleChange={(value) => stack.setScale(item.asset.id, value)}
+          onClipScaleChange={(value) =>
+            stack.setClipScale(item.asset.id, value)
+          }
           onRemove={() => stack.remove(item.asset.id)}
           onOpenDetail={
             onOpenDetail ? () => onOpenDetail(item.asset) : undefined
@@ -149,6 +160,8 @@ interface LoraPillProps {
   asset: LoraAssetRecord
   fresh: boolean
   scale: number
+  clipScale: number | undefined
+  supportsClipScale: boolean
   enabled: boolean
   /** `null` = 底模未定，不说装不装得上。 */
   compatible: boolean | null
@@ -156,6 +169,7 @@ interface LoraPillProps {
   disabled: boolean
   onEnabledChange: (enabled: boolean) => void
   onScaleChange: (scale: number) => void
+  onClipScaleChange: (clipScale: number | undefined) => void
   onRemove: () => void
   onOpenDetail?: () => void
   onFocus?: () => void
@@ -165,12 +179,15 @@ function LoraPill({
   asset,
   fresh,
   scale,
+  clipScale,
+  supportsClipScale,
   enabled,
   compatible,
   loraScaleConfig,
   disabled,
   onEnabledChange,
   onScaleChange,
+  onClipScaleChange,
   onRemove,
   onOpenDetail,
   onFocus,
@@ -253,7 +270,9 @@ function LoraPill({
           {cover('size-6 rounded-full')}
           <span className="min-w-0 truncate">{displayName}</span>
           <span className="shrink-0 font-mono text-2xs tabular-nums text-muted-foreground">
-            {scale.toFixed(1)}
+            {supportsClipScale && clipScale !== undefined
+              ? `${scale.toFixed(1)} / ${clipScale.toFixed(1)}`
+              : scale.toFixed(1)}
           </span>
           {bad ? (
             <span
@@ -298,28 +317,78 @@ function LoraPill({
         {bad ? (
           <p className="text-2xs text-status-warning">{incompatibleLine}</p>
         ) : null}
-        <div className="flex items-center gap-3 text-2sm">
-          <span className="w-12 shrink-0 text-muted-foreground">
-            {t('pill.weight')}
-          </span>
-          {loraScaleConfig ? (
-            <Slider
-              aria-label={t('spine.weightBarLabel', { name: displayName })}
-              min={loraScaleConfig.min}
-              max={loraScaleConfig.max}
-              step={loraScaleConfig.step}
-              value={[scale]}
-              onValueChange={([value]) => {
-                if (value !== undefined) onScaleChange(value)
-              }}
-              disabled={!enabled}
-            />
-          ) : (
-            <span className="flex-1" />
-          )}
-          <span className="w-9 shrink-0 text-right font-mono text-2xs tabular-nums text-foreground">
-            {scale.toFixed(2)}
-          </span>
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center gap-3 text-2sm">
+            <span className="w-12 shrink-0 text-muted-foreground">
+              {t('pill.weight')}
+            </span>
+            {loraScaleConfig ? (
+              <Slider
+                aria-label={t('spine.weightBarLabel', { name: displayName })}
+                min={loraScaleConfig.min}
+                max={loraScaleConfig.max}
+                step={loraScaleConfig.step}
+                value={[scale]}
+                onValueChange={([value]) => {
+                  if (value !== undefined) onScaleChange(value)
+                }}
+                disabled={!enabled}
+              />
+            ) : (
+              <span className="flex-1" />
+            )}
+            <span className="w-9 shrink-0 text-right font-mono text-2xs tabular-nums text-foreground">
+              {scale.toFixed(2)}
+            </span>
+          </div>
+          {supportsClipScale && loraScaleConfig ? (
+            clipScale !== undefined ? (
+              <>
+                <div className="flex items-center gap-3 text-2sm">
+                  <span className="w-12 shrink-0 text-muted-foreground">
+                    {t('pill.clipWeight')}
+                  </span>
+                  <Slider
+                    aria-label={t('pill.clipWeightBarLabel', {
+                      name: displayName,
+                    })}
+                    min={0}
+                    max={loraScaleConfig.max}
+                    step={loraScaleConfig.step}
+                    value={[clipScale]}
+                    onValueChange={([value]) => {
+                      if (value !== undefined) onClipScaleChange(value)
+                    }}
+                    disabled={!enabled}
+                  />
+                  <span className="w-9 shrink-0 text-right font-mono text-2xs tabular-nums text-foreground">
+                    {clipScale.toFixed(2)}
+                  </span>
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    disabled={!enabled}
+                    onClick={() => onClipScaleChange(undefined)}
+                    className="touch-target-y rounded-sm text-2xs text-muted-foreground underline underline-offset-2 transition-colors duration-fast hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45"
+                  >
+                    {t('pill.clipSplitReset')}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  disabled={!enabled}
+                  onClick={() => onClipScaleChange(scale)}
+                  className="touch-target-y rounded-sm text-2xs text-muted-foreground underline underline-offset-2 transition-colors duration-fast hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45"
+                >
+                  {t('pill.clipSplitAdd')}
+                </button>
+              </div>
+            )
+          ) : null}
         </div>
         {triggers.length > 0 ? (
           <div className="flex items-start gap-3 text-2sm">

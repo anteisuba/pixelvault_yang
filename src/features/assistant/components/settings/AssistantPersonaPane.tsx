@@ -13,6 +13,7 @@ import {
   ASSISTANT_PERSONA_TONE_IDS,
   ASSISTANT_PERSONA_TONES,
   ASSISTANT_PERSONA_VERBOSITIES,
+  EMPTY_ASSISTANT_USER_PROFILE,
   type AssistantAvatarChoice,
   type AssistantPersonaLanguage,
   type AssistantPersonaTone,
@@ -724,6 +725,84 @@ export function AssistantPersonaPane({
               />
             </SettingsRows>
           ) : null}
+        </div>
+      </SettingsSection>
+
+      {/* ── 关于你（p-user-profile 共享层） ─────────────────────── */}
+      <SettingsSection
+        title={t('userProfile.title')}
+        description={t('userProfile.hint')}
+      >
+        <div className="flex flex-col gap-3 max-lg:rounded-2xl max-lg:bg-card max-lg:p-4 max-lg:shadow-ring">
+          <label className="flex min-w-0 flex-col gap-1.5">
+            <span className="text-2sm font-medium text-muted-foreground">
+              {t('userProfile.aboutMe.label')}
+            </span>
+            <Input
+              data-testid="assistant-user-profile-about"
+              value={draft.userProfile?.aboutMe ?? ''}
+              maxLength={ASSISTANT_PERSONA_LIMITS.maxUserProfileAboutChars}
+              placeholder={t('userProfile.aboutMe.placeholder')}
+              onChange={(event) =>
+                edit({
+                  userProfile: {
+                    ...(draft.userProfile ?? EMPTY_ASSISTANT_USER_PROFILE),
+                    aboutMe: event.target.value,
+                  },
+                })
+              }
+              onBlur={commit}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') event.currentTarget.blur()
+              }}
+            />
+          </label>
+          <label className="flex min-w-0 flex-col gap-1.5">
+            <span className="text-2sm font-medium text-muted-foreground">
+              {t('userProfile.taboos.label')}
+            </span>
+            <Input
+              data-testid="assistant-user-profile-taboos"
+              value={draft.userProfile?.taboos ?? ''}
+              maxLength={ASSISTANT_PERSONA_LIMITS.maxUserProfileTaboosChars}
+              placeholder={t('userProfile.taboos.placeholder')}
+              onChange={(event) =>
+                edit({
+                  userProfile: {
+                    ...(draft.userProfile ?? EMPTY_ASSISTANT_USER_PROFILE),
+                    taboos: event.target.value,
+                  },
+                })
+              }
+              onBlur={commit}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') event.currentTarget.blur()
+              }}
+            />
+          </label>
+          <label className="flex min-w-0 flex-col gap-1.5">
+            <span className="text-2sm font-medium text-muted-foreground">
+              {t('userProfile.preferredModels.label')}
+            </span>
+            <Input
+              data-testid="assistant-user-profile-models"
+              value={draft.userProfile?.preferredModels ?? ''}
+              maxLength={ASSISTANT_PERSONA_LIMITS.maxUserProfileModelsChars}
+              placeholder={t('userProfile.preferredModels.placeholder')}
+              onChange={(event) =>
+                edit({
+                  userProfile: {
+                    ...(draft.userProfile ?? EMPTY_ASSISTANT_USER_PROFILE),
+                    preferredModels: event.target.value,
+                  },
+                })
+              }
+              onBlur={commit}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') event.currentTarget.blur()
+              }}
+            />
+          </label>
         </div>
       </SettingsSection>
     </div>

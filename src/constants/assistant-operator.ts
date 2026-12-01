@@ -3481,6 +3481,9 @@ export type AssistantLibraryWriteKind =
 export const ASSISTANT_SETTINGS_WRITE_KEY_IDS = {
   name: 'name',
   callMe: 'call_me',
+  aboutMe: 'about_me',
+  taboos: 'taboos',
+  preferredModels: 'preferred_models',
   tone: 'tone',
   verbosity: 'verbosity',
   language: 'language',

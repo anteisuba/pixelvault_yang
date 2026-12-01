@@ -529,6 +529,7 @@ export const AssistantPersonaScalarFieldEnum = {
   nextStepHint: 'nextStepHint',
   useMyWords: 'useMyWords',
   addressUserAs: 'addressUserAs',
+  userProfile: 'userProfile',
   archetype: 'archetype',
   routeModel: 'routeModel',
   reasoningEffort: 'reasoningEffort',

@@ -58,8 +58,10 @@ export { uploadAssistantAvatar } from './services/assistant-persona-avatar.servi
 export {
   getAssistantPersona,
   getAssistantRouteModelByUserId,
+  sanitizeUserProfile,
   upsertAssistantPersona,
 } from './services/assistant-persona.service'
+export { readStoredAssistantV3HistorySummaries } from './services/assistant-v3-history-store.service'
 export {
   AssistantSkillError,
   createAssistantSkillForClerkId,

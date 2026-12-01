@@ -23,6 +23,7 @@ import {
   ASSISTANT_PERSONA_TONES,
   ASSISTANT_PERSONA_VERBOSITIES,
   ASSISTANT_ROUTE_MODEL_VALUES,
+  EMPTY_ASSISTANT_USER_PROFILE,
   normalizeAvatarPreset,
 } from '@/constants/assistant-persona'
 import {
@@ -77,6 +78,27 @@ export const AssistantPersonaCharacterSchema = z.object({
 export type AssistantPersonaCharacter = z.infer<
   typeof AssistantPersonaCharacterSchema
 >
+
+/** 创作者共享档案（p-user-profile，owner 11-01 定两层：这里是四域与角色共用的事实层）。 */
+export const AssistantUserProfileSchema = z.object({
+  aboutMe: z
+    .string()
+    .trim()
+    .max(ASSISTANT_PERSONA_LIMITS.maxUserProfileAboutChars)
+    .default(''),
+  taboos: z
+    .string()
+    .trim()
+    .max(ASSISTANT_PERSONA_LIMITS.maxUserProfileTaboosChars)
+    .default(''),
+  preferredModels: z
+    .string()
+    .trim()
+    .max(ASSISTANT_PERSONA_LIMITS.maxUserProfileModelsChars)
+    .default(''),
+})
+
+export type AssistantUserProfile = z.infer<typeof AssistantUserProfileSchema>
 
 /**
  * persona 的**列**本体。两个对外 schema 都从它派生 —— 写两遍字段的表现是
@@ -152,6 +174,10 @@ const AssistantPersonaShapeSchema = z.object({
     .min(1)
     .max(ASSISTANT_PERSONA_LIMITS.maxAddressUserAsChars)
     .nullable(),
+  /** 创作者共享档案（p-user-profile）：关于我 / 禁忌 / 常用模型偏好。 */
+  userProfile: AssistantUserProfileSchema.default({
+    ...EMPTY_ASSISTANT_USER_PROFILE,
+  }),
 })
 
 /**
@@ -228,6 +254,18 @@ export type AssistantPromptWorldEntry = z.infer<
   typeof AssistantPromptWorldEntrySchema
 >
 
+export const AssistantPromptEpisodeSchema = z.object({
+  conversationId: z.string(),
+  day: z.string(),
+  summary: z.string(),
+  aftermath: z.string().optional(),
+  openLoops: z.array(z.string()).optional(),
+})
+
+export type AssistantPromptEpisode = z.infer<
+  typeof AssistantPromptEpisodeSchema
+>
+
 export const AssistantPromptRoleplaySchema = z.object({
   scenario: z.string(),
   opening: z.string(),
@@ -241,6 +279,8 @@ export const AssistantPromptRoleplaySchema = z.object({
   userRole: z.string().optional(),
   /** 她最近一篇日记（C）：聊天时带上，她偶尔会提起；缺席 = 还没写过。 */
   journal: z.string().optional(),
+  /** 跨会话情景摘要（方案 B 切片 2）：最近几段和这位角色的聊天浓缩，只进 L3。 */
+  episodes: z.array(AssistantPromptEpisodeSchema).optional(),
   /** 酒馆卡作者的系统提示（第 ② 步）：只在聊天里，进系统提示的角色段后面。 */
   authorSystem: z.string().optional(),
   /** 酒馆卡作者的历史后指令（第 ② 步）：每轮贴在最新一句后面的提醒里。 */
@@ -270,7 +310,10 @@ export const UpdateAssistantPersonaSchema = AssistantPersonaShapeSchema.omit({
    * ⚠ 思考档位可缺：上线前打开的页面保存设置时不带这一格，缺了就不动库里那一格
    *   （⛔ 不当必填 —— 那会让旧页面每次保存都 400）。
    */
-  .extend({ reasoningEffort: z.enum(ASSISTANT_REASONING_EFFORTS).optional() })
+  .extend({
+    reasoningEffort: z.enum(ASSISTANT_REASONING_EFFORTS).optional(),
+    userProfile: AssistantUserProfileSchema.optional(),
+  })
   .refine(toneCustomPresentWhenCustom, TONE_CUSTOM_REFINEMENT)
 
 export type UpdateAssistantPersonaRequest = z.infer<

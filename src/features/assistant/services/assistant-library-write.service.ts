@@ -828,6 +828,31 @@ async function applySetting(
         },
         shown: text || '(account name)',
       }
+    case SETTING.aboutMe:
+    case SETTING.taboos:
+    case SETTING.preferredModels: {
+      const limits = {
+        [SETTING.aboutMe]: ['aboutMe', PERSONA_LIMITS.maxUserProfileAboutChars],
+        [SETTING.taboos]: ['taboos', PERSONA_LIMITS.maxUserProfileTaboosChars],
+        [SETTING.preferredModels]: [
+          'preferredModels',
+          PERSONA_LIMITS.maxUserProfileModelsChars,
+        ],
+      } as const
+      const [field, limit] = limits[key]
+      const clipped = text.slice(0, limit)
+      return {
+        ok: true,
+        next: {
+          ...base,
+          userProfile: {
+            ...persona.userProfile,
+            [field]: clipped,
+          },
+        },
+        shown: clipped || '(empty)',
+      }
+    }
     case SETTING.tone: {
       if (!text)
         return bad(

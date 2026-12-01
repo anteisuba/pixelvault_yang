@@ -35,11 +35,11 @@ const persona = (patch: Record<string, unknown> = {}) =>
   })
 
 describe('shouldReflect', () => {
-  it('每 30 句一次', () => {
+  it('每 20 句一次', () => {
     expect(shouldReflect(0)).toBe(false)
-    expect(shouldReflect(29)).toBe(false)
-    expect(shouldReflect(30)).toBe(true)
-    expect(shouldReflect(60)).toBe(true)
+    expect(shouldReflect(19)).toBe(false)
+    expect(shouldReflect(20)).toBe(true)
+    expect(shouldReflect(40)).toBe(true)
   })
 })
 

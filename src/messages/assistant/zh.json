@@ -1106,6 +1106,22 @@
       "label": "怎么称呼你",
       "placeholder": "留空时用你的账号名"
     },
+    "userProfile": {
+      "title": "关于你",
+      "hint": "所有工作台与角色共用这份基础档案。",
+      "aboutMe": {
+        "label": "关于我",
+        "placeholder": "平时主要做什么创作、偏好的方向或希望记住的背景"
+      },
+      "taboos": {
+        "label": "雷区 / 禁忌",
+        "placeholder": "不喜欢的画风、题材或互动方式"
+      },
+      "preferredModels": {
+        "label": "常用模型偏好",
+        "placeholder": "如：二次元常用 NovelAI V4.5，视频常用 Seedance"
+      }
+    },
     "style": {
       "title": "说话方式"
     },

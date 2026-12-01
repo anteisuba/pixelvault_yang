@@ -69,6 +69,7 @@ const STORED_PERSONA = {
   useMyWords: STORED_ROW.useMyWords,
   memoryCapture: STORED_ROW.memoryCapture,
   addressUserAs: STORED_ROW.addressUserAs,
+  userProfile: { aboutMe: '', taboos: '', preferredModels: '' },
 }
 
 /** 写回去的一份（完整形状，`PUT` 收的就是它）。 */
@@ -167,6 +168,41 @@ describe('assistant persona service（真库）', () => {
     await storePersona()
 
     await expect(getAssistantPersona(clerkId)).resolves.toEqual(STORED_PERSONA)
+  })
+
+  it('p-user-profile 共享档案可读写、省略时不覆盖、全空时落回 DB null', async () => {
+    const saved = await upsertAssistantPersona(clerkId, {
+      ...BASE_UPDATE,
+      userProfile: {
+        aboutMe: '二次元角色美术',
+        taboos: '不要写实油腻风',
+        preferredModels: 'NovelAI V4.5',
+      },
+    })
+    expect(saved.userProfile).toEqual({
+      aboutMe: '二次元角色美术',
+      taboos: '不要写实油腻风',
+      preferredModels: 'NovelAI V4.5',
+    })
+
+    // 旧客户端未传 userProfile 时保留已有档案。
+    const kept = await upsertAssistantPersona(clerkId, {
+      ...BASE_UPDATE,
+      verbosity: 'concise',
+    })
+    expect(kept.userProfile).toEqual(saved.userProfile)
+
+    // 全部清空后列落回 null，读回来仍是空结构。
+    const cleared = await upsertAssistantPersona(clerkId, {
+      ...BASE_UPDATE,
+      userProfile: { aboutMe: '', taboos: '', preferredModels: '' },
+    })
+    expect(cleared.userProfile).toEqual({
+      aboutMe: '',
+      taboos: '',
+      preferredModels: '',
+    })
+    expect((await storedRow()).userProfile).toBeNull()
   })
 
   /**

@@ -124,6 +124,10 @@ export const CARD_EXTENSIONS = {
     chatUserRole: 'pv.chatUserRole',
     /** 钉住的设定格（角色大项目第 ② 步）：她整理聊天、助手改设定都 ⛔ 动这几格。 */
     pinnedFields: 'pv.pinnedFields',
+    /** 跨会话累计互动计数（方案 B 切片 2）：`{ userLines, lastLearnAtLine, lastReflectAtLine }`。 */
+    chatCounters: 'pv.chatCounters',
+    /** 跨会话情景摘要列表（方案 B 切片 2）：最近 8 条 `CharacterEpisode`。 */
+    episodes: 'pv.episodes',
   },
   /** 作品名最长多少字符。 */
   WORK_MAX_LENGTH: 60,

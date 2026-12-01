@@ -186,11 +186,12 @@ describe('createGenerationJob（真库）', () => {
     })
 
     it('全站本月用满了：不建；管理员两道都不拦', async () => {
+      const now = new Date()
       await seedJobs(RUNNER_MONTHLY_LIMIT.SITE_LIMIT, {
         userId: other.id,
         adapterType: AI_ADAPTER_TYPES.RUNNER,
         createdAt: new Date(
-          Date.now() - 2 * RUNAWAY_GENERATION_GUARD.DAY_WINDOW_MS,
+          Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1),
         ),
       })
       await expect(runnerJob(me.id)).rejects.toBeInstanceOf(

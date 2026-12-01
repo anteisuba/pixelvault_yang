@@ -37,6 +37,13 @@ export enum AI_ADAPTER_TYPES {
    * versa. Key storage is keyed by adapterType, so one type per station.
    */
   MINIMAX_CN = 'minimax_cn',
+  /**
+   * Sand AI (MAGI-2) — official direct BYOK video endpoint via Ark-compatible
+   * API (`https://api.sand.ai/compatible/ark/api/v3`). Dedicated adapter rather
+   * than reusing VolcEngine: different host/keys, rejects `watermark`, and
+   * enforces a 20 req / 60s GET polling ceiling.
+   */
+  SAND_AI = 'sand_ai',
   /** Claude Messages API — BYOK assistant: Opus 5.5 and Fable 5.2. */
   ANTHROPIC = 'anthropic',
   /** Grok 4.7 — BYOK text/image input through Chat Completions. */
@@ -91,6 +98,7 @@ export const AI_ADAPTER_TYPE_OPTIONS = [
   AI_ADAPTER_TYPES.ELEVENLABS,
   AI_ADAPTER_TYPES.MINIMAX,
   AI_ADAPTER_TYPES.MINIMAX_CN,
+  AI_ADAPTER_TYPES.SAND_AI,
   AI_ADAPTER_TYPES.ANTHROPIC,
   AI_ADAPTER_TYPES.XAI,
 ] as const
@@ -172,6 +180,10 @@ export const DEFAULT_PROVIDER_CONFIGS: Record<
     label: 'MiniMax China',
     baseUrl: AI_PROVIDER_ENDPOINTS.MINIMAX_CN,
   },
+  [AI_ADAPTER_TYPES.SAND_AI]: {
+    label: 'Sand AI',
+    baseUrl: AI_PROVIDER_ENDPOINTS.SAND_AI,
+  },
   // 'Claude' not 'Anthropic': the selector shows the model-family name to
   // users rather than the vendor name.
   [AI_ADAPTER_TYPES.ANTHROPIC]: {
@@ -211,6 +223,8 @@ export const ADAPTER_KEY_HINTS: Record<AI_ADAPTER_TYPES, string> = {
   // MiniMax issues long JWT-shaped keys on both stations.
   [AI_ADAPTER_TYPES.MINIMAX]: 'eyJhbGci...',
   [AI_ADAPTER_TYPES.MINIMAX_CN]: 'eyJhbGci...',
+  // Sand AI docs do not specify a fixed prefix — display hint only; real check is verifyAdapterKey.
+  [AI_ADAPTER_TYPES.SAND_AI]: 'API key',
   [AI_ADAPTER_TYPES.ANTHROPIC]: 'sk-ant-...',
   // ⚠ xAI's docs never state a key prefix (only `<YOUR_XAI_API_KEY_HERE>`
   // placeholders). This is the console's observed format, kept as a display
@@ -243,6 +257,8 @@ export const ADAPTER_DEFAULT_COSTS: Record<AI_ADAPTER_TYPES, number> = {
   // the premium video tier (6).
   [AI_ADAPTER_TYPES.MINIMAX]: 5,
   [AI_ADAPTER_TYPES.MINIMAX_CN]: 5,
+  // 1080p video at $0.08/s official direct — same internal tier as MiniMax H3.
+  [AI_ADAPTER_TYPES.SAND_AI]: 5,
   // Same tier as OPENAI — both premium-priced text/reasoning routes.
   [AI_ADAPTER_TYPES.ANTHROPIC]: 3,
   [AI_ADAPTER_TYPES.XAI]: 2,
@@ -270,6 +286,7 @@ export const ADAPTER_CUSTOM_MODEL_EXAMPLES: Record<AI_ADAPTER_TYPES, string> = {
   [AI_ADAPTER_TYPES.ELEVENLABS]: 'eleven_v3',
   [AI_ADAPTER_TYPES.MINIMAX]: 'MiniMax-H3',
   [AI_ADAPTER_TYPES.MINIMAX_CN]: 'MiniMax-H3',
+  [AI_ADAPTER_TYPES.SAND_AI]: 'magi-2',
   [AI_ADAPTER_TYPES.ANTHROPIC]: 'claude-opus-5-5',
   [AI_ADAPTER_TYPES.XAI]: 'grok-4.7',
   [AI_ADAPTER_TYPES.RUNNER]: 'waiIllustriousSDXL_v150',
@@ -397,6 +414,11 @@ export const ADAPTER_API_GUIDES: Record<AI_ADAPTER_TYPES, ProviderGuide> = {
     url: 'https://platform.minimaxi.com/user-center/basic-information/interface-key',
     steps:
       'Sign in (国内站 minimaxi.com，域名多一个 i) → 用户中心 → 接口密钥 → 创建密钥. ⚠ 国内站密钥打国际站地址会被拒，反之亦然。',
+  },
+  [AI_ADAPTER_TYPES.SAND_AI]: {
+    url: 'https://api.sand.ai',
+    steps:
+      'Sign in to Sand AI Open Platform Console (api.sand.ai) → API Keys → Create API Key. Keys are billed per organization ($0.08/s at 1080p, audio included).',
   },
   [AI_ADAPTER_TYPES.ANTHROPIC]: {
     url: 'https://console.anthropic.com/settings/keys',

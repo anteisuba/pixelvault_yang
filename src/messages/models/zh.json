@@ -332,6 +332,14 @@
       "label": "MiniMax H3（参考，国内）",
       "description": "参考生视频，走国内站 — 账号与密钥和国际站互相独立"
     },
+    "magi2": {
+      "label": "MAGI-2",
+      "description": "Sand AI 官方直连 — 1080p、4–30 秒、原生音视频可开关，支持首尾帧"
+    },
+    "magi2Reference": {
+      "label": "MAGI-2（参考）",
+      "description": "全能参考生视频 — 最多 10 张图、5 段视频、5 段音频（合计 20 项）"
+    },
     "hunyuan3d21": {
       "label": "Hunyuan3D 2.1",
       "description": "腾讯图生 3D，高保真几何 + PBR 纹理"

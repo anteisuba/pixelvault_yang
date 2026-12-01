@@ -137,6 +137,14 @@ const MINIMAX_H3_HINT =
 const MINIMAX_H3_CN_HINT = `${MINIMAX_H3_HINT} CN station: same format — section text in English, spoken lines in their original language.`
 
 /**
+ * Sand AI MAGI-2 (official Ark-compatible API, fixed 1080p, 4–30s, <=15000 chars).
+ * Supports native synchronized audio (toggleable), seed, first/last frames, or
+ * multimodal references (<=10 images, <=5 videos, <=5 audio clips, 20 total).
+ */
+const MAGI_2_HINT =
+  'MAGI-2 (Sand AI). Natural-language cinematic prose in Chinese or English, up to 15,000 characters, 4–30s at fixed 1080p. Describe subject, concrete motion, camera direction, lighting, and multi-shot beats in chronological order. Close with an explicit Audio: line for dialogue (in quotes with delivery cues), ambience, SFX, or music (or note silence when generate_audio is off). No negative prompt field: state exclusions positively. Mounted assets are Image 1 / Video 1 / Audio 1, counted per type in mount order — assign every asset a clear role (e.g. Image 1 as main character, Video 1 for camera motion, Audio 1 for voice/music). First/last frames and multimodal references never mix.'
+
+/**
  * https://ltx.io/blog/ltx-2-3-prompt-guide · fal OpenAPI (no negative_prompt)
  */
 const LTX_23_HINT =
@@ -278,6 +286,24 @@ export const MEDIA_MODEL_STRENGTHS: Partial<Record<AI_MODELS, ModelStrength>> =
       bestFor: ['reference-driven', 'motion-quality', 'chinese-prompt'],
       promptStyle: 'natural-language',
       enhanceHint: MINIMAX_H3_CN_HINT,
+      negativePrompt: 'unsupported',
+    },
+    // ── Sand AI MAGI-2 ──────────────────────────────────────────────────
+    [AI_MODELS.MAGI_2]: {
+      bestFor: ['long-clip', 'native-audio', 'cinematic', 'motion-quality'],
+      promptStyle: 'natural-language',
+      enhanceHint: MAGI_2_HINT,
+      negativePrompt: 'unsupported',
+    },
+    [AI_MODELS.MAGI_2_REFERENCE]: {
+      bestFor: [
+        'reference-driven',
+        'long-clip',
+        'native-audio',
+        'character-consistency',
+      ],
+      promptStyle: 'natural-language',
+      enhanceHint: MAGI_2_HINT,
       negativePrompt: 'unsupported',
     },
     // ── LTX ─────────────────────────────────────────────────────────────

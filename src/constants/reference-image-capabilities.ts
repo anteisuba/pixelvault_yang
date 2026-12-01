@@ -278,6 +278,23 @@ const VIDEO_MODEL_REFERENCE_OVERRIDES: Partial<
     defaultRole: 'subject',
     mode: 'native',
   },
+  // Sand AI MAGI-2 base: first_frame + optional last_frame.
+  [AI_MODELS.MAGI_2]: {
+    kind: 'flexible',
+    min: 0,
+    max: 2,
+    defaultRole: 'general',
+    mode: 'native',
+  },
+  // Sand AI MAGI-2 multimodal reference: up to 10 images (shared 20-item ceiling
+  // across images / videos / audio enforced by video-model-send-plan + worker).
+  [AI_MODELS.MAGI_2_REFERENCE]: {
+    kind: 'flexible',
+    min: 1,
+    max: 10,
+    defaultRole: 'subject',
+    mode: 'native',
+  },
 }
 
 /**

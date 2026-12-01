@@ -486,6 +486,10 @@ export const ADAPTER_CAPABILITIES: Record<AI_ADAPTER_TYPES, CapabilityConfig> =
     [AI_ADAPTER_TYPES.MINIMAX_CN]: {
       capabilities: [],
     },
+    // Video-only route (Sand AI MAGI-2) — no image parameter controls.
+    [AI_ADAPTER_TYPES.SAND_AI]: {
+      capabilities: [],
+    },
 
     [AI_ADAPTER_TYPES.FISH_AUDIO]: {
       capabilities: ['voiceSelection', 'speed', 'sampleRate'],

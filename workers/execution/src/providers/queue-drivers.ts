@@ -25,6 +25,11 @@ import { pollFalQueue, submitFalQueue } from './fal/queue'
 import { pollGeminiVideoQueue, submitGeminiVideoQueue } from './gemini/video'
 import { pollMiniMaxQueue, submitMiniMaxQueue } from './minimax/video'
 import { RETRY_TWICE } from './multi-step'
+import { pollSandAiQueue, submitSandAiQueue } from './sand-ai/video'
+import {
+  SAND_AI_MIN_POLL_INTERVAL_MS,
+  SAND_AI_PROVIDER_ID,
+} from './sand-ai/video-request-builder'
 import type { MultiStepDriver } from './types'
 import { pollVolcEngineQueue, submitVolcEngineQueue } from './volcengine/video'
 
@@ -72,6 +77,14 @@ const volcEngineQueueDriver: QueueDriver = {
   cancel: (queue, apiKey) => cancelArkTaskIfQueued(queue.statusUrl, apiKey),
 }
 
+const sandAiQueueDriver: QueueDriver = {
+  submit: submitSandAiQueue,
+  poll: (queue, apiKey, context) =>
+    pollSandAiQueue(queue, apiKey, context.providerId),
+  // Ark-compatible DELETE cancels queued tasks; verify status is queued first.
+  cancel: (queue, apiKey) => cancelArkTaskIfQueued(queue.statusUrl, apiKey),
+}
+
 /** 按共享契约 `worker-video-providers.ts` 穷举：契约里多一家、这里没写，类型检查报错。 */
 const VIDEO_QUEUE_DRIVERS: Record<WorkerVideoProviderId, QueueDriver> = {
   gemini: {
@@ -83,6 +96,7 @@ const VIDEO_QUEUE_DRIVERS: Record<WorkerVideoProviderId, QueueDriver> = {
   minimax_cn: miniMaxQueueDriver,
   volcengine: volcEngineQueueDriver,
   byteplus: volcEngineQueueDriver,
+  sand_ai: sandAiQueueDriver,
 }
 
 /**
@@ -178,6 +192,15 @@ export function buildQueueMediaDriver(
         return {
           state: 'done',
           value: { ...polled, artifactUrl: polled.artifactUrl },
+        }
+      }
+      if (context.providerId === SAND_AI_PROVIDER_ID) {
+        return {
+          state: 'pending',
+          nextDelayMs: Math.max(
+            context.pollIntervalMs,
+            SAND_AI_MIN_POLL_INTERVAL_MS,
+          ),
         }
       }
       return { state: 'pending' }

@@ -278,6 +278,7 @@ export function getStudioVideoTokenFormat(
         prefixed: false,
       }
     case 'minimax':
+    case 'magi':
       return {
         image: (n) => `Image ${n}`,
         video: (n) => `Video ${n}`,

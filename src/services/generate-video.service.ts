@@ -326,6 +326,7 @@ async function submitFalVideoWorkerRun(params: {
   )
   timer.setContext({ jobId: generationJob.id })
 
+  const isSandAi = adapterType === AI_ADAPTER_TYPES.SAND_AI
   const runContext: WorkerRunContext = {
     runId: generationJob.id,
     workflowId: EXECUTION_WORKFLOW_IDS.FAL_QUEUE,
@@ -335,9 +336,15 @@ async function submitFalVideoWorkerRun(params: {
     useSystemKey: useSystemKey || undefined,
     callbackUrl: buildInternalUrl(EXECUTION_INTERNAL.CALLBACK_PATH),
     resolveKeyUrl: buildInternalUrl(EXECUTION_INTERNAL.RESOLVE_KEY_PATH),
-    timeoutMs: modelConfig.timeoutMs ?? EXECUTION_WORKER.DEFAULT_TIMEOUT_MS,
-    maxAttempts: EXECUTION_WORKER.DEFAULT_MAX_ATTEMPTS,
-    pollIntervalMs: EXECUTION_WORKER.DEFAULT_POLL_INTERVAL_MS,
+    timeoutMs: isSandAi
+      ? EXECUTION_WORKER.SAND_AI_TIMEOUT_MS
+      : (modelConfig.timeoutMs ?? EXECUTION_WORKER.DEFAULT_TIMEOUT_MS),
+    maxAttempts: isSandAi
+      ? EXECUTION_WORKER.SAND_AI_MAX_ATTEMPTS
+      : EXECUTION_WORKER.DEFAULT_MAX_ATTEMPTS,
+    pollIntervalMs: isSandAi
+      ? EXECUTION_WORKER.SAND_AI_POLL_INTERVAL_MS
+      : EXECUTION_WORKER.DEFAULT_POLL_INTERVAL_MS,
     providerInput: {
       prompt: input.prompt,
       modelId: routeModelId,

@@ -1,0 +1,41 @@
+{
+  "_source": {
+    "provider": "sand_ai",
+    "model": "magi-2",
+    "docs": [
+      "https://api.sand.ai/compatible/ark/api/v3/contents/generations/tasks"
+    ],
+    "verifiedAt": "2026-12-01"
+  },
+  "taskStatuses": [
+    "queued",
+    "running",
+    "succeeded",
+    "failed",
+    "cancelled",
+    "expired"
+  ],
+  "submit": {
+    "id": "cgt-20261201-magi2-001"
+  },
+  "pollSucceeded": {
+    "id": "cgt-20261201-magi2-001",
+    "model": "magi-2",
+    "status": "succeeded",
+    "seed": 123456789,
+    "content": {
+      "video_url": "https://api.sand.ai/v2/files/cgt-20261201-magi2-001/output.mp4"
+    },
+    "error": null
+  },
+  "pollFailedSensitive": {
+    "id": "cgt-20261201-magi2-001",
+    "model": "magi-2",
+    "status": "failed",
+    "content": null,
+    "error": {
+      "code": "InputTextSensitiveContentDetected",
+      "message": "The input prompt triggered content moderation."
+    }
+  }
+}

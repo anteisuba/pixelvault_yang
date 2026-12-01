@@ -131,6 +131,15 @@ export const EXECUTION_WORKER = {
   DEFAULT_MAX_ATTEMPTS: 200,
   DEFAULT_TIMEOUT_MS: 600_000,
   /**
+   * Sand AI (MAGI-2) enforces a 20 req / 60s org-wide GET retrieve ceiling
+   * (max 5 concurrent generations). Polling every 10s keeps 2–3 concurrent
+   * jobs comfortably under quota while allowing a 15-minute wait window
+   * (90 × 10s = 900s) for 30s 1080p renders.
+   */
+  SAND_AI_POLL_INTERVAL_MS: 10_000,
+  SAND_AI_MAX_ATTEMPTS: 90,
+  SAND_AI_TIMEOUT_MS: 900_000,
+  /**
    * Worker 回执只等 `workflow.create`（CPU 1–4ms），但 Cloudflare 那一步偶尔要 4–10s+。
    * 10-23 线上实测：10s 超时把还没建成的请求掐掉，两次都没建出实例。放到 25s，两次最多 ~50s，
    * 仍在调用方路由的 maxDuration（≥60s）之内。

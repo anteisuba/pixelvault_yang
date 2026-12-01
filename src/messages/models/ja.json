@@ -332,6 +332,14 @@
       "label": "MiniMax H3（参照・中国）",
       "description": "参照から動画生成、中国サイト経由 — アカウントと API キーはグローバル版と別。"
     },
+    "magi2": {
+      "label": "MAGI-2",
+      "description": "Sand AI 直接接続 — 1080p、4〜30 秒、ネイティブ音声切替・最初と最後のフレームに対応。"
+    },
+    "magi2Reference": {
+      "label": "MAGI-2（参照）",
+      "description": "マルチモーダル参照から動画生成 — 画像 10 枚・動画 5 本・音声 5 本（合計 20 件まで）。"
+    },
     "hunyuan3d21": {
       "label": "Hunyuan3D 2.1",
       "description": "テンセントの画像→3D、高忠実度ジオメトリ + PBRテクスチャ"

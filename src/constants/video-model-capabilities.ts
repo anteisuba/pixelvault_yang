@@ -51,6 +51,9 @@ export function videoModelSupportsSeed(
   if (modelId === AI_MODELS.VEO_31) return !hasReferenceInputs
   if (modelId === AI_MODELS.HAPPYHORSE_10) return true
   if (modelId === AI_MODELS.MINIMAX_H3_MAX_TURBO) return true
+  if (modelId === AI_MODELS.MAGI_2 || modelId === AI_MODELS.MAGI_2_REFERENCE) {
+    return true
+  }
   // Wan 3.0 declares `seed` on all three endpoints (t2v / i2v / r2v) in fal's
   // OpenAPI — reference inputs don't disable it the way Veo's do.
   if (modelId === AI_MODELS.WAN_30 || modelId === AI_MODELS.WAN_30_REFERENCE) {
@@ -333,6 +336,19 @@ export const VIDEO_MODEL_CAPABILITIES: Partial<
     supportedDurations: [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
     supportedResolutions: ['480p', '768p', '1080p'],
     supportedAspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4'],
+  },
+  // Sand AI MAGI-2 — fixed 1080p, integer 4–30s (same range as Seedance 2.5).
+  // Also accepts 21:9 upstream; the five ratios below are ANTEI's intersection.
+  [AI_MODELS.MAGI_2]: {
+    supportedDurations: SEEDANCE_25_DURATIONS,
+    supportedResolutions: ['1080p'],
+    supportedAspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4'],
+  },
+  [AI_MODELS.MAGI_2_REFERENCE]: {
+    supportedDurations: SEEDANCE_25_DURATIONS,
+    supportedResolutions: ['1080p'],
+    supportedAspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4'],
+    audio: { mode: 'reference', maxReferences: 5 },
   },
 }
 

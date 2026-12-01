@@ -31,6 +31,8 @@ describe('api key adapter options', () => {
       // needs its own slot in the key picker.
       AI_ADAPTER_TYPES.MINIMAX,
       AI_ADAPTER_TYPES.MINIMAX_CN,
+      // Sand AI (MAGI-2) official direct BYOK video channel.
+      AI_ADAPTER_TYPES.SAND_AI,
       // Claude (Anthropic) joined 2026-07-26 as the canvas assistant's
       // structural-reasoning route (assistant capability) — see
       // docs/references/pages/assistant-shell.md.

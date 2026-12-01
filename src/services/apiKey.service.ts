@@ -529,6 +529,22 @@ async function verifyAdapterKey(
         }
         return { ok: true, latencyMs }
       }
+      case AI_ADAPTER_TYPES.SAND_AI: {
+        // Sand AI exposes no cheap "list models" route on its Ark-compatible
+        // prefix, so probe task retrieval with an impossible id: 401/403 means
+        // the key is invalid, while a 404/400 means auth already succeeded.
+        const probeUrl = `${baseUrl.replace(/\/$/, '')}/contents/generations/tasks/healthcheck-probe`
+        response = await safeFetch(probeUrl, {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${apiKey}` },
+          signal: AbortSignal.timeout(timeoutMs),
+        })
+        const latencyMs = Date.now() - start
+        if (response.status === 401 || response.status === 403) {
+          return { ok: false, latencyMs, error: `HTTP ${response.status}` }
+        }
+        return { ok: true, latencyMs }
+      }
       case AI_ADAPTER_TYPES.FISH_AUDIO: {
         // GET /wallet/self/api-credit — lightweight auth check
         response = await safeFetch(

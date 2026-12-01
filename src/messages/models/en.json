@@ -332,6 +332,14 @@
       "label": "MiniMax H3 (Reference, CN)",
       "description": "Generate video from references via the China API. Uses a separate account and key from the global API."
     },
+    "magi2": {
+      "label": "MAGI-2",
+      "description": "Sand AI direct — 1080p, 4–30s, toggleable native audio, first & last frames."
+    },
+    "magi2Reference": {
+      "label": "MAGI-2 (Reference)",
+      "description": "Multimodal reference-to-video — up to 10 images, 5 videos, and 5 audio clips (20 total)."
+    },
     "hunyuan3d21": {
       "label": "Hunyuan3D 2.1",
       "description": "Tencent image-to-3D, high-fidelity geometry + PBR textures"

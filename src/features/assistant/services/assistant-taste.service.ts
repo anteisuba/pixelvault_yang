@@ -5,9 +5,11 @@ import { z } from 'zod'
 import { assistantAdapterSupportsImage } from '@/constants/assistant'
 import { GENERATION_REVIEW_STATE_IDS } from '@/constants/assistant-operator'
 import {
+  ASSISTANT_MEMORY_KIND_IDS,
   ASSISTANT_MEMORY_LIMITS,
   ASSISTANT_MEMORY_SCOPE_IDS,
   ASSISTANT_TASTE_DISTILL,
+  isCraftOnlyMemoryText,
 } from '@/constants/assistant-memory'
 import { db } from '@/lib/db'
 import { logger } from '@/lib/logger'
@@ -150,7 +152,7 @@ Return ONE JSON object and nothing else:
 {"memories":[{"kind":"preference","text":"…","replaces":2}],"forget":[]}
 
 Rules:
-- Write what their choices show about their taste in looks: light, colour, rendering, line, composition, mood, the kinds of faces and bodies they keep or reject. Name the concrete trait ("soft backlight and low saturation", "rejects glossy plastic skin"), never "they like good pictures".
+- Write what their choices show about their taste in looks: light, colour, rendering, line, composition, mood, the kinds of faces and bodies they keep or reject. Name the concrete trait and prefix it with "审美：" in their language ("审美：偏好柔和逆光和低饱和", "Taste: rejects glossy plastic skin"), never "they like good pictures".
 - Only what several pictures agree on. One picture is not a taste. At most ${ASSISTANT_TASTE_DISTILL.maxLines} lines, usually fewer, each within ${ASSISTANT_MEMORY_LIMITS.maxTextChars} characters, in the language of their prompts and reasons.
 - A numbered line the pictures now contradict → write the new line with "replaces": that number. A numbered taste line the pictures clearly no longer support → its number in "forget". Leave every other numbered line alone; most runs touch none.
 - Already said there (in any wording) → write nothing for it. An empty list is a fine answer.
@@ -288,7 +290,32 @@ export async function maybeDistillTaste(input: {
     })
     const draft = parseDraft(raw)
     if (!draft) return true
-    const changes = resolveMemoryChanges(draft, shown)
+    const rawChanges = resolveMemoryChanges(draft, shown)
+    const ensureCraftPrefix = <T extends { kind: string; text: string }>(
+      candidate: T,
+    ): T => {
+      const trimmed = candidate.text.trim()
+      if (!trimmed || isCraftOnlyMemoryText(trimmed)) return candidate
+      const prefix =
+        candidate.kind === ASSISTANT_MEMORY_KIND_IDS.preference
+          ? '审美：'
+          : '经验：'
+      return {
+        ...candidate,
+        text: `${prefix}${trimmed}`.slice(
+          0,
+          ASSISTANT_MEMORY_LIMITS.maxTextChars,
+        ),
+      }
+    }
+    const changes = {
+      candidates: rawChanges.candidates.map(ensureCraftPrefix),
+      replacements: rawChanges.replacements.map((item) => ({
+        ...item,
+        candidate: ensureCraftPrefix(item.candidate),
+      })),
+      forget: rawChanges.forget,
+    }
     if (
       changes.candidates.length ||
       changes.replacements.length ||

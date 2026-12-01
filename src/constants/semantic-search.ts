@@ -15,6 +15,10 @@ export const SEMANTIC_SEARCH = {
     DANBOORU_TAG: 'danbooru-tag',
     /** 角色出门逛写下的见闻（第 4 批）：每张卡自己一区（`characterNamespace`）。 */
     CHARACTER_FINDING: 'character-finding',
+    /** 助手记忆（方案 B 切片 3）：角色记忆在 `card-<id>`，其余在 `user-<id>`。 */
+    ASSISTANT_MEMORY: 'assistant-memory',
+    /** 角色出门话题小结（方案 B 切片 3）：每张卡自己一区（`characterNamespace`）。 */
+    CHARACTER_OUTING_DIGEST: 'character-outing-digest',
   },
   /**
    * 分数低于它当没对上：库里总有「最近的」几条，词不达意时也会回来。
@@ -22,11 +26,22 @@ export const SEMANTIC_SEARCH = {
    * 赛博朋克风→cyberpunk 0.73、鬼灭之刃→kimetsu_no_yaiba 0.69），乱打的字最高 0.52。
    */
   MIN_SCORE: 0.55,
+  /** 每轮自动注入记忆 / 话题小结的高精度阈值（方案 B 切片 3：宁缺毋滥，防无关记忆噪音）。 */
+  MEMORY_RECALL_MIN_SCORE: 0.62,
+  /** 助手主动翻记忆（`find(memories)`）的语义补召阈值（略宽于自动注入，兼顾同义词召回）。 */
+  MEMORY_SEARCH_MIN_SCORE: 0.58,
+  /** 话题小结语义召回阈值。 */
+  DIGEST_RECALL_MIN_SCORE: 0.62,
 } as const
 
-/** 一张角色卡自己那一区：见闻只在这里存、只在这里查，别的卡、别的用户查不到。 */
+/** 一张角色卡自己那一区：见闻、话题小结与角色记忆只在这里存、只在这里查，别的卡、别的用户查不到。 */
 export function characterNamespace(cardId: string): string {
   return `card-${cardId}`
+}
+
+/** 一位用户自己的记忆区：全局 / 工作台 / 画布项目记忆存这里，与别的用户物理隔离。 */
+export function userNamespace(userId: string): string {
+  return `user-${userId}`
 }
 
 export type SemanticKind =

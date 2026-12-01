@@ -135,7 +135,7 @@ describe('maybeDistillTaste（口味提炼，真库）', () => {
     expect(call.userPrompt).toContain('发色还是没变浅')
     expect(call.userPrompt).toContain('这次把参考图强度降了一档')
     expect((await memories()).map((memory) => memory.text)).toEqual([
-      '偏好柔和逆光，不要塑料皮肤',
+      '审美：偏好柔和逆光，不要塑料皮肤',
     ])
   })
 

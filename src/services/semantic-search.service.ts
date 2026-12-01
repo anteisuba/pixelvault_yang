@@ -60,6 +60,10 @@ async function callIndex(
   return response.json()
 }
 
+export function isSemanticSearchConfigured(): boolean {
+  return endpoint() !== null
+}
+
 export interface SearchByMeaningInput {
   kind: SemanticKind
   text: string
@@ -67,9 +71,11 @@ export interface SearchByMeaningInput {
   categories?: readonly number[]
   topK: number
   namespace?: string
+  /** 覆盖默认 `SEMANTIC_SEARCH.MIN_SCORE`（例如记忆自动注入用更高的 `0.62`）。 */
+  minScore?: number
 }
 
-/** 意思最近的几条（已按 `MIN_SCORE` 去掉对不上的），从近到远。 */
+/** 意思最近的几条（已按 `minScore ?? MIN_SCORE` 去掉对不上的），从近到远。 */
 export async function searchByMeaning(
   input: SearchByMeaningInput,
 ): Promise<SemanticMatch[]> {
@@ -91,7 +97,8 @@ export async function searchByMeaning(
         SEMANTIC_SEARCH.QUERY_TIMEOUT_MS,
       ),
     )
-    return matches.filter((match) => match.score >= SEMANTIC_SEARCH.MIN_SCORE)
+    const minScore = input.minScore ?? SEMANTIC_SEARCH.MIN_SCORE
+    return matches.filter((match) => match.score >= minScore)
   } catch (error) {
     logger.warn('semantic search unavailable', {
       kind: input.kind,

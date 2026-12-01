@@ -15,6 +15,7 @@ import { createTestUser, resetDatabase } from '@/test/int/db'
 import {
   forgetFindings,
   indexFindings,
+  indexOutingDigest,
   recallFindings,
   recallOutingDigests,
   renderFindingsRecall,
@@ -230,5 +231,46 @@ describe('话题小结进聊天', () => {
     expect(
       await recallOutingDigests({ userId: me.id, cardId: card.id }),
     ).toEqual([])
+  })
+
+  it('按当轮发言语义召回早期相关话题小结；未命中时回落最近 1 份', async () => {
+    const oldFate = await outing(
+      'Fate/strange Fake',
+      ['https://a.example/fate'],
+      {
+        startedAt: '2026-10-20T09:00:00Z',
+      },
+    )
+    await outing('咖啡豆烘焙', ['https://b.example/coffee'], {
+      startedAt: '2026-11-02T09:00:00Z',
+    })
+    await outing('东京漫展', ['https://c.example/comiket'], {
+      startedAt: '2026-11-04T09:00:00Z',
+    })
+
+    await indexOutingDigest(card.id, {
+      id: oldFate.id,
+      topic: 'Fate/strange Fake',
+      lines: [{ text: 'Fate/strange Fake的意思' }],
+    })
+    expect(index.entries(characterNamespace(card.id))[oldFate.id]).toContain(
+      'Fate/strange Fake',
+    )
+
+    index.answer([oldFate.id])
+    const semantic = await recallOutingDigests({
+      userId: me.id,
+      cardId: card.id,
+      text: '上次查的那个圣杯战争番叫什么来着',
+    })
+    expect(semantic.map((item) => item.topic)).toEqual(['Fate/strange Fake'])
+
+    index.answer([])
+    const fallback = await recallOutingDigests({
+      userId: me.id,
+      cardId: card.id,
+      text: '今天天气不错',
+    })
+    expect(fallback.map((item) => item.topic)).toEqual(['东京漫展'])
   })
 })

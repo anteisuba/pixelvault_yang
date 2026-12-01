@@ -60,6 +60,7 @@ import {
   watchPinnedVideos,
   type BrowseRoute,
 } from './character-browse.service'
+import { indexOutingDigest } from './character-findings.service'
 import { writeJournal } from './character-reflection.service'
 
 /**
@@ -497,12 +498,18 @@ export async function runOutingChunk(outingId: string): Promise<void> {
           topic: topic.text,
           route: writeRoute,
         })
-        if (digest)
+        if (digest) {
           await db.characterOuting.update({
             where: { id: outing.id },
             data: { topic: { ...topic, digest } },
             select: { id: true },
           })
+          await indexOutingDigest(card.id, {
+            id: outing.id,
+            topic: topic.text,
+            lines: digest.lines,
+          })
+        }
       }
       await writeOutingDiary({
         userId: outing.userId,

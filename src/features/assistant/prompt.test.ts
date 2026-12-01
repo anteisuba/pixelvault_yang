@@ -605,4 +605,54 @@ describe('方案 B 切片 2：p-user-profile 进 L1，跨会话 Episodes 进 L3 
     expect(facts).toContain('周末试画三视图')
     expect(facts).not.toContain('本段自己的摘要不应该重复出现')
   })
+
+  it('⭐ L3 按态投影 + 时间间隔感知（方案 B 切片 4）：折叠首页草稿时省略模型方言、注入本地时刻与间隔，L1 逐字不变', () => {
+    const request = {
+      domain: 'image',
+      workspaceKey: 'home',
+      snapshot: {
+        prompt: '',
+        model: { id: 'nai-diffusion-4-5-full', label: 'NAI 4.5' },
+        availableModels: [],
+      },
+      messages: [{ role: 'user', content: '这么晚还没睡' }],
+      timeZone: 'Asia/Tokyo',
+    } as unknown as Parameters<typeof turnFactsSection>[0]['request']
+    const persona = {
+      name: null,
+      characterCardId: null,
+      promptCharacter: null,
+    } as unknown as Parameters<typeof turnFactsSection>[0]['persona']
+
+    const folded = turnFactsSection({
+      face: 'home',
+      request,
+      persona,
+      memories: [],
+      bench: true,
+      chat: true,
+      includeModelDialect: false,
+      timeContext:
+        'TODAY: 2026-12-01 (Tuesday) · 02:35 (late night) · Last message: 3 days ago',
+    })
+    expect(
+      folded.startsWith(
+        'TODAY: 2026-12-01 (Tuesday) · 02:35 (late night) · Last message: 3 days ago',
+      ),
+    ).toBe(true)
+    expect(folded).not.toContain('THE MODEL ON THE BENCH NOW')
+
+    const expanded = turnFactsSection({
+      face: 'home',
+      request,
+      persona,
+      memories: [],
+      bench: true,
+      chat: true,
+      includeModelDialect: true,
+      timeContext:
+        'TODAY: 2026-12-01 (Tuesday) · 02:35 (late night) · Last message: 3 days ago',
+    })
+    expect(expanded).toContain('THE MODEL ON THE BENCH NOW')
+  })
 })

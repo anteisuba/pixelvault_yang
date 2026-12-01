@@ -508,4 +508,79 @@ describe('记忆与之前几轮（第 6 步）', () => {
     )
     expect(prompt).not.toContain('- 技能·冬装三视图')
   })
+
+  it('⭐ 方案 B 切片 4：首页空草稿按前哨 intent 懒投影 L3（chat 折叠 40 模型表单、craft 展开），L1 缓存前缀逐字不变', async () => {
+    const card = await malfoyCard()
+    await db.assistantPersona.create({
+      data: { userId: user.id, characterCardId: card.id },
+    })
+    const emptyHomeDraft = (text: string) =>
+      imageRequest(text, {
+        domain: 'home',
+        workspaceKey: 'home',
+        timeZone: 'Asia/Tokyo',
+        snapshot: {
+          prompt: '',
+          negativePrompt: '',
+          model: { id: 'nai-diffusion-4-5-full', label: 'NAI 4.5' },
+          availableModels: [{ id: 'nai-diffusion-4-5-full', label: 'NAI 4.5' }],
+          specs: {
+            aspectRatio: '1:1',
+            resolution: 'auto',
+            aspectRatioOptions: ['1:1', '16:9'],
+            resolutionOptions: ['1K', '2K'],
+          },
+          count: { value: 1, options: [1, 2, 4] },
+        },
+      })
+
+    // 1) 纯 chat 态 + 空草稿：折叠 THE DRAFT 与模型方言，保留时间感、人设、原话
+    sideModel.chatPlan = {
+      intent: 'chat',
+      memoryQuery: '',
+      mood: '平静',
+      intensity: 0,
+      why: '深夜闲聊',
+      stance: '随口接话',
+      reply: 'full',
+    }
+    fakeModels.main = scriptedModel([textTurn('怎么还不睡。')])
+    await run(emptyHomeDraft('今天好累啊'))
+    const chatCall = fakeModels.main.doStreamCalls[0]!
+    const chatPrompt = promptOf(chatCall)
+    expect(chatPrompt).toContain('THE PAGE: HOME')
+    expect(chatPrompt).toContain('HOME — conversing with the creator')
+    expect(chatPrompt).toContain('CREATOR SAID: 今天好累啊')
+    expect(chatPrompt).toMatch(
+      /TODAY: \d{4}-\d{2}-\d{2} \([^)]+\) · \d{2}:\d{2} \(/,
+    )
+    expect(chatPrompt).not.toContain('THE DRAFT — what is in it right now.')
+    expect(chatPrompt).not.toContain('THE MODEL ON THE BENCH NOW')
+
+    // 2) 切换到 craft 态：L3 懒展开 THE DRAFT 与模型方言，L1 system 段与上一轮逐字相同
+    resetFakeModels()
+    sideModel.chatPlan = {
+      intent: 'craft',
+      memoryQuery: '雨夜少女',
+      mood: '平静',
+      intensity: 0,
+      why: '要出图',
+      stance: '开工',
+      reply: 'none', // 即使前哨误返 none，craft 意图也强制改为 full，绝不吞请求
+    }
+    fakeModels.main = scriptedModel([textTurn('我先帮你把草稿摆好。')])
+    const craftEvents = await run(emptyHomeDraft('帮我画一张雨夜街景少女'))
+    expect(craftEvents.some((event) => event.type === 'message')).toBe(true)
+    const craftCall = fakeModels.main.doStreamCalls[0]!
+    const craftPrompt = promptOf(craftCall)
+    expect(craftPrompt).toContain('THE DRAFT — what is in it right now.')
+    expect(craftPrompt).toContain('THE MODEL ON THE BENCH NOW')
+    // L1 system 消息完全一致，保住 KV Cache
+    const systemTextOf = (call: typeof chatCall) =>
+      call.prompt
+        .filter((msg) => msg.role === 'system')
+        .map((msg) => msg.content)
+        .join('\n')
+    expect(systemTextOf(craftCall)).toBe(systemTextOf(chatCall))
+  })
 })

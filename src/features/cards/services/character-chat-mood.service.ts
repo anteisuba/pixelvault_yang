@@ -17,29 +17,40 @@ import {
 import { db } from '@/lib/db'
 import type { Prisma } from '@/lib/generated/prisma/client'
 import { logger } from '@/lib/logger'
+import { timeContextFor } from '@/lib/memory-until'
 import type { AssistantRoute } from '@/services/kernel/assistant-route.service'
 import { llmTextCompletion } from '@/services/llm-text.service'
 
 /**
- * **回之前先想一步**（10-31 owner「聊天加入这三层」，学麦麦的 planner）：你这句话让她什么心情、怎么对你、
- * 回不回。只在聊天（收台）里跑；工作台照旧每句都回、照做。
+ * **回之前先想一步 → 轻认知前哨（System 1）**（10-31 三层 + 2026-12-01 方案 B 切片 4）：
  *
- * ⭐ 心情全由聊天内容判断（owner「不是应该交给聊天内容判断吗」），⛔ 卡上预设；⛔ 给你看。
- * ⚠ 型号：这一轮的那一家、那个型号、那把 key（与学说法同一条），档位 `low`、自己的时限；
- *   超时 / 读不出来 = 没想，照常回（⛔ 掀翻这一轮）。
- * ⚠ 存回卡上用 `after`（⛔ 拖慢这一轮），⛔ 碰 `updatedAt`（同学说法）。
+ * 一次同厂商快档调用（2.5s 硬超时，超时优雅降级不卡主回复）同时产出：
+ * - `intent`: `chat` / `lookup` / `craft` / `mixed`（供 L3 按态投影与懒挂草稿，⛔ 不剥夺 L1 工具）；
+ * - `memoryQuery`: 对「上次那个 / 之前说过的」等指代做语义检索重写词；
+ * - 情绪潜台词：`mood`、`intensity`、`why`、`stance`、`reply`（结合本地时段与距上次发言间隔）。
+ *
+ * ⭐ 心情全由聊天内容与时间间隔判断，⛔ 卡上预设；⛔ 给你看原始心情与分数。
+ * ⚠ 存回卡上用 `after`（⛔ 拖慢这一轮），⛔ 碰 `updatedAt`。
  */
 
-export const CHAT_PLAN_SYSTEM_PROMPT = `You decide how a character takes the latest message in a private text chat with the creator, before she replies. You do not write the reply.
+export const CHAT_PLAN_SYSTEM_PROMPT = `You run a fast pre-turn cognitive check before a character replies to the creator in ANTEI (an AI art studio + private chat). You do not write the reply.
 
-You get who she is, how she felt before this message, how many of the creator's messages she has left unanswered in a row, the recent chat and the latest message. Decide as this person really would — not as a helpful assistant who must keep the creator happy.
+You get who she is, the local time and gap since the last message, whether a picture draft is active, how she felt before this message, how many messages she left unanswered in a row, the recent chat and the latest message.
+
+Decide as this person really would — not as a helpful assistant who must keep the creator happy:
+- intent: classify what this turn needs:
+  · "chat": everyday conversation, feelings, reactions, greetings, banter, or talking about her day/life (no request to generate, edit, or search).
+  · "lookup": asking to check/search/recall something (earlier pictures, chats, tags, LoRAs, characters, web info) without asking to draw or edit a form.
+  · "craft": directly asking to generate/draw/edit a picture, tweak prompt/specs/model/references/LoRAs, review generated images, or open a workbench.
+  · "mixed": personal banter/conversation combined with a picture idea, generation, or edit request.
+- memoryQuery: if the latest message refers vaguely to past context ("上次那个", "之前说过的", "that character", "the style I liked"), rewrite it into a short concrete search phrase in the creator's language using clues from RECENT CHAT so semantic memory search finds it. Otherwise "".
 - mood: one or two words for how she feels after reading it, in the creator's language.
 - intensity: 0 calm, 1 a little, 2 clearly, 3 strongly. Moods fade on their own: unless something in the chat keeps it alive, let it drop a step.
-- why: one short line — what in the chat made her feel this.
+- why: one short line — what in the chat (or time/gap, like texting late at night or returning after days away) made her feel this.
 - stance: one short line on how she treats this message (warm, playful, curt, brushes it off, pushes back, sulks, teases, earnest…).
-- reply: "full" a normal reply; "brief" only a word or a few; "none" she leaves it unanswered — only when she is genuinely upset (intensity 2 or more) and silence is what this person would do.
+- reply: "full" a normal reply; "brief" only a word or a few; "none" she leaves it unanswered — ONLY when intent is "chat", she is genuinely upset (intensity 2 or more), and silence is what this person would do. Never return "none" when intent is "craft", "lookup", or "mixed".
 She reacts to what is said about her, being compared or replaced, ignored, teased, praised, apologised to — the way this person would, and an apology does not have to fix things at once. Most messages get a normal reply in a calm mood; never invent drama the chat does not support.
-Output ONLY JSON: {"mood":"","intensity":0,"why":"","stance":"","reply":"full"}`
+Output ONLY JSON: {"intent":"chat","memoryQuery":"","mood":"","intensity":0,"why":"","stance":"","reply":"full"}`
 
 function clip(text: string, max: number): string {
   const trimmed = text.trim().replace(/\s+/g, ' ')
@@ -57,6 +68,9 @@ export function chatPlanPrompt(input: {
   before: (ChatMoodState & { hoursAgo: number }) | null
   silentRun: number
   messages: readonly { role: string; content: string }[]
+  timeContext?: string
+  hasActiveDraft?: boolean
+  hasAttachments?: boolean
 }): string {
   const { character } = input
   const traits = [
@@ -81,10 +95,20 @@ export function chatPlanPrompt(input: {
   const before = input.before
     ? `${input.before.mood} (intensity ${input.before.intensity}, ${hoursLabel(input.before.hoursAgo)}) — ${input.before.why}`
     : 'calm'
+  const contextLines = [
+    input.timeContext ? `TIME CONTEXT: ${input.timeContext}` : null,
+    input.hasActiveDraft
+      ? 'PICTURE DRAFT STATUS: active (has prompt/references/results in progress)'
+      : 'PICTURE DRAFT STATUS: empty',
+    input.hasAttachments
+      ? 'LATEST MESSAGE HAS ATTACHED PICTURES/MEDIA: yes'
+      : null,
+  ].filter((line): line is string => Boolean(line))
   return [
     `CHARACTER: ${input.name}`,
     ...traits,
     '',
+    ...contextLines,
     `HOW SHE FELT BEFORE THIS MESSAGE: ${before}`,
     `MESSAGES SHE LEFT UNANSWERED IN A ROW: ${input.silentRun}`,
     '',
@@ -149,17 +173,29 @@ export async function planChatTurn(input: {
   signal: AbortSignal
   save: boolean
   cacheKey?: string
+  timeZone?: string
+  lastMessageAt?: Date | string | null | Promise<Date | string | null>
+  hasActiveDraft?: boolean
+  hasAttachments?: boolean
   now?: Date
 }): Promise<{ plan: ChatPlan; silentRun: number } | null> {
   const now = input.now ?? new Date()
   try {
-    const card = await db.characterCard.findFirst({
-      where: { id: input.cardId, userId: input.userId, isDeleted: false },
-      select: { extensions: true },
-    })
+    const [card, resolvedLastAt] = await Promise.all([
+      db.characterCard.findFirst({
+        where: { id: input.cardId, userId: input.userId, isDeleted: false },
+        select: { extensions: true },
+      }),
+      Promise.resolve(input.lastMessageAt ?? null).catch(() => null),
+    ])
     if (!card) return null
     const before = fadeChatMood(readChatMood(card.extensions), now)
     const silentRun = silentRunOf(input.messages)
+    const timeContext = timeContextFor({
+      ...(input.timeZone ? { timeZone: input.timeZone } : {}),
+      lastMessageAt: resolvedLastAt ?? before?.at ?? null,
+      now,
+    }).line
     const raw = await llmTextCompletion({
       purpose: 'character-chat-mood',
       systemPrompt: CHAT_PLAN_SYSTEM_PROMPT,
@@ -169,6 +205,13 @@ export async function planChatTurn(input: {
         before,
         silentRun,
         messages: input.messages,
+        timeContext,
+        ...(input.hasActiveDraft !== undefined
+          ? { hasActiveDraft: input.hasActiveDraft }
+          : {}),
+        ...(input.hasAttachments !== undefined
+          ? { hasAttachments: input.hasAttachments }
+          : {}),
       }),
       promptGuardMaxLength: CHAT_MOOD.promptChars,
       responseFormat: 'json_object',
@@ -186,7 +229,7 @@ export async function planChatTurn(input: {
     const parsed = parseChatPlan(raw)
     if (!parsed) return null
     const plan = settleChatPlan(parsed, silentRun)
-    if (input.save)
+    if (input.save && (plan.intent === 'chat' || plan.intent === 'mixed'))
       saveChatMood({
         userId: input.userId,
         cardId: input.cardId,

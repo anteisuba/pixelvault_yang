@@ -1,6 +1,12 @@
 import { z } from 'zod'
 
-import { CHAT_MOOD, CHAT_REPLY_MODES } from '@/constants/chat-voice'
+import {
+  ASSISTANT_TURN_INTENTS,
+  CHAT_MOOD,
+  CHAT_REPLY_MODES,
+} from '@/constants/chat-voice'
+
+export const AssistantTurnIntentSchema = z.enum(ASSISTANT_TURN_INTENTS)
 
 /** 她此刻的心情（存在卡的 `extensions['pv.chatMood']`；⛔ 回给客户端）。 */
 export const ChatMoodStateSchema = z.object({
@@ -21,8 +27,10 @@ function clipped(max: number) {
     .transform((text) => text.trim().slice(0, max))
 }
 
-/** 回之前想的那一步：心情 + 怎么对你 + 回不回。 */
+/** 回之前想的那一步（方案 B 切片 4 升级为轻认知前哨）：意图态 + 语义重写词 + 心情 + 立场 + 回不回。 */
 export const ChatPlanSchema = z.object({
+  intent: AssistantTurnIntentSchema.catch('chat'),
+  memoryQuery: clipped(CHAT_MOOD.queryChars),
   mood: clipped(CHAT_MOOD.moodChars).pipe(z.string().min(1)),
   intensity: z.coerce
     .number()
@@ -36,3 +44,11 @@ export const ChatPlanSchema = z.object({
 })
 
 export type ChatPlan = z.infer<typeof ChatPlanSchema>
+
+/** 首页无角色时的轻量前哨输出：只判意图态与记忆重写词，无情绪与已读不回。 */
+export const HomeTriageSchema = z.object({
+  intent: AssistantTurnIntentSchema.catch('chat'),
+  memoryQuery: clipped(CHAT_MOOD.queryChars),
+})
+
+export type HomeTriage = z.infer<typeof HomeTriageSchema>

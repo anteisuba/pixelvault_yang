@@ -26,6 +26,8 @@ export interface AssistantLastTime {
   title: string | null
   /** 上一段最后动的那天（YYYY-MM-DD）。 */
   day: string
+  /** 上一段最后互动的完整时间戳（ISO，用于计算跨会话间隔，不直接展示）。 */
+  updatedAt?: string
   lastAsked: string | null
   lastReply: string | null
   /** 上一段对话已有历史摘要的精简版（若有）。 */
@@ -124,6 +126,7 @@ export async function loadAssistantLastTime(
       conversationId: previous.id,
       title: previous.title,
       day: updatedAt.toISOString().slice(0, 10),
+      updatedAt: updatedAt.toISOString(),
       ...lastTexts(previous.messages),
       ...(summary ? { summary } : {}),
       newTaste: tasteRows.map((row) => row.text),
@@ -132,6 +135,28 @@ export async function loadAssistantLastTime(
   } catch (error) {
     logger.warn('assistant last time not loaded', {
       userId,
+      error: error instanceof Error ? error.message : String(error),
+    })
+    return null
+  }
+}
+
+/** 读取当前会话最后更新时间（用于计算同会话续聊的时间间隔；隐身 / 无会话 / 失败均回 null）。 */
+export async function loadConversationLastMessageAt(
+  userId: string,
+  conversationId: string | undefined,
+): Promise<Date | null> {
+  if (!conversationId) return null
+  try {
+    const row = await db.assistantConversation.findFirst({
+      where: { id: conversationId, userId },
+      select: { updatedAt: true },
+    })
+    return row?.updatedAt ?? null
+  } catch (error) {
+    logger.warn('assistant conversation timestamp not loaded', {
+      userId,
+      conversationId,
       error: error instanceof Error ? error.message : String(error),
     })
     return null

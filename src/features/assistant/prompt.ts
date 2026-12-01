@@ -326,9 +326,14 @@ export function playedCharacterOf(
  * `mood` = 回之前想的那一步（10-31 三层，只在没台的那一轮想）：她此刻什么心情、怎么对你这句、只回几个字；
  * 没想就不带。
  */
+type ChatMoodReminderPlan = Pick<
+  ChatPlan,
+  'mood' | 'intensity' | 'why' | 'stance' | 'reply'
+>
+
 export function chatReminder(
   persona: AssistantPromptPersona,
-  mood: { plan: ChatPlan; silentRun: number } | null = null,
+  mood: { plan: ChatMoodReminderPlan; silentRun: number } | null = null,
 ): string | null {
   const character = sanitizePromptCharacter(persona)
   const chatting = playedCharacterOf(persona)
@@ -350,7 +355,7 @@ export function chatReminder(
 }
 
 /** 想的那一步 → 提醒里的一句：心情只让它带出来，⛔ 说出口。 */
-function chatMoodLine(plan: ChatPlan, silentRun: number): string {
+function chatMoodLine(plan: ChatMoodReminderPlan, silentRun: number): string {
   const strength = ['', 'a little ', '', 'very '][plan.intensity] ?? ''
   const why = plan.why ? ` (${plan.why})` : ''
   const feel =
@@ -555,14 +560,21 @@ export function turnFactsSection(input: {
   bench: boolean
   /** 这一轮是不是首页和角色聊天（与 `bench` 分开，首页带小配方也按故事读摘要）。 */
   chat?: boolean
+  /** 方案 B 切片 4：是否在 L3 注入台上型号方言（首页折叠草稿时为 false，默认沿用 `bench`）。 */
+  includeModelDialect?: boolean
+  /** 方案 B 切片 4：完整的时间与间隔感知行（含本地时刻与距上次发言间隔）；缺省退回 `TODAY: ...`。 */
+  timeContext?: string
   /** 用着角色时她手上能发的表情包（4d，已渲染好）；没有 = 空串。 */
   stickers?: string
 }): string {
   const character = playedCharacterOf(input.persona)
   const isChat = input.chat ?? (Boolean(character) && !input.bench)
+  const withDialect = input.includeModelDialect ?? input.bench
   const dialect =
-    input.bench && input.face ? modelSection(input.face, input.request) : ''
-  return `TODAY: ${todayFor(input.request.timeZone)}${characterDynamicSection(
+    withDialect && input.face ? modelSection(input.face, input.request) : ''
+  const timeLine =
+    input.timeContext ?? `TODAY: ${todayFor(input.request.timeZone)}`
+  return `${timeLine}${characterDynamicSection(
     input.persona,
     input.request.conversationId,
   )}${input.stickers ?? ''}${dialect}${memorySection(

@@ -891,12 +891,14 @@ export function operatorConversation(
  */
 export function operatorCacheKey(run: OperatorRun, purpose: string): string {
   /**
-   * ⚠ 工作台在前、会话在后：一轮的第一次请求还没有会话 id，接力那次才有 ——
-   *   键一变就分到另一台缓存上，接力第一步整段重算（2026-10-09 v3 回放：接力首步
-   *   缓存全是 0）。
+   * ⭐ 会话在前、工作台在后（2026-12-01 方案 B 切片 1）：
+   *   - 已有 `conversationId` 时按会话隔离，避免首页多段会话撞同一个 `home` 缓存槽，
+   *     跨台对话换台也不丢前缀缓存亲和性；
+   *   - 首轮尚无 `conversationId` 时退回 `workspaceKey`，由 `kernel.ts` 把首跳算出的
+   *     `cacheKey` 冻进 `NextTurnState.cacheKey`，接力跳原样复用，不再重算。
    */
   const scope =
-    run.request.workspaceKey ?? run.request.conversationId ?? run.request.domain
+    run.request.conversationId ?? run.request.workspaceKey ?? run.request.domain
   const digest = createHash('sha256')
     .update(`${run.userId}|${scope}`)
     .digest('hex')

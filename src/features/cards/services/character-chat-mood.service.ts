@@ -148,6 +148,7 @@ export async function planChatTurn(input: {
   assistant: Pick<AssistantRoute, 'route' | 'modelId'>
   signal: AbortSignal
   save: boolean
+  cacheKey?: string
   now?: Date
 }): Promise<{ plan: ChatPlan; silentRun: number } | null> {
   const now = input.now ?? new Date()
@@ -172,6 +173,7 @@ export async function planChatTurn(input: {
       promptGuardMaxLength: CHAT_MOOD.promptChars,
       responseFormat: 'json_object',
       reasoningEffort: ASSISTANT_REASONING_EFFORT_IDS.low,
+      ...(input.cacheKey ? { cacheKey: input.cacheKey } : {}),
       adapterType: input.assistant.route.adapterType,
       apiKey: input.assistant.route.apiKey,
       providerConfig: input.assistant.route.providerConfig,

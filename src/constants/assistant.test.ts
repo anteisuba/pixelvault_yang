@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  ASSISTANT_FAST_TIER_MODEL_IDS,
   ASSISTANT_MEDIA_CAPABILITIES,
   ASSISTANT_MEDIA_UNSUPPORTED_ERRORS,
   ASSISTANT_VIDEO_TIERS,
   assistantAdapterSatisfiesVideoTier,
   assistantAdapterSupportsImage,
   assistantAdapterVideoTier,
+  resolveAssistantFastModelId,
 } from '@/constants/assistant'
 import { LLM_TEXT_MODEL_IDS } from '@/constants/config'
 import { AI_ADAPTER_TYPES } from '@/constants/providers'
@@ -166,5 +168,49 @@ describe('ASSISTANT_MEDIA_UNSUPPORTED_ERRORS', () => {
       httpStatus: 400,
       i18nKey: 'errors.assistant.imageUnsupported',
     })
+  })
+})
+
+describe('resolveAssistantFastModelId（同厂商快档，⛔ 跨厂商）', () => {
+  it('目录内旗舰型号映射到同一厂商快档', () => {
+    expect(
+      resolveAssistantFastModelId(
+        AI_ADAPTER_TYPES.OPENAI,
+        LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_2_SOL,
+      ),
+    ).toBe(ASSISTANT_FAST_TIER_MODEL_IDS[AI_ADAPTER_TYPES.OPENAI])
+    expect(
+      resolveAssistantFastModelId(
+        AI_ADAPTER_TYPES.ANTHROPIC,
+        LLM_TEXT_MODEL_IDS.CLAUDE_OPUS_5_5,
+      ),
+    ).toBe(ASSISTANT_FAST_TIER_MODEL_IDS[AI_ADAPTER_TYPES.ANTHROPIC])
+    expect(
+      resolveAssistantFastModelId(
+        AI_ADAPTER_TYPES.GEMINI,
+        LLM_TEXT_MODEL_IDS.GEMINI_4_NEON,
+      ),
+    ).toBe(ASSISTANT_FAST_TIER_MODEL_IDS[AI_ADAPTER_TYPES.GEMINI])
+    expect(
+      resolveAssistantFastModelId(
+        AI_ADAPTER_TYPES.DEEPSEEK,
+        LLM_TEXT_MODEL_IDS.DEEPSEEK_V4_PRO,
+      ),
+    ).toBe(ASSISTANT_FAST_TIER_MODEL_IDS[AI_ADAPTER_TYPES.DEEPSEEK])
+    expect(
+      resolveAssistantFastModelId(
+        AI_ADAPTER_TYPES.XAI,
+        LLM_TEXT_MODEL_IDS.XAI_GROK_4_7,
+      ),
+    ).toBe(ASSISTANT_FAST_TIER_MODEL_IDS[AI_ADAPTER_TYPES.XAI])
+  })
+
+  it('自定义代理型号不在目录内：原样保留，⛔ 擅自改名', () => {
+    expect(
+      resolveAssistantFastModelId(
+        AI_ADAPTER_TYPES.OPENAI,
+        'my-custom-proxy-model',
+      ),
+    ).toBe('my-custom-proxy-model')
   })
 })

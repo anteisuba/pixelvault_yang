@@ -82,6 +82,25 @@ describe('首页那份小配方（第 9g 步）', () => {
     expect(board).toContain('a cat at sunset')
   })
 
+  it('纯首页（没挂小配方）：照样带上附图名与创作者最新一句（CREATOR SAID）', () => {
+    const plainHome = {
+      face: 'home',
+      request: {
+        domain: 'home',
+        workspaceKey: 'home',
+        snapshot: { prompt: '', availableModels: [] },
+      },
+      prepared: {
+        run: { state: { prompt: '', referenceUrls: [] } },
+        persona: {},
+      },
+    } as unknown as V3Context
+    const board = renderBench(plainHome, ['图_101·雨夜'], '今晚好累啊')
+    expect(board.startsWith('HOME — no bench is open')).toBe(true)
+    expect(board).toContain('"图_101·雨夜"')
+    expect(board).toContain('CREATOR SAID: 今晚好累啊')
+  })
+
   it('配方里没有的那一格（负面词、模型参数）退回并列出这里有的', async () => {
     const result = await drain(
       runEdit(homeDraftContext(), [

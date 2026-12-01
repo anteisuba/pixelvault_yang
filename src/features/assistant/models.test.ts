@@ -54,8 +54,8 @@ describe('resolveNextModel · Claude', () => {
   })
 })
 
-describe('resolveNextModel · Claude 缓存断点（11-10）', () => {
-  async function sentBody(historyEnd?: number) {
+describe('resolveNextModel · Claude 缓存断点（11-10 + 12-01 扩展 1h TTL）', () => {
+  async function sentBody(historyEnd?: number, extendedCache = false) {
     let body: Record<string, unknown> = {}
     vi.stubGlobal(
       'fetch',
@@ -73,7 +73,9 @@ describe('resolveNextModel · Claude 缓存断点（11-10）', () => {
         })
       }),
     )
-    const model = resolveNextModel(route, 'claude-sonnet-5-5')!
+    const model = resolveNextModel(route, 'claude-sonnet-5-5', {
+      extendedCache,
+    })!
     const history = [
       { role: 'user' as const, content: '上一轮你说的' },
       { role: 'assistant' as const, content: '上一轮我答的' },
@@ -88,8 +90,10 @@ describe('resolveNextModel · Claude 缓存断点（11-10）', () => {
       messages: model.messages(messages, historyEnd),
     })
     return body as {
-      system: { cache_control?: unknown }[]
-      messages: { content: { cache_control?: unknown }[] }[]
+      system: { cache_control?: { type?: string; ttl?: string } }[]
+      messages: {
+        content: { cache_control?: { type?: string; ttl?: string } }[]
+      }[]
     }
   }
   const marked = (parts: { cache_control?: unknown }[]) =>
@@ -106,6 +110,21 @@ describe('resolveNextModel · Claude 缓存断点（11-10）', () => {
       true,
     ])
     expect(JSON.stringify(body).match(/"cache_control"/g)).toHaveLength(4)
+  })
+
+  it('⭐ 首页聊天开启 extendedCache：前三个稳定断点 1h，末条保持 5m（严格长在前短在后）', async () => {
+    const body = await sentBody(2, true)
+    expect(body.system.map((part) => part.cache_control)).toEqual([
+      { type: 'ephemeral', ttl: '1h' },
+      { type: 'ephemeral', ttl: '1h' },
+    ])
+    expect(body.messages[1]?.content[0]?.cache_control).toEqual({
+      type: 'ephemeral',
+      ttl: '1h',
+    })
+    expect(body.messages[2]?.content[0]?.cache_control).toEqual({
+      type: 'ephemeral',
+    })
   })
 
   it('没有之前几轮：只在最后一条打', async () => {
@@ -255,12 +274,16 @@ describe('resolveNextModel · 照各家官方文档的请求参数（11-18）', 
     const sent = captureRequests()
     await send(model, 'medium')
     await send(model.fallback!, 'medium')
+    await send(model.fallback!.fallback!, 'medium')
     expect(sent[0]?.body.reasoning).toEqual({
       effort: 'medium',
       summary: 'auto',
     })
     expect(sent[0]?.body.prompt_cache_key).toBe('conv-1')
+    expect(sent[0]?.body.prompt_cache_options).toEqual({ ttl: '30m' })
     expect(sent[1]?.body.reasoning).toEqual({ effort: 'medium' })
+    expect(sent[1]?.body.prompt_cache_options).toEqual({ ttl: '30m' })
+    expect(sent[2]?.body.prompt_cache_options).toBeUndefined()
   })
 
   it('Grok：Responses 带 prompt_cache_key 与思考档（SDK 认不出 grok 是推理模型）；Chat 带 x-grok-conv-id 头', async () => {

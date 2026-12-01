@@ -99,48 +99,61 @@ export interface NextPicture {
  * 新内核每一步都把上一步的完整回复接在后面，前缀逐字不变，最后一条那一处每步往后挪。
  * ⭐ 历史末尾那一个（11-10）：新一轮第一步时，上一轮的工具步已经压成文字重放，最后一条那一处必然落空；
  *   历史是逐轮原样重放的，下一轮同一段前缀还在，这个断点让它们第一步就命中（之前只命中系统提示）。
+ * ⭐ 1h 扩展 TTL（2026-12-01 方案 B 切片 1）：首页角色聊天停顿常超过 5 分钟，对前三个长寿命断点
+ *   （stable / creator / historyEnd）开 `ttl: '1h'`，末条消息保持 5 分钟（1.25× 写价更低，且严格
+ *   满足 Anthropic「长 TTL 必须在短 TTL 之前」的顺序约束）。
  */
 const ANTHROPIC_CACHE_POINT = {
   anthropic: { cacheControl: { type: 'ephemeral' } },
 } as const
 
-function withCachePoints(
-  messages: ModelMessage[],
-  historyEnd?: number,
-): ModelMessage[] {
-  const last = messages.length - 1
-  const historyLast =
-    historyEnd !== undefined && historyEnd > 0 ? historyEnd - 1 : -1
-  return messages.map((message, index) =>
-    index === last || index === historyLast
-      ? {
+const ANTHROPIC_LONG_CACHE_POINT = {
+  anthropic: { cacheControl: { type: 'ephemeral', ttl: '1h' } },
+} as const
+
+function makeAnthropicShape(extendedCache: boolean, noWeb = false) {
+  const longPoint = extendedCache
+    ? ANTHROPIC_LONG_CACHE_POINT
+    : ANTHROPIC_CACHE_POINT
+  return {
+    system: (text: {
+      stable: string
+      creator: string
+    }): SystemModelMessage[] => [
+      {
+        role: 'system',
+        content: text.stable,
+        providerOptions: longPoint,
+      },
+      {
+        role: 'system',
+        content: noWeb ? `${text.creator}${NO_WEB_NOTE}` : text.creator,
+        providerOptions: longPoint,
+      },
+    ],
+    messages: (
+      messages: ModelMessage[],
+      historyEnd?: number,
+    ): ModelMessage[] => {
+      const last = messages.length - 1
+      const historyLast =
+        historyEnd !== undefined && historyEnd > 0 ? historyEnd - 1 : -1
+      return messages.map((message, index) => {
+        if (index !== last && index !== historyLast) return message
+        const point = index === historyLast ? longPoint : ANTHROPIC_CACHE_POINT
+        return {
           ...message,
           providerOptions: {
             ...message.providerOptions,
             anthropic: {
               ...message.providerOptions?.anthropic,
-              ...ANTHROPIC_CACHE_POINT.anthropic,
+              ...point.anthropic,
             },
           },
         }
-      : message,
-  )
-}
-
-const anthropicShape = {
-  system: (text: { stable: string; creator: string }): SystemModelMessage[] => [
-    {
-      role: 'system',
-      content: text.stable,
-      providerOptions: ANTHROPIC_CACHE_POINT,
+      })
     },
-    {
-      role: 'system',
-      content: text.creator,
-      providerOptions: ANTHROPIC_CACHE_POINT,
-    },
-  ],
-  messages: withCachePoints,
+  }
 }
 
 const plainShape = {
@@ -163,17 +176,16 @@ const noWebPlainShape = {
   messages: plainShape.messages,
 }
 
-const noWebAnthropicShape = {
-  system: (text: { stable: string; creator: string }) =>
-    anthropicShape.system({
-      stable: text.stable,
-      creator: `${text.creator}${NO_WEB_NOTE}`,
-    }),
-  messages: withCachePoints,
-}
-
 function trimmedBase(value: string | undefined, fallback: string): string {
   return (value?.trim() || fallback).replace(/\/+$/, '')
+}
+
+export interface ResolveNextModelOptions {
+  /**
+   * 闲聊长间隔场景（首页和角色聊）：Anthropic 对前三个稳定断点启用 1 小时缓存 TTL
+   * （`ttl: '1h'`），避免用户停顿超过 5 分钟就反复全额重算系统提示与历史前缀。
+   */
+  readonly extendedCache?: boolean
 }
 
 /**
@@ -183,12 +195,13 @@ function trimmedBase(value: string | undefined, fallback: string): string {
 export function resolveNextModel(
   route: ResolvedLlmTextRoute,
   modelId: string,
+  options: ResolveNextModelOptions = {},
 ): NextModel | null {
   switch (route.adapterType) {
     case AI_ADAPTER_TYPES.OPENAI:
       return openAiModel(route, modelId)
     case AI_ADAPTER_TYPES.ANTHROPIC:
-      return anthropicModel(route, modelId)
+      return anthropicModel(route, modelId, options.extendedCache === true)
     case AI_ADAPTER_TYPES.GEMINI:
       return geminiModel(route, modelId)
     case AI_ADAPTER_TYPES.DEEPSEEK:
@@ -213,14 +226,16 @@ function openAiModel(route: ResolvedLlmTextRoute, modelId: string): NextModel {
    * （`reasoning.encrypted_content`），下一步原样交回才接得上。
    * `reasoningSummary: 'auto'`（11-18，reasoning 指南）：思考摘要以 reasoning 分片流出，
    * 内核原样喂进「我的想法」那几行（`createReasoningLines`），和 Claude / Gemini 一样。
-   * ⚠ 指南：「may require organization verification」—— 没验证的组织会被拒，所以带摘要的
-   *   那一份被拒时先退到不带摘要的同一份。
+   * `promptCacheOptions: { ttl: '30m' }`（2026-12-01 方案 B 切片 1）：GPT-6 系列按 SDK 规范走
+   * `prompt_cache_options.ttl = '30m'` 延长前缀缓存（旧 `promptCacheRetention` 在 GPT-6 上会被
+   * SDK 丢弃；代理不发，最保守兜底接法也不发）。
    */
   const responsesOptions =
-    (summary: boolean) =>
+    (summary: boolean, extendedRetention: boolean) =>
     (cacheKey: string, effort: AssistantReasoningEffort) => ({
       openai: {
         promptCacheKey: cacheKey,
+        ...(extendedRetention ? { promptCacheOptions: { ttl: '30m' } } : {}),
         store: false,
         reasoningEffort: effort,
         ...(summary ? { reasoningSummary: 'auto' } : {}),
@@ -257,31 +272,36 @@ function openAiModel(route: ResolvedLlmTextRoute, modelId: string): NextModel {
       strictTools: true,
       maxOutputTokens: undefined,
       ...noWebPlainShape,
-      providerOptions: responsesOptions(false),
+      providerOptions: responsesOptions(false, false),
       fallback: chatPath,
     }
   }
-  /** 官方：Responses + 自带 web_search + 思考摘要。被拒依次退：去掉摘要 → 去掉联网。 */
-  const responses = (nativeTools: ToolSet, summary: boolean): NextModel => ({
+  /** 官方：Responses + 自带 web_search + 思考摘要 + 24h 缓存。被拒依次退：去掉摘要 → 去掉联网与扩展保留。 */
+  const responses = (
+    nativeTools: ToolSet,
+    summary: boolean,
+    extendedRetention: boolean,
+  ): NextModel => ({
     model: provider.responses(modelId),
     path: `openai-responses${nativeTools.web_search ? '+search' : ''}${summary ? '+summary' : ''}`,
     nativeTools,
     strictTools: true,
     maxOutputTokens: assistantV3VerifiedOutputCap(modelId),
     ...(nativeTools.web_search ? plainShape : noWebPlainShape),
-    providerOptions: responsesOptions(summary),
+    providerOptions: responsesOptions(summary, extendedRetention),
     fallback: summary
-      ? responses(nativeTools, false)
+      ? responses(nativeTools, false, extendedRetention)
       : nativeTools.web_search
-        ? responses({}, false)
+        ? responses({}, false, false)
         : null,
   })
-  return responses({ web_search: provider.tools.webSearch({}) }, true)
+  return responses({ web_search: provider.tools.webSearch({}) }, true, true)
 }
 
 function anthropicModel(
   route: ResolvedLlmTextRoute,
   modelId: string,
+  extendedCache: boolean,
 ): NextModel {
   const provider = createAnthropic({
     apiKey: route.apiKey,
@@ -291,6 +311,8 @@ function anthropicModel(
       AI_PROVIDER_ENDPOINTS.ANTHROPIC,
     ),
   })
+  const anthropicShape = makeAnthropicShape(extendedCache, false)
+  const noWebAnthropicShape = makeAnthropicShape(extendedCache, true)
   /**
    * 服务端拒答兜底（11-18）：分类器拒了这一次时，Claude 在同一次往返里换它推荐的模型重答
    * （`fallbacks: 'default'`，SDK 自动带 `server-side-fallback-2026-07-01` 头；后台调用早就这样发）。

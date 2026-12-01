@@ -191,7 +191,7 @@ describe('v3 收尾 · 后台抽记忆', () => {
     expect(call.userPrompt).toContain('HOW THE ASSISTANT CLOSED:\n挑好了。')
   })
 
-  it('⛔ 不换同一家的快档：选了 Claude Opus，抽记忆也用 Opus', async () => {
+  it('同厂商目录模型自动切快档：选了 Claude Opus，抽记忆走同厂 Haiku 且不换 key', async () => {
     const { run } = await prepareCards()
     run.route = { ...run.route, adapterType: AI_ADAPTER_TYPES.ANTHROPIC }
     run.modelId = LLM_TEXT_MODEL_IDS.CLAUDE_OPUS_5_5
@@ -203,7 +203,25 @@ describe('v3 收尾 · 后台抽记忆', () => {
 
     expect(fakeLlm.calls[0]).toMatchObject({
       adapterType: AI_ADAPTER_TYPES.ANTHROPIC,
-      modelId: LLM_TEXT_MODEL_IDS.CLAUDE_OPUS_5_5,
+      apiKey: run.route.apiKey,
+      modelId: LLM_TEXT_MODEL_IDS.CLAUDE_HAIKU_5_5,
+    })
+  })
+
+  it('自定义代理型号不改写：抽记忆保持原模型 ID', async () => {
+    const { run } = await prepareCards()
+    run.route = { ...run.route, adapterType: AI_ADAPTER_TYPES.ANTHROPIC }
+    run.modelId = 'my-custom-claude-proxy'
+    look(run)
+    fakeLlm.queue = [MEMORIES]
+
+    await close(run)
+    await settleAfter()
+
+    expect(fakeLlm.calls[0]).toMatchObject({
+      adapterType: AI_ADAPTER_TYPES.ANTHROPIC,
+      apiKey: run.route.apiKey,
+      modelId: 'my-custom-claude-proxy',
     })
   })
 

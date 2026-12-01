@@ -465,7 +465,17 @@ function renderBenchBody(
   aliases: string,
 ): string {
   if (context.face === ASSISTANT_V3_FACE_IDS.home)
-    return HOME_BOARD.concat(aliases ? `\n${aliases}` : '')
+    return [
+      HOME_BOARD,
+      aliases || null,
+      attachedNames.length
+        ? `Pictures attached to this message (attached below; use these names with look): ${attachedNames.map((name) => `"${name}"`).join(', ')}`
+        : null,
+      '',
+      `CREATOR SAID: ${latestUserText}`,
+    ]
+      .filter((line): line is string => line !== null)
+      .join('\n')
   if (isHomeDraft(context))
     return `${HOME_DRAFT_BOARD}\n\n${renderAssistantV3ImageBoard({
       snapshot: currentSnapshot(context),

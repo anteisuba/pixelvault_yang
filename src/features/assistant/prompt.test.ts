@@ -85,13 +85,6 @@ describe('每轮会变的几段不进系统提示（11-10：缓存）', () => {
     buildNextSystemPrompt({
       face: 'home',
       bench: false,
-      request: {
-        domain: 'image',
-        workspaceKey: 'home',
-        snapshot: { prompt: '', availableModels: [] },
-        messages: [{ role: 'user', content: '在吗' }],
-        timeZone: 'Asia/Tokyo',
-      } as unknown as Parameters<typeof buildNextSystemPrompt>[0]['request'],
       persona: persona(world),
       rules: [],
       accountName: null,
@@ -103,13 +96,6 @@ describe('每轮会变的几段不进系统提示（11-10：缓存）', () => {
     const text = buildNextSystemPrompt({
       face: 'home',
       bench: false,
-      request: {
-        domain: 'image',
-        workspaceKey: 'home',
-        snapshot: { prompt: '', availableModels: [] },
-        messages: [{ role: 'user', content: '在吗' }],
-        timeZone: 'Asia/Tokyo',
-      } as unknown as Parameters<typeof buildNextSystemPrompt>[0]['request'],
       persona: {
         ...base,
         roleplay: { ...base.roleplay!, opening: '你来啦。' },
@@ -141,13 +127,6 @@ describe('「我的想法」（助手思考过程 C，11-11）', () => {
     buildNextSystemPrompt({
       face: bench ? 'image' : 'home',
       bench,
-      request: {
-        domain: 'image',
-        workspaceKey: 'home',
-        snapshot: { prompt: '', availableModels: [] },
-        messages: [{ role: 'user', content: '在吗' }],
-        timeZone: 'Asia/Tokyo',
-      } as unknown as Parameters<typeof buildNextSystemPrompt>[0]['request'],
       persona: (roleplay
         ? {
             name: null,
@@ -197,7 +176,7 @@ describe('有没有台 × 有没有角色（11-18：去掉「聊天 / 工作」�
     snapshot: { prompt: '', availableModels: [] },
     messages: [{ role: 'user', content: '把比例改成 16:9' }],
     timeZone: 'Asia/Tokyo',
-  } as unknown as Parameters<typeof buildNextSystemPrompt>[0]['request']
+  } as unknown as Parameters<typeof turnFactsSection>[0]['request']
   const denia = {
     name: null,
     characterCardId: 'card-7',
@@ -228,7 +207,6 @@ describe('有没有台 × 有没有角色（11-18：去掉「聊天 / 工作」�
     buildNextSystemPrompt({
       face: bench ? 'image' : 'home',
       bench,
-      request,
       persona,
       rules: [],
       accountName: null,
@@ -284,6 +262,38 @@ describe('有没有台 × 有没有角色（11-18：去掉「聊天 / 工作」�
     }
   })
 
+  it('⭐ 首页带小配方 + 角色（bench: true, chat: true）：保留首页画图规则，同时保持聊天人设、多气泡与故事向摘要', () => {
+    const { text } = buildNextSystemPrompt({
+      face: 'home',
+      bench: true,
+      chat: true,
+      persona: denia,
+      rules: [],
+      accountName: null,
+      language: 'chinese',
+    })
+    expect(text).toContain('THE PAGE: HOME')
+    expect(text).toContain('you are not here to keep the creator happy')
+    expect(text).toContain('one line is one message bubble')
+    const facts = turnFactsSection({
+      request,
+      persona: denia,
+      memories: [],
+      historySummary: {
+        through: 'fp-1',
+        turns: 4,
+        decisions: ['约好周末去图书馆'],
+        preferences: [],
+        openItems: [],
+        names: [],
+      },
+      bench: true,
+      chat: true,
+    })
+    expect(facts).toContain('What happened between you, and how you felt')
+    expect(facts).toContain('约好周末去图书馆')
+  })
+
   it('⭐ 四种拼法开头同一句（稳定前缀），只按「有没有台 / 有没有角色」换段；⛔ 再提「聊天 / 工作」开关', () => {
     const texts = [
       build(denia, true).text,
@@ -308,7 +318,7 @@ describe('今天 · 记忆 · 摘要跟着开场消息走（11-17：系统提示
     snapshot: { prompt: '', availableModels: [] },
     messages: [{ role: 'user', content: '在吗' }],
     timeZone: 'Asia/Tokyo',
-  } as unknown as Parameters<typeof buildNextSystemPrompt>[0]['request']
+  } as unknown as Parameters<typeof turnFactsSection>[0]['request']
   const persona = {
     name: null,
   } as unknown as Parameters<typeof buildNextSystemPrompt>[0]['persona']
@@ -331,7 +341,6 @@ describe('今天 · 记忆 · 摘要跟着开场消息走（11-17：系统提示
     const system = buildNextSystemPrompt({
       face: 'home',
       bench: false,
-      request,
       persona,
       rules: [],
       accountName: null,
@@ -346,7 +355,6 @@ describe('今天 · 记忆 · 摘要跟着开场消息走（11-17：系统提示
       const nextDay = buildNextSystemPrompt({
         face: 'home',
         bench: false,
-        request,
         persona,
         rules: [],
         accountName: null,
@@ -357,6 +365,92 @@ describe('今天 · 记忆 · 摘要跟着开场消息走（11-17：系统提示
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('⭐ L1 脏页隔离（方案 B 切片 1）：关系 / 学到的说法 / 日记 / 表情包 / 换模型都不改系统提示，全部落在 L3 turnFactsSection', () => {
+    const makePersona = (overrides: {
+      relationship: string
+      learnedPhrases: string[]
+      journal: string
+    }) =>
+      ({
+        name: null,
+        characterCardId: 'card-7',
+        roleplay: {
+          scenario: '图书馆',
+          opening: '',
+          userRole: '',
+          examples: [],
+          world: [],
+          journal: overrides.journal,
+        },
+        promptCharacter: {
+          name: 'Denia',
+          identity: '图书管理员',
+          behavior: '温和',
+          speech: '说话慢',
+          catchphrases: [],
+          backstory: '',
+          boundaries: '',
+          relationship: overrides.relationship,
+          learnedPhrases: overrides.learnedPhrases,
+        },
+      }) as unknown as Parameters<typeof buildNextSystemPrompt>[0]['persona']
+    const before = makePersona({
+      relationship: '刚认识',
+      learnedPhrases: ['摸鱼'],
+      journal: '今天第一次聊天。',
+    })
+    const after = makePersona({
+      relationship: '已经很熟了',
+      learnedPhrases: ['摸鱼', '绝了'],
+      journal: '今天一起画了雪景。',
+    })
+    const sysBefore = buildNextSystemPrompt({
+      face: 'image',
+      bench: true,
+      persona: before,
+      rules: [],
+      accountName: null,
+      language: 'chinese',
+    })
+    const sysAfter = buildNextSystemPrompt({
+      face: 'image',
+      bench: true,
+      persona: after,
+      rules: [],
+      accountName: null,
+      language: 'chinese',
+    })
+    expect(sysAfter.stable).toBe(sysBefore.stable)
+    expect(sysAfter.creator).toBe(sysBefore.creator)
+    expect(sysAfter.text).not.toContain('已经很熟了')
+    expect(sysAfter.text).not.toContain('「绝了」')
+    expect(sysAfter.text).not.toContain('今天一起画了雪景。')
+
+    const facts = turnFactsSection({
+      face: 'image',
+      request: {
+        ...request,
+        snapshot: {
+          prompt: '',
+          availableModels: [],
+          model: { id: 'nai-diffusion-4-5-full', label: 'NovelAI V4.5' },
+        },
+      } as unknown as Parameters<typeof turnFactsSection>[0]['request'],
+      persona: after,
+      memories,
+      historySummary: summary,
+      bench: true,
+      stickers: '\n\nYOUR STICKERS\n- [表情·abc123] — when: 开心',
+    })
+    expect(facts).toContain('已经很熟了')
+    expect(facts).toContain('「绝了」')
+    expect(facts).toContain('今天一起画了雪景。')
+    expect(facts).toContain('[表情·abc123]')
+    expect(facts).toContain(
+      'THE MODEL ON THE BENCH NOW — nai-diffusion-4-5-full',
+    )
   })
 
   it('开场那一段带今天、记忆、摘要；同样的输入逐字相同', () => {

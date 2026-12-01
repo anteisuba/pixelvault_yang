@@ -36,6 +36,8 @@ export interface NextTurnState {
   readonly modelPath: string
   /** 这一轮用的型号。接力时创作者换了型号，旧型号的思考与联网记录不交给新型号。 */
   readonly modelId?: string
+  /** 首跳定下的缓存键（接力各跳原样沿用，避免首轮建出会话 id 后键漂移导致前缀重算）。 */
+  readonly cacheKey?: string
   /** 开轮时附在消息里的图的名字（look 认名字用）。 */
   readonly attachedNames: readonly string[]
   readonly latestUserText: string

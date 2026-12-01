@@ -11,6 +11,7 @@ import {
   ASSISTANT_OPERATOR_LIMITS as LIMITS,
   ASSISTANT_ROUND_SUMMARY_LIMITS as ROUND_LIMITS,
 } from '@/constants/assistant-operator'
+import { resolveAssistantFastModelId } from '@/constants/assistant'
 import { ASSISTANT_REASONING_EFFORT_IDS } from '@/constants/assistant-persona'
 import { completeAssistantTextWithContextRetry } from '@/services/kernel/assistant-completion.service'
 import {
@@ -317,7 +318,9 @@ function scheduleRoundMemories(
   },
 ): void {
   const adapterType = run.route.adapterType
-  const modelId = run.modelId || undefined
+  const modelId = run.modelId
+    ? resolveAssistantFastModelId(adapterType, run.modelId)
+    : undefined
   const projectId = requestProjectId(run.request)
   const characterCardId = chatMemoryCardId(run.request, run.persona)
   const conversationId = run.request.conversationId

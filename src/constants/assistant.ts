@@ -203,6 +203,36 @@ export const ASSISTANT_AUTO_QUESTION_MODEL_IDS: Partial<
   [AI_ADAPTER_TYPES.OPENAI]: LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_LUNA,
 }
 
+/**
+ * 同一厂商内的快档模型（owner 2026-12-01 授权，方案 B）：供认知前哨 / 心情规划、历史摘要、
+ * 后台反思、学口头禅、轮末记记忆、口味提炼等轻量辅助调用使用。
+ * ⛔ 绝不跨厂商、不碰别家 key；自定义代理的非目录型号原样保留。
+ */
+export const ASSISTANT_FAST_TIER_MODEL_IDS: Record<AssistantProvider, string> =
+  {
+    [AI_ADAPTER_TYPES.OPENAI]: LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_LUNA,
+    [AI_ADAPTER_TYPES.GEMINI]: LLM_TEXT_MODEL_IDS.GEMINI_3_8_FLASH,
+    [AI_ADAPTER_TYPES.DEEPSEEK]: LLM_TEXT_MODEL_IDS.DEEPSEEK_FLASH,
+    [AI_ADAPTER_TYPES.ANTHROPIC]: LLM_TEXT_MODEL_IDS.CLAUDE_HAIKU_5_5,
+    [AI_ADAPTER_TYPES.XAI]: LLM_TEXT_MODEL_IDS.XAI_GROK_4_7,
+  }
+
+const KNOWN_LLM_TEXT_MODEL_IDS: ReadonlySet<string> = new Set(
+  Object.values(LLM_TEXT_MODEL_IDS),
+)
+
+/**
+ * 在用户所选同一厂商内挑快档：目录内型号换成该厂商快档，自定义型号或未列出的厂商原样返回。
+ */
+export function resolveAssistantFastModelId(
+  adapterType: AI_ADAPTER_TYPES,
+  modelId: string,
+): string {
+  if (!isAssistantProvider(adapterType)) return modelId
+  if (!KNOWN_LLM_TEXT_MODEL_IDS.has(modelId)) return modelId
+  return ASSISTANT_FAST_TIER_MODEL_IDS[adapterType]
+}
+
 export function isAssistantProvider(
   adapterType: AI_ADAPTER_TYPES,
 ): adapterType is AssistantProvider {

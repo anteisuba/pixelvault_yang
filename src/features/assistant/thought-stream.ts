@@ -1,4 +1,3 @@
-import { CHAT_MOOD } from '@/constants/chat-voice'
 import type { PromptAssistantResponseLanguage } from '@/types'
 import type { ChatPlan } from '@/types/chat-mood'
 
@@ -76,10 +75,9 @@ export function createReasoningLines(
 }
 
 /**
- * 聊天档的「我的想法」（助手思考过程 C）：直接用回复之前想的那一步（`ChatPlan`：心情、强度、为什么、
- * 怎么接、回几句），⛔ 再让主模型另写 —— 🔬 11-11 实跑：角色卡那套「只写要发出去的话」压着，
- * 主模型多半不写；而那一步本来就是「情况 → 决定」（owner 图一那条记录）。
- * 强度照实际刻度写（0–`maxIntensity`）。
+ * 聊天档的「我的想法」（助手思考过程 C）：直接用回复之前想的那一步（`ChatPlan`），
+ * ⛔ 不展示原始心情标签与数值刻度（owner「心情不能让用户看见」），只保留自然的内心判断
+ * （为什么 + 准备怎么接 / 只回几个字）。
  */
 export function chatPlanThoughts(
   plan: ChatPlan,
@@ -89,7 +87,6 @@ export function chatPlanThoughts(
   const brief = plan.reply === 'brief'
   const lines = [
     plan.why ? text.why(plan.why) : null,
-    text.feel(plan.mood, plan.intensity, CHAT_MOOD.maxIntensity),
     plan.stance ? text.stance(plan.stance, brief) : brief ? text.brief : null,
   ]
   return lines.filter((line): line is string => Boolean(line))
@@ -103,33 +100,24 @@ const CHAT_PLAN_THOUGHTS: Record<
   PromptAssistantResponseLanguage,
   {
     why(why: string): string
-    feel(mood: string, intensity: number, max: number): string
     stance(stance: string, brief: boolean): string
     brief: string
   }
 > = {
   chinese: {
     why: (why) => ended(why, '。'),
-    feel: (mood, n, max) =>
-      n > 0 ? `我现在**${mood}（${n}/${max}）**。` : `我现在挺${mood}。`,
-    stance: (stance, brief) =>
-      `所以**${stance}**${brief ? '，只回几个字' : ''}。`,
+    stance: (stance, brief) => `**${stance}**${brief ? '，只回几个字' : ''}。`,
     brief: '不太想多说，**只回几个字**。',
   },
   japanese: {
     why: (why) => ended(why, '。'),
-    feel: (mood, n, max) =>
-      n > 0 ? `今の気分は**${mood}（${n}/${max}）**。` : `今は${mood}。`,
-    stance: (stance, brief) =>
-      `だから**${stance}**${brief ? '、短く返す' : ''}。`,
+    stance: (stance, brief) => `**${stance}**${brief ? '、短く返す' : ''}。`,
     brief: 'あまり話す気分じゃない、**短く返す**。',
   },
   english: {
     why: (why) => ended(why, '.'),
-    feel: (mood, n, max) =>
-      n > 0 ? `I feel **${mood} (${n}/${max})**.` : `I feel ${mood}.`,
     stance: (stance, brief) =>
-      `So **${stance}**${brief ? ', just a few words' : ''}.`,
+      `**${stance}**${brief ? ', just a few words' : ''}.`,
     brief: 'Not in the mood to say much: **just a few words**.',
   },
 }

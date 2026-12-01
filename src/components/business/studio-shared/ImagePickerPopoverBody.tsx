@@ -85,127 +85,134 @@ export function ImagePickerPopoverBody({
   return (
     <div
       tabIndex={0}
-      aria-disabled={Boolean(disabledReason)}
       onPaste={handlePaste}
       onClick={(event) => event.stopPropagation()}
       className={cn('space-y-3 focus:outline-none', className)}
     >
       {headerSlot}
 
-      {disabledReason ? (
-        <p role="status" className="text-xs text-muted-foreground">
-          {disabledReason}
-        </p>
-      ) : null}
-
-      <button
-        type="button"
-        disabled={Boolean(disabledReason)}
-        onClick={onPickFile}
-        onDragOver={(event) => {
-          if (disabledReason) return
-          if (!event.dataTransfer.types.includes('Files')) return
-          event.preventDefault()
-          setIsDragOver(true)
-        }}
-        onDragLeave={() => setIsDragOver(false)}
-        onDrop={(event) => {
-          if (disabledReason) return
-          event.preventDefault()
-          setIsDragOver(false)
-          const file = getImageFileFromDataTransfer(event.dataTransfer)
-          if (file) onDropFile(file)
-        }}
-        className={cn(
-          'flex min-h-16 w-full flex-col items-center justify-center gap-1 rounded-12 border border-dashed border-border px-3 py-3 text-2xs text-muted-foreground transition-colors hover:tint-hover hover:text-foreground',
-          isDragOver &&
-            'border-2 border-foreground bg-muted font-semibold text-foreground',
-        )}
+      <div
+        aria-disabled={Boolean(disabledReason) || undefined}
+        className="space-y-3"
       >
-        <UploadCloud className="size-4" />
-        {dropHint}
-      </button>
-
-      <div className="space-y-1.5">
-        <p className="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">
-          {recentLabel}
-        </p>
-        {assets === null ? (
-          /* 加载中 = 与真格子同形的灰块（11-19 真机走查：这一段空着约 3 秒，像坏了）。
-             格数 = 要取的张数，到了原位换成真图，⛔ 布局跳。 */
-          <div
-            aria-busy
-            data-testid="image-picker-recent-skeleton"
-            className="grid grid-cols-4 gap-1.5"
-          >
-            {Array.from({ length: STUDIO_ASSISTANT_RECENT_ASSETS }, (_, i) => (
-              <Skeleton key={i} className="aspect-square rounded-lg" />
-            ))}
-          </div>
-        ) : assets.length === 0 ? (
-          <p className="py-3 text-center text-xs text-muted-foreground">
-            {recentEmptyLabel}
+        {disabledReason ? (
+          <p role="status" className="text-xs text-muted-foreground">
+            {disabledReason}
           </p>
-        ) : (
-          <div className="grid grid-cols-4 gap-1.5">
-            {assets.map((generation) => {
-              /**
-               * ⭐ 用户判过「已否」的那几张**看得出来**（切片 Y）：降灰 + 一个叉。
-               * ⛔ 不禁用、也不从格子里摘掉 —— 它照旧能当普通参考图，被拒的只有
-               * 首帧 / 尾帧两个角色（见 `StudioVideoAssetRail`）。
-               */
-              const blocked =
-                reviewStates[generation.id] ===
-                GENERATION_REVIEW_STATE_IDS.blocked
-              return (
-                <button
-                  key={generation.id}
-                  type="button"
-                  data-blocked={blocked}
-                  disabled={Boolean(disabledReason)}
-                  onClick={() => onPickAsset(generation)}
-                  className="group relative aspect-square overflow-hidden rounded-lg border border-border/60 bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-                >
-                  <img
-                    src={generation.url}
-                    alt=""
-                    loading="lazy"
-                    className={cn(
-                      'size-full object-cover transition-transform duration-200 group-hover:scale-105',
-                      blocked && 'opacity-45 grayscale',
-                    )}
-                  />
-                  {blocked ? (
-                    <span
-                      aria-hidden
-                      className="pointer-events-none absolute inset-0 grid place-items-center"
-                    >
-                      {/* 🔬 contrast-check（2026-09-07）：`status-risk` 对卡背
-                       **6.54 / 5.55**（浅 / 深）——信息性图形 3:1，两档都过。 */}
-                      <X
-                        className="size-5 text-status-risk"
-                        strokeWidth={1.5}
-                      />
-                    </span>
-                  ) : null}
-                </button>
-              )
-            })}
-          </div>
-        )}
-      </div>
+        ) : null}
 
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        onClick={onOpenLibrary}
-        disabled={Boolean(disabledReason)}
-        className="h-8 w-full gap-1.5 rounded-lg text-xs"
-      >
-        <Library className="size-3.5" />
-        {openLibraryLabel}
-      </Button>
+        <button
+          type="button"
+          disabled={Boolean(disabledReason)}
+          onClick={onPickFile}
+          onDragOver={(event) => {
+            if (disabledReason) return
+            if (!event.dataTransfer.types.includes('Files')) return
+            event.preventDefault()
+            setIsDragOver(true)
+          }}
+          onDragLeave={() => setIsDragOver(false)}
+          onDrop={(event) => {
+            if (disabledReason) return
+            event.preventDefault()
+            setIsDragOver(false)
+            const file = getImageFileFromDataTransfer(event.dataTransfer)
+            if (file) onDropFile(file)
+          }}
+          className={cn(
+            'flex min-h-16 w-full flex-col items-center justify-center gap-1 rounded-12 border border-dashed border-border px-3 py-3 text-2xs text-muted-foreground transition-colors hover:tint-hover hover:text-foreground',
+            isDragOver &&
+              'border-2 border-foreground bg-muted font-semibold text-foreground',
+          )}
+        >
+          <UploadCloud className="size-4" />
+          {dropHint}
+        </button>
+
+        <div className="space-y-1.5">
+          <p className="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">
+            {recentLabel}
+          </p>
+          {assets === null ? (
+            /* 加载中 = 与真格子同形的灰块（11-19 真机走查：这一段空着约 3 秒，像坏了）。
+               格数 = 要取的张数，到了原位换成真图，⛔ 布局跳。 */
+            <div
+              aria-busy
+              data-testid="image-picker-recent-skeleton"
+              className="grid grid-cols-4 gap-1.5"
+            >
+              {Array.from(
+                { length: STUDIO_ASSISTANT_RECENT_ASSETS },
+                (_, i) => (
+                  <Skeleton key={i} className="aspect-square rounded-lg" />
+                ),
+              )}
+            </div>
+          ) : assets.length === 0 ? (
+            <p className="py-3 text-center text-xs text-muted-foreground">
+              {recentEmptyLabel}
+            </p>
+          ) : (
+            <div className="grid grid-cols-4 gap-1.5">
+              {assets.map((generation) => {
+                /**
+                 * ⭐ 用户判过「已否」的那几张**看得出来**（切片 Y）：降灰 + 一个叉。
+                 * ⛔ 不禁用、也不从格子里摘掉 —— 它照旧能当普通参考图，被拒的只有
+                 * 首帧 / 尾帧两个角色（见 `StudioVideoAssetRail`）。
+                 */
+                const blocked =
+                  reviewStates[generation.id] ===
+                  GENERATION_REVIEW_STATE_IDS.blocked
+                return (
+                  <button
+                    key={generation.id}
+                    type="button"
+                    data-blocked={blocked}
+                    disabled={Boolean(disabledReason)}
+                    onClick={() => onPickAsset(generation)}
+                    className="group relative aspect-square overflow-hidden rounded-lg border border-border/60 bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                  >
+                    <img
+                      src={generation.url}
+                      alt=""
+                      loading="lazy"
+                      className={cn(
+                        'size-full object-cover transition-transform duration-200 group-hover:scale-105',
+                        blocked && 'opacity-45 grayscale',
+                      )}
+                    />
+                    {blocked ? (
+                      <span
+                        aria-hidden
+                        className="pointer-events-none absolute inset-0 grid place-items-center"
+                      >
+                        {/* 🔬 contrast-check（2026-09-07）：`status-risk` 对卡背
+                         **6.54 / 5.55**（浅 / 深）——信息性图形 3:1，两档都过。 */}
+                        <X
+                          className="size-5 text-status-risk"
+                          strokeWidth={1.5}
+                        />
+                      </span>
+                    ) : null}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </div>
+
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={onOpenLibrary}
+          disabled={Boolean(disabledReason)}
+          className="h-8 w-full gap-1.5 rounded-lg text-xs"
+        >
+          <Library className="size-3.5" />
+          {openLibraryLabel}
+        </Button>
+      </div>
 
       {footerSlot}
     </div>

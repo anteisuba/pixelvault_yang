@@ -35,6 +35,32 @@ describe('ImagePickerPopoverBody', () => {
     expect(screen.getByRole('button', { name: 'Open library' })).toBeDisabled()
     expect(await screen.findByText('Empty')).toBeVisible()
   })
+
+  it('keeps headerSlot controls enabled (not inside aria-disabled) when add limit is reached', async () => {
+    render(
+      <ImagePickerPopoverBody
+        dropHint="Upload image"
+        recentLabel="Recent"
+        recentEmptyLabel="Empty"
+        openLibraryLabel="Open library"
+        disabledReason="The reference image limit is full"
+        headerSlot={<button type="button">Center crop</button>}
+        onPickFile={vi.fn()}
+        onDropFile={vi.fn()}
+        onPickAsset={vi.fn()}
+        onOpenLibrary={vi.fn()}
+      />,
+    )
+
+    const headerButton = screen.getByRole('button', { name: 'Center crop' })
+    expect(headerButton.closest('[aria-disabled="true"]')).toBeNull()
+    expect(
+      screen
+        .getByRole('button', { name: 'Upload image' })
+        .closest('[aria-disabled="true"]'),
+    ).not.toBeNull()
+    expect(await screen.findByText('Empty')).toBeVisible()
+  })
   it('最近素材还在取时画同形灰块，到了就换掉', async () => {
     render(
       <ImagePickerPopoverBody

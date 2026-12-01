@@ -55,35 +55,32 @@ describe('原生思考摘要 → 「我的想法」里的一句一句', () => {
   })
 })
 
-describe('没台、和角色聊的那一轮的「我的想法」= 回复前想的那一步', () => {
-  it('为什么 · 心情与强度（实际刻度）· 怎么接；决定加深', () => {
-    expect(
-      chatPlanThoughts(
-        {
-          mood: '有点担心',
-          intensity: 2,
-          why: '他今天第三次提钱的事了',
-          stance: '先接住情绪，不说教',
-          reply: 'full',
-        },
-        'chinese',
-      ),
-    ).toEqual([
+describe('没台、和角色聊的那一轮的「我的想法」= 回复前想的那一步（隐藏原始心情与数值刻度）', () => {
+  it('只留原因与准备怎么接；⛔ 泄露原始心情词或 2/3 数值', () => {
+    const lines = chatPlanThoughts(
+      {
+        mood: '有点担心',
+        intensity: 2,
+        why: '他今天第三次提钱的事了',
+        stance: '先接住情绪，不说教',
+        reply: 'full',
+      },
+      'chinese',
+    )
+    expect(lines).toEqual([
       '他今天第三次提钱的事了。',
-      '我现在**有点担心（2/3）**。',
-      '所以**先接住情绪，不说教**。',
+      '**先接住情绪，不说教**。',
     ])
+    expect(lines.join('\n')).not.toContain('有点担心')
+    expect(lines.join('\n')).not.toContain('2/3')
   })
 
-  it('平静、没写为什么、只回几个字', () => {
+  it('平静、没写为什么、只回几个字：不露心情，只留简短回复意图', () => {
     expect(
       chatPlanThoughts(
         { mood: 'calm', intensity: 0, why: '', stance: '', reply: 'brief' },
         'english',
       ),
-    ).toEqual([
-      'I feel calm.',
-      'Not in the mood to say much: **just a few words**.',
-    ])
+    ).toEqual(['Not in the mood to say much: **just a few words**.'])
   })
 })

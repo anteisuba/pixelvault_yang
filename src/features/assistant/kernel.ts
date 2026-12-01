@@ -12,6 +12,10 @@ import {
 } from 'ai'
 
 import {
+  assistantAdapterSupportsImage,
+  resolveAssistantFastModelId,
+} from '@/constants/assistant'
+import {
   ASSISTANT_OPERATOR_CANVAS_LIMITS,
   ASSISTANT_OPERATOR_EVENTS,
   ASSISTANT_OPERATOR_INTERNAL_ERROR_CODE,
@@ -773,21 +777,21 @@ async function* runNextTurn(
    * 首页带着一份小配方（第 9g 步）：对话里直接出图。台上那一套（改法、确认卡、出图那一枪）照图片台走，
    * 会话仍记在首页（`workspaceKey` 不变）；系统提示那一段按首页写。
    */
-  const homeDraft =
-    initialRequest.domain === ASSISTANT_PROTOCOL_DOMAIN_IDS.home &&
-    isHomeDraftSnapshot(initialRequest.snapshot)
+  const isHome = initialRequest.domain === ASSISTANT_PROTOCOL_DOMAIN_IDS.home
+  const homeDraft = isHome && isHomeDraftSnapshot(initialRequest.snapshot)
   /**
    * ⭐ 这一轮能做什么只有一条规则（owner 11-18 去掉「聊天 / 工作」手动切换）：有可操作的台（图片 / 标签 /
    *   视频 / LoRA 台、画布、角色页、首页带小配方）= 那台允许的全部工具；没有台 = 除了改表单和出图（没有台可改）
    *   都照旧，要台就自己开台、到了接着做（`benchlessRefusal`；首页带小配方照图片台跑，所以工具那一头「脸是首页」
    *   就是没台）。选没选角色都一样 —— 角色只管口吻与设定段。
    *   ⚠ 请求里的 `chatMode` 已废弃，一律不读。
-   * 人设与有没有台无关：选了角色、卡上写了设定，她就是她（有台时角色人设由 `playSettingsCharacter` 读）。
+   * ⭐ 「有没有台可操作」（`onBench`）与「是不是在首页和角色聊天」（`isHome`）分开：首页默认挂着小配方
+   *   （`HomeDraftBench`）方便随时在对话里出图，但不该短路首页的角色聊天栈（心情、多气泡、见闻、故事摘要、
+   *   角色记忆读写）。人设在工作台上照旧由 `playSettingsCharacter` 读。
    */
-  const onBench =
-    homeDraft || initialRequest.domain !== ASSISTANT_PROTOCOL_DOMAIN_IDS.home
+  const onBench = homeDraft || !isHome
   const homeChatCharacterId =
-    !onBench && !initialRequest.chatCharacterId
+    isHome && !initialRequest.chatCharacterId
       ? await homeChatCharacter(clerkId)
       : null
   const request: AssistantOperatorRequest = {
@@ -805,17 +809,17 @@ async function* runNextTurn(
   const prepared = await prepareOperatorTurn(clerkId, request, signal, {
     skipPriorRounds: true,
     homeDraft,
-    playSettingsCharacter: onBench,
+    playSettingsCharacter: !isHome,
     ...(routeModel ? { routeModel } : {}),
   })
   const { user, persona, rules, route, run, modelId } = prepared
   /** 她是哪位角色（有没有台都一样）：卡、世界书、表情包、每轮末尾那句提醒、她那份记忆都跟着。 */
   const character = playedCharacterOf(persona)
   /**
-   * 没台、又用着角色 = 和她聊的那一轮：回之前先想一步（`planChatTurn`）、想起见闻与话题小结、一行一个气泡、
-   * 故事向摘要、记忆默认记在她身上。有台的那一轮 ⛔ 这些（每改一次比例多等一次模型）。
+   * 首页（没进具体工作台）、又用着角色 = 和她聊的那一轮：回之前先想一步（`planChatTurn`）、想起见闻与话题小结、
+   * 一行一个气泡、故事向摘要、记忆默认记在她身上。进具体工作台的那一轮 ⛔ 这些（每改一次比例多等一次模型）。
    */
-  const chat = onBench ? null : character
+  const chat = isHome ? character : null
   /**
    * 她说的那几段带记号（②c-2）：在聊天 = 界面拆成一行一个气泡；用着角色 = 🔊 开着时念出来
    * （聊天整段念、开着台只念首尾段）。
@@ -825,7 +829,9 @@ async function* runNextTurn(
     ...(persona.characterCardId ? { spoken: true as const } : {}),
   }
   const face = benchFaceOf(request.domain)
-  const resolved = modelId ? resolveNextModel(route, modelId) : null
+  const resolved = modelId
+    ? resolveNextModel(route, modelId, { extendedCache: Boolean(chat) })
+    : null
   // 板子画不出来（LoRA 台没带 LoRA 那一块、角色页没带角色、画布没带画面）：各台宿主都会带，缺了是请求坏了。
   const benchReady =
     face === ASSISTANT_V3_FACE_IDS.lora
@@ -855,6 +861,9 @@ async function* runNextTurn(
   run.mainModelLooks = true
   run.nextKernel = true
   const language = resolveResponseLanguage(request, persona)
+  /** 同厂商快档（owner 2026-12-01 授权）：用于聊天前哨 / 摘要 / 反思 / 学说法 / 口味提炼，⛔ 跨厂商。 */
+  const fastModelId = resolveAssistantFastModelId(route.adapterType, modelId)
+  const promptFace = homeDraft ? ASSISTANT_V3_FACE_IDS.home : face
 
   const token = relayTokenOf(request)
   /**
@@ -873,7 +882,8 @@ async function* runNextTurn(
           name: persona.name ?? promptCharacter.name,
           character: promptCharacter,
           messages: request.messages,
-          assistant: { route, modelId },
+          assistant: { route, modelId: fastModelId },
+          cacheKey: operatorCacheKey(run, 'chatMood'),
           signal,
           save: request.incognito !== true,
         }).finally(() => {
@@ -971,13 +981,13 @@ async function* runNextTurn(
       userId: user.id,
       cardId: character.id,
       messages: request.messages,
-      assistant: { route, modelId },
+      assistant: { route, modelId: fastModelId },
     })
     reflectAfterTurn({
       userId: user.id,
       cardId: character.id,
       messages: request.messages,
-      assistant: { route, modelId },
+      assistant: { route, modelId: fastModelId },
       conversationId: request.conversationId,
     })
   }
@@ -1000,8 +1010,18 @@ async function* runNextTurn(
         line: line.slice(0, ASSISTANT_OPERATOR_THOUGHT_LIMITS.maxLineChars),
       }
   // 口味提炼（第 2 批）：攒够了新的「留下 / 否掉」才真的跑；隐身、不让记都不跑。
-  if (!saved && request.incognito !== true && persona.memoryCapture)
-    distillTasteAfterTurn({ userId: user.id, assistant: { route, modelId } })
+  if (!saved && request.incognito !== true && persona.memoryCapture) {
+    const tasteModelId = assistantAdapterSupportsImage(
+      route.adapterType,
+      fastModelId,
+    )
+      ? fastModelId
+      : modelId
+    distillTasteAfterTurn({
+      userId: user.id,
+      assistant: { route, modelId: tasteModelId },
+    })
+  }
   const mentioned = (request.mentionedAssets ?? []).slice(
     0,
     ASSISTANT_V3_LIMITS.maxLookCards,
@@ -1044,7 +1064,7 @@ async function* runNextTurn(
       plan: historyPlan,
       turns,
       route,
-      modelId,
+      modelId: fastModelId,
       domain: request.domain,
       cacheKey: operatorCacheKey(run, 'historySummary'),
       ...(chat ? { kind: 'story' as const } : {}),
@@ -1113,11 +1133,14 @@ async function* runNextTurn(
      */
     const turnContext = [
       turnFactsSection({
+        face: promptFace,
         request,
         persona,
         memories,
         historySummary: historyPlan.summary,
         bench: onBench,
+        chat: Boolean(chat),
+        stickers: stickers?.section ?? '',
       }),
       renderAssistantLastTime(lastTime),
       renderFindingsRecall(findings) + renderOutingDigestsRecall(digests),
@@ -1257,15 +1280,14 @@ async function* runNextTurn(
     assistantV3HistoryMessages(turns, historyPlan.start),
   )
   const system = buildNextSystemPrompt({
-    face: homeDraft ? ASSISTANT_V3_FACE_IDS.home : face,
+    face: promptFace,
     bench: onBench,
-    request,
+    chat: Boolean(chat),
     persona,
     rules,
     accountName: user.displayName ?? user.username ?? null,
     language,
     skillsNote: skillsSettingsNote(skills),
-    stickers: stickers?.section ?? '',
   })
   recording.turn = {
     userId: user.id,
@@ -1279,7 +1301,7 @@ async function* runNextTurn(
     systemPrompt: system.text,
     promptVersion: ASSISTANT_NEXT_PROMPT_VERSION,
   }
-  const cacheKey = operatorCacheKey(run, 'next')
+  const cacheKey = saved?.cacheKey ?? operatorCacheKey(run, 'next')
   const loadBytes = async (url: string) => {
     const picture = await loadPicture(context.pictures, url, signal)
     if (!picture) return null
@@ -1296,6 +1318,7 @@ async function* runNextTurn(
       transcript,
       modelPath: model.path,
       modelId,
+      cacheKey,
       attachedNames,
       latestUserText,
       stepSeq: run.stepSeq,

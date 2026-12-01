@@ -58,6 +58,7 @@ import {
   resetFakeModels,
   scriptedModel,
   textTurn,
+  toolTurn,
 } from '@/test/assistant-bench/fake-model'
 import {
   collect,
@@ -249,6 +250,7 @@ describe('记忆与之前几轮（第 6 步）', () => {
       ),
     ).toBe(true)
     const prompt = sentPrompt()
+    expect(prompt).toContain('CREATOR SAID: 你好呀')
     expect(prompt).toContain('you are them, talking the way they really talk')
     expect(prompt).not.toContain('STAY IN CHARACTER')
     // 11-18：一个稳定前缀，按「有没有台」换段（⛔ 再有一整份聊天专用的系统提示）。
@@ -319,11 +321,7 @@ describe('记忆与之前几轮（第 6 步）', () => {
 
     expect(
       events.flatMap((event) => (event.type === 'thought' ? [event.line] : [])),
-    ).toEqual([
-      '他突然跑来打招呼.',
-      'I feel **别扭 (2/3)**.',
-      'So **嘴上嫌弃**.',
-    ])
+    ).toEqual(['他突然跑来打招呼.', '**嘴上嫌弃**.'])
     const line = (message: string) =>
       logged.find(([text]) => text === message)?.[1] as
         | Record<string, unknown>
@@ -408,6 +406,77 @@ describe('记忆与之前几轮（第 6 步）', () => {
       ),
     ).toBe(false)
     expect(events.at(-1)).toMatchObject({ type: 'done' })
+  })
+
+  it('首页挂着小配方 + 选着角色：不短路聊天栈（心情、多气泡、故事向、角色记忆照跑，同时保留首页画图能力）', async () => {
+    const card = await malfoyCard()
+    await db.assistantPersona.create({
+      data: { userId: user.id, characterCardId: card.id },
+    })
+    await memory('他怕冷', card.id)
+    sideModel.chatPlan = {
+      mood: '别扭',
+      intensity: 2,
+      why: '他半夜才冒泡',
+      stance: '嘴硬关心',
+      reply: 'full',
+    }
+    fakeModels.main = scriptedModel([
+      toolTurn({
+        id: 'f1',
+        name: 'find',
+        input: { query: '怕冷', kinds: ['memories'] },
+      }),
+      toolTurn({
+        id: 'e1',
+        name: 'edit',
+        input: { changes: [{ op: 'remember', text: '他最近迷上热可可' }] },
+      }),
+      textTurn('怎么这么晚还没睡。\n去喝点热的。'),
+    ])
+    const events = await run(
+      imageRequest('刚忙完好冷啊', {
+        domain: 'home',
+        workspaceKey: 'home',
+      }),
+    )
+    // 1) 心情规划正常跑；「我的想法」不泄露原始心情词或数值刻度，只留原因与立场
+    expect(
+      sideModel.calls.filter((call) => call.purpose === 'character-chat-mood'),
+    ).toHaveLength(1)
+    const thoughtLines = events.flatMap((event) =>
+      event.type === 'thought' ? [event.line] : [],
+    )
+    expect(thoughtLines.some((line) => line.includes('嘴硬关心'))).toBe(true)
+    expect(thoughtLines.join('\n')).not.toContain('别扭')
+    expect(thoughtLines.join('\n')).not.toContain('2/3')
+    // 2) 回复事件带 chat + spoken（前端拆成多气泡 + 语音念读）
+    const said = events.filter(
+      (event) => event.type === 'message' || event.type === 'message_delta',
+    )
+    expect(said.length).toBeGreaterThan(0)
+    expect(
+      said.every(
+        (event) =>
+          'chat' in event && event.chat && 'spoken' in event && event.spoken,
+      ),
+    ).toBe(true)
+    // 3) 系统提示同时保有首页画图说明与聊天人设/多气泡规矩 + 用户原话
+    const firstPrompt = promptOf(fakeModels.main.doStreamCalls[0]!)
+    expect(firstPrompt).toContain('THE PAGE: HOME')
+    expect(firstPrompt).toContain('THE DRAFT — what is in it right now.')
+    expect(firstPrompt).toContain('you are not here to keep the creator happy')
+    expect(firstPrompt).toContain('one line is one message bubble')
+    expect(firstPrompt).toContain('Right now you feel 别扭')
+    expect(firstPrompt).toContain('CREATOR SAID: 刚忙完好冷啊')
+    // 4) find memories 搜得到她自己的角色记忆
+    const afterFind = promptOf(fakeModels.main.doStreamCalls[1]!)
+    expect(afterFind).toContain('他怕冷')
+    // 5) remember 默认记在她自己身上，而不是落成全局
+    const saved = await db.assistantMemory.findFirst({
+      where: { userId: user.id, text: '他最近迷上热可可' },
+    })
+    expect(saved?.characterCardId).toBe(card.id)
   })
 
   it('「/」点名的技能：全文进这一轮的消息；关掉的内置在设置那段点名', async () => {

@@ -22,6 +22,36 @@ const V_PREDICTION_ZSNR = true
 // Rectified-Flow SDXL 作者给的 shift 区间 3–8（ChenkinNoob-XL RF / AstolfoRF 都推荐 3）。
 const FLOW_SHIFT = 3
 
+export type RunnerReferenceFit = 'preserve' | 'crop'
+export type RunnerHiresMode = 'latent' | 'pixel'
+
+export interface RunnerWorkflowHires {
+  width: number
+  height: number
+  denoise: number
+  steps?: number
+  cfg?: number
+  mode?: RunnerHiresMode
+}
+
+export interface RunnerWorkflowFaceDetailer {
+  denoise: number
+  steps?: number
+  cfg?: number
+  guideSize?: number
+  maxFaces?: number
+  mode?: 'auto' | 'anime' | 'photo'
+  animeModel: string
+  photoModel: string
+}
+
+export function computeTargetMegapixels(width: number, height: number): number {
+  return Math.max(
+    0.25,
+    Math.min(4.0, Math.round(((width * height) / 1_000_000) * 100) / 100),
+  )
+}
+
 export interface RunnerWorkflowLora {
   /** Exact filename on the Volume (`models/loras/<filename>`). */
   filename: string
@@ -50,24 +80,26 @@ export interface RunnerWorkflowInput {
   /**
    * img2img: exact filename of a reference image uploaded alongside the
    * workflow (runner `input.images[].name`). When set, the graph swaps
-   * EmptyLatentImage for LoadImage → ImageScale → VAEEncode, and the sampler
+   * EmptyLatentImage for LoadImage → scale → VAEEncode, and the sampler
    * denoises from that latent instead of pure noise.
    */
   referenceImageName?: string
+  /**
+   * How img2img scales the reference image:
+   * - 'preserve' (default): ImageScaleToTotalPixels preserves native aspect ratio with zero cropping.
+   * - 'crop': ImageScale center-crops to exact width × height.
+   */
+  referenceFit?: RunnerReferenceFit
   /**
    * KSampler denoise (0.01–1.0). 1.0 = full txt2img (the default and the only
    * value used without a reference image). For img2img pass the
    * reference-strength-mapped value (lower = keep more of the reference).
    */
   denoise?: number
-  /** Optional Latent second sampling, before VAE decode. */
-  hires?: {
-    width: number
-    height: number
-    denoise: number
-    steps?: number
-    cfg?: number
-  }
+  /** Optional second-pass hires refinement (latent bilinear or pixel-space lanczos). */
+  hires?: RunnerWorkflowHires
+  /** Optional post-decode MIT ONNX face detection + local crop inpaint pass. */
+  faceDetailer?: RunnerWorkflowFaceDetailer
   /** Optional post-decode super-resolution model in models/upscale_models/. */
   upscalerModelFilename?: string
   /** 底模不是 eps 训练时，在 LoRA 链之后、采样器之前声明采样方式。缺省 = eps。 */
@@ -183,16 +215,27 @@ export function buildComfyWorkflow(input: RunnerWorkflowInput): ComfyWorkflow {
       class_type: 'LoadImage',
       inputs: { image: input.referenceImageName, upload: 'image' },
     }
-    workflow[NODE_ID.imageScale] = {
-      class_type: 'ImageScale',
-      inputs: {
-        image: [NODE_ID.loadImage, 0],
-        upscale_method: 'lanczos',
-        width: input.width,
-        height: input.height,
-        crop: 'center',
-      },
-    }
+    workflow[NODE_ID.imageScale] =
+      input.referenceFit === 'crop'
+        ? {
+            class_type: 'ImageScale',
+            inputs: {
+              image: [NODE_ID.loadImage, 0],
+              upscale_method: 'lanczos',
+              width: input.width,
+              height: input.height,
+              crop: 'center',
+            },
+          }
+        : {
+            class_type: 'ImageScaleToTotalPixels',
+            inputs: {
+              image: [NODE_ID.loadImage, 0],
+              upscale_method: 'lanczos',
+              megapixels: computeTargetMegapixels(input.width, input.height),
+              resolution_steps: 8,
+            },
+          }
     workflow[NODE_ID.vaeEncode] = {
       class_type: 'VAEEncode',
       inputs: {
@@ -231,40 +274,125 @@ export function buildComfyWorkflow(input: RunnerWorkflowInput): ComfyWorkflow {
     },
   }
 
-  let decodedLatent: [string, number] = [NODE_ID.sampler, 0]
-  if (input.hires) {
-    workflow['hires-latent'] = {
-      class_type: 'LatentUpscale',
+  let outputImageSource: [string, number]
+  if (input.hires && input.hires.mode === 'pixel') {
+    workflow[NODE_ID.vaeDecode] = {
+      class_type: 'VAEDecode',
       inputs: {
-        samples: decodedLatent,
-        upscale_method: 'bilinear',
-        width: input.hires.width,
-        height: input.hires.height,
-        crop: 'disabled',
+        samples: [NODE_ID.sampler, 0],
+        vae: [NODE_ID.checkpoint, 2],
+      },
+    }
+    const preserveRefAspect =
+      Boolean(input.referenceImageName) && input.referenceFit !== 'crop'
+    workflow['hires-scale'] = preserveRefAspect
+      ? {
+          class_type: 'ImageScaleToTotalPixels',
+          inputs: {
+            image: [NODE_ID.vaeDecode, 0],
+            upscale_method: 'lanczos',
+            megapixels: computeTargetMegapixels(
+              input.hires.width,
+              input.hires.height,
+            ),
+            resolution_steps: 8,
+          },
+        }
+      : {
+          class_type: 'ImageScale',
+          inputs: {
+            image: [NODE_ID.vaeDecode, 0],
+            upscale_method: 'lanczos',
+            width: input.hires.width,
+            height: input.hires.height,
+            crop: 'disabled',
+          },
+        }
+    workflow['hires-vae-encode'] = {
+      class_type: 'VAEEncode',
+      inputs: {
+        pixels: ['hires-scale', 0],
+        vae: [NODE_ID.checkpoint, 2],
       },
     }
     workflow['hires-sampler'] = {
       class_type: 'KSampler',
       inputs: {
         ...workflow[NODE_ID.sampler]!.inputs,
-        latent_image: ['hires-latent', 0],
+        latent_image: ['hires-vae-encode', 0],
         steps: input.hires.steps ?? input.steps,
         cfg: input.hires.cfg ?? input.cfg,
         denoise: input.hires.denoise,
       },
     }
-    decodedLatent = ['hires-sampler', 0]
+    workflow['hires-vae-decode'] = {
+      class_type: 'VAEDecode',
+      inputs: {
+        samples: ['hires-sampler', 0],
+        vae: [NODE_ID.checkpoint, 2],
+      },
+    }
+    outputImageSource = ['hires-vae-decode', 0]
+  } else {
+    let decodedLatent: [string, number] = [NODE_ID.sampler, 0]
+    if (input.hires) {
+      workflow['hires-latent'] = {
+        class_type: 'LatentUpscale',
+        inputs: {
+          samples: decodedLatent,
+          upscale_method: 'bilinear',
+          width: input.hires.width,
+          height: input.hires.height,
+          crop: 'disabled',
+        },
+      }
+      workflow['hires-sampler'] = {
+        class_type: 'KSampler',
+        inputs: {
+          ...workflow[NODE_ID.sampler]!.inputs,
+          latent_image: ['hires-latent', 0],
+          steps: input.hires.steps ?? input.steps,
+          cfg: input.hires.cfg ?? input.cfg,
+          denoise: input.hires.denoise,
+        },
+      }
+      decodedLatent = ['hires-sampler', 0]
+    }
+    workflow[NODE_ID.vaeDecode] = {
+      class_type: 'VAEDecode',
+      inputs: {
+        samples: decodedLatent,
+        vae: [NODE_ID.checkpoint, 2],
+      },
+    }
+    outputImageSource = [NODE_ID.vaeDecode, 0]
   }
 
-  workflow[NODE_ID.vaeDecode] = {
-    class_type: 'VAEDecode',
-    inputs: {
-      samples: decodedLatent,
-      vae: [NODE_ID.checkpoint, 2],
-    },
+  if (input.faceDetailer) {
+    workflow['face-detailer'] = {
+      class_type: 'PixelVaultFaceDetailer',
+      inputs: {
+        image: outputImageSource,
+        model: modelSource,
+        vae: [NODE_ID.checkpoint, 2],
+        positive: [NODE_ID.positivePrompt, 0],
+        negative: [NODE_ID.negativePrompt, 0],
+        seed: input.seed,
+        steps: input.faceDetailer.steps ?? input.steps,
+        cfg: input.faceDetailer.cfg ?? input.cfg,
+        sampler_name: input.samplerName,
+        scheduler: input.scheduler,
+        denoise: input.faceDetailer.denoise,
+        guide_size: input.faceDetailer.guideSize ?? 512,
+        max_faces: input.faceDetailer.maxFaces ?? 4,
+        detector_mode: input.faceDetailer.mode ?? 'auto',
+        anime_model: input.faceDetailer.animeModel,
+        photo_model: input.faceDetailer.photoModel,
+      },
+    }
+    outputImageSource = ['face-detailer', 0]
   }
 
-  let outputImageSource: [string, number] = [NODE_ID.vaeDecode, 0]
   if (input.upscalerModelFilename) {
     workflow[NODE_ID.upscaleModel] = {
       class_type: 'UpscaleModelLoader',
@@ -274,7 +402,7 @@ export function buildComfyWorkflow(input: RunnerWorkflowInput): ComfyWorkflow {
       class_type: 'ImageUpscaleWithModel',
       inputs: {
         upscale_model: [NODE_ID.upscaleModel, 0],
-        image: [NODE_ID.vaeDecode, 0],
+        image: outputImageSource,
       },
     }
     outputImageSource = [NODE_ID.upscaleImage, 0]

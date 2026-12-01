@@ -8,6 +8,7 @@ import {
   getRunnerLoraSpecs,
   pollAndPersistRunnerImageJob,
   readRunnerClipSkip,
+  submitRunnerImageJob,
 } from './image'
 
 describe('getRunnerDimensions (default per aspect ratio)', () => {
@@ -232,5 +233,65 @@ describe('pollAndPersistRunnerImageJob (direct R2 upload)', () => {
         false,
       ),
     ).rejects.toThrow(/missing in R2/i)
+  })
+
+  it('forwards FaceDetailer detectors_to_fetch, pixel hires, referenceFit, and SDXL clipScale', async () => {
+    let submittedBody: Record<string, unknown> | null = null
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (
+          url === 'https://modal.test/run' &&
+          typeof init?.body === 'string'
+        ) {
+          submittedBody = JSON.parse(init.body) as Record<string, unknown>
+        }
+        return Response.json({ id: 'fc-v3', ok: true })
+      }),
+    )
+    const env = {
+      RUNNER_MODAL_URL: 'https://modal.test',
+      RUNNER_MODAL_TOKEN: 'tok',
+      R2_PUBLIC_URL: 'https://cdn.test',
+      INTERNAL_CALLBACK_SECRET: 'sec',
+    } as unknown as ExecutionEnv
+    const context = {
+      runId: 'job-v3',
+      callbackUrl: 'https://app.test/cb',
+      providerInput: {
+        prompt: '1girl, full body',
+        modelId: 'illustrious-wai-runner',
+        externalModelId: 'waiIllustriousSDXL_v150',
+        aspectRatio: '2:3',
+        referenceImages: ['https://cdn.test/ref.png'],
+        advancedParams: {
+          runnerLoras: [
+            {
+              filename: 'civitai-77.safetensors',
+              downloadUrl: 'https://r2.test/civitai-77.safetensors',
+              scale: 0.9,
+              clipScale: 0.5,
+            },
+          ],
+          runnerHires: { scale: 1.5, denoise: 0.4, mode: 'pixel' },
+          runnerFaceDetailer: { enabled: true, denoise: 0.35, mode: 'auto' },
+          runnerReferenceFit: 'preserve',
+        },
+      },
+    } as unknown as WorkerImageRunContext
+
+    await submitRunnerImageJob(context, env)
+    const input = (
+      submittedBody as unknown as { input: Record<string, unknown> }
+    ).input
+    expect(input.detectors_to_fetch).toHaveLength(2)
+    const wf = input.workflow as Record<
+      string,
+      { class_type: string; inputs: Record<string, unknown> }
+    >
+    expect(wf['lora-0'].inputs.strength_clip).toBe(0.5)
+    expect(wf['image-scale'].class_type).toBe('ImageScaleToTotalPixels')
+    expect(wf['hires-scale'].class_type).toBe('ImageScaleToTotalPixels')
+    expect(wf['face-detailer'].class_type).toBe('PixelVaultFaceDetailer')
   })
 })

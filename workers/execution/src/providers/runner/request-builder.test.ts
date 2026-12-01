@@ -125,6 +125,7 @@ describe('resolveRunnerHires', () => {
       width: 968,
       height: 1424,
       denoise: 0.45,
+      mode: 'latent',
     })
     expect(resolveRunnerHires(undefined, 672, 984, 'sdxl')).toBeUndefined()
   })
@@ -139,16 +140,37 @@ describe('resolveRunnerHires', () => {
     expect(() => resolveRunnerHires(value, 672, 984, 'sdxl')).toThrow()
   })
 
-  it('rejects unsupported architectures', () => {
+  it('defaults DiT architectures to pixel-space hires (16px aligned for MOSS) and rejects explicit latent mode on DiT', () => {
+    expect(
+      resolveRunnerHires({ scale: 1.5, denoise: 0.4 }, 1024, 1024, 'anima'),
+    ).toEqual({
+      width: 1536,
+      height: 1536,
+      denoise: 0.4,
+      mode: 'pixel',
+    })
+    expect(
+      resolveRunnerHires({ scale: 1.45, denoise: 0.4 }, 832, 1216, 'moss'),
+    ).toEqual({
+      width: 1200,
+      height: 1760,
+      denoise: 0.4,
+      mode: 'pixel',
+    })
     expect(() =>
-      resolveRunnerHires({ scale: 1.45, denoise: 0.45 }, 672, 984, 'anima'),
-    ).toThrow()
+      resolveRunnerHires(
+        { scale: 1.45, denoise: 0.45, mode: 'latent' },
+        672,
+        984,
+        'anima',
+      ),
+    ).toThrow(/SDXL/)
   })
 
   it('shrinks an oversized source scale to fit the 2048px long edge', () => {
     expect(
       resolveRunnerHires({ scale: 2.5, denoise: 0.45 }, 672, 984, 'sdxl'),
-    ).toEqual({ width: 1392, height: 2048, denoise: 0.45 })
+    ).toEqual({ width: 1392, height: 2048, denoise: 0.45, mode: 'latent' })
     expect(
       resolveRunnerHires({ scale: 2, denoise: 0.45 }, 1024, 2048, 'sdxl'),
     ).toBeUndefined()
@@ -211,16 +233,46 @@ describe('buildRunnerWorkflowFromRequest', () => {
     })
   })
 
-  it('rejects resolved hires on the Anima pipeline', () => {
+  it('supports independent SDXL strength_clip when clipScale is supplied', () => {
+    const workflow = buildRunnerWorkflowFromRequest(
+      baseRequest({
+        loras: [{ filename: 'style.safetensors', scale: 0.9, clipScale: 0.4 }],
+      }),
+      fixedRandomSeed,
+    )
+    expect(workflow['lora-0'].inputs).toMatchObject({
+      strength_model: 0.9,
+      strength_clip: 0.4,
+    })
+  })
+
+  it('rejects explicit latent hires on the Anima pipeline while allowing pixel-space hires', () => {
     expect(() =>
       buildRunnerWorkflowFromRequest(
         baseRequest({
           architecture: 'anima',
-          hires: { width: 968, height: 1424, denoise: 0.45 },
+          externalModelId: 'animaBase_v10',
+          hires: { width: 968, height: 1424, denoise: 0.45, mode: 'latent' },
         }),
         fixedRandomSeed,
       ),
     ).toThrow(/SDXL/)
+
+    const workflow = buildRunnerWorkflowFromRequest(
+      baseRequest({
+        architecture: 'anima',
+        externalModelId: 'animaBase_v10',
+        hires: { width: 1536, height: 1536, denoise: 0.4, mode: 'pixel' },
+      }),
+      fixedRandomSeed,
+    )
+    expect(workflow['hires-scale'].class_type).toBe('ImageScale')
+    expect(workflow['hires-vae-encode'].class_type).toBe('VAEEncode')
+    expect(workflow['hires-sampler'].class_type).toBe('KSampler')
+    expect(workflow['save-image'].inputs.images).toEqual([
+      'hires-vae-decode',
+      0,
+    ])
   })
   it('resolves the checkpoint manifest and applies its recommended defaults', () => {
     const workflow = buildRunnerWorkflowFromRequest(
@@ -721,17 +773,43 @@ describe('Z-Image Turbo dispatch (architecture: "zimage")', () => {
     expect(workflow['save-image'].inputs.audit).toEqual(['lora-0', 1])
   })
 
-  it('refuses latent hires (SDXL only)', () => {
+  it('refuses explicit latent hires on Z-Image while supporting pixel hires + FaceDetailer', () => {
     expect(() =>
       buildRunnerWorkflowFromRequest(
         baseRequest({
           architecture: 'zimage',
           externalModelId: 'zImageTurbo_bf16',
-          hires: { width: 1536, height: 1536, denoise: 0.4 },
+          hires: { width: 1536, height: 1536, denoise: 0.4, mode: 'latent' },
         }),
         fixedRandomSeed,
       ),
     ).toThrow(/SDXL/)
+
+    const workflow = buildRunnerWorkflowFromRequest(
+      baseRequest({
+        architecture: 'zimage',
+        externalModelId: 'zImageTurbo_bf16',
+        hires: { width: 1536, height: 1536, denoise: 0.35, mode: 'pixel' },
+        faceDetailer: {
+          denoise: 0.35,
+          guideSize: 768,
+          maxFaces: 4,
+          mode: 'auto',
+          animeModel: 'anime_face_detect_v1.4_s.onnx',
+          photoModel: 'face_detection_yunet_2023mar.onnx',
+        },
+      }),
+      fixedRandomSeed,
+    )
+    expect(workflow['face-detailer']).toMatchObject({
+      class_type: 'PixelVaultFaceDetailer',
+      inputs: {
+        image: ['hires-vae-decode', 0],
+        guide_size: 768,
+        denoise: 0.35,
+      },
+    })
+    expect(workflow['save-image'].inputs.images).toEqual(['face-detailer', 0])
   })
 })
 

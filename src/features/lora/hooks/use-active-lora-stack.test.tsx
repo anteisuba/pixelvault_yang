@@ -603,6 +603,26 @@ describe('useActiveLoraStack', () => {
     renderHook(() => useActiveLoraStack(), { wrapper })
     expect(window.localStorage.getItem(LEGACY_GLOBAL_STORAGE_KEY)).toBeNull()
   })
+
+  it('updates and resets independent SDXL clipScale per stacked LoRA', () => {
+    const asset = makeAsset({ id: 'lora-clip-1' })
+    const { result } = renderHook(() => useActiveLoraStack(), { wrapper })
+
+    act(() => {
+      result.current.push(asset, 0.9)
+    })
+    expect(result.current.items[0]?.clipScale).toBeUndefined()
+
+    act(() => {
+      result.current.setClipScale('lora-clip-1', 0.4)
+    })
+    expect(result.current.items[0]?.clipScale).toBe(0.4)
+
+    act(() => {
+      result.current.setClipScale('lora-clip-1', undefined)
+    })
+    expect(result.current.items[0]?.clipScale).toBeUndefined()
+  })
 })
 
 describe('parseStyleParams', () => {

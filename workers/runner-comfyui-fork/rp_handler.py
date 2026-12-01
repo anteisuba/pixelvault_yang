@@ -73,6 +73,9 @@ DIFFUSION_MODELS_DIR = os.environ.get(
 UPSCALER_DIR = os.environ.get(
     "RUNNER_UPSCALER_DIR", "/runpod-volume/models/upscale_models"
 )
+DETECTOR_DIR = os.environ.get(
+    "RUNNER_DETECTOR_DIR", "/runpod-volume/models/detectors"
+)
 # checkpoint_to_fetch.target_dir 允许值 → 落盘目录。白名单，防写到卷上任意目录。
 CHECKPOINT_TARGET_DIRS = {
     "checkpoints": CHECKPOINT_DIR,
@@ -162,6 +165,11 @@ ALLOWED_COMPANION_SOURCE = "huggingface"
 ALLOWED_UPSCALER_SOURCE = "huggingface"
 UPSCALER_SHA256_ALLOWLIST = {
     "4x-AnimeSharp.pth": "e7a7de2dafd7331c1992862bbbcd9e9712a9f9f8e6303f0aaa59b4341d359bab",
+}
+ALLOWED_DETECTOR_SOURCE = "huggingface"
+DETECTOR_SHA256_ALLOWLIST = {
+    "anime_face_detect_v1.4_s.onnx": "403b5bc93b6ff789b7d183418df4a1364049bac00c24acd927604a7ff6891483",
+    "face_detection_yunet_2023mar.onnx": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
 }
 
 
@@ -515,6 +523,51 @@ def ensure_upscaler(spec, protected_paths=()) -> None:
     print(f"[runner-fork] cached upscaler {filename}", flush=True)
 
 
+def ensure_detectors(detectors_to_fetch, protected_paths=()) -> None:
+    """Cache hash-pinned, allowlisted MIT ONNX face detector models into models/detectors/."""
+    if not detectors_to_fetch:
+        return
+    os.makedirs(DETECTOR_DIR, exist_ok=True)
+    for spec in detectors_to_fetch:
+        source = spec.get("source")
+        if source != ALLOWED_DETECTOR_SOURCE:
+            raise ValueError(f"Refusing detector from disallowed source: {source!r}")
+        filename = safe_basename(spec.get("filename", ""))
+        expected_sha256 = DETECTOR_SHA256_ALLOWLIST.get(filename)
+        if expected_sha256 is None:
+            raise ValueError(f"Refusing unknown detector: {filename!r}")
+        requested_sha256 = (spec.get("sha256") or "").lower()
+        if requested_sha256 != expected_sha256:
+            raise ValueError(f"Refusing detector with unexpected digest: {filename!r}")
+        url = spec.get("url")
+        if not url:
+            raise ValueError(f"Missing download url for detector {filename!r}")
+        if not _is_huggingface_url(url):
+            raise ValueError(
+                f"Refusing detector from non-huggingface url (SSRF blocked): {url!r}"
+            )
+        dest = os.path.join(DETECTOR_DIR, filename)
+        if os.path.exists(dest):
+            _verify_sha256(dest, expected_sha256)
+            touch_cache_hit(dest)
+            continue
+        print(f"[runner-fork] downloading detector {filename} …", flush=True)
+        _download_to(
+            url,
+            dest,
+            protected_paths=protected_paths,
+            expected_sha256=expected_sha256,
+        )
+        _record_cache_event(
+            action="downloaded",
+            kind="detectors",
+            source=source,
+            path=dest,
+            size_bytes=os.path.getsize(dest),
+        )
+        print(f"[runner-fork] cached detector {filename}", flush=True)
+
+
 def ensure_input_images(images_to_fetch) -> list:
     """Fetch `input.images_to_fetch` into official-handler `input.images` entries.
 
@@ -665,6 +718,13 @@ def handler(job, progress_callback=None):
                 safe_basename(upscaler_spec.get("filename", "")),
             )
         )
+    for spec in inp.get("detectors_to_fetch") or []:
+        protected_paths.add(
+            os.path.join(
+                DETECTOR_DIR,
+                safe_basename(spec.get("filename", "")),
+            )
+        )
     print(
         f"[runner-fork] cache inventory before job: {cache_inventory(LORA_DIR, CHECKPOINT_DIR, DIFFUSION_MODELS_DIR)}",
         flush=True,
@@ -676,6 +736,7 @@ def handler(job, progress_callback=None):
         ensure_checkpoint(inp.get("checkpoint_to_fetch"), protected_paths)
         ensure_companions(inp.get("companions_to_fetch"), protected_paths)
         ensure_upscaler(inp.get("upscaler_to_fetch"), protected_paths)
+        ensure_detectors(inp.get("detectors_to_fetch"), protected_paths)
         ensure_loras(inp.get("loras_to_fetch"), protected_paths)
     except Exception:
         _persist_cache_manifest(

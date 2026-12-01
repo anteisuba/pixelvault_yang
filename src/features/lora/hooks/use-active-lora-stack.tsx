@@ -106,6 +106,8 @@ function roundScale(n: number): string {
 interface StoredEntry {
   asset: LoraAssetRecord
   scale?: number
+  /** SDXL-only CLIP encoder weight override; undefined = follow `scale`. */
+  clipScale?: number
   /**
    * Whether this mounted LoRA is applied at generation time. Absent
    * (legacy snapshots + freshly pushed entries) counts as enabled — the
@@ -146,6 +148,8 @@ interface ActiveLoraStackValue {
   toActiveLoras(): ActiveLora[]
   push(asset: LoraAssetRecord, scale?: number): void
   setScale(assetId: string, scale: number): void
+  /** Set independent SDXL CLIP weight (`undefined` resets to follow model weight). */
+  setClipScale(assetId: string, clipScale: number | undefined): void
   /** Toggle whether a mounted LoRA is applied at generation time. */
   setEnabled(assetId: string, enabled: boolean): void
   /** Drag-and-drop reorder: move sourceId into targetId's slot. */
@@ -387,6 +391,17 @@ export function LoraStackProvider({ children }: { children: ReactNode }) {
     )
   }, [])
 
+  const setClipScale = useCallback(
+    (assetId: string, clipScale: number | undefined) => {
+      setItems((prev) =>
+        prev.map((entry) =>
+          entry.asset.id === assetId ? { ...entry, clipScale } : entry,
+        ),
+      )
+    },
+    [],
+  )
+
   const setEnabled = useCallback((assetId: string, enabled: boolean) => {
     setItems((prev) =>
       prev.map((entry) =>
@@ -452,6 +467,7 @@ export function LoraStackProvider({ children }: { children: ReactNode }) {
       toActiveLoras,
       push,
       setScale,
+      setClipScale,
       setEnabled,
       reorder,
       remove,
@@ -466,6 +482,7 @@ export function LoraStackProvider({ children }: { children: ReactNode }) {
       toActiveLoras,
       push,
       setScale,
+      setClipScale,
       setEnabled,
       reorder,
       remove,

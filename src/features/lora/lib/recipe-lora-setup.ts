@@ -40,6 +40,9 @@ const RecipeRunnerParametersSchema = AdvancedParamsSchema.pick({
   runnerWidth: true,
   runnerHeight: true,
   runnerUpscaler: true,
+  runnerHires: true,
+  runnerFaceDetailer: true,
+  runnerReferenceFit: true,
 })
 
 export type RecipeRunnerParameters = z.infer<

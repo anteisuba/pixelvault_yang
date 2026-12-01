@@ -61,8 +61,11 @@ def build_input_image_specs(images_to_fetch):
     return specs
 
 
+SEED_NODE_CLASSES = frozenset({"KSampler", "PixelVaultFaceDetailer"})
+
+
 def normalize_workflow_seeds(job):
-    """Convert decimal-string KSampler seeds to Python ints without precision loss."""
+    """Convert decimal-string KSampler/FaceDetailer seeds to Python ints without precision loss."""
     if not isinstance(job, dict):
         return job
     inp = job.get("input")
@@ -73,7 +76,7 @@ def normalize_workflow_seeds(job):
         return job
 
     for node in workflow.values():
-        if not isinstance(node, dict) or node.get("class_type") != "KSampler":
+        if not isinstance(node, dict) or node.get("class_type") not in SEED_NODE_CLASSES:
             continue
         inputs = node.get("inputs")
         if not isinstance(inputs, dict):

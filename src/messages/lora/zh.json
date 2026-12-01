@@ -302,7 +302,18 @@
         "steps": "步数",
         "cfg": "CFG",
         "seed": "Seed",
-        "upscale": "放大"
+        "upscale": "放大",
+        "hires": "高分精修",
+        "hiresDenoise": "重绘",
+        "faceDetailer": "自动修脸"
+      },
+      "hiresSummaryShort": "精修 {scale}×",
+      "faceDetailerSummaryShort": "修脸",
+      "upscaleSummaryShort": "4×",
+      "faceDetectorModes": {
+        "auto": "自动",
+        "anime": "动漫",
+        "photo": "写实"
       },
       "paramsDefaultShort": "默认",
       "triggerAdd": "把「{word}」写进提示词",
@@ -314,6 +325,18 @@
       "negativeInert": "这个底模 CFG 1，负面词不起作用；写的内容留着，换回来还在",
       "paramsCfg": "CFG {cfg}",
       "runShort": "生成",
+      "runBatch": "生成 {count} 张",
+      "runSweep": "对比 {count} 张",
+      "sweepSummaryShort": "对比",
+      "batchCountHint": "独立并发，按张计额",
+      "weightSweep": {
+        "label": "同 Seed 权重对比",
+        "hint": "锁定同一 Seed，主 LoRA 依次生成 0.5 / 0.8 / 1.0",
+        "needsLora": "先启用 1 个 LoRA 后可开启权重对比",
+        "countLocked": "对比模式固定 3 张"
+      },
+      "backToBatch": "返回本轮对比",
+      "batchCancelled": "已取消",
       "handToAssistant": "交给助手",
       "upscaleNone": "不放大"
     },
@@ -805,6 +828,10 @@
       "addLabel": "添加 LoRA",
       "openLabel": "{name} · 权重 {scale}",
       "weight": "权重",
+      "clipWeight": "CLIP",
+      "clipWeightBarLabel": "{name} CLIP 权重",
+      "clipSplitAdd": "+ 分调 CLIP 权重",
+      "clipSplitReset": "恢复跟随主权重",
       "triggers": "触发词",
       "remove": "卸下",
       "sourceTrained": "自训",

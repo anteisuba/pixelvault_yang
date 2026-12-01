@@ -74,6 +74,7 @@ import {
   studioShellPullAnchorProps,
 } from '@/constants/studio-shell'
 import { usePathname, useRouter } from '@/i18n/navigation'
+import { VARIANT_MAX_SEED } from '@/constants/studio'
 import type { AspectRatio } from '@/constants/config'
 import {
   AdvancedParamsSchema,
@@ -86,6 +87,7 @@ import {
   type LoraAssetRecord,
   type RecipeLoraSetup,
   type RecipeRecord,
+  type StudioGenerateRequest,
 } from '@/types'
 import { useActiveLoraStack } from '@/features/lora/hooks/use-active-lora-stack'
 import { useStudioGenerationSession } from '@/contexts/studio-generation-sessions'
@@ -114,12 +116,19 @@ import { LoraNegativeInertHint } from '@/features/lora/components/LoraNegativeIn
 import { LoraBasePill } from '@/features/lora/components/LoraBasePill'
 import { LoraMountPills } from '@/features/lora/components/LoraMountPills'
 import { LoraOftenMountedWithList } from '@/features/lora/components/LoraOftenMountedWithList'
-import { LoraParamsChip } from '@/features/lora/components/LoraParamsChip'
+import {
+  LoraParamsChip,
+  type LoraRunnerFaceDetailerState,
+  type LoraRunnerHiresState,
+} from '@/features/lora/components/LoraParamsChip'
 import {
   LoraRecipeViewer,
   type LoraRecipeViewerOrigin,
 } from '@/features/lora/components/LoraRecipeViewer'
-import { LoraResultStage } from '@/features/lora/components/LoraResultStage'
+import {
+  LoraResultStage,
+  type LoraResultBatchTile,
+} from '@/features/lora/components/LoraResultStage'
 import {
   StudioTemplatesChip,
   StudioTemplatesPanel,
@@ -143,6 +152,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
+import { Switch } from '@/components/ui/switch'
 import { ImageAttachmentPreviewStrip } from '@/components/business/ImageAttachmentPreviewStrip'
 import { resolveLoraRestorePlan } from '@/features/lora/lib/lora-source-match-prompt'
 import {
@@ -230,7 +240,10 @@ import {
 } from '@/features/lora/components/LoraCollocationStatusBar'
 import { AssistantLoraParametersSchema } from '@/types/assistant-operator'
 import { PromptTriggerHighlight } from '@/features/lora/components/PromptTriggerHighlight'
-import { LoraReferenceImageCards } from '@/features/lora/components/LoraReferenceImageCards'
+import {
+  LoraReferenceImageCards,
+  type LoraReferenceFitMode,
+} from '@/features/lora/components/LoraReferenceImageCards'
 import {
   useLoraBenchArrival,
   useRegisterLoraLibraryPick,
@@ -582,6 +595,7 @@ interface LoraResultHistoryItem {
   id: string
   url: string
   scale: number | null
+  badge?: string | null
   seed: string | null
   width: number | null
   height: number | null
@@ -592,6 +606,28 @@ interface LoraResultHistoryItem {
   loraName: string | null
   /** 这一张出图那一刻的整套（「存成模板」存它，⛔ 读当前装配台 —— pages/prompts.md）。 */
   setup: RecipeLoraSetup | null
+}
+
+interface LoraRunTakeMeta {
+  readonly scale: number | null
+  readonly badge: string | null
+  readonly requestedSeed: string | null
+  readonly width: number | null
+  readonly height: number | null
+  readonly steps: number | null
+  readonly sampler: string | null
+  readonly cfg: number | null
+  readonly baseName: string | null
+  readonly loraName: string | null
+  readonly setup: RecipeLoraSetup | null
+}
+
+const LORA_BATCH_COUNT_OPTIONS = [1, 2, 4] as const
+const LORA_WEIGHT_SWEEP_SCALES = [0.5, 0.8, 1.0] as const
+const RUNNER_UINT64_MODULUS = BigInt('18446744073709551616')
+
+function incrementUint64Seed(seed: string, offset: number): string {
+  return ((BigInt(seed) + BigInt(offset)) % RUNNER_UINT64_MODULUS).toString()
 }
 
 /** Preserve exact uint64 seeds in the filmstrip instead of rounding via Number. */
@@ -707,16 +743,18 @@ function GenerateBranch({
     error: generateError,
     activeRun,
     cancelRunItem,
+    cancelAllRunItems,
+    retryRunItem,
     // 住在外壳的 `lora` 槽（⛔ 本地 `useUnifiedGenerate()`）：换去配音台再回来，
     // 在飞那一单的进度与跑完的结果都还在（11-17 真机：本地那份随卸载连轮询一起丢）。
   } = useStudioGenerationSession('lora')
   const tStudioV3 = useTranslations('StudioV3')
   const tCancel = useTranslations('GenerationCancel')
-  // LoRA 出图是单次无批次，`activeRun.items[0]` 即这次请求的 pending 项——
-  // 有值时它的 `executionStage`（runner 冷启动排队 / GPU 出图中）压过按
-  // 已用时长猜的阶段词，见 `resolveGeneratingStageKey`。
+  // 单图或批量时取当前仍在运行的那一条，`executionStage`（runner 冷启动排队 / GPU 出图中）
+  // 压过按已用时长猜的阶段词，见 `resolveGeneratingStageKey`。
   const activeGenerateItem =
-    activeRun?.mode === 'single' ? activeRun.items[0] : undefined
+    activeRun?.items.find((item) => item.status === 'generating') ??
+    (activeRun?.mode === 'single' ? activeRun.items[0] : undefined)
   const activeExecutionStage =
     activeGenerateItem && 'executionStage' in activeGenerateItem
       ? activeGenerateItem.executionStage
@@ -1195,6 +1233,30 @@ function GenerateBranch({
   const [runnerUpscaler, setRunnerUpscaler] = useState<
     'none' | '4x-AnimeSharp'
   >('none')
+  const [runnerHires, setRunnerHires] = useState<LoraRunnerHiresState>({
+    enabled: false,
+    scale: 1.5,
+    denoise: 0.4,
+  })
+  const [runnerFaceDetailer, setRunnerFaceDetailer] =
+    useState<LoraRunnerFaceDetailerState>({
+      enabled: false,
+      mode: 'auto',
+    })
+  const [runnerReferenceFit, setRunnerReferenceFit] =
+    useState<LoraReferenceFitMode>('preserve')
+  const [batchCount, setBatchCount] = useState<1 | 2 | 4>(1)
+  const [weightSweep, setWeightSweep] = useState(false)
+  const [activeBatchMeta, setActiveBatchMeta] = useState<
+    readonly LoraRunTakeMeta[]
+  >([])
+  const recordedVariantGenIdsRef = useRef(new Set<string>())
+  const lastSyncedVariantRunIdRef = useRef<string | null>(null)
+  const hasEnabledLora = stack.items.some((entry) => entry.enabled !== false)
+  const effectiveWeightSweep = weightSweep && hasEnabledLora
+  const effectiveRunCount = effectiveWeightSweep
+    ? LORA_WEIGHT_SWEEP_SCALES.length
+    : batchCount
   // G3b-2b 搭配状态条：appliedRecipe 除了给生成携带高级参数（params），还兼作
   // 「已应用来源配方」的状态源——加 assetName（摘要显示）、appliedParamLabels
   // （展开列出的配方参数名）、snapshot（做同款前的输入快照，撤销回滚用）。
@@ -1286,6 +1348,8 @@ function GenerateBranch({
     runnerScheduler,
     runnerWidth && runnerHeight ? 'size' : '',
     runnerUpscaler === '4x-AnimeSharp' ? runnerUpscaler : '',
+    runnerHires.enabled ? 'hires' : '',
+    runnerFaceDetailer.enabled ? 'face' : '',
   ].filter(Boolean).length
 
   const previewDimensions = useMemo(() => {
@@ -1297,6 +1361,32 @@ function GenerateBranch({
     // 与 Worker 出图同一张 ~1MP 表（SDXL 系与 DiT 系同档）。
     return getRunnerNativeDimensions(aspectRatio)
   }, [aspectRatio, runnerHeight, runnerParameterError, runnerWidth])
+  const hiresPreviewSize = useMemo(() => {
+    if (!runnerHires.enabled) return null
+    const align = selectedBase?.family === 'moss-image' ? 16 : 8
+    const cappedScale = Math.min(
+      runnerHires.scale,
+      2048 / Math.max(previewDimensions.width, previewDimensions.height),
+    )
+    const targetW =
+      Math.floor((previewDimensions.width * cappedScale + 1e-6) / align) * align
+    const targetH =
+      Math.floor((previewDimensions.height * cappedScale + 1e-6) / align) *
+      align
+    if (
+      targetW <= previewDimensions.width &&
+      targetH <= previewDimensions.height
+    ) {
+      return null
+    }
+    return `${targetW}×${targetH}`
+  }, [
+    previewDimensions.height,
+    previewDimensions.width,
+    runnerHires.enabled,
+    runnerHires.scale,
+    selectedBase?.family,
+  ])
   const upscaleFinalWidth = previewDimensions.width * 4
   const upscaleFinalHeight = previewDimensions.height * 4
   const upscaleOutputIsLarge =
@@ -1332,6 +1422,54 @@ function GenerateBranch({
     [],
   )
   const [selectedResultId, setSelectedResultId] = useState<string | null>(null)
+
+  // 批量（2/4 张）或同 Seed 权重对比（3 张）时，每完成一张立即写入结果历史（保留对应 scale / seed / setup）。
+  useEffect(() => {
+    if (activeRun?.mode !== 'variant' || activeRun.items.length <= 1) return
+    const newlyCompleted: LoraResultHistoryItem[] = []
+    activeRun.items.forEach((item, idx) => {
+      if (item.status !== 'completed' || !item.generation) return
+      if (recordedVariantGenIdsRef.current.has(item.generation.id)) return
+      recordedVariantGenIdsRef.current.add(item.generation.id)
+      const takeIndex =
+        'index' in item && typeof item.index === 'number' ? item.index : idx
+      const itemSeed =
+        'seed' in item && typeof item.seed === 'number'
+          ? String(item.seed)
+          : null
+      const meta = activeBatchMeta[takeIndex]
+      newlyCompleted.push({
+        id: item.generation.id,
+        url: item.generation.url,
+        scale: meta?.scale ?? null,
+        badge: meta?.badge ?? null,
+        seed:
+          normalizeRecordSeed(item.generation.seed) ??
+          meta?.requestedSeed ??
+          itemSeed,
+        width: meta?.width ?? null,
+        height: meta?.height ?? null,
+        steps: meta?.steps ?? null,
+        sampler: meta?.sampler ?? null,
+        cfg: meta?.cfg ?? null,
+        baseName: meta?.baseName ?? null,
+        loraName: meta?.loraName ?? null,
+        setup: meta?.setup ?? null,
+      })
+    })
+    if (newlyCompleted.length === 0) return
+    setResultHistory((prev) => {
+      const addedIds = new Set(newlyCompleted.map((entry) => entry.id))
+      return [
+        ...newlyCompleted,
+        ...prev.filter((entry) => !addedIds.has(entry.id)),
+      ].slice(0, LORA_RESULT_HISTORY_MAX)
+    })
+    if (lastSyncedVariantRunIdRef.current !== activeRun.id) {
+      lastSyncedVariantRunIdRef.current = activeRun.id
+      setSelectedResultId(newlyCompleted[0].id)
+    }
+  }, [activeBatchMeta, activeRun])
 
   // ── B9 (D6) 参考图 img2img ────────────────────────────────────────────
   // imageUpload 在 GenerateBranch own（不是各 chip 各持一份），这样
@@ -1507,6 +1645,24 @@ function GenerateBranch({
         parameters.runnerHeight == null ? '' : String(parameters.runnerHeight),
       )
       setRunnerUpscaler(parameters.runnerUpscaler ?? 'none')
+      setRunnerHires(
+        parameters.runnerHires
+          ? {
+              enabled: true,
+              scale: parameters.runnerHires.scale >= 1.75 ? 2 : 1.5,
+              denoise: parameters.runnerHires.denoise,
+            }
+          : { enabled: false, scale: 1.5, denoise: 0.4 },
+      )
+      setRunnerFaceDetailer(
+        parameters.runnerFaceDetailer?.enabled
+          ? {
+              enabled: true,
+              mode: parameters.runnerFaceDetailer.mode ?? 'auto',
+            }
+          : { enabled: false, mode: 'auto' },
+      )
+      setRunnerReferenceFit(parameters.runnerReferenceFit ?? 'preserve')
       setRunnerSeed('')
       setSeed(undefined)
     },
@@ -2362,10 +2518,19 @@ function GenerateBranch({
         .map((entry) => ({
           asset: entry.asset,
           scale: entry.scale ?? entry.asset.defaultScale,
+          clipScale: entry.clipScale,
         }))
+      const isSdxlBase = Boolean(
+        selectedBase.runnerCheckpointId &&
+        (getRunnerCheckpointById(selectedBase.runnerCheckpointId)
+          ?.architecture ?? 'sdxl') === 'sdxl',
+      )
       const loras = enabledEntries.map((entry) => ({
         url: entry.asset.loraUrl,
         scale: entry.scale,
+        ...(isSdxlBase && entry.clipScale !== undefined
+          ? { clipScale: entry.clipScale }
+          : {}),
       }))
       // 「自己搭配」选中的标签在这里并入最终 prompt——compiler 只读不写
       // selections，负向标签走 compiledNegativePrompt，和已有的 negativePrompt
@@ -2405,6 +2570,7 @@ function GenerateBranch({
         delete advanced.runnerWidth
         delete advanced.runnerHeight
         delete advanced.runnerUpscaler
+        delete advanced.runnerReferenceFit
         delete advanced.steps
         delete advanced.guidanceScale
 
@@ -2422,8 +2588,27 @@ function GenerateBranch({
           advanced.runnerWidth = width
           advanced.runnerHeight = height
         }
+        if (referenceImages.length > 0) {
+          advanced.runnerReferenceFit = runnerReferenceFit
+        }
         if (runnerUpscaler === '4x-AnimeSharp') {
           advanced.runnerUpscaler = runnerUpscaler
+        }
+        if (runnerHires.enabled) {
+          // 手动开启的高分精修统一走像素空间二采（SDXL 与 Anima / Z-Image / Krea 2 / MOSS 全兼容）。
+          advanced.runnerHires = {
+            scale: runnerHires.scale,
+            denoise: runnerHires.denoise,
+            mode: 'pixel',
+          }
+        }
+        delete advanced.runnerFaceDetailer
+        if (runnerFaceDetailer.enabled) {
+          advanced.runnerFaceDetailer = {
+            enabled: true,
+            denoise: 0.4,
+            mode: runnerFaceDetailer.mode,
+          }
         }
 
         // runnerClipSkip 没有界面控件：只随已应用的配方（recipeParams）原样带上，
@@ -2460,6 +2645,8 @@ function GenerateBranch({
           advanced.loraBaseModel = loraFamily
       } else {
         delete advanced.runnerHires
+        delete advanced.runnerFaceDetailer
+        delete advanced.runnerReferenceFit
         delete advanced.runnerSeed
         delete advanced.runnerSampler
         delete advanced.runnerScheduler
@@ -2477,23 +2664,138 @@ function GenerateBranch({
         characterLorasContext?.groups ?? [],
         enabledEntries.map((entry) => entry.asset),
       )
+      const baseImageRequest: StudioGenerateRequest = {
+        modelId: providerModelId,
+        freePrompt: compiled.freePrompt ?? prompt,
+        aspectRatio,
+        seed,
+        referenceImages:
+          referenceImages.length > 0 ? referenceImages : undefined,
+        advancedParams: Object.keys(advanced).length > 0 ? advanced : undefined,
+        sourceSurface: 'LORA_WORKBENCH',
+        ...(attributedCharacterIds.length > 0
+          ? { characterAttributionIds: attributedCharacterIds }
+          : {}),
+      }
+      const sharedMetaBase = {
+        width: previewDimensions.width,
+        height: previewDimensions.height,
+        steps: parseOptionalRunnerNumber(runnerSteps) ?? null,
+        sampler: isRunnerBase ? runnerSampler || null : null,
+        cfg: isRunnerBase
+          ? (parseOptionalRunnerNumber(runnerCfg) ?? null)
+          : null,
+        baseName: selectedBase?.displayName ?? null,
+        loraName: stack.items[0]?.asset.name ?? null,
+      }
+      const exactSeedStr = isRunnerBase ? runnerSeed.trim() : ''
+
+      // 1) 同 Seed 权重对比：锁定同一随机/固定 seed，主 LoRA 依次扫 0.5 / 0.8 / 1.0，3 路并发。
+      if (effectiveWeightSweep && loras.length > 0) {
+        const sharedIntSeed =
+          !exactSeedStr && seed != null
+            ? seed
+            : !exactSeedStr
+              ? Math.floor(Math.random() * VARIANT_MAX_SEED)
+              : undefined
+        const sharedRunnerSeed = isRunnerBase
+          ? exactSeedStr || String(sharedIntSeed)
+          : undefined
+        const takeMetas: LoraRunTakeMeta[] = []
+        const takeRequests: StudioGenerateRequest[] =
+          LORA_WEIGHT_SWEEP_SCALES.map((sweepScale) => {
+            const takeLoras = loras.map((item, idx) =>
+              idx === 0 ? { ...item, scale: sweepScale } : item,
+            )
+            const takeEntries = enabledEntries.map((item, idx) =>
+              idx === 0 ? { ...item, scale: sweepScale } : item,
+            )
+            const takeAdvanced: Record<string, unknown> = {
+              ...advanced,
+              loras: takeLoras,
+              ...(sharedRunnerSeed ? { runnerSeed: sharedRunnerSeed } : {}),
+            }
+            takeMetas.push({
+              ...sharedMetaBase,
+              scale: sweepScale,
+              badge: `×${sweepScale.toFixed(1)}`,
+              requestedSeed:
+                sharedRunnerSeed ??
+                (sharedIntSeed != null ? String(sharedIntSeed) : null),
+              setup: buildRecipeLoraSetup(
+                selectedBase?.id ?? null,
+                takeEntries,
+              ),
+            })
+            return {
+              ...baseImageRequest,
+              seed: sharedIntSeed,
+              advancedParams: takeAdvanced,
+            }
+          })
+        setActiveBatchMeta(takeMetas)
+        await generate({
+          mode: 'image',
+          operatorResultOwner,
+          image: takeRequests[0],
+          variantCount: takeRequests.length,
+          imageVariants: takeRequests,
+        })
+        return
+      }
+
+      // 2) 多张抽卡（2 / 4 张）：独立并发 Job；固定 seed 时依次 +0, +1, …，随机 seed 时每张各自随机。
+      if (batchCount > 1) {
+        const takeMetas: LoraRunTakeMeta[] = []
+        const takeRequests: StudioGenerateRequest[] = Array.from(
+          { length: batchCount },
+          (_, idx) => {
+            const takeRunnerSeed =
+              isRunnerBase && exactSeedStr
+                ? incrementUint64Seed(exactSeedStr, idx)
+                : undefined
+            const takeSeed =
+              !exactSeedStr && seed != null ? seed + idx : undefined
+            const takeAdvanced: Record<string, unknown> = {
+              ...advanced,
+              ...(takeRunnerSeed ? { runnerSeed: takeRunnerSeed } : {}),
+            }
+            takeMetas.push({
+              ...sharedMetaBase,
+              scale: loras[0]?.scale ?? null,
+              badge: `#${idx + 1}`,
+              requestedSeed:
+                takeRunnerSeed ?? (takeSeed != null ? String(takeSeed) : null),
+              setup: buildRecipeLoraSetup(
+                selectedBase?.id ?? null,
+                enabledEntries,
+              ),
+            })
+            return {
+              ...baseImageRequest,
+              seed: takeSeed,
+              advancedParams:
+                Object.keys(takeAdvanced).length > 0 ? takeAdvanced : undefined,
+            }
+          },
+        )
+        setActiveBatchMeta(takeMetas)
+        await generate({
+          mode: 'image',
+          operatorResultOwner,
+          image: takeRequests[0],
+          variantCount: takeRequests.length,
+          imageVariants: takeRequests,
+        })
+        return
+      }
+
+      // 3) 单张出图（原有路径，零回归）。
+      setActiveBatchMeta([])
       const record = await generate({
         mode: 'image',
         operatorResultOwner,
-        image: {
-          modelId: providerModelId,
-          freePrompt: compiled.freePrompt ?? prompt,
-          aspectRatio,
-          seed,
-          referenceImages:
-            referenceImages.length > 0 ? referenceImages : undefined,
-          advancedParams:
-            Object.keys(advanced).length > 0 ? advanced : undefined,
-          sourceSurface: 'LORA_WORKBENCH',
-          ...(attributedCharacterIds.length > 0
-            ? { characterAttributionIds: attributedCharacterIds }
-            : {}),
-        },
+        image: baseImageRequest,
       })
       // D7③: on success, prepend to the session filmstrip and select it as the
       // shown result. Scale is the primary LoRA's (loras[0]); seed comes from the
@@ -2506,19 +2808,11 @@ function GenerateBranch({
               id: record.id,
               url: record.url,
               scale: primaryScale,
+              badge: null,
               seed:
                 normalizeRecordSeed(record.seed) ??
                 (seed != null ? String(seed) : null),
-              // G3d 结果列元信息（gen-time 快照，反映本次出图而非当前面板值）。
-              width: previewDimensions.width,
-              height: previewDimensions.height,
-              steps: parseOptionalRunnerNumber(runnerSteps) ?? null,
-              sampler: isRunnerBase ? runnerSampler || null : null,
-              cfg: isRunnerBase
-                ? (parseOptionalRunnerNumber(runnerCfg) ?? null)
-                : null,
-              baseName: selectedBase?.displayName ?? null,
-              loraName: stack.items[0]?.asset.name ?? null,
+              ...sharedMetaBase,
               setup: buildRecipeLoraSetup(
                 selectedBase?.id ?? null,
                 enabledEntries,
@@ -2533,7 +2827,9 @@ function GenerateBranch({
     [
       aspectRatio,
       appliedRecipe,
+      batchCount,
       characterLorasContext,
+      effectiveWeightSweep,
       generate,
       imageUpload.referenceImages,
       isRunnerBase,
@@ -2545,7 +2841,10 @@ function GenerateBranch({
       promptTags,
       referenceStrength,
       runnerCfg,
+      runnerFaceDetailer,
       runnerHeight,
+      runnerHires,
+      runnerReferenceFit,
       runnerSampler,
       runnerScheduler,
       runnerSeed,
@@ -2643,12 +2942,16 @@ function GenerateBranch({
       .map((entry) => ({
         asset: entry.asset,
         scale: entry.scale ?? entry.asset.defaultScale,
+        clipScale: entry.clipScale,
       }))
     const advanced: Record<string, unknown> = {}
     if (entries.length > 0)
       advanced.loras = entries.map((entry) => ({
         url: entry.asset.loraUrl,
         scale: entry.scale,
+        ...(entry.clipScale !== undefined
+          ? { clipScale: entry.clipScale }
+          : {}),
       }))
     const negative = negativePrompt.trim()
     if (negative) advanced.negativePrompt = negative
@@ -2666,6 +2969,23 @@ function GenerateBranch({
     }
     if (runnerUpscaler === '4x-AnimeSharp')
       advanced.runnerUpscaler = runnerUpscaler
+    if (runnerHires.enabled) {
+      advanced.runnerHires = {
+        scale: runnerHires.scale,
+        denoise: runnerHires.denoise,
+        mode: 'pixel',
+      }
+    }
+    if (runnerFaceDetailer.enabled) {
+      advanced.runnerFaceDetailer = {
+        enabled: true,
+        denoise: 0.4,
+        mode: runnerFaceDetailer.mode,
+      }
+    }
+    if (runnerReferenceFit === 'crop') {
+      advanced.runnerReferenceFit = 'crop'
+    }
     const setup = buildRecipeLoraSetup(selectedBase?.id ?? null, entries)
     return {
       aspectRatio,
@@ -2676,7 +2996,10 @@ function GenerateBranch({
     aspectRatio,
     negativePrompt,
     runnerCfg,
+    runnerFaceDetailer,
     runnerHeight,
+    runnerHires,
+    runnerReferenceFit,
     runnerSampler,
     runnerScheduler,
     runnerSteps,
@@ -2707,6 +3030,9 @@ function GenerateBranch({
       runnerWidth,
       runnerHeight,
       runnerUpscaler,
+      runnerHires,
+      runnerFaceDetailer,
+      runnerReferenceFit,
       appliedRecipe,
     }
     applyLoraTemplate(recipe)
@@ -2718,6 +3044,8 @@ function GenerateBranch({
         stack.clear()
         for (const item of items) {
           stack.push(item.asset, item.scale)
+          if (item.clipScale !== undefined)
+            stack.setClipScale(item.asset.id, item.clipScale)
           if (item.enabled === false) stack.setEnabled(item.asset.id, false)
         }
         setSelectedBaseId(before.baseId)
@@ -2734,6 +3062,9 @@ function GenerateBranch({
         setRunnerWidth(before.runnerWidth)
         setRunnerHeight(before.runnerHeight)
         setRunnerUpscaler(before.runnerUpscaler)
+        setRunnerHires(before.runnerHires)
+        setRunnerFaceDetailer(before.runnerFaceDetailer)
+        setRunnerReferenceFit(before.runnerReferenceFit)
         setAppliedRecipe(before.appliedRecipe)
       },
     }))
@@ -2849,14 +3180,39 @@ function GenerateBranch({
       </p>
     ) : null
 
-  // 「比例」chip：与图片台同一颗 `SpecChip`，只有比例一段；Runner 底模在虚线下多一格
-  // 精确宽高（桌面与手机共用）。本域一次出一张，⛔ 不画张数。
+  // 「比例」chip：与图片台同一颗 `SpecChip`，内含比例 + 张数（1/2/4）+ 虚线下的同 Seed 权重对比与精确宽高（桌面与手机共用）。
   const specModel = loraAspectSpecModel(aspectRatio)
   const exactSizeSet =
     isRunnerBase &&
     runnerWidth.trim().length > 0 &&
     runnerHeight.trim().length > 0 &&
     runnerDimensionError === null
+  const specSummarySuffix =
+    [
+      exactSizeSet ? `${runnerWidth.trim()}×${runnerHeight.trim()}` : null,
+      effectiveWeightSweep
+        ? t('generate.sweepSummaryShort')
+        : batchCount > 1
+          ? `×${batchCount}`
+          : null,
+    ]
+      .filter(Boolean)
+      .join(' · ') || undefined
+  const specBatchCount = {
+    value: batchCount,
+    options: LORA_BATCH_COUNT_OPTIONS,
+    locked: effectiveWeightSweep,
+    note: effectiveWeightSweep
+      ? t('generate.weightSweep.countLocked')
+      : t('generate.batchCountHint'),
+    onChange: (next: number) => {
+      if (next === 1 || next === 2 || next === 4) {
+        setBatchCount(next)
+        setWeightSweep(false)
+      }
+    },
+  }
+  const exactSizeStep = selectedBase?.family === 'moss-image' ? 16 : 8
   const exactSizeFields = isRunnerBase ? (
     <div className="flex flex-col gap-1.5">
       <span className="text-2xs text-muted-foreground/70">
@@ -2867,7 +3223,7 @@ function GenerateBranch({
           type="number"
           min={512}
           max={selectedBase?.family === 'anima-dit' ? 1536 : 2048}
-          step={8}
+          step={exactSizeStep}
           value={runnerWidth}
           onChange={(event) => setRunnerWidth(event.target.value)}
           placeholder={String(previewDimensions.width)}
@@ -2881,7 +3237,7 @@ function GenerateBranch({
           type="number"
           min={512}
           max={selectedBase?.family === 'anima-dit' ? 1536 : 2048}
-          step={8}
+          step={exactSizeStep}
           value={runnerHeight}
           onChange={(event) => setRunnerHeight(event.target.value)}
           placeholder={String(previewDimensions.height)}
@@ -2900,6 +3256,40 @@ function GenerateBranch({
       )}
     </div>
   ) : undefined
+  const specMoreContent = (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="text-xs font-medium text-foreground">
+              {t('generate.weightSweep.label')}
+            </span>
+            {effectiveWeightSweep ? (
+              <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-2xs tabular-nums text-foreground">
+                0.5 · 0.8 · 1.0
+              </span>
+            ) : null}
+          </div>
+          <Switch
+            checked={effectiveWeightSweep}
+            onCheckedChange={(checked) => setWeightSweep(checked)}
+            disabled={isGenerating || !hasEnabledLora}
+            aria-label={t('generate.weightSweep.label')}
+          />
+        </div>
+        <p className="text-2xs text-muted-foreground">
+          {hasEnabledLora
+            ? t('generate.weightSweep.hint')
+            : t('generate.weightSweep.needsLora')}
+        </p>
+      </div>
+      {exactSizeFields ? (
+        <div className="border-t border-border/50 pt-2.5">
+          {exactSizeFields}
+        </div>
+      ) : null}
+    </div>
+  )
 
   const negativeShown =
     !negativeInert && (negativePromptExpanded || negativePrompt.trim() !== '')
@@ -3070,6 +3460,10 @@ function GenerateBranch({
           strength={referenceStrength}
           onStrengthChange={setReferenceStrength}
           strengthConfig={referenceStrengthConfig}
+          referenceFit={isRunnerBase ? runnerReferenceFit : undefined}
+          onReferenceFitChange={
+            isRunnerBase ? setRunnerReferenceFit : undefined
+          }
           disabled={!selectedBase?.available || isGenerating}
         />
       ) : null}
@@ -3122,16 +3516,32 @@ function GenerateBranch({
 
       <ImagePreviewDialog
         images={
-          displayedResultUrl
-            ? [
-                {
-                  url: displayedResultUrl,
-                  alt: t('generate.resultPreviewLabel'),
-                },
-              ]
-            : []
+          resultHistory.length > 0
+            ? resultHistory.map((item) => ({
+                url: item.url,
+                alt: item.badge
+                  ? `${t('generate.resultPreviewLabel')} (${item.badge})`
+                  : t('generate.resultPreviewLabel'),
+              }))
+            : displayedResultUrl
+              ? [
+                  {
+                    url: displayedResultUrl,
+                    alt: t('generate.resultPreviewLabel'),
+                  },
+                ]
+              : []
         }
-        openIndex={resultPreviewOpen && displayedResultUrl ? 0 : null}
+        openIndex={
+          resultPreviewOpen && (resultHistory.length > 0 || displayedResultUrl)
+            ? Math.max(
+                0,
+                resultHistory.findIndex(
+                  (item) => item.id === selectedResult?.id,
+                ),
+              )
+            : null
+        }
         onClose={() => setResultPreviewOpen(false)}
       />
     </>
@@ -3180,6 +3590,11 @@ function GenerateBranch({
         }
         upscaler={runnerUpscaler}
         onUpscalerChange={setRunnerUpscaler}
+        hires={runnerHires}
+        onHiresChange={setRunnerHires}
+        hiresPreviewSize={hiresPreviewSize}
+        faceDetailer={runnerFaceDetailer}
+        onFaceDetailerChange={setRunnerFaceDetailer}
         upscaleNote={
           runnerUpscaler === '4x-AnimeSharp'
             ? {
@@ -3219,22 +3634,30 @@ function GenerateBranch({
     ) : null
   const loraParamsChip = renderLoraParamsChip('default')
   const desktopLoraParamsChip = renderLoraParamsChip('micro')
+  const desktopRunLabel = effectiveWeightSweep
+    ? t('generate.runSweep', { count: LORA_WEIGHT_SWEEP_SCALES.length })
+    : batchCount > 1
+      ? t('generate.runBatch', { count: batchCount })
+      : t('generate.runShort')
+  const stopCurrentRun =
+    activeRun?.mode === 'variant'
+      ? cancelAllRunItems
+      : activeGenerateItem
+        ? () => cancelRunItem(activeGenerateItem.id)
+        : undefined
   const loraGenerateButton = (
     <StudioGenerateButton
       variant="round"
       label={t('generate.run')}
       busyLabel={t('generate.busy')}
       ariaLabel={t('generate.run')}
+      count={effectiveRunCount}
       isGenerating={isGenerating}
       elapsedSeconds={elapsedSeconds}
       canGenerate={canGenerate}
       disabled={!canGenerate}
       onGenerate={handleGenerateClick}
-      onStop={
-        activeGenerateItem
-          ? () => cancelRunItem(activeGenerateItem.id)
-          : undefined
-      }
+      onStop={stopCurrentRun}
       stopLabel={tCancel('cancel')}
     />
   )
@@ -3487,12 +3910,10 @@ function GenerateBranch({
                     提交成功那一刻就登记进 `activeJobIdsRef`——不需要在这里
                     额外补登记。位置/尺寸与 GenerationPreview 的取消键同款，
                     只在生成中显示，与下面「问助手」（生成中不给）互斥不重叠。 */}
-                  {showGeneratingOverlay &&
-                  activeRun?.mode === 'single' &&
-                  activeRun.items[0] ? (
+                  {showGeneratingOverlay && stopCurrentRun ? (
                     <button
                       type="button"
-                      onClick={() => cancelRunItem(activeRun.items[0].id)}
+                      onClick={stopCurrentRun}
                       data-testid="lora-generation-cancel"
                       aria-label={tCancel('cancel')}
                       className="absolute right-2 top-2 z-10 grid size-7 place-items-center rounded-full bg-background/85 text-muted-foreground backdrop-blur-sm transition-colors hover:text-foreground"
@@ -3919,14 +4340,11 @@ function GenerateBranch({
                             resolution={null}
                             onResolutionChange={() => undefined}
                             resolutionLabel={t('generate.exactSizeLabel')}
-                            more={exactSizeFields}
+                            batchCount={specBatchCount}
+                            more={specMoreContent}
                             disabled={isGenerating}
                             ariaLabel={t('generate.aspectRatioLabel')}
-                            summarySuffix={
-                              exactSizeSet
-                                ? `${runnerWidth.trim()}×${runnerHeight.trim()}`
-                                : undefined
-                            }
+                            summarySuffix={specSummarySuffix}
                             popoverAlign="end"
                           />
                           {loraParamsChip}
@@ -4000,6 +4418,39 @@ function GenerateBranch({
       : lastGeneration?.url
         ? [{ id: lastGeneration.id, url: lastGeneration.url }]
         : []
+  const batchTiles: readonly LoraResultBatchTile[] | undefined =
+    activeRun?.mode === 'variant' && activeRun.items.length > 1
+      ? activeRun.items.map((item, idx) => {
+          const takeIndex =
+            'index' in item && typeof item.index === 'number' ? item.index : idx
+          const meta = activeBatchMeta[takeIndex]
+          const itemStage =
+            'executionStage' in item ? item.executionStage : undefined
+          return {
+            id: item.id,
+            badge: meta?.badge ?? `#${idx + 1}`,
+            status: item.status,
+            generation: item.generation
+              ? { id: item.generation.id, url: item.generation.url }
+              : null,
+            error: item.error,
+            stageLabel: tStudioV3(
+              `generatingOverlayStages.${resolveGeneratingStageKey(
+                elapsedSeconds,
+                itemStage,
+              )}` as const,
+            ),
+            onRetry:
+              item.status === 'failed'
+                ? () => void retryRunItem(item.id)
+                : undefined,
+            onCancel:
+              item.status === 'pending' || item.status === 'generating'
+                ? () => cancelRunItem(item.id)
+                : undefined,
+          }
+        })
+      : undefined
   const bandKind = hfSource
     ? hfShowcase.isLoading
       ? 'loading'
@@ -4092,6 +4543,7 @@ function GenerateBranch({
           >
             <LoraResultStage
               round={resultRound}
+              batchTiles={batchTiles}
               generating={showGeneratingOverlay}
               isCompleting={isCompletingGeneration}
               completionReleased={completionReleased}
@@ -4109,11 +4561,7 @@ function GenerateBranch({
                     }
                   : null
               }
-              onCancel={
-                isGenerating && activeGenerateItem
-                  ? () => cancelRunItem(activeGenerateItem.id)
-                  : undefined
-              }
+              onCancel={isGenerating ? stopCurrentRun : undefined}
               onOpen={(id) => {
                 setSelectedResultId(id)
                 setResultPreviewOpen(true)
@@ -4549,6 +4997,12 @@ function GenerateBranch({
                         strength={referenceStrength}
                         onStrengthChange={setReferenceStrength}
                         strengthConfig={referenceStrengthConfig}
+                        referenceFit={
+                          isRunnerBase ? runnerReferenceFit : undefined
+                        }
+                        onReferenceFitChange={
+                          isRunnerBase ? setRunnerReferenceFit : undefined
+                        }
                         disabled={!selectedBase?.available || isGenerating}
                       />
                     ) : null}
@@ -4645,14 +5099,11 @@ function GenerateBranch({
                       resolution={null}
                       onResolutionChange={() => undefined}
                       resolutionLabel={t('generate.exactSizeLabel')}
-                      more={exactSizeFields}
+                      batchCount={specBatchCount}
+                      more={specMoreContent}
                       disabled={isGenerating}
                       ariaLabel={t('generate.aspectRatioLabel')}
-                      summarySuffix={
-                        exactSizeSet
-                          ? `${runnerWidth.trim()}×${runnerHeight.trim()}`
-                          : undefined
-                      }
+                      summarySuffix={specSummarySuffix}
                       triggerVariant="micro"
                       popoverAlign="end"
                     />
@@ -4687,7 +5138,7 @@ function GenerateBranch({
                   </div>
                   <StudioGenerateButton
                     variant="pill"
-                    label={t('generate.runShort')}
+                    label={desktopRunLabel}
                     busyLabel={t('generate.busy')}
                     ariaLabel={t('generate.run')}
                     isGenerating={isGenerating}

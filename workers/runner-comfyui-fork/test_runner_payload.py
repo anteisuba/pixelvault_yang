@@ -57,6 +57,23 @@ class NormalizeWorkflowSeedsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             normalize_workflow_seeds(self.make_job(str(UINT64_MAX + 1)))
 
+    def test_normalizes_face_detailer_seed_string(self):
+        job = {
+            "input": {
+                "workflow": {
+                    "face-detailer": {
+                        "class_type": "PixelVaultFaceDetailer",
+                        "inputs": {"seed": "9876543210123"},
+                    }
+                }
+            }
+        }
+        normalize_workflow_seeds(job)
+        self.assertEqual(
+            job["input"]["workflow"]["face-detailer"]["inputs"]["seed"],
+            9876543210123,
+        )
+
 
 class BuildInputImageSpecsTest(unittest.TestCase):
     def spec(self, **overrides):

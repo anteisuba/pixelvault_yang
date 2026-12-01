@@ -1161,7 +1161,7 @@ export function useUnifiedGenerate(): UseUnifiedGenerateReturn {
       const seeds = Array.from({ length: count }, () =>
         Math.floor(Math.random() * VARIANT_MAX_SEED),
       )
-      const items = seeds.map((seed, idx) => ({
+      const items = seeds.map((randomSeed, idx) => ({
         id: crypto.randomUUID(),
         modelId: input.modelId ?? 'unknown',
         operatorResultOwner,
@@ -1169,7 +1169,7 @@ export function useUnifiedGenerate(): UseUnifiedGenerateReturn {
         status: 'generating' as const,
         generation: null,
         error: null,
-        seed,
+        seed: variantRequests?.[idx]?.seed ?? randomSeed,
         index: idx,
       }))
 
@@ -1203,7 +1203,7 @@ export function useUnifiedGenerate(): UseUnifiedGenerateReturn {
             const perTakeInput = variantRequests?.[item.index] ?? input
             const request: StudioGenerateRequest = {
               ...perTakeInput,
-              seed: item.seed,
+              seed: perTakeInput.seed ?? item.seed,
               runGroupId,
               runGroupType: 'variant',
               runGroupIndex: item.index,

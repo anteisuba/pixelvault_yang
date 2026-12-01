@@ -302,7 +302,18 @@
         "steps": "ステップ",
         "cfg": "CFG",
         "seed": "Seed",
-        "upscale": "拡大"
+        "upscale": "拡大",
+        "hires": "高解像精細化",
+        "hiresDenoise": "再描画",
+        "faceDetailer": "顔自動補正"
+      },
+      "hiresSummaryShort": "精細 {scale}×",
+      "faceDetailerSummaryShort": "顔補正",
+      "upscaleSummaryShort": "4×",
+      "faceDetectorModes": {
+        "auto": "自動",
+        "anime": "アニメ",
+        "photo": "写実"
       },
       "paramsDefaultShort": "既定",
       "triggerAdd": "「{word}」をプロンプトに入れる",
@@ -314,6 +325,18 @@
       "negativeInert": "このベースは CFG 1 のため、ネガティブプロンプトは効きません。書いた内容は残り、戻すと元どおりです。",
       "paramsCfg": "CFG {cfg}",
       "runShort": "生成",
+      "runBatch": "{count} 枚生成",
+      "runSweep": "比較 {count} 枚",
+      "sweepSummaryShort": "比較",
+      "batchCountHint": "並列実行・枚数分カウント",
+      "weightSweep": {
+        "label": "同 Seed ウェイト比較",
+        "hint": "同じ Seed で主 LoRA を 0.5 / 0.8 / 1.0 で比較生成",
+        "needsLora": "有効な LoRA を1つ以上追加すると比較できます",
+        "countLocked": "比較モードは 3 枚固定"
+      },
+      "backToBatch": "比較グリッドに戻る",
+      "batchCancelled": "キャンセル済み",
       "handToAssistant": "アシスタントに渡す",
       "upscaleNone": "拡大しない"
     },
@@ -805,6 +828,10 @@
       "addLabel": "LoRA を追加",
       "openLabel": "{name} · 重み {scale}",
       "weight": "重み",
+      "clipWeight": "CLIP",
+      "clipWeightBarLabel": "{name} CLIP 重み",
+      "clipSplitAdd": "+ CLIP 重みを分離",
+      "clipSplitReset": "メイン重みに追従",
       "triggers": "トリガー",
       "remove": "外す",
       "sourceTrained": "自作",

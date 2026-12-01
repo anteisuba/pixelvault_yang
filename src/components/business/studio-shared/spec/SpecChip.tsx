@@ -108,6 +108,8 @@ export interface SpecChipProps {
   readonly batchCount?: {
     readonly value: number
     readonly options: readonly number[]
+    readonly locked?: boolean
+    readonly note?: string
     onChange(next: number): void
   }
   readonly triggerClassName?: string
@@ -385,7 +387,11 @@ export function SpecChip({
       )}
 
       {!compact && batchCount ? (
-        <SpecSection label={t('moreItem.batchCount')}>
+        <SpecSection
+          label={t('moreItem.batchCount')}
+          locked={batchCount.locked}
+          {...(batchCount.note ? { note: batchCount.note } : {})}
+        >
           {/* 助手改张数时这一格闪一下（`studio-operator-flash`）。 */}
           <div data-assistant-field="count" className="w-full">
             <LiquidSegmented
@@ -400,6 +406,7 @@ export function SpecChip({
               semantics="radio"
               size="sm"
               fill
+              reselect={batchCount.locked}
             />
           </div>
         </SpecSection>

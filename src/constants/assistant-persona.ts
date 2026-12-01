@@ -243,6 +243,12 @@ export type AssistantPersonaLanguage =
  * ⚠ 与 `prisma/schema.prisma` 上那几个 `@default(...)` 必须逐字一致 ——
  * 两处漂了，「没存过」和「存了默认值」就会表现成两个不同的助手。
  */
+export const EMPTY_ASSISTANT_USER_PROFILE = {
+  aboutMe: '',
+  taboos: '',
+  preferredModels: '',
+} as const
+
 export const ASSISTANT_PERSONA_DEFAULTS = {
   name: null,
   avatarPreset: ASSISTANT_AVATAR_PRESET_IDS[0],
@@ -283,6 +289,8 @@ export const ASSISTANT_PERSONA_DEFAULTS = {
   memoryCapture: true,
   /** null = 用账号名（§8.3）。 */
   addressUserAs: null,
+  /** 创作者共享档案（p-user-profile，owner 11-01 定共享层）。 */
+  userProfile: EMPTY_ASSISTANT_USER_PROFILE,
 } as const
 
 export const ASSISTANT_PERSONA_LIMITS = {
@@ -293,6 +301,10 @@ export const ASSISTANT_PERSONA_LIMITS = {
    * 而它同样原样拼进系统提示。
    */
   maxAddressUserAsChars: 24,
+  /** 共享档案三格上限（p-user-profile）：简介 / 创作禁忌 / 常用模型偏好。 */
+  maxUserProfileAboutChars: 240,
+  maxUserProfileTaboosChars: 240,
+  maxUserProfileModelsChars: 160,
   /**
    * 语气自定义那一句（§8.2 / §8.5）。
    * ⚠ 这条上限是**硬的**：它原样拼进系统提示，而风格段整段要压在 ~400 字符内。
@@ -349,8 +361,8 @@ export const ASSISTANT_PERSONA_LIMITS = {
    * 几个风格 / 标签词 —— 再多就不是词表而是一篇正文了，而正文在卡里。
    */
   maxMyWords: 12,
-  /** 「关于这位创作者」整段的长度上限（§8.3）。判据与风格段同一条。 */
-  maxCreatorSectionChars: 600,
+  /** 「关于这位创作者」整段的长度上限（§8.3 + p-user-profile 共享档案）。 */
+  maxCreatorSectionChars: 1200,
 } as const
 
 /** 自定义头像在 R2 上的 key 前缀段（`generateProfileImageKey` 的 `type` 入参）。 */

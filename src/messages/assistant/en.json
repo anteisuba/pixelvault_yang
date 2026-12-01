@@ -1106,6 +1106,22 @@
       "label": "What to call you",
       "placeholder": "Leave empty to use your account name"
     },
+    "userProfile": {
+      "title": "About you",
+      "hint": "Shared across all workbenches and characters.",
+      "aboutMe": {
+        "label": "About me",
+        "placeholder": "What you usually create, your aesthetic, or context to keep in mind"
+      },
+      "taboos": {
+        "label": "Avoid / taboos",
+        "placeholder": "Styles, themes, or habits to stay away from"
+      },
+      "preferredModels": {
+        "label": "Go-to models",
+        "placeholder": "e.g. NovelAI V4.5 for anime, Seedance for video"
+      }
+    },
     "style": {
       "title": "Working style"
     },

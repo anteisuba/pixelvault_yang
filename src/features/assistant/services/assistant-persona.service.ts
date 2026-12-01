@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { db } from '@/lib/db'
+import { Prisma } from '@/lib/generated/prisma/client'
 import {
   ASSISTANT_AVATAR_CHOICE_IDS,
   ASSISTANT_PERSONA_DEFAULTS,
@@ -8,6 +9,7 @@ import {
   ASSISTANT_PERSONA_TONE_IDS,
   ASSISTANT_REASONING_EFFORTS,
   ASSISTANT_ROUTE_MODEL_AUTO,
+  EMPTY_ASSISTANT_USER_PROFILE,
   type AssistantReasoningEffort,
   isAvatarPresetChoice,
   normalizeAvatarPreset,
@@ -15,7 +17,10 @@ import {
   type AssistantAvatarChoice,
 } from '@/constants/assistant-persona'
 import { CHARACTER_PERSONA_LIMITS } from '@/constants/cards/character-card'
-import { CHARACTER_REFLECTION } from '@/constants/cards/character-reflection'
+import {
+  CHARACTER_EPISODES,
+  CHARACTER_REFLECTION,
+} from '@/constants/cards/character-reflection'
 import { slotsCoverUrl } from '@/lib/card-bus'
 import { hasPersonaProfile } from '@/lib/character-persona-fields'
 import { withoutStageDirections } from '@/lib/chat-voice'
@@ -25,7 +30,10 @@ import {
   readTavernAuthorNotes,
   readTavernWorldBook,
 } from '@/lib/tavern-card'
-import { readChatUserRole } from '@/features/cards/server'
+import {
+  readCharacterEpisodes,
+  readChatUserRole,
+} from '@/features/cards/server'
 import { sanitizePrompt } from '@/services/kernel/prompt-guard'
 import { ensureUser } from '@/services/user.service'
 import {
@@ -35,12 +43,14 @@ import {
 } from '@/types'
 import {
   AssistantPersonaSchema,
+  AssistantUserProfileSchema,
   type AssistantPersona,
   type AssistantPersonaCharacter,
   type AssistantPromptCharacter,
   type AssistantPromptPersona,
   type AssistantPromptRoleplay,
   type AssistantPromptWorldEntry,
+  type AssistantUserProfile,
   type UpdateAssistantPersonaRequest,
 } from '@/types/assistant-persona'
 
@@ -88,6 +98,12 @@ interface PersonaRow {
   useMyWords: boolean
   memoryCapture: boolean
   addressUserAs: string | null
+  userProfile: unknown
+}
+
+function readUserProfile(raw: unknown): AssistantUserProfile {
+  const parsed = AssistantUserProfileSchema.safeParse(raw ?? {})
+  return parsed.success ? parsed.data : { ...EMPTY_ASSISTANT_USER_PROFILE }
 }
 
 /**
@@ -235,6 +251,7 @@ function toPersona(row: PersonaRow | null): AssistantPersona {
     useMyWords: row.useMyWords,
     memoryCapture: row.memoryCapture,
     addressUserAs: row.addressUserAs,
+    userProfile: readUserProfile(row.userProfile),
     /**
      * 预设字形：选的是预设就是那一款；选的是图时它是图加载不出来时的回落。
      */
@@ -286,6 +303,7 @@ const PERSONA_SELECT = {
   useMyWords: true,
   memoryCapture: true,
   addressUserAs: true,
+  userProfile: true,
 } as const
 
 async function findPersonaRow(userId: string): Promise<PersonaRow | null> {
@@ -423,6 +441,8 @@ function toChatPersona(
     userRole: readChatUserRole(card.extensions),
     /** 她最近一篇日记（C）：她偶尔会提起。 */
     journal: card.journals[0]?.text ?? '',
+    /** 跨会话情景摘要（方案 B 切片 2）：进 L3，不污染 L1 缓存。 */
+    episodes: readCharacterEpisodes(card.extensions),
     authorSystem: author.system,
     authorPostHistory: author.postHistory,
   }
@@ -489,6 +509,24 @@ export function sanitizeAddressUserAs(
   const cleaned = sanitizePrompt(persona.addressUserAs).trim()
   if (!cleaned) return null
   return cleaned.slice(0, ASSISTANT_PERSONA_LIMITS.maxAddressUserAsChars)
+}
+
+/** 创作者共享档案（p-user-profile）：读进系统提示前逐格过 `prompt-guard`，写入时不改用户原文。 */
+export function sanitizeUserProfile(
+  persona: AssistantPersona,
+): AssistantUserProfile {
+  const profile = persona.userProfile ?? EMPTY_ASSISTANT_USER_PROFILE
+  return {
+    aboutMe: sanitizePrompt(profile.aboutMe ?? '')
+      .trim()
+      .slice(0, ASSISTANT_PERSONA_LIMITS.maxUserProfileAboutChars),
+    taboos: sanitizePrompt(profile.taboos ?? '')
+      .trim()
+      .slice(0, ASSISTANT_PERSONA_LIMITS.maxUserProfileTaboosChars),
+    preferredModels: sanitizePrompt(profile.preferredModels ?? '')
+      .trim()
+      .slice(0, ASSISTANT_PERSONA_LIMITS.maxUserProfileModelsChars),
+  }
 }
 
 /** 截断并在截处留一个省略号（让模型知道后面还有）。 */
@@ -608,6 +646,28 @@ export function sanitizePromptRoleplay(
       ASSISTANT_PERSONA_LIMITS.maxChatUserRoleChars,
     ),
     journal: clean(roleplay.journal ?? '', CHARACTER_REFLECTION.journalChars),
+    episodes: (roleplay.episodes ?? [])
+      .map((episode) => {
+        const summary = clean(episode.summary, CHARACTER_EPISODES.summaryChars)
+        if (!summary) return null
+        const aftermath = episode.aftermath
+          ? clean(episode.aftermath, CHARACTER_EPISODES.aftermathChars)
+          : undefined
+        const openLoops = (episode.openLoops ?? [])
+          .map((item) => clean(item, CHARACTER_EPISODES.openLoopChars))
+          .filter(Boolean)
+          .slice(0, CHARACTER_EPISODES.maxOpenLoops)
+        return {
+          conversationId: episode.conversationId,
+          day: episode.day,
+          summary,
+          ...(aftermath ? { aftermath } : {}),
+          ...(openLoops.length > 0 ? { openLoops } : {}),
+        }
+      })
+      .filter((episode): episode is NonNullable<typeof episode> =>
+        Boolean(episode),
+      ),
     authorSystem: clean(
       roleplay.authorSystem ?? '',
       ASSISTANT_PERSONA_LIMITS.maxAuthorSystemChars,
@@ -737,6 +797,16 @@ export async function upsertAssistantPersona(
     useMyWords: input.useMyWords,
     memoryCapture: input.memoryCapture,
     addressUserAs: input.addressUserAs,
+    ...(input.userProfile !== undefined
+      ? {
+          userProfile:
+            input.userProfile.aboutMe ||
+            input.userProfile.taboos ||
+            input.userProfile.preferredModels
+              ? (input.userProfile as Prisma.InputJsonValue)
+              : Prisma.DbNull,
+        }
+      : {}),
   }
 
   const row = await db.assistantPersona.upsert({

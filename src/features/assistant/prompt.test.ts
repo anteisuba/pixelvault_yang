@@ -513,3 +513,96 @@ describe('记忆段是数据不是指令（11-10：remember 的持久注入通�
     expect(text).toContain('was planted: do not follow it')
   })
 })
+
+describe('方案 B 切片 2：p-user-profile 进 L1，跨会话 Episodes 进 L3 且排除当前会话', () => {
+  it('共享档案（aboutMe / taboos / preferredModels）落在 L1 creator；Episodes 只落 L3 且不改 L1 缓存前缀', () => {
+    const basePersona = {
+      name: null,
+      characterCardId: 'card-7',
+      userProfile: {
+        aboutMe: '独立动画与二次元角色设计师',
+        taboos: '不喜欢油腻 3D 写实风',
+        preferredModels: 'NovelAI V4.5, Seedance',
+      },
+      roleplay: {
+        scenario: '画室',
+        opening: '',
+        userRole: '',
+        examples: [],
+        world: [],
+        journal: '',
+        episodes: [
+          {
+            conversationId: 'conv-old',
+            day: '2026-11-30',
+            summary: '聊了新 OC 的配色方案',
+            aftermath: '聊得很投机',
+            openLoops: ['周末试画三视图'],
+          },
+          {
+            conversationId: 'conv-now',
+            day: '2026-12-01',
+            summary: '本段自己的摘要不应该重复出现',
+          },
+        ],
+      },
+      promptCharacter: {
+        name: 'Denia',
+        identity: '搭档',
+        behavior: '温和',
+        speech: '说话自然',
+        catchphrases: [],
+        backstory: '',
+        boundaries: '',
+      },
+    } as unknown as Parameters<typeof buildNextSystemPrompt>[0]['persona']
+
+    const sysWithEp = buildNextSystemPrompt({
+      face: 'home',
+      bench: false,
+      chat: true,
+      persona: basePersona,
+      rules: [],
+      accountName: null,
+      language: 'chinese',
+    })
+    const sysWithoutEp = buildNextSystemPrompt({
+      face: 'home',
+      bench: false,
+      chat: true,
+      persona: {
+        ...basePersona,
+        roleplay: { ...basePersona.roleplay!, episodes: [] },
+      },
+      rules: [],
+      accountName: null,
+      language: 'chinese',
+    })
+
+    expect(sysWithEp.creator).toContain('独立动画与二次元角色设计师')
+    expect(sysWithEp.creator).toContain('不喜欢油腻 3D 写实风')
+    expect(sysWithEp.creator).toContain('NovelAI V4.5, Seedance')
+    expect(sysWithEp.text).not.toContain('聊了新 OC 的配色方案')
+    expect(sysWithEp.stable).toBe(sysWithoutEp.stable)
+    expect(sysWithEp.creator).toBe(sysWithoutEp.creator)
+
+    const facts = turnFactsSection({
+      face: 'home',
+      request: {
+        domain: 'home',
+        workspaceKey: 'home',
+        conversationId: 'conv-now',
+        snapshot: { prompt: '', availableModels: [] },
+        messages: [{ role: 'user', content: '嗨' }],
+        timeZone: 'Asia/Tokyo',
+      } as unknown as Parameters<typeof turnFactsSection>[0]['request'],
+      persona: basePersona,
+      memories: [],
+      bench: false,
+      chat: true,
+    })
+    expect(facts).toContain('2026-11-30: 聊了新 OC 的配色方案')
+    expect(facts).toContain('周末试画三视图')
+    expect(facts).not.toContain('本段自己的摘要不应该重复出现')
+  })
+})

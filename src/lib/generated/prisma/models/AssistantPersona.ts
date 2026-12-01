@@ -120,6 +120,7 @@ export type AssistantPersonaCountAggregateOutputType = {
   nextStepHint: number
   useMyWords: number
   addressUserAs: number
+  userProfile: number
   archetype: number
   routeModel: number
   reasoningEffort: number
@@ -217,6 +218,7 @@ export type AssistantPersonaCountAggregateInputType = {
   nextStepHint?: true
   useMyWords?: true
   addressUserAs?: true
+  userProfile?: true
   archetype?: true
   routeModel?: true
   reasoningEffort?: true
@@ -333,6 +335,7 @@ export type AssistantPersonaGroupByOutputType = {
   nextStepHint: boolean
   useMyWords: boolean
   addressUserAs: string | null
+  userProfile: runtime.JsonValue | null
   archetype: string | null
   routeModel: string | null
   reasoningEffort: string
@@ -385,6 +388,7 @@ export type AssistantPersonaWhereInput = {
   nextStepHint?: Prisma.BoolFilter<"AssistantPersona"> | boolean
   useMyWords?: Prisma.BoolFilter<"AssistantPersona"> | boolean
   addressUserAs?: Prisma.StringNullableFilter<"AssistantPersona"> | string | null
+  userProfile?: Prisma.JsonNullableFilter<"AssistantPersona">
   archetype?: Prisma.StringNullableFilter<"AssistantPersona"> | string | null
   routeModel?: Prisma.StringNullableFilter<"AssistantPersona"> | string | null
   reasoningEffort?: Prisma.StringFilter<"AssistantPersona"> | string
@@ -416,6 +420,7 @@ export type AssistantPersonaOrderByWithRelationInput = {
   nextStepHint?: Prisma.SortOrder
   useMyWords?: Prisma.SortOrder
   addressUserAs?: Prisma.SortOrderInput | Prisma.SortOrder
+  userProfile?: Prisma.SortOrderInput | Prisma.SortOrder
   archetype?: Prisma.SortOrderInput | Prisma.SortOrder
   routeModel?: Prisma.SortOrderInput | Prisma.SortOrder
   reasoningEffort?: Prisma.SortOrder
@@ -450,6 +455,7 @@ export type AssistantPersonaWhereUniqueInput = Prisma.AtLeast<{
   nextStepHint?: Prisma.BoolFilter<"AssistantPersona"> | boolean
   useMyWords?: Prisma.BoolFilter<"AssistantPersona"> | boolean
   addressUserAs?: Prisma.StringNullableFilter<"AssistantPersona"> | string | null
+  userProfile?: Prisma.JsonNullableFilter<"AssistantPersona">
   archetype?: Prisma.StringNullableFilter<"AssistantPersona"> | string | null
   routeModel?: Prisma.StringNullableFilter<"AssistantPersona"> | string | null
   reasoningEffort?: Prisma.StringFilter<"AssistantPersona"> | string
@@ -481,6 +487,7 @@ export type AssistantPersonaOrderByWithAggregationInput = {
   nextStepHint?: Prisma.SortOrder
   useMyWords?: Prisma.SortOrder
   addressUserAs?: Prisma.SortOrderInput | Prisma.SortOrder
+  userProfile?: Prisma.SortOrderInput | Prisma.SortOrder
   archetype?: Prisma.SortOrderInput | Prisma.SortOrder
   routeModel?: Prisma.SortOrderInput | Prisma.SortOrder
   reasoningEffort?: Prisma.SortOrder
@@ -518,6 +525,7 @@ export type AssistantPersonaScalarWhereWithAggregatesInput = {
   nextStepHint?: Prisma.BoolWithAggregatesFilter<"AssistantPersona"> | boolean
   useMyWords?: Prisma.BoolWithAggregatesFilter<"AssistantPersona"> | boolean
   addressUserAs?: Prisma.StringNullableWithAggregatesFilter<"AssistantPersona"> | string | null
+  userProfile?: Prisma.JsonNullableWithAggregatesFilter<"AssistantPersona">
   archetype?: Prisma.StringNullableWithAggregatesFilter<"AssistantPersona"> | string | null
   routeModel?: Prisma.StringNullableWithAggregatesFilter<"AssistantPersona"> | string | null
   reasoningEffort?: Prisma.StringWithAggregatesFilter<"AssistantPersona"> | string
@@ -545,6 +553,7 @@ export type AssistantPersonaCreateInput = {
   nextStepHint?: boolean
   useMyWords?: boolean
   addressUserAs?: string | null
+  userProfile?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   archetype?: string | null
   routeModel?: string | null
   reasoningEffort?: string
@@ -576,6 +585,7 @@ export type AssistantPersonaUncheckedCreateInput = {
   nextStepHint?: boolean
   useMyWords?: boolean
   addressUserAs?: string | null
+  userProfile?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   archetype?: string | null
   routeModel?: string | null
   reasoningEffort?: string
@@ -603,6 +613,7 @@ export type AssistantPersonaUpdateInput = {
   nextStepHint?: Prisma.BoolFieldUpdateOperationsInput | boolean
   useMyWords?: Prisma.BoolFieldUpdateOperationsInput | boolean
   addressUserAs?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  userProfile?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   archetype?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   routeModel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reasoningEffort?: Prisma.StringFieldUpdateOperationsInput | string
@@ -634,6 +645,7 @@ export type AssistantPersonaUncheckedUpdateInput = {
   nextStepHint?: Prisma.BoolFieldUpdateOperationsInput | boolean
   useMyWords?: Prisma.BoolFieldUpdateOperationsInput | boolean
   addressUserAs?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  userProfile?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   archetype?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   routeModel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reasoningEffort?: Prisma.StringFieldUpdateOperationsInput | string
@@ -663,6 +675,7 @@ export type AssistantPersonaCreateManyInput = {
   nextStepHint?: boolean
   useMyWords?: boolean
   addressUserAs?: string | null
+  userProfile?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   archetype?: string | null
   routeModel?: string | null
   reasoningEffort?: string
@@ -690,6 +703,7 @@ export type AssistantPersonaUpdateManyMutationInput = {
   nextStepHint?: Prisma.BoolFieldUpdateOperationsInput | boolean
   useMyWords?: Prisma.BoolFieldUpdateOperationsInput | boolean
   addressUserAs?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  userProfile?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   archetype?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   routeModel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reasoningEffort?: Prisma.StringFieldUpdateOperationsInput | string
@@ -719,6 +733,7 @@ export type AssistantPersonaUncheckedUpdateManyInput = {
   nextStepHint?: Prisma.BoolFieldUpdateOperationsInput | boolean
   useMyWords?: Prisma.BoolFieldUpdateOperationsInput | boolean
   addressUserAs?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  userProfile?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   archetype?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   routeModel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reasoningEffort?: Prisma.StringFieldUpdateOperationsInput | string
@@ -753,6 +768,7 @@ export type AssistantPersonaCountOrderByAggregateInput = {
   nextStepHint?: Prisma.SortOrder
   useMyWords?: Prisma.SortOrder
   addressUserAs?: Prisma.SortOrder
+  userProfile?: Prisma.SortOrder
   archetype?: Prisma.SortOrder
   routeModel?: Prisma.SortOrder
   reasoningEffort?: Prisma.SortOrder
@@ -930,6 +946,7 @@ export type AssistantPersonaCreateWithoutUserInput = {
   nextStepHint?: boolean
   useMyWords?: boolean
   addressUserAs?: string | null
+  userProfile?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   archetype?: string | null
   routeModel?: string | null
   reasoningEffort?: string
@@ -959,6 +976,7 @@ export type AssistantPersonaUncheckedCreateWithoutUserInput = {
   nextStepHint?: boolean
   useMyWords?: boolean
   addressUserAs?: string | null
+  userProfile?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   archetype?: string | null
   routeModel?: string | null
   reasoningEffort?: string
@@ -1002,6 +1020,7 @@ export type AssistantPersonaUpdateWithoutUserInput = {
   nextStepHint?: Prisma.BoolFieldUpdateOperationsInput | boolean
   useMyWords?: Prisma.BoolFieldUpdateOperationsInput | boolean
   addressUserAs?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  userProfile?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   archetype?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   routeModel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reasoningEffort?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1031,6 +1050,7 @@ export type AssistantPersonaUncheckedUpdateWithoutUserInput = {
   nextStepHint?: Prisma.BoolFieldUpdateOperationsInput | boolean
   useMyWords?: Prisma.BoolFieldUpdateOperationsInput | boolean
   addressUserAs?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  userProfile?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   archetype?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   routeModel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reasoningEffort?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1058,6 +1078,7 @@ export type AssistantPersonaCreateWithoutCharacterCardInput = {
   nextStepHint?: boolean
   useMyWords?: boolean
   addressUserAs?: string | null
+  userProfile?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   archetype?: string | null
   routeModel?: string | null
   reasoningEffort?: string
@@ -1087,6 +1108,7 @@ export type AssistantPersonaUncheckedCreateWithoutCharacterCardInput = {
   nextStepHint?: boolean
   useMyWords?: boolean
   addressUserAs?: string | null
+  userProfile?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   archetype?: string | null
   routeModel?: string | null
   reasoningEffort?: string
@@ -1145,6 +1167,7 @@ export type AssistantPersonaScalarWhereInput = {
   nextStepHint?: Prisma.BoolFilter<"AssistantPersona"> | boolean
   useMyWords?: Prisma.BoolFilter<"AssistantPersona"> | boolean
   addressUserAs?: Prisma.StringNullableFilter<"AssistantPersona"> | string | null
+  userProfile?: Prisma.JsonNullableFilter<"AssistantPersona">
   archetype?: Prisma.StringNullableFilter<"AssistantPersona"> | string | null
   routeModel?: Prisma.StringNullableFilter<"AssistantPersona"> | string | null
   reasoningEffort?: Prisma.StringFilter<"AssistantPersona"> | string
@@ -1173,6 +1196,7 @@ export type AssistantPersonaCreateManyCharacterCardInput = {
   nextStepHint?: boolean
   useMyWords?: boolean
   addressUserAs?: string | null
+  userProfile?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   archetype?: string | null
   routeModel?: string | null
   reasoningEffort?: string
@@ -1200,6 +1224,7 @@ export type AssistantPersonaUpdateWithoutCharacterCardInput = {
   nextStepHint?: Prisma.BoolFieldUpdateOperationsInput | boolean
   useMyWords?: Prisma.BoolFieldUpdateOperationsInput | boolean
   addressUserAs?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  userProfile?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   archetype?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   routeModel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reasoningEffort?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1229,6 +1254,7 @@ export type AssistantPersonaUncheckedUpdateWithoutCharacterCardInput = {
   nextStepHint?: Prisma.BoolFieldUpdateOperationsInput | boolean
   useMyWords?: Prisma.BoolFieldUpdateOperationsInput | boolean
   addressUserAs?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  userProfile?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   archetype?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   routeModel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reasoningEffort?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1257,6 +1283,7 @@ export type AssistantPersonaUncheckedUpdateManyWithoutCharacterCardInput = {
   nextStepHint?: Prisma.BoolFieldUpdateOperationsInput | boolean
   useMyWords?: Prisma.BoolFieldUpdateOperationsInput | boolean
   addressUserAs?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  userProfile?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   archetype?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   routeModel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reasoningEffort?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1288,6 +1315,7 @@ export type AssistantPersonaSelect<ExtArgs extends runtime.Types.Extensions.Inte
   nextStepHint?: boolean
   useMyWords?: boolean
   addressUserAs?: boolean
+  userProfile?: boolean
   archetype?: boolean
   routeModel?: boolean
   reasoningEffort?: boolean
@@ -1319,6 +1347,7 @@ export type AssistantPersonaSelectCreateManyAndReturn<ExtArgs extends runtime.Ty
   nextStepHint?: boolean
   useMyWords?: boolean
   addressUserAs?: boolean
+  userProfile?: boolean
   archetype?: boolean
   routeModel?: boolean
   reasoningEffort?: boolean
@@ -1350,6 +1379,7 @@ export type AssistantPersonaSelectUpdateManyAndReturn<ExtArgs extends runtime.Ty
   nextStepHint?: boolean
   useMyWords?: boolean
   addressUserAs?: boolean
+  userProfile?: boolean
   archetype?: boolean
   routeModel?: boolean
   reasoningEffort?: boolean
@@ -1381,6 +1411,7 @@ export type AssistantPersonaSelectScalar = {
   nextStepHint?: boolean
   useMyWords?: boolean
   addressUserAs?: boolean
+  userProfile?: boolean
   archetype?: boolean
   routeModel?: boolean
   reasoningEffort?: boolean
@@ -1389,7 +1420,7 @@ export type AssistantPersonaSelectScalar = {
   updatedAt?: boolean
 }
 
-export type AssistantPersonaOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "name" | "avatarPreset" | "avatarUrl" | "avatarStorageKey" | "tone" | "toneCustom" | "verbosity" | "characterCardId" | "nameFromCharacter" | "toneFromCharacter" | "avatarChoice" | "memoryCapture" | "spendLimitPoints" | "planMode" | "language" | "nextStepHint" | "useMyWords" | "addressUserAs" | "archetype" | "routeModel" | "reasoningEffort" | "tasteDistilledAt" | "createdAt" | "updatedAt", ExtArgs["result"]["assistantPersona"]>
+export type AssistantPersonaOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "name" | "avatarPreset" | "avatarUrl" | "avatarStorageKey" | "tone" | "toneCustom" | "verbosity" | "characterCardId" | "nameFromCharacter" | "toneFromCharacter" | "avatarChoice" | "memoryCapture" | "spendLimitPoints" | "planMode" | "language" | "nextStepHint" | "useMyWords" | "addressUserAs" | "userProfile" | "archetype" | "routeModel" | "reasoningEffort" | "tasteDistilledAt" | "createdAt" | "updatedAt", ExtArgs["result"]["assistantPersona"]>
 export type AssistantPersonaInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
   characterCard?: boolean | Prisma.AssistantPersona$characterCardArgs<ExtArgs>
@@ -1490,6 +1521,11 @@ export type $AssistantPersonaPayload<ExtArgs extends runtime.Types.Extensions.In
      * 怎么称呼这位创作者，≤24 字。null = 用账号名。
      */
     addressUserAs: string | null
+    /**
+     * 创作者共享档案（p-user-profile，owner 11-01 定两层，这里是共享层）：
+     * `{ aboutMe, taboos, preferredModels }`，四域与角色共用；null = 未填写。
+     */
+    userProfile: runtime.JsonValue | null
     /**
      * ⚠ 已停用（11-02 删掉谨慎 / 平衡 / 放手三档）：代码不再读写，列留着免一次删列迁移。
      */
@@ -1956,6 +1992,7 @@ export interface AssistantPersonaFieldRefs {
   readonly nextStepHint: Prisma.FieldRef<"AssistantPersona", 'Boolean'>
   readonly useMyWords: Prisma.FieldRef<"AssistantPersona", 'Boolean'>
   readonly addressUserAs: Prisma.FieldRef<"AssistantPersona", 'String'>
+  readonly userProfile: Prisma.FieldRef<"AssistantPersona", 'Json'>
   readonly archetype: Prisma.FieldRef<"AssistantPersona", 'String'>
   readonly routeModel: Prisma.FieldRef<"AssistantPersona", 'String'>
   readonly reasoningEffort: Prisma.FieldRef<"AssistantPersona", 'String'>

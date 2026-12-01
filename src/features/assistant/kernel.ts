@@ -47,6 +47,8 @@ import {
   isGenerationError,
   ProviderError,
 } from '@/lib/errors'
+import { CHARACTER_REFLECTION } from '@/constants/cards'
+import { CHAT_LEARN_PHRASES } from '@/constants/chat-voice'
 import { logger } from '@/lib/logger'
 import { type AiFetchTrace, withAiFetchTrace } from '@/lib/ai-gateway'
 import { voiceCueRules } from '@/lib/chat-voice'
@@ -108,11 +110,13 @@ import {
   renderAssistantLastTime,
 } from '@/features/assistant/services/assistant-last-time.service'
 import {
+  bumpCharacterChatCounters,
+  distillConversationEpisodeIfNeeded,
+  hydrateCrossSessionCharacterMessages,
   learnCreatorPhrases,
-  shouldLearnPhrases,
+  planChatTurn,
+  reflectOnChat,
 } from '@/features/cards/server'
-import { reflectOnChat, shouldReflect } from '@/features/cards/server'
-import { planChatTurn } from '@/features/cards/server'
 import { loadAssistantSkills } from '@/features/assistant/services/assistant-skill.service'
 import {
   logAssistantTurnEnd,
@@ -669,61 +673,80 @@ function transcriptTool(name: string): AssistantV3Tool {
   ) as AssistantV3Tool
 }
 
-/** 你在这段里说了第几句：正好是间隔的倍数就排一次学说法（`after`，⛔ 拖慢这一轮）。 */
-function learnPhrasesAfterTurn(input: {
-  userId: string
-  cardId: string
-  messages: AssistantOperatorRequest['messages']
-  assistant: Parameters<typeof learnCreatorPhrases>[0]['assistant']
-}) {
-  const said = input.messages
-    .filter((message) => message.role === 'user')
-    .map((message) => message.content)
-  if (!shouldLearnPhrases(said.length)) return
-  try {
-    after(() =>
-      learnCreatorPhrases({
-        userId: input.userId,
-        cardId: input.cardId,
-        said,
-        assistant: input.assistant,
-      }),
-    )
-  } catch (error) {
-    // 不在请求里（单测 / 脚本）：学不了就算了。
-    logger.warn('assistant next phrase learning not scheduled', {
-      error: error instanceof Error ? error.message : String(error),
-    })
-  }
-}
-
 /**
- * 你在这段里说的第 30 句（的倍数）：响应发完之后她整理一次（C：日记、关系、记忆、改卡）。
- * ⚠ 和学说法同一种触发（⛔ 定时任务，owner 10-26）。
+ * 按角色跨会话累计发言计数（方案 B 切片 2）：响应发完后在 `after` 里原子推进 `pv.chatCounters`，
+ * 跨短会话攒够间隔即触发学说法（每 8 句）或反思（每 20 句），并自动往前补读该角色最近几段会话的原料。
+ * ⛔ 不拖慢当前轮，失败只记日志。
  */
-function reflectAfterTurn(input: {
+function trackCharacterGrowthAfterTurn(input: {
   userId: string
   cardId: string
   messages: AssistantOperatorRequest['messages']
   assistant: Parameters<typeof reflectOnChat>[0]['assistant']
   conversationId?: string | undefined
 }) {
-  const said = input.messages.filter((message) => message.role === 'user')
-  if (!shouldReflect(said.length)) return
-  try {
-    after(() =>
-      reflectOnChat({
+  const work = async () => {
+    const bumped = await bumpCharacterChatCounters({
+      userId: input.userId,
+      cardId: input.cardId,
+    })
+    if (!bumped || (!bumped.shouldLearn && !bumped.shouldReflect)) return
+    const targetMessages = bumped.shouldReflect
+      ? CHARACTER_REFLECTION.readMessages
+      : CHAT_LEARN_PHRASES.readUserLines * 2
+    const hydrated = await hydrateCrossSessionCharacterMessages({
+      userId: input.userId,
+      cardId: input.cardId,
+      ...(input.conversationId
+        ? { currentConversationId: input.conversationId }
+        : {}),
+      currentMessages: input.messages.map((message) => ({
+        role: message.role,
+        content: message.content,
+      })),
+      targetMessages,
+    })
+    if (bumped.shouldLearn) {
+      const said = hydrated
+        .filter((message) => message.role === 'user')
+        .map((message) => message.content)
+      await learnCreatorPhrases({
         userId: input.userId,
         cardId: input.cardId,
-        messages: input.messages,
+        said,
+        assistant: input.assistant,
+      })
+    }
+    if (bumped.shouldReflect) {
+      await reflectOnChat({
+        userId: input.userId,
+        cardId: input.cardId,
+        messages: hydrated,
         assistant: input.assistant,
         ...(input.conversationId
           ? { conversationId: input.conversationId }
           : {}),
-      }),
-    )
+      })
+    }
+  }
+  try {
+    after(work)
   } catch (error) {
-    logger.warn('assistant next reflection not scheduled', {
+    // 不在请求里（单测 / 脚本）：不阻塞当前轮。
+    logger.warn('assistant next character growth not scheduled', {
+      error: error instanceof Error ? error.message : String(error),
+    })
+  }
+}
+
+/** 新会话首句在后台懒收口上一段与该角色的对话为跨会话 Episode（方案 B 切片 2）。 */
+function distillEpisodeAfterTurn(
+  input: Parameters<typeof distillConversationEpisodeIfNeeded>[0],
+) {
+  try {
+    after(() => distillConversationEpisodeIfNeeded(input))
+  } catch (error) {
+    logger.warn('assistant next character episode not scheduled', {
       error: error instanceof Error ? error.message : String(error),
     })
   }
@@ -930,7 +953,11 @@ async function* runNextTurn(
       ),
       token ? null : loadAssistantV3HistorySummaries(historyOwner),
       firstMessage
-        ? loadAssistantLastTime(user.id, request.conversationId)
+        ? loadAssistantLastTime(
+            user.id,
+            request.conversationId,
+            chat?.id ?? null,
+          )
         : null,
     ])
   if (token && !saved)
@@ -973,22 +1000,32 @@ async function* runNextTurn(
       : null,
   ])
   /**
-   * 用着角色：你每说第 8 句学一次你的说法、攒够了写一篇日记 / 关系（都在响应发完之后的 `after` 里跑，
-   * ⛔ 拖慢这一轮），有没有台都跑（owner 11-18「回合后的后台学习可以保留」）。
+   * 用着角色：按角色跨会话累计计数推进学说法 / 后台反思（响应发完后在 `after` 里跑，⛔ 拖慢这一轮）；
+   * 新会话首句同时在后台懒收口上一段与该角色的对话为跨会话 Episode。
    */
   if (character && !saved && request.incognito !== true) {
-    learnPhrasesAfterTurn({
-      userId: user.id,
-      cardId: character.id,
-      messages: request.messages,
-      assistant: { route, modelId: fastModelId },
-    })
-    reflectAfterTurn({
+    trackCharacterGrowthAfterTurn({
       userId: user.id,
       cardId: character.id,
       messages: request.messages,
       assistant: { route, modelId: fastModelId },
       conversationId: request.conversationId,
+    })
+  }
+  if (
+    firstMessage &&
+    chat &&
+    lastTime?.conversationId &&
+    !saved &&
+    request.incognito !== true
+  ) {
+    distillEpisodeAfterTurn({
+      userId: user.id,
+      cardId: chat.id,
+      characterName: persona.name ?? chat.name,
+      conversationId: lastTime.conversationId,
+      assistant: { route, modelId: fastModelId },
+      cacheKey: operatorCacheKey(run, 'episode'),
     })
   }
   // 先想的那一步（上面已经起了）；接力条丢了的那一跳（带条却读不回状态）在这里补想。
@@ -1067,7 +1104,7 @@ async function* runNextTurn(
       modelId: fastModelId,
       domain: request.domain,
       cacheKey: operatorCacheKey(run, 'historySummary'),
-      ...(chat ? { kind: 'story' as const } : {}),
+      ...(chat ? { kind: 'story' as const, characterCardId: chat.id } : {}),
     })
   const pinnedHistory = {
     turns: turns.length - historyPlan.start,

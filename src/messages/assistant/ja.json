@@ -1106,6 +1106,22 @@
       "label": "呼び方",
       "placeholder": "空欄の場合はアカウント名を使います"
     },
+    "userProfile": {
+      "title": "あなたについて",
+      "hint": "すべてのワークベンチとキャラクターで共有されます。",
+      "aboutMe": {
+        "label": "自己紹介・創作傾向",
+        "placeholder": "普段つくるもの、好みの方向性、覚えておいてほしい背景など"
+      },
+      "taboos": {
+        "label": "避けたいこと・NG",
+        "placeholder": "苦手なテイスト、避けたい表現や進め方など"
+      },
+      "preferredModels": {
+        "label": "よく使うモデル",
+        "placeholder": "例：アニメは NovelAI V4.5、動画は Seedance"
+      }
+    },
     "style": {
       "title": "進め方"
     },

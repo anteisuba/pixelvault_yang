@@ -7,8 +7,8 @@
  */
 
 export const CHARACTER_REFLECTION = {
-  /** 你在这段对话里每说这么多句，整理一次。 */
-  everyUserLines: 30,
+  /** 跨会话累计每说这么多句，整理一次（方案 B 切片 2 由单段 30 句调整为累计 20 句）。 */
+  everyUserLines: 20,
   /** 整理时回看最近这么多条消息（你和她两边）。 */
   readMessages: 60,
   /** 每条消息最多看这么长。 */
@@ -23,6 +23,32 @@ export const CHARACTER_REFLECTION = {
   journalsPerCard: 100,
   /** 一次整理最多改几格人设。 */
   maxPersonaChanges: 3,
+} as const
+
+/**
+ * 跨会话情景摘要（方案 B 切片 2）：每次和角色结束一段非空对话后沉淀 1 条紧凑 Episode，
+ * 存在 `CharacterCard.extensions['pv.episodes']`，聊天时按需注入 L3。
+ */
+export const CHARACTER_EPISODES = {
+  /** 每张卡保留最近几条跨会话 Episode。 */
+  keep: 8,
+  /** 每轮注入 L3 的最近条数（排除当前会话）。 */
+  injectCount: 4,
+  /** 上一段对话至少有几句用户发言才值得压缩成 Episode。 */
+  minUserLines: 3,
+  /** 压缩单段对话时最多回看多少条消息。 */
+  readMessages: 40,
+  /** 每条消息截断长度。 */
+  messageChars: 400,
+  /** summary 上限。 */
+  summaryChars: 140,
+  /** aftermath 上限。 */
+  aftermathChars: 80,
+  /** 单条未兑现约定 / 悬念上限与最多条数。 */
+  openLoopChars: 60,
+  maxOpenLoops: 2,
+  /** 后台压缩超时。 */
+  timeoutMs: 25_000,
 } as const
 
 /**

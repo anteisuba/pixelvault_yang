@@ -805,6 +805,10 @@ model AssistantPersona {
   /// 怎么称呼这位创作者，≤24 字。null = 用账号名。
   addressUserAs String?
 
+  /// 创作者共享档案（p-user-profile，owner 11-01 定两层，这里是共享层）：
+  /// `{ aboutMe, taboos, preferredModels }`，四域与角色共用；null = 未填写。
+  userProfile Json?
+
   /// ⚠ 已停用（11-02 删掉谨慎 / 平衡 / 放手三档）：代码不再读写，列留着免一次删列迁移。
   archetype String? @default("balanced")
 

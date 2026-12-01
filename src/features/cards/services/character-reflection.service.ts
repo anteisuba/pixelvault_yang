@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { ASSISTANT_MEMORY_SCOPE_IDS } from '@/constants/assistant-memory'
 import { ASSISTANT_REASONING_EFFORT_IDS } from '@/constants/assistant-persona'
 import {
+  CHARACTER_EPISODES,
   CHARACTER_PERSONA_LIMITS,
   CHARACTER_REFLECTION,
   CHARACTER_REFLECTION_EDITABLE_FIELDS,
@@ -27,6 +28,7 @@ import { CharacterPersonaSchema, type CharacterPersona } from '@/types'
 import type { AssistantMemory } from '@/types/assistant-memory'
 import { AssistantRoundMemoriesDraftSchema } from '@/types/assistant-operator'
 
+import { saveCharacterEpisode } from './character-episodes.service'
 import { recordCharacterRevision } from './character-revision.service'
 
 /**
@@ -277,7 +279,26 @@ export async function reflectOnChat(input: {
     const draft = parseReflectionDraft(raw)
     if (!draft) return false
 
-    if (draft.journal) await writeJournal(input.userId, card.id, draft.journal)
+    if (draft.journal) {
+      await writeJournal(input.userId, card.id, draft.journal)
+      if (input.conversationId) {
+        const summary = draft.journal
+          .trim()
+          .replace(/\s+/g, ' ')
+          .slice(0, CHARACTER_EPISODES.summaryChars)
+        if (summary) {
+          await saveCharacterEpisode({
+            userId: input.userId,
+            cardId: card.id,
+            episode: {
+              conversationId: input.conversationId,
+              day: todayFor(undefined),
+              summary,
+            },
+          })
+        }
+      }
+    }
 
     const memories = resolveMemoryChanges(draft, shown)
     if (

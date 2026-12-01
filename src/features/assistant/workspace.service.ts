@@ -846,6 +846,9 @@ async function readSettings(owner: WorkspaceOwner): Promise<WorkspaceRead> {
   const assistant = [
     `${KEY.name}: ${persona.name ?? '(default)'}`,
     `${KEY.callMe}: ${persona.addressUserAs ?? '(account name)'}`,
+    `${KEY.aboutMe}: ${persona.userProfile.aboutMe || '(empty)'}`,
+    `${KEY.taboos}: ${persona.userProfile.taboos || '(empty)'}`,
+    `${KEY.preferredModels}: ${persona.userProfile.preferredModels || '(empty)'}`,
     `${KEY.tone}: ${persona.tone === 'custom' ? `"${persona.toneCustom ?? ''}"` : persona.tone}`,
     `${KEY.verbosity}: ${persona.verbosity}`,
     `${KEY.language}: ${persona.language}`,

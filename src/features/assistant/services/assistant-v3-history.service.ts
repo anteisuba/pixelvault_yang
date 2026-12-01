@@ -13,6 +13,10 @@ import {
   type AssistantV3HistorySummaryKind,
   type AssistantV3HistoryTurn,
 } from '@/lib/assistant-v3-history'
+import {
+  episodeFromStorySummary,
+  saveCharacterEpisode,
+} from '@/features/cards/server'
 import { logger } from '@/lib/logger'
 import type { AssistantV3HistorySummary } from '@/types/assistant-v3'
 import { completeAssistantTextWithContextRetry } from '@/services/kernel/assistant-completion.service'
@@ -107,6 +111,8 @@ export function scheduleAssistantV3HistorySummary(input: {
   cacheKey: string
   /** 和角色聊天那段会话按故事写（第 7a 步 D）；不给 = 干活的四栏。 */
   kind?: AssistantV3HistorySummaryKind
+  /** 故事摘要对应的角色卡 ID：落盘时顺带同步一条跨会话 Episode（方案 B 切片 2）。 */
+  characterCardId?: string
 }): void {
   const { owner, plan, turns } = input
   const target = plan.summarize
@@ -157,6 +163,20 @@ export function scheduleAssistantV3HistorySummary(input: {
       await store.update({ userId: owner.userId, conversationId }, (current) =>
         mergeAssistantV3HistorySummaries(current, summary),
       )
+      if (input.kind === 'story' && input.characterCardId) {
+        const episode = episodeFromStorySummary(
+          conversationId,
+          new Date().toISOString().slice(0, 10),
+          summary,
+        )
+        if (episode) {
+          await saveCharacterEpisode({
+            userId: owner.userId,
+            cardId: input.characterCardId,
+            episode,
+          }).catch(() => undefined)
+        }
+      }
     } catch (error) {
       logger.warn('assistant history summary not stored', {
         userId: owner.clerkId,

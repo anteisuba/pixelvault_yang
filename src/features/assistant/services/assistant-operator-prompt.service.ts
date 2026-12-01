@@ -30,6 +30,7 @@ import { buildAssistantConversation } from '@/services/kernel/assistant-completi
 import {
   sanitizeToneCustom,
   sanitizeAddressUserAs,
+  sanitizeUserProfile,
 } from '@/features/assistant/services/assistant-persona.service'
 import type { CreativePreferenceDigest } from '@/services/user-preference.service'
 import type { AssistantConversationRoundStored } from '@/types/assistant-conversation'
@@ -517,6 +518,7 @@ export function buildCreatorSection(
   preference: CreativePreferenceDigest | null,
 ): string {
   const addressed = sanitizeAddressUserAs(persona) ?? accountName
+  const userProfile = sanitizeUserProfile(persona)
   const myWords = persona.useMyWords
     ? [
         ...contextCards.map((card) => card.name),
@@ -529,6 +531,15 @@ export function buildCreatorSection(
 
   const lines = [
     addressed ? `- Address them as ${addressed}.` : null,
+    userProfile.aboutMe
+      ? `- About the creator (shared profile): ${userProfile.aboutMe}`
+      : null,
+    userProfile.taboos
+      ? `- Creator's taboos / things to avoid (shared profile): ${userProfile.taboos}`
+      : null,
+    userProfile.preferredModels
+      ? `- Creator's go-to models (shared profile): ${userProfile.preferredModels}`
+      : null,
     persona.useMyWords
       ? `- Use THEIR words. When they already have a name for something — a character, a look, a shot — say it their way instead of translating it into yours.${
           myWords.length > 0 ? ` Their words: ${myWords.join(' · ')}` : ''

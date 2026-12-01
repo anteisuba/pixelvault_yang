@@ -27,6 +27,7 @@ import { CharacterOutingTopicSchema } from '@/types/character-growth'
  */
 
 const KIND = SEMANTIC_SEARCH.KINDS.CHARACTER_FINDING
+const DIGEST_KIND = SEMANTIC_SEARCH.KINDS.CHARACTER_OUTING_DIGEST
 
 export interface CharacterFindingRecall {
   source: string
@@ -173,15 +174,98 @@ export interface CharacterOutingDigestRecall {
   lines: { text: string; urls: string[] }[]
 }
 
+function digestIndexText(outing: {
+  topic: string
+  lines: readonly { text: string }[]
+}): string {
+  return `${outing.topic}\n${outing.lines.map((line) => line.text).join('\n')}`.slice(
+    0,
+    4000,
+  )
+}
+
+/** 话题小结写完后顺带存进这张卡的 Vectorize 区（`card-<id>`）；失败只记日志。 */
+export async function indexOutingDigest(
+  cardId: string,
+  outing: { id: string; topic: string; lines: readonly { text: string }[] },
+): Promise<void> {
+  if (!outing.topic.trim() || outing.lines.length === 0) return
+  try {
+    await storeByMeaning(
+      [
+        {
+          kind: DIGEST_KIND,
+          key: outing.id,
+          text: digestIndexText(outing),
+        },
+      ],
+      characterNamespace(cardId),
+    )
+  } catch (error) {
+    logger.warn('character outing digest not indexed', {
+      cardId,
+      outingId: outing.id,
+      error: error instanceof Error ? error.message : String(error),
+    })
+  }
+}
+
+function toDigestRecall(row: {
+  topic: unknown
+  endedAt: Date | null
+  startedAt: Date
+}): CharacterOutingDigestRecall | null {
+  const topic = CharacterOutingTopicSchema.safeParse(row.topic)
+  if (!topic.success || !topic.data.digest) return null
+  return {
+    day: (row.endedAt ?? row.startedAt).toISOString().slice(0, 10),
+    topic: topic.data.text,
+    lines: topic.data.digest.lines,
+  }
+}
+
 /**
- * 聊天时她能讲的：最近 `digestRuns` 趟话题小结（有 digest 才算）。只回自己的卡自己的趟；
- * 失败只记日志，⛔ 影响聊天。
+ * 聊天时她能讲的（方案 B 切片 3）：传入当轮发言 `text` 时先按意思高阈值（≥ 0.62）查该卡的话题小结；
+ * 对上了就回最相关的（≤ `digestRuns`），没对上才回落最近 1 份，避免无脑塞两份无关话题。
+ * 查回来的 id 一律回表核对 userId + cardId；失败只记日志，⛔ 影响聊天。
  */
 export async function recallOutingDigests(input: {
   userId: string
   cardId: string
+  text?: string
 }): Promise<CharacterOutingDigestRecall[]> {
   try {
+    const query = input.text?.trim() ?? ''
+    if (query) {
+      const matches = await searchByMeaning({
+        kind: DIGEST_KIND,
+        text: query.slice(0, CHARACTER_FINDINGS_RECALL.queryChars),
+        topK: CHARACTER_FINDINGS_RECALL.digestRuns,
+        namespace: characterNamespace(input.cardId),
+        minScore: SEMANTIC_SEARCH.DIGEST_RECALL_MIN_SCORE,
+      })
+      if (matches.length > 0) {
+        const rows = await db.characterOuting.findMany({
+          where: {
+            id: { in: matches.map((match) => match.key) },
+            userId: input.userId,
+            characterCardId: input.cardId,
+            status: { not: CHARACTER_OUTING_STATUS.running },
+            topic: { not: Prisma.DbNull },
+          },
+          select: { id: true, topic: true, endedAt: true, startedAt: true },
+        })
+        const order = new Map(matches.map((match, index) => [match.key, index]))
+        const recalled = rows
+          .sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))
+          .map(toDigestRecall)
+          .filter((item): item is CharacterOutingDigestRecall => item !== null)
+          .slice(0, CHARACTER_FINDINGS_RECALL.digestRuns)
+        if (recalled.length > 0) return recalled
+      }
+    }
+
+    const fallbackCap = query ? 1 : CHARACTER_FINDINGS_RECALL.digestRuns
     const rows = await db.characterOuting.findMany({
       where: {
         userId: input.userId,
@@ -195,18 +279,9 @@ export async function recallOutingDigests(input: {
       select: { topic: true, endedAt: true, startedAt: true },
     })
     return rows
-      .flatMap((row) => {
-        const topic = CharacterOutingTopicSchema.safeParse(row.topic)
-        if (!topic.success || !topic.data.digest) return []
-        return [
-          {
-            day: (row.endedAt ?? row.startedAt).toISOString().slice(0, 10),
-            topic: topic.data.text,
-            lines: topic.data.digest.lines,
-          },
-        ]
-      })
-      .slice(0, CHARACTER_FINDINGS_RECALL.digestRuns)
+      .map(toDigestRecall)
+      .filter((item): item is CharacterOutingDigestRecall => item !== null)
+      .slice(0, fallbackCap)
   } catch (error) {
     logger.warn('character outing digests not recalled', {
       cardId: input.cardId,

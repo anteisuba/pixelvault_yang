@@ -274,3 +274,41 @@ export const ASSISTANT_LAST_TIME = {
   /** 从那以后新记下的偏好最多带几条。 */
   maxNewTaste: 3,
 } as const
+
+/**
+ * 方案 B 切片 3：三段记忆注入配额（钉选 + 语义命中 + 近期）与创作态专属记忆标识。
+ * `tasteDistill` 产出的审美词典与踩坑经验统一带这些前缀，纯角色聊天态自动过滤，只在创作/工作台注入。
+ */
+export const ASSISTANT_MEMORY_RECALL = {
+  /** 优先保留的用户手钉记忆条数。 */
+  pinnedQuota: 4,
+  /** 高置信语义命中槽位数（空缺自动顺延给近期）。 */
+  semanticQuota: 4,
+  /** Vectorize 粗召条数（留余量给 Postgres 作用域 / 沉睡 / 过期校验）。 */
+  semanticTopK: 8,
+  /** `find(memories)` 混合检索的语义补召条数。 */
+  searchSemanticTopK: 10,
+  /** 语义检索查询截断上限。 */
+  queryChars: 400,
+} as const
+
+export const ASSISTANT_CRAFT_MEMORY_PREFIXES = [
+  '审美：',
+  '审美:',
+  '经验：',
+  '经验:',
+  'taste:',
+  'lesson:',
+  '好み：',
+  '好み:',
+  '教訓：',
+  '教訓:',
+] as const
+
+/** 是否为 `tasteDistill` 产出的审美词典或创作踩坑经验（只在工作台/创作态注入，不污染纯聊天）。 */
+export function isCraftOnlyMemoryText(text: string): boolean {
+  const normalized = text.trim().toLowerCase()
+  return ASSISTANT_CRAFT_MEMORY_PREFIXES.some((prefix) =>
+    normalized.startsWith(prefix.toLowerCase()),
+  )
+}

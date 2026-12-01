@@ -335,6 +335,7 @@ async function nextMemories(
   clerkId: string,
   request: AssistantOperatorRequest,
   chatCharacterId: string | null,
+  options: { query?: string | null; craft: boolean },
 ) {
   if (request.incognito === true) return []
   try {
@@ -347,6 +348,8 @@ async function nextMemories(
         request.domain === ASSISTANT_V3_FACE_IDS.canvas
           ? requestProjectId(request)
           : null,
+      query: options.query ?? null,
+      craft: options.craft,
       limit: ASSISTANT_NEXT_LIMITS.maxMemoriesInPrompt,
     })
   } catch (error) {
@@ -931,6 +934,7 @@ async function* runNextTurn(
     !token &&
     request.incognito !== true &&
     request.messages.filter((message) => message.role === 'user').length === 1
+  const { turns, latest } = splitAssistantV3History(request.messages)
   const [saved, skills, aliases, memories, summaries, lastTime] =
     await Promise.all([
       token ? loadTurnState(user.id, token.id) : null,
@@ -945,11 +949,13 @@ async function* runNextTurn(
       // 台上的参考图 / 结果各自是哪一张（ref-N / result-N ↔ 图_N），每一跳现读。
       benchAliases(user.id, request.snapshot).catch(() => ''),
       // 和她聊 = 她那份；有台时角色页开着的那位优先，其次是正在演的她（她记得你们之间的事）。
+      // 方案 B 切片 3：传入当轮原话做高阈值语义召回；纯角色聊天态过滤工作台审美/踩坑记忆。
       nextMemories(
         user.id,
         clerkId,
         request,
         chat?.id ?? request.snapshot.cards?.open?.id ?? character?.id ?? null,
+        { query: latest, craft: !chat },
       ),
       token ? null : loadAssistantV3HistorySummaries(historyOwner),
       firstMessage
@@ -978,7 +984,6 @@ async function* runNextTurn(
     chat: Boolean(chat),
   })
 
-  const { turns, latest } = splitAssistantV3History(request.messages)
   const latestUserText = saved?.latestUserText ?? latest
   // 三样互不依赖，一起读（11-10：原来串行三次往返）。
   const [findings, digests, stickers] = await Promise.all([
@@ -990,9 +995,13 @@ async function* runNextTurn(
           text: latestUserText,
         })
       : [],
-    // 出门话题的小结（带出处）：最近一两份，和见闻一起进召回；隐身不读。
+    // 出门话题的小结（带出处，方案 B 切片 3）：按当轮发言语义召回，未命中才回落最近 1 份；隐身不读。
     chat && !saved && request.incognito !== true
-      ? recallOutingDigests({ userId: user.id, cardId: chat.id })
+      ? recallOutingDigests({
+          userId: user.id,
+          cardId: chat.id,
+          text: latestUserText,
+        })
       : [],
     // 4d：她手上能发的表情包（用着角色就带，有没有台都一样；一次库读，与上面并着跑）。
     character && request.incognito !== true

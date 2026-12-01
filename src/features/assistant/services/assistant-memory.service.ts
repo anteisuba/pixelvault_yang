@@ -4,14 +4,17 @@ import {
   ASSISTANT_MEMORY_KIND_IDS,
   ASSISTANT_MEMORY_LIFECYCLE,
   ASSISTANT_MEMORY_LIMITS,
+  ASSISTANT_MEMORY_RECALL,
   ASSISTANT_MEMORY_SCOPE_IDS,
   ASSISTANT_MEMORY_SENSITIVE_PATTERNS,
   ASSISTANT_MEMORY_SOURCE_IDS,
+  isCraftOnlyMemoryText,
   normalizeAssistantMemoryText,
   type AssistantMemoryKindId,
   type AssistantMemoryScopeId,
   type AssistantMemorySourceId,
 } from '@/constants/assistant-memory'
+import { SEMANTIC_SEARCH } from '@/constants/semantic-search'
 import { db } from '@/lib/db'
 import { expiresAtFromUntil } from '@/lib/memory-until'
 import { ensureUser } from '@/services/user.service'
@@ -26,6 +29,13 @@ import {
   type AssistantMemoryCandidate,
   type UpdateAssistantMemoryRequest,
 } from '@/types/assistant-memory'
+
+import {
+  forgetAssistantMemories,
+  indexAssistantMemories,
+  recallAssistantMemoryIds,
+  selectThreeTierMemories,
+} from './assistant-memory-vector.service'
 
 /**
  * **助手记忆**的全部读写（进度表 56a · 最简版）。
@@ -532,6 +542,16 @@ export async function createCreatorMemory(
   })
   const memory = toMemory(row)
   if (!memory) throw new Error('ASSISTANT_MEMORY_UNREADABLE_AFTER_WRITE')
+  void indexAssistantMemories([
+    {
+      id: memory.id,
+      userId,
+      characterCardId: memory.characterCardId,
+      text: memory.text,
+      scope: memory.scope,
+      kind: memory.kind,
+    },
+  ])
   return memory
 }
 
@@ -600,6 +620,18 @@ export async function addAssistantRuleMemory(
     })
     const memory = toMemory(row)
     if (!memory) throw new Error('ASSISTANT_MEMORY_UNREADABLE_AFTER_WRITE')
+    if (same.dormantAt || isExpired(same)) {
+      void indexAssistantMemories([
+        {
+          id: memory.id,
+          userId,
+          characterCardId: memory.characterCardId,
+          text: memory.text,
+          scope: memory.scope,
+          kind: memory.kind,
+        },
+      ])
+    }
     return { memory, created: false }
   }
   const row = await db.assistantMemory.create({
@@ -618,6 +650,16 @@ export async function addAssistantRuleMemory(
   await evictOldestAssistantMemories(userId, scope, characterCardId)
   const memory = toMemory(row)
   if (!memory) throw new Error('ASSISTANT_MEMORY_UNREADABLE_AFTER_WRITE')
+  void indexAssistantMemories([
+    {
+      id: memory.id,
+      userId,
+      characterCardId: memory.characterCardId,
+      text: memory.text,
+      scope: memory.scope,
+      kind: memory.kind,
+    },
+  ])
   return { memory, created: true }
 }
 
@@ -671,7 +713,36 @@ export async function updateAssistantMemory(
       ASSISTANT_MEMORY_SCOPE_IDS.cards,
       existing.characterCardId,
     )
-  return toMemory(row)
+  const updated = toMemory(row)
+  if (updated) {
+    if (input.scope !== undefined && existing.characterCardId) {
+      void forgetAssistantMemories([
+        { id: updated.id, userId, characterCardId: existing.characterCardId },
+      ])
+      void indexAssistantMemories([
+        {
+          id: updated.id,
+          userId,
+          characterCardId: updated.characterCardId,
+          text: updated.text,
+          scope: updated.scope,
+          kind: updated.kind,
+        },
+      ])
+    } else if (input.text !== undefined || input.wake) {
+      void indexAssistantMemories([
+        {
+          id: updated.id,
+          userId,
+          characterCardId: updated.characterCardId,
+          text: updated.text,
+          scope: updated.scope,
+          kind: updated.kind,
+        },
+      ])
+    }
+  }
+  return updated
 }
 
 export async function updateAssistantMemoryForClerkId(
@@ -691,9 +762,19 @@ export async function deleteAssistantMemory(
   userId: string,
   memoryId: string,
 ): Promise<boolean> {
+  const existing = await db.assistantMemory.findFirst({
+    where: { id: memoryId, userId },
+    select: { id: true, characterCardId: true },
+  })
+  if (!existing) return false
   const { count } = await db.assistantMemory.deleteMany({
     where: { id: memoryId, userId },
   })
+  if (count > 0) {
+    void forgetAssistantMemories([
+      { id: existing.id, userId, characterCardId: existing.characterCardId },
+    ])
+  }
   return count > 0
 }
 
@@ -713,14 +794,22 @@ export async function clearAssistantMemories(
   userId: string,
   source?: AssistantMemorySourceId,
 ): Promise<number> {
-  const { count } = await db.assistantMemory.deleteMany({
-    where: {
-      userId,
-      // 设置页只管工作台的记忆，⛔ 一键清掉角色们记得的事（第 ⑦ 步起它们在她页上）。
-      characterCardId: null,
-      ...(source ? { source: DB_SOURCE_BY_ID[source] } : {}),
-    },
+  const where = {
+    userId,
+    // 设置页只管工作台的记忆，⛔ 一键清掉角色们记得的事（第 ⑦ 步起它们在她页上）。
+    characterCardId: null,
+    ...(source ? { source: DB_SOURCE_BY_ID[source] } : {}),
+  }
+  const doomed = await db.assistantMemory.findMany({
+    where,
+    select: { id: true },
   })
+  const { count } = await db.assistantMemory.deleteMany({ where })
+  if (count > 0 && doomed.length > 0) {
+    void forgetAssistantMemories(
+      doomed.map((row) => ({ id: row.id, userId, characterCardId: null })),
+    )
+  }
   return count
 }
 
@@ -842,41 +931,82 @@ export async function searchAssistantMemories(
   },
 ): Promise<AssistantMemory[]> {
   const terms = memorySearchTerms(options.query)
-  const rows = await db.assistantMemory.findMany({
-    where: {
-      userId,
-      AND: [
-        promptWhere(options.scope, options.projectId, options.characterCardId),
-        liveWhere(),
-        ...(terms.length
-          ? [
-              {
-                OR: terms.map((term) => ({
-                  text: { contains: term, mode: 'insensitive' as const },
-                })),
-              },
-            ]
-          : []),
-      ],
-    },
-    orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
-    take: terms.length
-      ? ASSISTANT_MEMORY_LIMITS.maxSearchCandidates
-      : ASSISTANT_MEMORY_LIMITS.maxSearchResults,
-    select: MEMORY_SELECT,
-  })
+  const scopeFilter = promptWhere(
+    options.scope,
+    options.projectId,
+    options.characterCardId,
+  )
+  const liveFilter = liveWhere()
+  const [rows, semanticIds] = await Promise.all([
+    db.assistantMemory.findMany({
+      where: {
+        userId,
+        AND: [
+          scopeFilter,
+          liveFilter,
+          ...(terms.length
+            ? [
+                {
+                  OR: terms.map((term) => ({
+                    text: { contains: term, mode: 'insensitive' as const },
+                  })),
+                },
+              ]
+            : []),
+        ],
+      },
+      orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+      take: terms.length
+        ? ASSISTANT_MEMORY_LIMITS.maxSearchCandidates
+        : ASSISTANT_MEMORY_LIMITS.maxSearchResults,
+      select: MEMORY_SELECT,
+    }),
+    options.query.trim()
+      ? recallAssistantMemoryIds({
+          userId,
+          characterCardId: options.characterCardId ?? null,
+          query: options.query,
+          topK: ASSISTANT_MEMORY_RECALL.searchSemanticTopK,
+          minScore: SEMANTIC_SEARCH.MEMORY_SEARCH_MIN_SCORE,
+          includeUserNamespace: true,
+        })
+      : Promise.resolve<string[]>([]),
+  ])
   const hits = (memory: AssistantMemory) => {
     const text = memory.text.toLowerCase()
     return terms.filter((term) => text.includes(term.toLowerCase())).length
   }
-  const memories = rows
+  const literal = rows
     .map(toMemory)
     .filter((memory): memory is AssistantMemory => memory !== null)
     .map((memory, order) => ({ memory, order, hits: hits(memory) }))
     // 已经按最近改过的排好：命中一样多时保持这个先后。
     .sort((a, b) => b.hits - a.hits || a.order - b.order)
-    .slice(0, ASSISTANT_MEMORY_LIMITS.maxSearchResults)
     .map(({ memory }) => memory)
+
+  const seenIds = new Set(literal.map((memory) => memory.id))
+  const extraIds = semanticIds.filter((id) => !seenIds.has(id))
+  let semanticExtra: AssistantMemory[] = []
+  if (extraIds.length > 0) {
+    const extraRows = await db.assistantMemory.findMany({
+      where: {
+        userId,
+        id: { in: extraIds },
+        AND: [scopeFilter, liveFilter],
+      },
+      select: MEMORY_SELECT,
+    })
+    const order = new Map(extraIds.map((id, index) => [id, index]))
+    semanticExtra = extraRows
+      .map(toMemory)
+      .filter((memory): memory is AssistantMemory => memory !== null)
+      .sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))
+  }
+
+  const memories = [...literal, ...semanticExtra].slice(
+    0,
+    ASSISTANT_MEMORY_LIMITS.maxSearchResults,
+  )
   const used = memories
     .filter((memory) => memory.source === ASSISTANT_MEMORY_SOURCE_IDS.assistant)
     .map((memory) => memory.id)
@@ -939,15 +1069,43 @@ export async function recordAssistantMemories(
   const forget = (args.forget ?? []).filter((id) => !replacements.has(id))
 
   // ① 忘掉。
-  if (forget.length > 0)
-    await db.assistantMemory.deleteMany({
-      where: { ...assistantOwned, id: { in: [...new Set(forget)] } },
+  if (forget.length > 0) {
+    const forgetIds = [...new Set(forget)]
+    const doomed = await db.assistantMemory.findMany({
+      where: { ...assistantOwned, id: { in: forgetIds } },
+      select: { id: true, characterCardId: true },
     })
+    if (doomed.length > 0) {
+      await db.assistantMemory.deleteMany({
+        where: { ...assistantOwned, id: { in: doomed.map((row) => row.id) } },
+      })
+      void forgetAssistantMemories(
+        doomed.map((row) => ({
+          id: row.id,
+          userId: args.userId,
+          characterCardId: row.characterCardId,
+        })),
+      )
+    }
+  }
 
   // ② 改掉：`updateMany` 带上归属条件，号映射错了也改不到别人的、改不到你写的。
   let written = 0
   const now = new Date()
+  const toIndex: {
+    id: string
+    userId: string
+    characterCardId: string | null
+    text: string
+    scope?: string
+    kind?: string
+  }[] = []
   for (const [id, entry] of replacements) {
+    const existing = await db.assistantMemory.findFirst({
+      where: { ...assistantOwned, id },
+      select: { id: true, characterCardId: true, scope: true },
+    })
+    if (!existing) continue
     const result = await db.assistantMemory.updateMany({
       where: { ...assistantOwned, id },
       data: {
@@ -959,6 +1117,16 @@ export async function recordAssistantMemories(
       },
     })
     written += result.count
+    if (result.count > 0) {
+      toIndex.push({
+        id: existing.id,
+        userId: args.userId,
+        characterCardId: existing.characterCardId,
+        text: entry.text,
+        scope: ID_BY_DB_SCOPE[existing.scope],
+        kind: entry.kind,
+      })
+    }
   }
 
   const seen = new Set<string>()
@@ -979,7 +1147,10 @@ export async function recordAssistantMemories(
     accepted.push(entry)
   }
 
-  if (accepted.length === 0) return written
+  if (accepted.length === 0) {
+    if (toIndex.length > 0) void indexAssistantMemories(toIndex)
+    return written
+  }
 
   /**
    * 画布范围的候选归当前项目（owner 2026-10-09：一个项目一份记忆）。项目对不上
@@ -1035,7 +1206,7 @@ export async function recordAssistantMemories(
       continue
     }
 
-    await db.assistantMemory.create({
+    const created = await db.assistantMemory.create({
       data: {
         userId: args.userId,
         scope: DB_SCOPE_BY_ID[scope],
@@ -1049,9 +1220,19 @@ export async function recordAssistantMemories(
       },
       select: { id: true },
     })
+    toIndex.push({
+      id: created.id,
+      userId: args.userId,
+      characterCardId,
+      text: entry.text,
+      scope,
+      kind: entry.kind,
+    })
     written += 1
     added = true
   }
+
+  if (toIndex.length > 0) void indexAssistantMemories(toIndex)
 
   // ⑤ 这一轮新增过才收一次上限：没新增的域条数没变。
   if (added)
@@ -1096,6 +1277,9 @@ async function evictOldestAssistantMemories(
   await db.assistantMemory.deleteMany({
     where: { userId, id: { in: doomed.map((row) => row.id) } },
   })
+  void forgetAssistantMemories(
+    doomed.map((row) => ({ id: row.id, userId, characterCardId: null })),
+  )
 }
 
 /**
@@ -1133,6 +1317,13 @@ async function putCharacterMemoriesToSleep(where: {
     where: { userId: where.userId, id: { in: sleepy.map((row) => row.id) } },
     data: { dormantAt: now },
   })
+  void forgetAssistantMemories(
+    sleepy.map((row) => ({
+      id: row.id,
+      userId: where.userId,
+      characterCardId: where.characterCardId,
+    })),
+  )
 }
 
 // ---------------------------------------------------------------- 她页「记忆」栏（第 ⑦ 步）
@@ -1224,6 +1415,16 @@ export async function createCharacterMemory(
   })
   const memory = toMemory(row)
   if (!memory) throw new Error('ASSISTANT_MEMORY_UNREADABLE_AFTER_WRITE')
+  void indexAssistantMemories([
+    {
+      id: memory.id,
+      userId,
+      characterCardId: memory.characterCardId,
+      text: memory.text,
+      scope: memory.scope,
+      kind: memory.kind,
+    },
+  ])
   return memory
 }
 
@@ -1240,50 +1441,107 @@ export async function listNextAssistantMemoriesForPrompt(
     characterCardId: string | null
     /** 画布：这个项目自己那份（第 9a 步）。 */
     projectId?: string | null
+    /** 当轮用户发言：用于高阈值（≥ 0.62）Vectorize 语义召回（方案 B 切片 3）。 */
+    query?: string | null
+    /** 是否为创作/工作台态；false（纯角色聊天）时过滤 `tasteDistill` 的审美词典与踩坑经验。 */
+    craft?: boolean
     limit: number
   },
 ): Promise<AssistantMemory[]> {
   if (options.limit <= 0) return []
+  const craft = options.craft ?? true
   const assistant = DB_SOURCE_BY_ID[ASSISTANT_MEMORY_SOURCE_IDS.assistant]
-  const rows = await db.assistantMemory.findMany({
-    where: {
-      userId,
-      AND: [
-        {
-          OR: [
+  const scopeWhere = {
+    OR: [
+      {
+        source: assistant,
+        scope: DB_SCOPE_BY_ID[ASSISTANT_MEMORY_SCOPE_IDS.global],
+        projectId: null,
+        characterCardId: null,
+      },
+      // 她那份：她记的 + 你在她页上「记一条」写给她的（第 ⑦ 步）。
+      ...(options.characterCardId
+        ? [{ characterCardId: options.characterCardId }]
+        : []),
+      ...(options.projectId
+        ? [
             {
               source: assistant,
-              scope: DB_SCOPE_BY_ID[ASSISTANT_MEMORY_SCOPE_IDS.global],
-              projectId: null,
+              scope: DB_SCOPE_BY_ID[ASSISTANT_MEMORY_SCOPE_IDS.canvas],
+              projectId: options.projectId,
               characterCardId: null,
             },
-            // 她那份：她记的 + 你在她页上「记一条」写给她的（第 ⑦ 步）。
-            ...(options.characterCardId
-              ? [{ characterCardId: options.characterCardId }]
-              : []),
-            ...(options.projectId
-              ? [
-                  {
-                    source: assistant,
-                    scope: DB_SCOPE_BY_ID[ASSISTANT_MEMORY_SCOPE_IDS.canvas],
-                    projectId: options.projectId,
-                    characterCardId: null,
-                  },
-                ]
-              : []),
-          ],
-        },
-        liveWhere(),
-      ],
-    },
-    // 钉住的先进（第 ⑦ 步），其余最近记下 / 改过的在前。
-    orderBy: [{ pinned: 'desc' }, { updatedAt: 'desc' }, { id: 'asc' }],
-    take: options.limit,
-    select: MEMORY_SELECT,
+          ]
+        : []),
+    ],
+  }
+  const liveFilter = liveWhere()
+  const baseWhere = { userId, AND: [scopeWhere, liveFilter] }
+  const allowForMode = (memory: AssistantMemory): boolean => {
+    if (craft) return true
+    // 纯角色聊天：过滤掉全局工作台提炼的审美词典与创作踩坑经验（保留角色自身与通用关于你记忆）。
+    if (
+      memory.characterCardId === null &&
+      memory.projectId === null &&
+      isCraftOnlyMemoryText(memory.text)
+    ) {
+      return false
+    }
+    return true
+  }
+
+  const fetchTake = craft ? options.limit : options.limit * 2
+  const [pinnedRows, recentRows, semanticIds] = await Promise.all([
+    db.assistantMemory.findMany({
+      where: { ...baseWhere, pinned: true },
+      orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+      take: fetchTake,
+      select: MEMORY_SELECT,
+    }),
+    db.assistantMemory.findMany({
+      where: baseWhere,
+      orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+      take: fetchTake,
+      select: MEMORY_SELECT,
+    }),
+    options.query?.trim()
+      ? recallAssistantMemoryIds({
+          userId,
+          characterCardId: options.characterCardId,
+          query: options.query,
+          topK: ASSISTANT_MEMORY_RECALL.semanticTopK,
+          minScore: SEMANTIC_SEARCH.MEMORY_RECALL_MIN_SCORE,
+          includeUserNamespace: true,
+        })
+      : Promise.resolve<string[]>([]),
+  ])
+
+  let semanticMemories: AssistantMemory[] = []
+  if (semanticIds.length > 0) {
+    const semanticRows = await db.assistantMemory.findMany({
+      where: { ...baseWhere, id: { in: semanticIds } },
+      select: MEMORY_SELECT,
+    })
+    const order = new Map(semanticIds.map((id, index) => [id, index]))
+    semanticMemories = semanticRows
+      .map(toMemory)
+      .filter((memory): memory is AssistantMemory => memory !== null)
+      .filter(allowForMode)
+      .sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))
+  }
+
+  const toAllowed = (rows: MemoryRow[]) =>
+    rows
+      .map(toMemory)
+      .filter((memory): memory is AssistantMemory => memory !== null)
+      .filter(allowForMode)
+
+  return selectThreeTierMemories({
+    pinned: toAllowed(pinnedRows),
+    semantic: semanticMemories,
+    recent: toAllowed(recentRows),
+    limit: options.limit,
   })
-  return rows
-    .map(toMemory)
-    .filter((memory): memory is AssistantMemory => memory !== null)
 }
 
 /**
@@ -1354,7 +1612,7 @@ export async function restoreAssistantMemory(
     characterCardId,
   )
   if (same) return false
-  await db.assistantMemory.create({
+  const created = await db.assistantMemory.create({
     data: {
       userId,
       scope: DB_SCOPE_BY_ID[snapshot.scope],
@@ -1364,6 +1622,17 @@ export async function restoreAssistantMemory(
       projectId,
       characterCardId,
     },
+    select: { id: true },
   })
+  void indexAssistantMemories([
+    {
+      id: created.id,
+      userId,
+      characterCardId,
+      text: snapshot.text,
+      scope: snapshot.scope,
+      kind: snapshot.kind,
+    },
+  ])
   return true
 }

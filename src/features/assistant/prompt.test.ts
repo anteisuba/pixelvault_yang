@@ -655,4 +655,46 @@ describe('方案 B 切片 2：p-user-profile 进 L1，跨会话 Episodes 进 L3 
     })
     expect(expanded).toContain('THE MODEL ON THE BENCH NOW')
   })
+
+  it('⭐ 方案 B 切片 5：characterRules 去否定堆叠与粉红大象触发词，角色聊天态 nextStepHint 融进人设口吻', () => {
+    const persona = {
+      name: 'Denia',
+      characterCardId: 'card-7',
+      nextStepHint: true,
+      useMyWords: true,
+      tone: 'custom',
+      verbosity: 'standard',
+      roleplay: {
+        scenario: '画室',
+        opening: '今天画什么？',
+        userRole: '',
+        examples: [],
+      },
+      promptCharacter: {
+        name: 'Denia',
+        identity: '独立画师',
+        behavior: '直接',
+        speech: '短句',
+        catchphrases: [],
+        backstory: '',
+        boundaries: '',
+      },
+    } as unknown as Parameters<typeof buildNextSystemPrompt>[0]['persona']
+    const sys = buildNextSystemPrompt({
+      face: 'home',
+      bench: true,
+      chat: true,
+      persona,
+      rules: [],
+      accountName: null,
+      language: 'chinese',
+    })
+    expect(sys.stable).toContain('Send pure spoken dialogue')
+    expect(sys.stable).not.toContain('*asterisks*')
+    expect(sys.stable).not.toContain('eyes or wings')
+    expect(sys.creator).toContain(
+      'weave ONE concrete next step naturally in your own voice',
+    )
+    expect(sys.creator).not.toContain('on its own last line')
+  })
 })

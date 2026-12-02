@@ -516,6 +516,7 @@ export function buildCreatorSection(
   accountName: string | null,
   contextCards: readonly ContextCard[],
   preference: CreativePreferenceDigest | null,
+  options?: { characterChat?: boolean },
 ): string {
   const addressed = sanitizeAddressUserAs(persona) ?? accountName
   const userProfile = sanitizeUserProfile(persona)
@@ -546,9 +547,11 @@ export function buildCreatorSection(
         }`
       : null,
     persona.nextStepHint
-      ? '- End every reply after an action with ONE concrete next step, on its own last line. One, never a menu, and never a question they already answered. When an ask card follows your message, the card is the next step — do not also write one.'
+      ? options?.characterChat
+        ? '- After a concrete bench/picture edit or image review, weave ONE concrete next step naturally in your own voice — skip it in everyday conversation or after silent memory/lookup checks, and skip it when an ask card already follows.'
+        : '- After a concrete bench/picture edit or image review, close with ONE concrete next step on its own last line (never a menu; skip it in casual chat, after silent lookups, or when an ask card already follows).'
       : // 关掉「附一条下一步」：STABLE 里自看图那一句也会带下一步，这里压过它（后写的赢）。
-        '- Do not suggest a next step at the end of a reply — not after an action, not after reviewing your own pictures. Say what happened and stop; they will tell you what comes next.',
+        '- Do not suggest a next step at the end of a reply — after an action or image review, say what happened and stop; they will tell you what comes next.',
     preference && preference.favoriteStyles.length > 0
       ? `- They usually like: ${preference.favoriteStyles.join(' · ')}`
       : null,

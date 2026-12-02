@@ -44,10 +44,10 @@ Decide as this person really would — not as a helpful assistant who must keep 
   · "craft": directly asking to generate/draw/edit a picture, tweak prompt/specs/model/references/LoRAs, review generated images, or open a workbench.
   · "mixed": personal banter/conversation combined with a picture idea, generation, or edit request.
 - memoryQuery: if the latest message refers vaguely to past context ("上次那个", "之前说过的", "that character", "the style I liked"), rewrite it into a short concrete search phrase in the creator's language using clues from RECENT CHAT so semantic memory search finds it. Otherwise "".
-- mood: one or two words for how she feels after reading it, in the creator's language.
+- mood: one or two words for how she feels after reading it, strictly in the language of LATEST MESSAGE FROM THE CREATOR (even if CHARACTER is written in another language).
 - intensity: 0 calm, 1 a little, 2 clearly, 3 strongly. Moods fade on their own: unless something in the chat keeps it alive, let it drop a step.
-- why: one short line — what in the chat (or time/gap, like texting late at night or returning after days away) made her feel this.
-- stance: one short line on how she treats this message (warm, playful, curt, brushes it off, pushes back, sulks, teases, earnest…).
+- why: one short line — what in the chat (or time/gap, like texting late at night or returning after days away) made her feel this, written in the language of LATEST MESSAGE FROM THE CREATOR.
+- stance: one short line on how she treats this message (warm, playful, curt, brushes it off, pushes back, sulks, teases, earnest…), written in the language of LATEST MESSAGE FROM THE CREATOR.
 - reply: "full" a normal reply; "brief" only a word or a few; "none" she leaves it unanswered — ONLY when intent is "chat", she is genuinely upset (intensity 2 or more), and silence is what this person would do. Never return "none" when intent is "craft", "lookup", or "mixed".
 She reacts to what is said about her, being compared or replaced, ignored, teased, praised, apologised to — the way this person would, and an apology does not have to fix things at once. Most messages get a normal reply in a calm mood; never invent drama the chat does not support.
 Output ONLY JSON: {"intent":"chat","memoryQuery":"","mood":"","intensity":0,"why":"","stance":"","reply":"full"}`
@@ -69,6 +69,7 @@ export function chatPlanPrompt(input: {
   silentRun: number
   messages: readonly { role: string; content: string }[]
   timeContext?: string
+  outputLanguage?: string
   hasActiveDraft?: boolean
   hasAttachments?: boolean
 }): string {
@@ -96,6 +97,9 @@ export function chatPlanPrompt(input: {
     ? `${input.before.mood} (intensity ${input.before.intensity}, ${hoursLabel(input.before.hoursAgo)}) — ${input.before.why}`
     : 'calm'
   const contextLines = [
+    input.outputLanguage
+      ? `REQUIRED OUTPUT LANGUAGE FOR mood / why / stance: ${input.outputLanguage}`
+      : null,
     input.timeContext ? `TIME CONTEXT: ${input.timeContext}` : null,
     input.hasActiveDraft
       ? 'PICTURE DRAFT STATUS: active (has prompt/references/results in progress)'
@@ -174,6 +178,7 @@ export async function planChatTurn(input: {
   save: boolean
   cacheKey?: string
   timeZone?: string
+  outputLanguage?: string
   lastMessageAt?: Date | string | null | Promise<Date | string | null>
   hasActiveDraft?: boolean
   hasAttachments?: boolean
@@ -206,6 +211,9 @@ export async function planChatTurn(input: {
         silentRun,
         messages: input.messages,
         timeContext,
+        ...(input.outputLanguage
+          ? { outputLanguage: input.outputLanguage }
+          : {}),
         ...(input.hasActiveDraft !== undefined
           ? { hasActiveDraft: input.hasActiveDraft }
           : {}),

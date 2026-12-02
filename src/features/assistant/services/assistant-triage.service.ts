@@ -191,6 +191,7 @@ export async function runTurnTriage(input: {
   save: boolean
   cacheKey?: string
   timeZone?: string
+  outputLanguage?: string
   lastMessageAt?: Date | string | null | Promise<Date | string | null>
   hasActiveDraft: boolean
   hasAttachments: boolean
@@ -219,6 +220,7 @@ export async function runTurnTriage(input: {
       save: input.save,
       ...(input.cacheKey ? { cacheKey: input.cacheKey } : {}),
       ...(input.timeZone ? { timeZone: input.timeZone } : {}),
+      ...(input.outputLanguage ? { outputLanguage: input.outputLanguage } : {}),
       ...(input.lastMessageAt !== undefined
         ? { lastMessageAt: input.lastMessageAt }
         : {}),

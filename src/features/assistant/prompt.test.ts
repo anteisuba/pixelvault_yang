@@ -5,6 +5,7 @@ vi.mock('server-only', () => ({}))
 import {
   buildNextSystemPrompt,
   chatReminder,
+  detectMessageLanguage,
   turnFactsSection,
   worldNotesSection,
 } from './prompt'
@@ -719,8 +720,9 @@ describe('方案 B 切片 2：p-user-profile 进 L1，跨会话 Episodes 进 L3 
       language: 'english',
     })
     expect(uiFollow.creator).toContain(
-      'Match the language the creator writes in (default to English when unclear).',
+      "Always reply strictly in the exact language of the creator's latest message",
     )
+    expect(uiFollow.creator).toContain('default to English only when unclear')
     expect(uiFollow.creator).not.toContain('Reply in English.')
 
     const pinned = buildNextSystemPrompt({
@@ -733,5 +735,38 @@ describe('方案 B 切片 2：p-user-profile 进 L1，跨会话 Episodes 进 L3 
       language: 'english',
     })
     expect(pinned.creator).toContain('Reply in English.')
+  })
+
+  it('⭐ detectMessageLanguage + chatReminder L3 贴脸语种锚定（zh / en / ja，不破坏 L1 缓存）', () => {
+    expect(detectMessageLanguage('好久没冒泡了，手都冻僵了')).toBe('chinese')
+    expect(detectMessageLanguage('Been buried in work for four days.')).toBe(
+      'english',
+    )
+    expect(
+      detectMessageLanguage('4日ぶり！やっと線画終わったけど疲れすぎた'),
+    ).toBe('japanese')
+    expect(detectMessageLanguage('12345')).toBeNull()
+    expect(detectMessageLanguage('ok [attached: 照片.png]')).toBeNull()
+
+    const persona = {
+      name: '雾岛铃',
+      characterCardId: 'card-7',
+      roleplay: { scenario: '', opening: '', userRole: '', examples: [] },
+      promptCharacter: {
+        name: '雾岛铃',
+        identity: '',
+        behavior: '',
+        speech: '短句口语',
+        catchphrases: [],
+        backstory: '',
+        boundaries: '',
+      },
+    } as unknown as Parameters<typeof chatReminder>[0]
+    const enReminder = chatReminder(persona, null, 'english')
+    expect(enReminder).toContain(
+      'in English only (never mix untranslated words or catchphrases from another language)',
+    )
+    const jaReminder = chatReminder(persona, null, 'japanese')
+    expect(jaReminder).toContain('in Japanese only')
   })
 })

@@ -148,6 +148,7 @@ import { requestProjectId } from '@/features/assistant/services/assistant-operat
 import {
   operatorCacheKey,
   resolveResponseLanguage,
+  RESPONSE_LANGUAGE_LABELS,
 } from '@/features/assistant/services/assistant-operator-prompt.service'
 import { isFatalOperatorToolError } from '@/features/assistant/services/assistant-operator-run.service'
 import { loadPicture } from '@/features/assistant/services/assistant-v3-look.service'
@@ -216,6 +217,7 @@ import { resolveNextModel, type NextModel } from '@/features/assistant/models'
 import {
   buildNextSystemPrompt,
   chatReminder,
+  detectMessageLanguage,
   playedCharacterOf,
   turnFactsSection,
   worldNotesSection,
@@ -903,6 +905,9 @@ async function* runNextTurn(
 
   const token = relayTokenOf(request)
   const { turns, latest } = splitAssistantV3History(request.messages)
+  /** 当轮明确检测到的回复语种（仅 `language === 'ui'` 时按用户刚发这句覆盖，供 L3 贴脸锚定与前哨同语种输出）。 */
+  const turnReplyLanguage =
+    persona.language === 'ui' ? detectMessageLanguage(latest) : language
   // 新对话的第一句（第 3 批「人味」）：读一次上次停在哪，她跟你这句有关才提。
   const firstMessage =
     !token &&
@@ -952,6 +957,9 @@ async function* runNextTurn(
       save: request.incognito !== true,
       cacheKey: operatorCacheKey(run, 'chatMood'),
       ...(request.timeZone ? { timeZone: request.timeZone } : {}),
+      ...(turnReplyLanguage
+        ? { outputLanguage: RESPONSE_LANGUAGE_LABELS[turnReplyLanguage] }
+        : {}),
       lastMessageAt: lastMessageAtPromise,
       hasActiveDraft: draftActive,
       hasAttachments,
@@ -1223,7 +1231,9 @@ async function* runNextTurn(
       mood && (mood.plan.intent === 'chat' || mood.plan.intent === 'mixed')
         ? mood
         : null
-    const reminder = character ? chatReminder(persona, reminderMood) : null
+    const reminder = character
+      ? chatReminder(persona, reminderMood, turnReplyLanguage)
+      : null
     // 会被念出来（聊天页开着声音）：方括号语气提示的写法，和薄管子同一段（⛔ 进系统提示：开关随时会变）。
     const voice = request.chatVoice
       ? `HOW YOUR VOICE SOUNDS\n${voiceCueRules(request.chatVoice.expressive)}\n- These cues are not stage directions: they are allowed, and they are how the voice gets its feeling.${

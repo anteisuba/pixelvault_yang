@@ -697,4 +697,41 @@ describe('方案 B 切片 2：p-user-profile 进 L1，跨会话 Episodes 进 L3 
     )
     expect(sys.creator).not.toContain('on its own last line')
   })
+
+  it('⭐ 默认 language=ui 时跟用户当轮语言走，不与英文默认界面冲突；显式锁语言才强制（2026-12-02 实测修）', () => {
+    const base = {
+      name: null,
+      characterCardId: null,
+      nextStepHint: true,
+      useMyWords: false,
+      tone: 'friendly',
+      verbosity: 'standard',
+      promptCharacter: null,
+    } as unknown as Parameters<typeof buildNextSystemPrompt>[0]['persona']
+
+    const uiFollow = buildNextSystemPrompt({
+      face: 'home',
+      bench: true,
+      chat: false,
+      persona: { ...base, language: 'ui' },
+      rules: [],
+      accountName: null,
+      language: 'english',
+    })
+    expect(uiFollow.creator).toContain(
+      'Match the language the creator writes in (default to English when unclear).',
+    )
+    expect(uiFollow.creator).not.toContain('Reply in English.')
+
+    const pinned = buildNextSystemPrompt({
+      face: 'home',
+      bench: true,
+      chat: false,
+      persona: { ...base, language: 'english' },
+      rules: [],
+      accountName: null,
+      language: 'english',
+    })
+    expect(pinned.creator).toContain('Reply in English.')
+  })
 })

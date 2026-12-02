@@ -6,6 +6,7 @@ import {
   findsShownRefusal,
   isAllowedInAskOnlyTurn,
   wantsAskOnlyTurn,
+  wantsNoBenchEditTurn,
   wantsNoGenerateTurn,
 } from '@/features/assistant/ask-gate'
 
@@ -61,6 +62,15 @@ describe('wantsAskOnlyTurn', () => {
     expect(wantsAskOnlyTurn('感觉画面有点多余，还需要修一修')).toBe(false)
   })
 
+  it('只说「先别改台面 / 先别动」不锁成强制弹反问卡（2026-12-02 实测修）', () => {
+    expect(
+      wantsAskOnlyTurn(
+        '记住我以后画夜景都偏好青橙电影色调。另外帮我看一眼现在台上的提示词有什么问题，只提建议先别改台面',
+      ),
+    ).toBe(false)
+    expect(wantsAskOnlyTurn('先别动，帮我看看哪里不对')).toBe(false)
+  })
+
   it('卡名 / 附件行里的字不算创作者的话', () => {
     expect(
       wantsAskOnlyTurn(
@@ -74,6 +84,27 @@ describe('wantsAskOnlyTurn', () => {
       wantsAskOnlyTurn('已选择去掉气泡（针对问题「要我先问清楚哪里多余吗」）'),
     ).toBe(false)
   })
+})
+
+describe('wantsNoBenchEditTurn（2026-12-02 实测修：不动台面但允许评审与 remember）', () => {
+  it.each([
+    '只提建议先别改台面',
+    '先别动，帮我看看哪里不对',
+    '画风没变，只是动作换成单人立绘的风格，不要改台面。',
+    '不动工作台，帮我看看提示词',
+    "please review this prompt, don't edit the bench",
+    'プロンプトは変えないでアドバイスだけください',
+  ])('明说不动台面：%s', (text) =>
+    expect(wantsNoBenchEditTurn(text)).toBe(true),
+  )
+
+  it.each([
+    '帮我把比例改成 16:9',
+    '记住我以后都偏好冷色调',
+    '先别出图，把提示词改好就行',
+  ])('允许改台或不涉及台面：%s', (text) =>
+    expect(wantsNoBenchEditTurn(text)).toBe(false),
+  )
 })
 
 describe('isAllowedInAskOnlyTurn', () => {

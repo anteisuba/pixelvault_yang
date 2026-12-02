@@ -193,9 +193,12 @@ import {
   FINDS_SHOWN,
   findsShownRefusal,
   isAllowedInAskOnlyTurn,
+  NO_BENCH_EDIT_REFUSAL,
+  NO_BENCH_EDIT_TURN_REMINDER,
   NO_GENERATE_REFUSAL,
   NO_GENERATE_TURN_REMINDER,
   wantsAskOnlyTurn,
+  wantsNoBenchEditTurn,
   wantsNoGenerateTurn,
 } from '@/features/assistant/ask-gate'
 import {
@@ -1271,7 +1274,11 @@ async function* runNextTurn(
           called,
           voice,
           reminder,
-          wantsAskOnlyTurn(latestUserText) ? ASK_ONLY_TURN_REMINDER : null,
+          wantsAskOnlyTurn(latestUserText)
+            ? ASK_ONLY_TURN_REMINDER
+            : wantsNoBenchEditTurn(latestUserText)
+              ? NO_BENCH_EDIT_TURN_REMINDER
+              : null,
           wantsNoGenerateTurn(latestUserText)
             ? NO_GENERATE_TURN_REMINDER
             : null,
@@ -2323,18 +2330,18 @@ function searchStepEvent(
  * 改库 / 设置 / 记忆、开库、开台换台照旧。拒的那句回给模型，引她自己开对应的台、到了同一轮接着做
  * （开台走 `bench_open` 接力，浏览器换好台自动续跳），⛔ 让创作者「去那个台再说一遍」。
  */
+function changesBenchForm(call: ClientCall): boolean {
+  if (call.toolName === ASSISTANT_NEXT_TOOL_IDS.generate) return true
+  if (call.toolName !== ASSISTANT_NEXT_TOOL_IDS.edit) return false
+  const parsed = EditInputSchema.safeParse(call.input)
+  return (
+    parsed.success &&
+    parsed.data.changes.some((change) => !isLibraryOp(change.op))
+  )
+}
+
 function benchlessRefusal(call: ClientCall): BenchResult | null {
-  const changesForm = (input: unknown) => {
-    const parsed = EditInputSchema.safeParse(input)
-    return (
-      parsed.success &&
-      parsed.data.changes.some((change) => !isLibraryOp(change.op))
-    )
-  }
-  const refused =
-    call.toolName === ASSISTANT_NEXT_TOOL_IDS.generate ||
-    (call.toolName === ASSISTANT_NEXT_TOOL_IDS.edit && changesForm(call.input))
-  if (!refused) return null
+  if (!changesBenchForm(call)) return null
   return { output: BENCHLESS_REFUSAL, error: true }
 }
 
@@ -2363,6 +2370,12 @@ async function* runTool(
     !isAllowedInAskOnlyTurn(call.toolName)
   ) {
     return { output: ASK_ONLY_REFUSAL, error: true }
+  }
+  if (
+    wantsNoBenchEditTurn(latestUserText) &&
+    (changesBenchForm(call) || call.toolName === ASSISTANT_NEXT_TOOL_IDS.open)
+  ) {
+    return { output: NO_BENCH_EDIT_REFUSAL, error: true }
   }
   if (
     call.toolName === ASSISTANT_NEXT_TOOL_IDS.generate &&

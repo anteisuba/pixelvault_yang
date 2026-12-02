@@ -242,6 +242,9 @@ const HOME_BOARD = `HOME — no bench is open: the creator is on the home page. 
  */
 const HOME_DRAFT_BOARD = `HOME — the draft is the bench: the creator is on the home page, and a simple picture is made right here in the conversation. Below is the small draft it is made from (the confirm card shows it as a little form the creator can change). edit ops on the draft: ${HOME_DRAFT_OPS.join(', ')}. Library / settings / memory edits (a character's profile and looks, saved prompts, LoRAs in their library…) work here too. Anything more for the picture (negative prompt, model options, LoRAs, the tag bench's people, video, canvas) belongs on a bigger bench: open it and carry on there.`
 
+/** 方案 B 切片 4：首页纯聊 / 检索且草稿为空时折叠 40 模型草稿表单，消除 L3 噪音，同时保留全部工具权限。 */
+const HOME_FOLDED_DRAFT_BOARD = `HOME — conversing with the creator on the home page (the empty picture draft is folded out of the way; if they want a picture made or changed, you still have full tools — call look to inspect the draft, edit it directly, or open a full bench).`
+
 export interface BenchResult {
   readonly output: string
   readonly error: boolean
@@ -394,9 +397,16 @@ export function renderBench(
   attachedNames: readonly string[],
   latestUserText: string,
   aliases = '',
+  options?: { hideHomeDraft?: boolean },
 ): string {
-  return renderBenchBody(context, attachedNames, latestUserText, aliases)
-    .concat(benchScreenHint(context))
+  return renderBenchBody(
+    context,
+    attachedNames,
+    latestUserText,
+    aliases,
+    options,
+  )
+    .concat(options?.hideHomeDraft ? '' : benchScreenHint(context))
     .concat(renderLibraryView(context.request.libraryView))
     .concat(renderVoiceBenchView(context.request.voiceBench))
 }
@@ -463,10 +473,23 @@ function renderBenchBody(
   attachedNames: readonly string[],
   latestUserText: string,
   aliases: string,
+  options?: { hideHomeDraft?: boolean },
 ): string {
   if (context.face === ASSISTANT_V3_FACE_IDS.home)
     return [
       HOME_BOARD,
+      aliases || null,
+      attachedNames.length
+        ? `Pictures attached to this message (attached below; use these names with look): ${attachedNames.map((name) => `"${name}"`).join(', ')}`
+        : null,
+      '',
+      `CREATOR SAID: ${latestUserText}`,
+    ]
+      .filter((line): line is string => line !== null)
+      .join('\n')
+  if (isHomeDraft(context) && options?.hideHomeDraft)
+    return [
+      HOME_FOLDED_DRAFT_BOARD,
       aliases || null,
       attachedNames.length
         ? `Pictures attached to this message (attached below; use these names with look): ${attachedNames.map((name) => `"${name}"`).join(', ')}`

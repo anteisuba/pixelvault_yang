@@ -83,4 +83,29 @@ describe('没台、和角色聊的那一轮的「我的想法」= 回复前想�
       ),
     ).toEqual(['Not in the mood to say much: **just a few words**.'])
   })
+
+  it('纯 craft / lookup 意图不出聊天内心独白，把空间留给工作思考', () => {
+    expect(
+      chatPlanThoughts(
+        {
+          intent: 'craft',
+          why: '他想画一张新图',
+          stance: '认真干活',
+          reply: 'full',
+        },
+        'chinese',
+      ),
+    ).toEqual([])
+    expect(
+      chatPlanThoughts(
+        {
+          intent: 'lookup',
+          why: '查之前那张图',
+          stance: '去翻一下',
+          reply: 'full',
+        },
+        'chinese',
+      ),
+    ).toEqual([])
+  })
 })

@@ -7,6 +7,7 @@ import { createTestUser, resetDatabase } from '@/test/int/db'
 
 import {
   loadAssistantLastTime,
+  loadConversationLastMessageAt,
   renderAssistantLastTime,
 } from './assistant-last-time.service'
 
@@ -70,6 +71,7 @@ describe('上次停在哪（第 3 批，真库）', () => {
       conversationId: previous.id,
       title: '逆光的猫',
       day: '2026-10-27',
+      updatedAt: '2026-10-27T10:00:00.000Z',
       lastAsked: '手还是糊',
       lastReply: '下次我只重画手那一块',
       newTaste: ['偏好柔和逆光'],
@@ -129,6 +131,7 @@ describe('上次停在哪（第 3 批，真库）', () => {
       conversationId: chatA.id,
       title: '和铃聊画画',
       day: '2026-10-28',
+      updatedAt: '2026-10-28T10:00:00.000Z',
       lastAsked: '周末一起画新 OC',
       lastReply: '好呀，别又鸽了',
       summary: '约定周末一起画新 OC; Open: 还没定新 OC 发色',
@@ -139,6 +142,10 @@ describe('上次停在哪（第 3 批，真库）', () => {
     const forDefault = await loadAssistantLastTime(user.id, undefined, null)
     expect(forDefault?.conversationId).toBe(previous.id)
     expect(forDefault?.lastAsked).toBe('手还是糊')
+
+    const ts = await loadConversationLastMessageAt(user.id, chatA.id)
+    expect(ts?.toISOString()).toBe('2026-10-28T10:00:00.000Z')
+    expect(await loadConversationLastMessageAt(user.id, undefined)).toBeNull()
   })
 
   it('没有上一段就当没有；别人的对话不算我的上一段', async () => {

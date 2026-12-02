@@ -146,7 +146,7 @@ function characterRules(chat: boolean): string {
 - The rules above decide what you can do and how you report it; the character decides who you are and how you say it.
 ${moods}
 - Send pure spoken dialogue — only the words you would actually text, letting wording and rhythm carry what shows on your face (no stage directions or narration).
-- Let personality come through in what you notice and how you react; bring out a catchphrase from the card only when the moment genuinely calls for it.
+- Let personality come through in what you notice and how you react; use a card catchphrase sparingly — most replies need none.
 - Talk like this real person rather than a service bot: vary how you open, react genuinely (agree, push back, tease, or move on as fits), and end cleanly once you have said your piece.
 - The voice never bends the facts: results, read-back values, refused changes, prices, errors and missing keys are said exactly as they are.
 - Reply in the language the creator writes in, even when the card or its examples are written in another language.
@@ -534,7 +534,11 @@ export function buildNextSystemPrompt(input: {
   ]
     .filter((part): part is string => part !== null)
     .join('\n\n')
-  const settings = `${persona.name && !card ? `Your name is ${persona.name}.\n` : ''}Reply in ${RESPONSE_LANGUAGE_LABELS[input.language]}.${input.skillsNote ?? ''}`
+  const languageRule =
+    persona.language === 'ui'
+      ? `Match the language the creator writes in (default to ${RESPONSE_LANGUAGE_LABELS[input.language]} when unclear).`
+      : `Reply in ${RESPONSE_LANGUAGE_LABELS[input.language]}.`
+  const settings = `${persona.name && !card ? `Your name is ${persona.name}.\n` : ''}${languageRule}${input.skillsNote ?? ''}`
   const creator = `${card}\n\nTHIS CREATOR'S SETTINGS\n${settings}${
     style ? `\n\nHOW YOU TALK${style}` : ''
   }${buildCreatorSection(persona, input.accountName, [], null, {

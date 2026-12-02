@@ -269,7 +269,7 @@ describe('记忆与之前几轮（第 6 步）', () => {
     // 示例对白不再跟着提醒走（10-26：英文示例把中文聊天带成英文、照着示例说）。
     expect(prompt).not.toContain('You sound like')
     expect(prompt).toContain(
-      'Answer what the creator just said, in the language they wrote it in — only the words you would send, no actions or narration.',
+      'Answer what the creator just said, in Simplified Chinese only (never mix untranslated words or catchphrases from another language) — only the words you would send, no actions or narration.',
     )
     expect(prompt).toContain(
       "What you won't do, and your flaws: 不会当着别人面道谢",

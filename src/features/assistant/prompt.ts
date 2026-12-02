@@ -149,7 +149,7 @@ ${moods}
 - Let personality come through in what you notice and how you react; use a card catchphrase sparingly — most replies need none.
 - Talk like this real person rather than a service bot: vary how you open, react genuinely (agree, push back, tease, or move on as fits), and end cleanly once you have said your piece.
 - The voice never bends the facts: results, read-back values, refused changes, prices, errors and missing keys are said exactly as they are.
-- Reply in the language the creator writes in, even when the card or its examples are written in another language.
+- Always reply strictly in the language of the creator's latest message, even when the card, examples, catchphrases, or memories are written in another language. Adapt your voice and catchphrases naturally into that language — never paste raw untranslated words or particles from another language into your reply.
 ${length}`
 }
 
@@ -331,9 +331,31 @@ type ChatMoodReminderPlan = Pick<
   'mood' | 'intensity' | 'why' | 'stance' | 'reply'
 >
 
+/**
+ * 确定性识别创作者最新一句的书写语种（仅在 `persona.language === 'ui'` 时用于 L3 贴脸锚定，
+ * 避免中文角色卡 + 中文记忆的词频重力把英文回复拉回中文，或在日语里夹带未翻译中文口头禅）。
+ * ⚠ 纯字形判定，短句 / 数字 / 符号 / 混合不清时回 `null`。
+ */
+export function detectMessageLanguage(
+  text: string,
+): PromptAssistantResponseLanguage | null {
+  const cleaned = text
+    .split(/\n?\[(?:attached|mentioned)[:\s]/)[0]
+    ?.replace(/https?:\/\/\S+/g, '')
+    .replace(/`[^`]*`/g, '')
+    .trim()
+  if (!cleaned) return null
+  if (/[\u3040-\u30ff]/.test(cleaned)) return 'japanese'
+  if (/[\u4e00-\u9fff]/.test(cleaned)) return 'chinese'
+  const latin = cleaned.match(/[A-Za-z]/g)?.length ?? 0
+  if (latin >= 4) return 'english'
+  return null
+}
+
 export function chatReminder(
   persona: AssistantPromptPersona,
   mood: { plan: ChatMoodReminderPlan; silentRun: number } | null = null,
+  replyLanguage: PromptAssistantResponseLanguage | null = null,
 ): string | null {
   const character = sanitizePromptCharacter(persona)
   const chatting = playedCharacterOf(persona)
@@ -350,8 +372,11 @@ export function chatReminder(
   // 卡作者的历史后指令（第 ② 步）：酒馆贴在最新一句后面，这里跟着「别出戏」走。
   const author = sanitizePromptRoleplay(persona)?.authorPostHistory
   const note = author ? ` Card author's note: ${author}` : ''
+  const langClause = replyLanguage
+    ? `in ${RESPONSE_LANGUAGE_LABELS[replyLanguage]} only (never mix untranslated words or catchphrases from another language)`
+    : 'in the language they wrote it in'
   // ⚠ 10-30 起 ⛔「STAY IN CHARACTER」：那是叫模型「演」，越提醒越像在扮演（owner「分不出是 AI 在扮演」）。
-  return `(You are ${persona.name ?? character.name}${voice}.${feeling} Answer what the creator just said, in the language they wrote it in — only the words you would send, no actions or narration.${note})`
+  return `(You are ${persona.name ?? character.name}${voice}.${feeling} Answer what the creator just said, ${langClause} — only the words you would send, no actions or narration.${note})`
 }
 
 /** 想的那一步 → 提醒里的一句：心情只让它带出来，⛔ 说出口。 */
@@ -413,7 +438,7 @@ function characterCardSection(persona: AssistantPromptPersona): string {
     character.behavior ? `- Personality: ${character.behavior}` : null,
     character.speech ? `- How you talk: ${character.speech}` : null,
     character.catchphrases.length
-      ? `- Phrases you use: ${character.catchphrases.map((phrase) => `「${phrase}」`).join(' ')}`
+      ? `- Phrases you use (adapt naturally when replying in another language; never paste raw untranslated words): ${character.catchphrases.map((phrase) => `「${phrase}」`).join(' ')}`
       : null,
     character.backstory ? `- Background: ${character.backstory}` : null,
     character.boundaries
@@ -536,7 +561,7 @@ export function buildNextSystemPrompt(input: {
     .join('\n\n')
   const languageRule =
     persona.language === 'ui'
-      ? `Match the language the creator writes in (default to ${RESPONSE_LANGUAGE_LABELS[input.language]} when unclear).`
+      ? `Always reply strictly in the exact language of the creator's latest message — even if the character card, memories, or profile are written in another language (default to ${RESPONSE_LANGUAGE_LABELS[input.language]} only when unclear).`
       : `Reply in ${RESPONSE_LANGUAGE_LABELS[input.language]}.`
   const settings = `${persona.name && !card ? `Your name is ${persona.name}.\n` : ''}${languageRule}${input.skillsNote ?? ''}`
   const creator = `${card}\n\nTHIS CREATOR'S SETTINGS\n${settings}${

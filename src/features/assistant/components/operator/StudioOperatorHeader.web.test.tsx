@@ -449,4 +449,18 @@ describe('StudioOperatorHeader', () => {
     })
     expect(screen.queryByTestId('operator-band-resume')).toBeNull()
   })
+
+  it('手机全屏聊天头：右上出新对话键（点即开新段），桌面不重复画', () => {
+    const { onNewThread } = renderHeader({
+      avatar: 'boardStatic',
+      mobileChatWindow: true,
+    })
+    const newChat = screen.getByTestId('operator-mobile-new-chat')
+    fireEvent.click(newChat)
+    expect(onNewThread).toHaveBeenCalledTimes(1)
+
+    cleanup()
+    renderHeader({ avatar: 'boardStatic', mobileChatWindow: false })
+    expect(screen.queryByTestId('operator-mobile-new-chat')).toBeNull()
+  })
 })

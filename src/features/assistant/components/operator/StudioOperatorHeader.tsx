@@ -56,7 +56,7 @@
  *    别的宿主（手机 Sheet、画布）照旧是标题 ▾ 历史。
  */
 
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import {
   Check,
   MessageSquarePlus,
@@ -65,6 +65,7 @@ import {
   MoreHorizontal,
   PanelLeftClose,
   Settings2,
+  SquarePen,
 } from '@/components/icons'
 import { useFormatter, useTranslations } from 'next-intl'
 
@@ -227,6 +228,9 @@ interface StudioOperatorHeaderProps {
     stepNumber: number
     onResume(): void
   }
+  /** 手机全屏聊天模式：居中双行标题下挂模型副标、右上出新对话键、语音改走紧凑浮层。 */
+  mobileChatWindow?: boolean
+  mobileSubtitle?: ReactNode
 }
 
 export function StudioOperatorHeader({
@@ -238,6 +242,8 @@ export function StudioOperatorHeader({
   avatar,
   persona,
   resume,
+  mobileChatWindow = false,
+  mobileSubtitle,
 }: StudioOperatorHeaderProps) {
   const t = useTranslations('StudioOperator')
   const format = useFormatter()
@@ -324,7 +330,7 @@ export function StudioOperatorHeader({
         'shrink-0',
         !board && 'border-b border-border',
         avatar === 'boardStatic' &&
-          'max-md:border-b max-md:border-border/50 max-md:bg-bubble/90 max-md:backdrop-blur-md dark:max-md:bg-background/90',
+          'max-md:bg-background/95 max-md:backdrop-blur-md',
       )}
     >
       {/* `@container/operator-head`：这一行按自己的宽收（外壳那一栏默认 400、可拖宽），
@@ -337,7 +343,7 @@ export function StudioOperatorHeader({
         }
         className={cn(
           '@container/operator-head relative flex items-center gap-2 px-3 md:px-3.5',
-          avatar === 'boardStatic' && 'h-12 md:h-11',
+          avatar === 'boardStatic' && 'h-12 max-md:gap-1 max-md:px-2.5 md:h-11',
         )}
       >
         {/* 头像位（D7b ④）—— `slot` 给外壳那颗 fixed 头像**留位**，`own` 是真的
@@ -367,7 +373,7 @@ export function StudioOperatorHeader({
           </button>
         ) : board ? (
           // `/studio` 外壳那一栏（用户 10-26 定稿 v5）：桌面靠左排「对话记录 · 头像 + 名字 ▾」；
-          // 手机全屏对话窗（`boardStatic`）左放侧栏键，中间居中角色与模型副标，右放语音与更多。
+          // 手机全屏对话窗（`boardStatic`）左放侧栏键，中间居中角色与模型副标，右放语音浮层、新对话与更多。
           shellSlots ? (
             <>
               {shellSlots.history}
@@ -375,19 +381,24 @@ export function StudioOperatorHeader({
                 className={cn(
                   'flex min-w-0 shrink items-center',
                   avatar === 'boardStatic' &&
-                    'max-md:absolute max-md:left-1/2 max-md:max-w-1/2 max-md:-translate-x-1/2 max-md:justify-center',
+                    'max-md:absolute max-md:left-1/2 max-md:max-w-[46%] max-md:-translate-x-1/2 max-md:flex-col max-md:items-center max-md:justify-center',
                 )}
               >
                 <span
                   data-testid="operator-header-avatar"
                   // 收起时头像飞到台左上角：这里只留位，⛔ 两颗同时在。
                   className={cn(
-                    'flex min-w-0 shrink',
+                    'flex min-w-0 max-w-full shrink',
                     avatar === 'board' && avatarDocked && 'invisible',
                   )}
                 >
                   {shellSlots.persona}
                 </span>
+                {mobileSubtitle ? (
+                  <div className="flex max-w-full items-center justify-center md:hidden">
+                    {mobileSubtitle}
+                  </div>
+                ) : null}
               </div>
             </>
           ) : (
@@ -627,7 +638,23 @@ export function StudioOperatorHeader({
         {/* 标题药丸 hug 之后靠这一格把右上按钮推到右边；手机居中胶囊走 absolute 脱离流，不受左右图标数量差异影响。 */}
         <span className="flex-1" />
 
-        {board ? <StudioOperatorVoiceKey /> : null}
+        {board ? (
+          <StudioOperatorVoiceKey mobilePopover={mobileChatWindow} />
+        ) : null}
+
+        {mobileChatWindow ? (
+          <button
+            type="button"
+            data-testid="operator-mobile-new-chat"
+            aria-label={t('newThread')}
+            title={t('newThread')}
+            disabled={working || Boolean(history.loadingSessionId)}
+            onClick={onNewThread}
+            className={HEADER_ICON_BUTTON_CLASS}
+          >
+            <SquarePen className="size-4" aria-hidden />
+          </button>
+        ) : null}
 
         {/* ── 右上**一颗 ⋯**（D7b ④ · 画板 `DesignD7bToggle` 的「⋯ 菜单」）────
             设置 · 分隔线 · 隐身。⛔ 历史会话只走标题下拉（D12 B7：⋯ 里那一项与它

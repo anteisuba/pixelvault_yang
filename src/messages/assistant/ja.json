@@ -999,6 +999,8 @@
       "continueChat": "彼女とチャット",
       "regenerate": "言い直し",
       "rewrite": "書き直す",
+      "copy": "コピー",
+      "copied": "コピーしました",
       "rewriteLabel": "彼女が言うべきだった言い方",
       "rewriteSave": "これにする",
       "rewriteCancel": "やめる",
@@ -1033,6 +1035,9 @@
     },
     "voice": {
       "label": "音声",
+      "controls": "音声設定",
+      "enabled": "オン",
+      "voiceLabel": "声",
       "turnOn": "音声をオン：返事を読み上げる",
       "turnOff": "音声をオフ",
       "speaking": "{name} が声で話しています",
@@ -1043,6 +1048,11 @@
         "free": "無料",
         "pro": "Pro",
         "drama": "Drama 3"
+      },
+      "shortModels": {
+        "free": "無料",
+        "pro": "Pro",
+        "drama": "D3"
       },
       "pending": "読み上げ中…",
       "replay": "もう一度聞く",

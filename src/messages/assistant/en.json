@@ -999,6 +999,8 @@
       "continueChat": "Chat with her",
       "regenerate": "Say it again",
       "rewrite": "Rewrite",
+      "copy": "Copy",
+      "copied": "Copied",
       "rewriteLabel": "How she should have said it",
       "rewriteSave": "Use this",
       "rewriteCancel": "Cancel",
@@ -1033,6 +1035,9 @@
     },
     "voice": {
       "label": "Voice",
+      "controls": "Voice settings",
+      "enabled": "On",
+      "voiceLabel": "Voice",
       "turnOn": "Turn on voice: read replies aloud",
       "turnOff": "Turn off voice",
       "speaking": "{name} is speaking aloud",
@@ -1043,6 +1048,11 @@
         "free": "Free",
         "pro": "Pro",
         "drama": "Drama 3"
+      },
+      "shortModels": {
+        "free": "Free",
+        "pro": "Pro",
+        "drama": "D3"
       },
       "pending": "Reading aloud…",
       "replay": "Replay",

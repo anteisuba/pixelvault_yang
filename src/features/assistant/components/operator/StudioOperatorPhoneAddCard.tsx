@@ -95,7 +95,7 @@ export function StudioOperatorPhoneAddCard({
                     'size-8',
                     open
                       ? 'bg-fill-strong text-foreground'
-                      : 'bg-muted text-foreground hover:bg-fill-strong',
+                      : 'bg-transparent text-muted-foreground hover:bg-surface-fill hover:text-foreground',
                   )
                 : cn(
                     'size-9 border border-border',

@@ -7,15 +7,53 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Copy,
   Pencil,
   RefreshCw,
   X,
 } from '@/components/icons'
 import { Textarea } from '@/components/ui/textarea'
+import { cn } from '@/lib/utils'
 import type { StudioOperatorMessageEntry } from '@/types/studio-assistant-operator'
 
 const ACTION_CLASS =
   'inline-flex h-8 items-center gap-1 rounded-md px-1.5 text-2sm text-muted-foreground transition-colors duration-fast hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 coarse:min-h-11'
+
+const ICON_ACTION_CLASS =
+  'touch-target inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40'
+
+/** 复制回复纯文本（手机单行极简操作栏共用）。 */
+export function StudioOperatorCopyButton({ text }: { text: string }) {
+  const t = useTranslations('StudioOperator.chat')
+  const [copied, setCopied] = useState(false)
+
+  const handleCopy = () => {
+    const clean = text.trim()
+    if (!clean || typeof navigator === 'undefined' || !navigator.clipboard)
+      return
+    void navigator.clipboard.writeText(clean).then(() => {
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1500)
+    })
+  }
+
+  return (
+    <button
+      type="button"
+      data-testid="operator-reply-copy"
+      aria-label={copied ? t('copied') : t('copy')}
+      title={copied ? t('copied') : t('copy')}
+      onClick={handleCopy}
+      className={cn(ICON_ACTION_CLASS, copied && 'text-foreground')}
+    >
+      {copied ? (
+        <Check className="size-3.5" aria-hidden />
+      ) : (
+        <Copy className="size-3.5" aria-hidden />
+      )}
+    </button>
+  )
+}
 
 /**
  * 「‹ 2 / 3 ›」左右切她那句的各版：重说留下的各版，和新聊天里她卡上开场白的各版（备选开场白）共用这一颗。
@@ -73,6 +111,8 @@ export function StudioOperatorReplyActions({
   onRegenerate,
   onSelectVersion,
   onRewrite,
+  compact = false,
+  voiceSlot,
   children,
 }: {
   entry: StudioOperatorMessageEntry
@@ -81,6 +121,9 @@ export function StudioOperatorReplyActions({
   onRegenerate(): void
   onSelectVersion(index: number): void
   onRewrite(text: string): void
+  /** 手机极简模式（组件 #2 A）：语音 / 复制 / 重说 / 改写合为一行裸图标，版本切放右端。 */
+  compact?: boolean
+  voiceSlot?: ReactNode
   children: ReactNode
 }) {
   const t = useTranslations('StudioOperator.chat')
@@ -148,36 +191,82 @@ export function StudioOperatorReplyActions({
       {children}
       <div
         data-testid="operator-reply-actions"
-        className="flex items-center gap-0.5"
+        className={cn(
+          'flex items-center',
+          compact ? 'gap-0.5 pt-0.5' : 'gap-0.5',
+        )}
       >
-        {versions ? (
-          <StudioOperatorVersionSwitch
-            shown={shown}
-            total={versions.length}
-            busy={busy}
-            onSelect={onSelectVersion}
-          />
-        ) : null}
-        <button
-          type="button"
-          data-testid="operator-reply-regenerate"
-          className={ACTION_CLASS}
-          disabled={busy}
-          onClick={onRegenerate}
-        >
-          <RefreshCw className="size-3.5" aria-hidden />
-          {t('regenerate')}
-        </button>
-        <button
-          type="button"
-          data-testid="operator-reply-rewrite-open"
-          className={ACTION_CLASS}
-          disabled={busy}
-          onClick={() => setDraft(entry.text)}
-        >
-          <Pencil className="size-3.5" aria-hidden />
-          {t('rewrite')}
-        </button>
+        {compact ? (
+          <>
+            {voiceSlot}
+            {entry.text.trim() ? (
+              <StudioOperatorCopyButton text={entry.text} />
+            ) : null}
+            <button
+              type="button"
+              data-testid="operator-reply-regenerate"
+              aria-label={t('regenerate')}
+              title={t('regenerate')}
+              className={ICON_ACTION_CLASS}
+              disabled={busy}
+              onClick={onRegenerate}
+            >
+              <RefreshCw className="size-3.5" aria-hidden />
+            </button>
+            <button
+              type="button"
+              data-testid="operator-reply-rewrite-open"
+              aria-label={t('rewrite')}
+              title={t('rewrite')}
+              className={ICON_ACTION_CLASS}
+              disabled={busy}
+              onClick={() => setDraft(entry.text)}
+            >
+              <Pencil className="size-3.5" aria-hidden />
+            </button>
+            {versions ? (
+              <span className="ml-auto inline-flex items-center">
+                <StudioOperatorVersionSwitch
+                  shown={shown}
+                  total={versions.length}
+                  busy={busy}
+                  onSelect={onSelectVersion}
+                />
+              </span>
+            ) : null}
+          </>
+        ) : (
+          <>
+            {versions ? (
+              <StudioOperatorVersionSwitch
+                shown={shown}
+                total={versions.length}
+                busy={busy}
+                onSelect={onSelectVersion}
+              />
+            ) : null}
+            <button
+              type="button"
+              data-testid="operator-reply-regenerate"
+              className={ACTION_CLASS}
+              disabled={busy}
+              onClick={onRegenerate}
+            >
+              <RefreshCw className="size-3.5" aria-hidden />
+              {t('regenerate')}
+            </button>
+            <button
+              type="button"
+              data-testid="operator-reply-rewrite-open"
+              className={ACTION_CLASS}
+              disabled={busy}
+              onClick={() => setDraft(entry.text)}
+            >
+              <Pencil className="size-3.5" aria-hidden />
+              {t('rewrite')}
+            </button>
+          </>
+        )}
       </div>
     </div>
   )

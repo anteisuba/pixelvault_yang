@@ -27,7 +27,7 @@
  * 配，配完即选中。⛔ 不做灰掉的死选项。
  */
 
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { Check, ChevronDown, ChevronUp, Search } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 
@@ -130,11 +130,15 @@ export interface StudioOperatorModelChipProps {
   inDialog?: boolean
   /** 手机悬浮白卡输入框（Claude / Gemini 样式）：紧凑圆角胶囊带下拉箭头。 */
   mobileComposer?: boolean
+  /** 手机居中极简顶栏副标（组件 #1 A）：极轻灰字 `模型 · Low ▾`，点击仍走全宽底部抽屉。 */
+  mobileHeader?: boolean
   /** 手机模型抽屉内嵌的思考强度切换条（Claude / Gemini 模型抽屉同框切换思考档位）。 */
   effortControl?: {
     value: AssistantReasoningEffort
     onChange(next: AssistantReasoningEffort): void | boolean | Promise<boolean>
   }
+  /** 抽屉底部附加控件（如自动审图开关）。 */
+  footer?: ReactNode
 }
 
 /**
@@ -159,7 +163,9 @@ export function StudioOperatorModelChip({
   searchable = false,
   inDialog = false,
   mobileComposer = false,
+  mobileHeader = false,
   effortControl,
+  footer,
 }: StudioOperatorModelChipProps) {
   const t = useTranslations('StudioOperator.modelChip')
   const tEffort = useTranslations('StudioOperator.effortChip')
@@ -303,30 +309,38 @@ export function StudioOperatorModelChip({
                展开才垫一层浅底。⛔ 不翻成近黑信号位：那一档只给发送键。 */
             className={cn(
               'touch-target flex min-w-0 shrink items-center gap-1 transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none',
-              mobileComposer
-                ? cn(
-                    'h-8 rounded-full px-2.5 text-2sm active:bg-muted',
-                    open
-                      ? 'bg-muted text-foreground'
-                      : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                  )
-                : inDialog
-                  ? 'h-9 rounded-full bg-muted px-3.5 text-2sm text-foreground hover:tint-hover'
-                  : cn(
-                      'h-8 rounded-md px-1.5 text-2sm hover:bg-accent hover:text-foreground',
+              mobileHeader
+                ? 'h-4.5 max-w-full rounded-full px-1.5 text-2xs leading-tight text-muted-foreground hover:text-foreground'
+                : mobileComposer
+                  ? cn(
+                      'h-8 rounded-full px-2.5 text-2sm active:bg-muted',
                       open
-                        ? 'bg-accent text-foreground'
-                        : 'text-muted-foreground',
-                    ),
+                        ? 'bg-muted text-foreground'
+                        : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                    )
+                  : inDialog
+                    ? 'h-9 rounded-full bg-muted px-3.5 text-2sm text-foreground hover:tint-hover'
+                    : cn(
+                        'h-8 rounded-md px-1.5 text-2sm hover:bg-accent hover:text-foreground',
+                        open
+                          ? 'bg-accent text-foreground'
+                          : 'text-muted-foreground',
+                      ),
             )}
           >
             <span
               className={cn(
                 'truncate',
-                mobileComposer ? 'max-w-36' : 'max-w-48',
+                mobileHeader
+                  ? 'max-w-44'
+                  : mobileComposer
+                    ? 'max-w-36'
+                    : 'max-w-48',
               )}
             >
-              {selectedLabel}
+              {mobileHeader && effortControl
+                ? `${selectedLabel} · ${tEffort(`levels.${effortControl.value}`)}`
+                : selectedLabel}
             </span>
             {/* 收着朝下、展开朝上（画板 BCards 两态）——箭头方向本身就是那一句
                 「它会往上开」。 */}
@@ -334,16 +348,22 @@ export function StudioOperatorModelChip({
             {open ? (
               <ChevronUp
                 className={cn(
-                  'size-3 shrink-0',
-                  !inDialog && !mobileComposer && 'hidden @assistant-bar:block',
+                  mobileHeader ? 'size-2.5 shrink-0' : 'size-3 shrink-0',
+                  !inDialog &&
+                    !mobileComposer &&
+                    !mobileHeader &&
+                    'hidden @assistant-bar:block',
                 )}
                 aria-hidden
               />
             ) : (
               <ChevronDown
                 className={cn(
-                  'size-3 shrink-0',
-                  !inDialog && !mobileComposer && 'hidden @assistant-bar:block',
+                  mobileHeader ? 'size-2.5 shrink-0' : 'size-3 shrink-0',
+                  !inDialog &&
+                    !mobileComposer &&
+                    !mobileHeader &&
+                    'hidden @assistant-bar:block',
                 )}
                 aria-hidden
               />
@@ -352,7 +372,7 @@ export function StudioOperatorModelChip({
         </ResponsivePopoverTrigger>
         {/* 固定高度 + 自己滚（画板：列表区 320px 可滚动）——⛔ 不让它顶着面板长高。 */}
         <ResponsivePopoverContent
-          side={inDialog ? 'bottom' : 'top'}
+          side={inDialog || mobileHeader ? 'bottom' : 'top'}
           align="start"
           label={t('label')}
           /* 浮层实底（ui-spec「浮层 · 菜单」，11-18 起不再是毛玻璃）：用 Popover 原语自带的
@@ -508,6 +528,9 @@ export function StudioOperatorModelChip({
               </div>
             ))}
           </div>
+          {footer ? (
+            <div className="border-t border-border/60 p-1.5">{footer}</div>
+          ) : null}
         </ResponsivePopoverContent>
       </ResponsivePopover>
 

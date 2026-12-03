@@ -251,13 +251,12 @@ describe('记忆与之前几轮（第 6 步）', () => {
     ).toBe(true)
     const prompt = sentPrompt()
     expect(prompt).toContain('CREATOR SAID: 你好呀')
-    expect(prompt).toContain('you are them, talking the way they really talk')
+    expect(prompt).toContain('not an AI assistant wearing a persona')
     expect(prompt).not.toContain('STAY IN CHARACTER')
-    // 11-18：一个稳定前缀，按「有没有台」换段（⛔ 再有一整份聊天专用的系统提示）。
-    expect(prompt).toContain("You are ANTEI's creative assistant")
+    // 2026-12-03 方向 3：纯角色聊天走极简角色优先 L1 前缀（去 1500 词工单重力，保留极简工具索引与开台能力）。
+    expect(prompt).not.toContain("You are ANTEI's creative assistant")
+    expect(prompt).toContain('WHAT ELSE YOU CAN DO')
     expect(prompt).toContain('WHAT YOU CAN DO WITHOUT A BENCH')
-    // 11-18 晚：没台也带干活那一整套（改库 / 设置 / 记忆、开台），只是没有表单可改。
-    expect(prompt).toContain('HOW YOU WORK')
     expect(prompt.indexOf('THE CHARACTER — you are 马尔福')).toBeLessThan(
       prompt.indexOf("THIS CREATOR'S SETTINGS"),
     )
@@ -269,7 +268,7 @@ describe('记忆与之前几轮（第 6 步）', () => {
     // 示例对白不再跟着提醒走（10-26：英文示例把中文聊天带成英文、照着示例说）。
     expect(prompt).not.toContain('You sound like')
     expect(prompt).toContain(
-      'Answer what the creator just said, in Simplified Chinese only (never mix untranslated words or catchphrases from another language) — only the words you would send, no actions or narration.',
+      'Answer what they just said, in Simplified Chinese only (never mix untranslated words or catchphrases from another language) — only the words you would send, no actions or narration.',
     )
     expect(prompt).toContain(
       "What you won't do, and your flaws: 不会当着别人面道谢",
@@ -278,15 +277,15 @@ describe('记忆与之前几轮（第 6 步）', () => {
     expect(prompt).toContain(
       'Right now you feel 别扭 (他突然跑来打招呼) — let it show in how you answer, never say it. How you take this message: 嘴上嫌弃.',
     )
-    expect(prompt).toContain('you are not here to keep the creator happy')
+    expect(prompt).toContain('you are not here to please or counsel them')
     // F：学到的说法在卡上、像发消息一样一行一个气泡。
     expect(prompt).toContain(
       "Words you've picked up from the creator: 「摸鱼」 「绝了」",
     )
-    expect(prompt).toContain('one line is one message bubble')
-    // 开着声音：方括号语气提示的写法进这一轮（10-26 换内核后丢了，念出来没情绪）。
-    expect(prompt).toContain('HOW YOUR VOICE SOUNDS')
-    expect(prompt).toContain('[laughing]')
+    expect(prompt).toContain('Send a single bubble by default')
+    // 开着声音（2026-12-02 方案 A）：L3 切语音通话口语节奏，不再往主模型塞 43 个英文配音标签。
+    expect(prompt).toContain('VOICE CALL MODE')
+    expect(prompt).not.toContain('[laughing]')
     // 记忆读她那份，⛔ 别的角色那份。
     expect(prompt).toContain('他怕冷')
     expect(prompt).not.toContain('她喜欢猫')
@@ -465,8 +464,8 @@ describe('记忆与之前几轮（第 6 步）', () => {
     const firstPrompt = promptOf(fakeModels.main.doStreamCalls[0]!)
     expect(firstPrompt).toContain('THE PAGE: HOME')
     expect(firstPrompt).toContain('THE DRAFT — what is in it right now.')
-    expect(firstPrompt).toContain('you are not here to keep the creator happy')
-    expect(firstPrompt).toContain('one line is one message bubble')
+    expect(firstPrompt).toContain('you are not here to please or counsel them')
+    expect(firstPrompt).toContain('Send a single bubble by default')
     expect(firstPrompt).toContain('Right now you feel 别扭')
     expect(firstPrompt).toContain('CREATOR SAID: 刚忙完好冷啊')
     // 4) find memories 搜得到她自己的角色记忆

@@ -15,13 +15,16 @@ import {
 import { AI_MODELS, getAvailableAudioModels } from '@/constants/models'
 import { resolveAudioKind } from '@/constants/models/audio'
 import { characterCoverUrl } from '@/lib/card-bus'
+import { readChatMood } from '@/lib/chat-mood'
 import { spokenVoiceText, withoutThoughtMarkup } from '@/lib/chat-voice'
+import type { VoiceEmotionMode } from '@/lib/voice-direction'
 import {
   CHARACTER_LOOKS_INCLUDE,
   mapCharacterLookRow,
 } from '@/features/cards/server'
 import { submitAudioGeneration } from '@/services/generate-audio.service'
 import { ensureUser } from '@/services/user.service'
+import { directAssistantReplySpeech } from '@/services/voice-direction.service'
 import type {
   AssistantSpeakRequest,
   AssistantSpeakResponseData,
@@ -55,6 +58,12 @@ function toCoverUrl(cover: string | null | undefined): string | undefined {
   return /^https?:\/\//i.test(cover) ? cover : undefined
 }
 
+function readCharacterSpeech(persona: unknown): string | null {
+  if (!persona || typeof persona !== 'object') return null
+  const speech = (persona as Record<string, unknown>).speech
+  return typeof speech === 'string' && speech.trim() ? speech.trim() : null
+}
+
 /**
  * 派一段话去念，返回 jobId。
  *
@@ -71,8 +80,21 @@ export async function speakWithVoiceCard(params: {
   speed?: number
   /** 谁要念的 → `snapshot.speakSource`（素材库默认视图挡掉助手念的回复）。 */
   speakSource: SpeakSource
+  /** 对话念回复的情绪模式（`auto` 走前哨基调 / Drama 3 轻导演，`plain` 纯平实）。 */
+  emotionMode?: VoiceEmotionMode
+  /** 明确知道是哪张角色卡在说话时传进来，避免同嗓子多角色读错心情。 */
+  characterCardId?: string | null
 }): Promise<string> {
-  const { clerkId, userId, voiceCardId, modelId, speed, speakSource } = params
+  const {
+    clerkId,
+    userId,
+    voiceCardId,
+    modelId,
+    speed,
+    speakSource,
+    emotionMode,
+    characterCardId,
+  } = params
   // 「我的想法」`<thought>…</thought>` 只给想法栏看：服务端只截开头那一段，写在别处的会漏进正文 ——
   // 送 TTS 之前整段拿掉（11-17），⛔ 念出来、⛔ 存进素材库的字里。语气标记 `[xxx]` 照留照发。
   const text = withoutThoughtMarkup(params.text).trim()
@@ -89,12 +111,18 @@ export async function speakWithVoiceCard(params: {
       where: { id: voiceCardId, userId, isDeleted: false },
       select: { voiceId: true, name: true, coverImage: true },
     }),
-    // 头像规则（owner 10-23）：绑了角色，素材库里这条就挂角色的名字和头像。
-    // 一副嗓子被几个角色绑着时取最近改过的那个——和聊天用的人设同一条规则。
+    // 头像与情绪规则：优先按当前角色卡读，其次按嗓子归属取最近改过的那位。
     db.characterCard.findFirst({
-      where: { userId, voiceCardId, isDeleted: false },
+      where: characterCardId
+        ? { id: characterCardId, userId, isDeleted: false }
+        : { userId, voiceCardId, isDeleted: false },
       orderBy: { updatedAt: 'desc' },
-      select: { name: true, ...CHARACTER_LOOKS_INCLUDE },
+      select: {
+        name: true,
+        extensions: true,
+        persona: true,
+        ...CHARACTER_LOOKS_INCLUDE,
+      },
     }),
   ])
   if (!card?.voiceId) {
@@ -108,16 +136,33 @@ export async function speakWithVoiceCard(params: {
 
   // 选过就用它，没选过退回目录里第一个可用的。
   const resolvedModelId = modelId ?? resolveAudioModelId(AUDIO_KIND.SPEECH)
+  const cleanedPrompt = spokenVoiceText(
+    text,
+    resolvedModelId === AI_MODELS.FISH_AUDIO_DRAMA_3,
+  )
+  // 只有对话念回复才走自动情绪导演；配音台（voice_bench）完全尊重用户手插的 `[标记]`。
+  const directed =
+    speakSource === SPEAK_SOURCE.ASSISTANT_REPLY
+      ? await directAssistantReplySpeech({
+          userId,
+          text: cleanedPrompt,
+          modelId: resolvedModelId,
+          mood: readChatMood(character?.extensions),
+          characterName: character?.name ?? null,
+          speech: readCharacterSpeech(character?.persona),
+          ...(emotionMode ? { emotionMode } : {}),
+        })
+      : { text: cleanedPrompt, temperature: undefined }
+
   const { jobId } = await submitAudioGeneration(
     clerkId,
     {
-      // 新内核的回复会带作品号、链接：念的时候只念说的话；语气提示按这一档认得的理一遍（10-30）。
-      prompt: spokenVoiceText(
-        text,
-        resolvedModelId === AI_MODELS.FISH_AUDIO_DRAMA_3,
-      ),
+      prompt: directed.text,
       modelId: resolvedModelId,
       ...(speed !== undefined ? { speed } : {}),
+      ...(directed.temperature !== undefined
+        ? { temperature: directed.temperature }
+        : {}),
       voiceId: card.voiceId,
       // 素材库靠这两个把音频卡画成「头像 + 名字」。
       voiceName: character?.name ?? card.name,
@@ -134,16 +179,23 @@ export async function speakWithVoiceCard(params: {
   return jobId
 }
 
-/** 设置里那位角色绑的音色卡；默认助手 / 角色已删 / 没绑 = null。 */
-async function boundVoiceCardId(userId: string): Promise<string | null> {
+/** 设置里那位角色及其绑的音色卡；默认助手 / 角色已删 / 没绑 = null。 */
+async function boundPersonaVoice(userId: string): Promise<{
+  characterCardId: string
+  voiceCardId: string
+} | null> {
   const persona = await db.assistantPersona.findUnique({
     where: { userId },
     select: {
-      characterCard: { select: { voiceCardId: true, isDeleted: true } },
+      characterCard: {
+        select: { id: true, voiceCardId: true, isDeleted: true },
+      },
     },
   })
   const card = persona?.characterCard
-  return card && !card.isDeleted ? card.voiceCardId : null
+  return card && !card.isDeleted && card.voiceCardId
+    ? { characterCardId: card.id, voiceCardId: card.voiceCardId }
+    : null
 }
 
 /**
@@ -157,7 +209,8 @@ export async function speakAsPersona(
 ): Promise<AssistantSpeakResponseData> {
   const user = await ensureUser(clerkId)
   // 配音台的临时音色：直接用那副（归属在 `speakWithVoiceCard` 里按 userId 查，查不到 = 不可用）。
-  const voiceCardId = request.voiceCardId ?? (await boundVoiceCardId(user.id))
+  const bound = request.voiceCardId ? null : await boundPersonaVoice(user.id)
+  const voiceCardId = request.voiceCardId ?? bound?.voiceCardId ?? null
   if (!voiceCardId) {
     throw new ApiRequestError(
       'ASSISTANT_VOICE_UNBOUND',
@@ -170,10 +223,12 @@ export async function speakAsPersona(
     clerkId,
     userId: user.id,
     voiceCardId,
+    characterCardId: bound?.characterCardId ?? null,
     text: request.text,
     ...(request.modelId ? { modelId: request.modelId } : {}),
     // 不给 / 不认识 = 配音台（用户作品）：保守，宁可在素材库多显示一条。
     speakSource: request.source ?? SPEAK_SOURCE.VOICE_BENCH,
+    ...(request.emotionMode ? { emotionMode: request.emotionMode } : {}),
     // 1.0 = 默认念法：不传，和没有语速控件时一模一样。
     ...(request.speed !== undefined && request.speed !== TTS_SPEED_RANGE.default
       ? { speed: request.speed }

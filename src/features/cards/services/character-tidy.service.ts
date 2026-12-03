@@ -48,17 +48,17 @@ Fields (leave a field "" or [] when the material says nothing about it — never
 - name: the character's official name in ${language} only when you are sure it exists (e.g. the localisation the game or anime itself uses); when unsure, keep the original name exactly — never transliterate it yourself.
 - identity: who they are — age, occupation, affiliation, world. One or two sentences.
 - behavior: personality as concrete behaviour — what they do, how they treat people, habits. Not a list of adjectives.
-- speech: how they talk — tone, sentence length, verbal tics, how they address others.
+- speech: how they talk in everyday texting — tone, sentence length, verbal habits, how they address people, and what kind of phrasing they would NEVER use.
 - backstory: their history and what shaped them.
-- boundaries: what they won't do, and their flaws.
+- boundaries: what they won't do, their flaws, and small pet peeves or biases.
 - scenario: the setting the chat starts from, one or two sentences.
 - catchphrases: phrases they actually say in the material, in ${language}, at most ${CHARACTER_TIDY.maxCatchphrases}.
-- opening: the first message she would send the user — one or two short spoken sentences, no narration.
-- examples: ${CHARACTER_TIDY.examples} short exchanges, each {"user": one line from the user, "reply": her answer in one to three spoken sentences}: a greeting, the user asking for help, an emotional moment, her pushing back, a joke. When the material has example dialogue, base them on it.
+- opening: the first text message she would send — one short natural spoken sentence (two at most), no narration or essay.
+- examples: ${CHARACTER_TIDY.examples} short everyday phone-text exchanges, each {"user": one casual line, "reply": her natural 1–2 short spoken sentences (~10–40 chars in CJK, never an essay)}: a casual check-in, reacting to everyday news/gossip, teasing or sharing a blunt opinion, pushing back/refusing, and a quiet personal moment without therapist clichés or lecturing. When the material has example dialogue, ground them in it.
 
 Rules:
 - Everything in ${language}; keep names of places and things as they are known in ${language}.
-- Only spoken words in opening, examples and catchphrases: no *actions*, no narration, no stage directions.
+- Only spoken words in opening, examples and catchphrases: no *actions*, no narration, no stage directions, no ellipses padding ("……") at the start, no therapist/assistant clichés.
 - Use the character's name instead of {{char}}; keep {{user}} as is.
 - Output ONLY JSON: {"name":"","identity":"","behavior":"","speech":"","backstory":"","boundaries":"","scenario":"","catchphrases":[],"opening":"","examples":[]}`
 }

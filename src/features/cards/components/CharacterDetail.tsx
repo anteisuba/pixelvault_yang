@@ -18,7 +18,14 @@ import type {
   UpdateCharacterCardRequest,
   UpdateCharacterLookRequest,
 } from '@/types'
-import { ChevronLeft, Mic, Play, Plus, Square } from '@/components/icons'
+import {
+  ChevronDown,
+  ChevronLeft,
+  Mic,
+  Play,
+  Plus,
+  Square,
+} from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import {
@@ -599,12 +606,12 @@ function ImageBand({
   )
 }
 
-const PERSON_FIELDS = [
+/** 决定「像不像活人」的核心 4 格（2026-12-03 方向 3）：默认展开，其余背景与酒馆设定收进折叠区。 */
+const CORE_PERSON_FIELDS = [
   ['identity', 'fieldIdentity'],
-  ['behavior', 'fieldBehavior'],
   ['speech', 'fieldSpeech'],
+  ['behavior', 'fieldBehavior'],
   ['boundaries', 'fieldBoundaries'],
-  ['backstory', 'fieldBackstory'],
 ] as const
 
 /** 设定里的一组（人物 / 对话 / 酒馆）：一块浅灰底，owner 2026-10-15 选原型 A、10-29 定三组。 */
@@ -734,7 +741,7 @@ function CharacterVoiceField({
   )
 }
 
-/** 设定（人物 / 对话 / 酒馆三组）。配音间顶栏「人设 ▾ → 改设定」也就地开这一块（用户 10-25）。 */
+/** 设定（2026-12-03 方向 3：核心人格 + 折叠背景/酒馆设定）。配音间顶栏「人设 ▾ → 改设定」也就地开这一块。 */
 export function CharacterSettingModule({
   card,
   save,
@@ -744,11 +751,43 @@ export function CharacterSettingModule({
 }) {
   const t = useTranslations('CharacterRoster')
   const reading = useCharacterSampleLines(card.id)
+  const drafting = useCharacterDialogueDraft(card.id)
   const tErrors = useTranslations('Errors')
   const [speechEditing, setSpeechEditing] = useState(false)
   const pin = usePin(card, save)
   const persona = card.persona
-  const written = PERSON_FIELDS.some(([key]) => persona?.[key]?.trim())
+  const draft = draftFromCard(card)
+  const written =
+    CORE_PERSON_FIELDS.some(([key]) => persona?.[key]?.trim()) ||
+    Boolean(persona?.backstory?.trim())
+
+  const draftButton = (kind: CharacterDialogueDraftKind) => (
+    <div className="flex flex-col gap-1.5">
+      <button
+        type="button"
+        onClick={() =>
+          void drafting.run(kind).then((result) => {
+            if (!result) return
+            if ('examples' in result)
+              void save({ examples: examplesToTavernText(result.examples) })
+            else void save({ opening: result.opening })
+          })
+        }
+        disabled={drafting.running !== null}
+        className="flex w-fit items-center gap-2 text-sm text-muted-foreground transition-colors duration-fast hover:text-foreground"
+      >
+        {drafting.running === kind ? <Spinner size="sm" /> : null}
+        {drafting.failed === kind
+          ? t('draftFailed')
+          : t(kind === 'examples' ? 'draftExamples' : 'draftOpening')}
+      </button>
+      {drafting.failed === kind && drafting.reason ? (
+        <p role="status" className="text-xs text-muted-foreground">
+          {getApiErrorMessage(tErrors, drafting.reason, t('draftFailed'))}
+        </p>
+      ) : null}
+    </div>
+  )
 
   return (
     // 阅读态里 `{{char}}` / `{{user}}` 换成名字（编辑框里仍是原样的宏）。
@@ -757,18 +796,16 @@ export function CharacterSettingModule({
         <h3 className="text-base font-semibold max-md:px-1 max-md:text-xs max-md:font-medium max-md:text-muted-foreground">
           {t('setting')}
         </h3>
-        <SettingGroup title={t('settingPerson')}>
-          {/* 平板（<1280）一列、电脑两列：owner 10-30「平板上也改成一页」。 */}
+        <SettingGroup title={t('settingCore')}>
+          {/* 平板（<1280）一列、电脑两列：聚焦决定真人感的核心 4 格 + 日常短对白 + 关系 + 声音。 */}
           <div className="grid gap-x-10 gap-y-5 xl:grid-cols-2">
-            {PERSON_FIELDS.map(([key, label]) => (
+            {CORE_PERSON_FIELDS.map(([key, label]) => (
               <CharacterTextField
                 key={key}
                 label={t(label)}
                 value={persona?.[key] ?? ''}
                 limit={CHARACTER_PERSONA_LIMITS[key]}
                 hint={key === 'behavior' ? t('behaviorHint') : undefined}
-                // 经历最长，单独占一整行（五格排两列不留孤格）。
-                className={key === 'backstory' ? 'xl:col-span-2' : undefined}
                 onSave={(text) => save({ [key]: text })}
                 {...pin(key)}
                 {...(key === 'speech'
@@ -779,6 +816,25 @@ export function CharacterSettingModule({
                   : {})}
               />
             ))}
+            <div className="flex min-w-0 flex-col gap-2 xl:col-span-2">
+              <CharacterTextField
+                label={t('fieldExamples')}
+                value={draft.examples}
+                hint={t('examplesHint')}
+                onSave={(text) => save({ examples: text })}
+                {...pin('examples')}
+              />
+              {draft.examples.trim() ? null : draftButton('examples')}
+            </div>
+            {/* 和你的关系（10-26「更像真人」C）：她整理聊天时自己写，称呼跟着它。 */}
+            <CharacterTextField
+              label={t('fieldRelationship')}
+              value={draft.relationship}
+              limit={CHARACTER_PERSONA_LIMITS.relationship}
+              hint={t('relationshipHint')}
+              onSave={(text) => save({ relationship: text })}
+              {...pin('relationship')}
+            />
             <CharacterVoiceField card={card} save={save} />
           </div>
 
@@ -856,7 +912,12 @@ export function CharacterSettingModule({
             </div>
           )}
         </SettingGroup>
-        <SettingTavernGroups card={card} save={save} />
+        <SettingOptionalLoreGroup
+          card={card}
+          draft={draft}
+          save={save}
+          draftOpeningButton={draftButton('opening')}
+        />
       </section>
     </CardMacroNamesProvider>
   )
@@ -873,178 +934,177 @@ function lorebookEntryCount(book: unknown): number {
 }
 
 /**
- * 「设定」的对话一组 + 酒馆一组（第 ② 步 owner 10-29 定三组；⛔ 再折起来）。格名只用我们的叫法，
- * 每格写一句它是干什么的：系统提示 / 历史后指令只在和她聊天时生效（⛔ 进工作台），世界书已生效、只读。
+ * 折叠区（2026-12-03 方向 3）：背景故事、场景、开场白、学到的说法与酒馆卡扩展设定。
+ * 默认收起，避免 11 个大框平铺把人设写成厚重 RPG 百科；点一下随时展开编辑。
  */
-function SettingTavernGroups({
+function SettingOptionalLoreGroup({
   card,
+  draft,
   save,
+  draftOpeningButton,
 }: {
   card: CharacterCardRecord
+  draft: ReturnType<typeof draftFromCard>
   save: Save
+  draftOpeningButton: ReactNode
 }) {
   const t = useTranslations('CharacterRoster')
-  const tErrors = useTranslations('Errors')
+  const [open, setOpen] = useState(false)
   const [adding, setAdding] = useState(false)
   const pin = usePin(card, save)
-  const drafting = useCharacterDialogueDraft(card.id)
-  const draft = draftFromCard(card)
-  const draftButton = (kind: CharacterDialogueDraftKind) => (
-    <div className="flex flex-col gap-1.5">
-      <button
-        type="button"
-        onClick={() =>
-          void drafting.run(kind).then((result) => {
-            if (!result) return
-            if ('examples' in result)
-              void save({ examples: examplesToTavernText(result.examples) })
-            else void save({ opening: result.opening })
-          })
-        }
-        disabled={drafting.running !== null}
-        className="flex w-fit items-center gap-2 text-sm text-muted-foreground transition-colors duration-fast hover:text-foreground"
-      >
-        {drafting.running === kind ? <Spinner size="sm" /> : null}
-        {drafting.failed === kind
-          ? t('draftFailed')
-          : t(kind === 'examples' ? 'draftExamples' : 'draftOpening')}
-      </button>
-      {drafting.failed === kind && drafting.reason ? (
-        <p role="status" className="text-xs text-muted-foreground">
-          {getApiErrorMessage(tErrors, drafting.reason, t('draftFailed'))}
-        </p>
-      ) : null}
-    </div>
-  )
   const greetings = draft.alternateGreetings
   const lorebook = lorebookEntryCount(card.tavern?.characterBook)
+  const filledCount = [
+    card.persona?.backstory?.trim(),
+    draft.scenario.trim(),
+    draft.opening.trim(),
+    greetings.length > 0 ? 'greetings' : '',
+    draft.learnedPhrases.trim(),
+    draft.summary.trim(),
+    draft.systemPrompt.trim(),
+    draft.postHistoryInstructions.trim(),
+    lorebook > 0 ? 'lorebook' : '',
+  ].filter(Boolean).length
 
   return (
-    <>
-      <SettingGroup title={t('settingDialogue')}>
-        <div className="grid gap-x-10 gap-y-5 xl:grid-cols-2">
-          <CharacterTextField
-            label={t('fieldScenario')}
-            value={draft.scenario}
-            limit={CHARACTER_PERSONA_LIMITS.scenario}
-            onSave={(text) => save({ scenario: text })}
-            {...pin('scenario')}
-          />
-          <div className="flex min-w-0 flex-col gap-2">
+    <div className="flex flex-col rounded-2xl bg-muted/60 max-md:bg-card max-md:shadow-ring">
+      <button
+        type="button"
+        data-testid="character-setting-more-toggle"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors duration-fast hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus sm:px-5"
+      >
+        <span className="flex items-center gap-2 text-sm font-semibold">
+          {t('settingMoreLore')}
+          {filledCount > 0 ? (
+            <span className="font-normal text-xs text-muted-foreground">
+              {t('settingMoreLoreCount', { count: filledCount })}
+            </span>
+          ) : null}
+        </span>
+        <ChevronDown
+          aria-hidden
+          className={cn(
+            'size-4 shrink-0 text-muted-foreground transition-transform duration-fast ease-standard motion-reduce:transition-none',
+            open && 'rotate-180',
+          )}
+        />
+      </button>
+      {open ? (
+        <div className="flex flex-col gap-5 border-t border-border/60 px-4 pt-4 pb-5 sm:px-5">
+          <div className="grid gap-x-10 gap-y-5 xl:grid-cols-2">
             <CharacterTextField
-              label={t('fieldOpening')}
-              value={draft.opening}
-              limit={CHARACTER_PERSONA_LIMITS.opening}
-              onSave={(text) => save({ opening: text })}
-              {...pin('opening')}
+              label={t('fieldBackstory')}
+              value={card.persona?.backstory ?? ''}
+              limit={CHARACTER_PERSONA_LIMITS.backstory}
+              className="xl:col-span-2"
+              onSave={(text) => save({ backstory: text })}
+              {...pin('backstory')}
             />
-            {draft.opening.trim() ? null : draftButton('opening')}
-          </div>
-          <div className="flex min-w-0 flex-col gap-2">
             <CharacterTextField
-              label={t('fieldExamples')}
-              value={draft.examples}
-              hint={t('examplesHint')}
-              onSave={(text) => save({ examples: text })}
-              {...pin('examples')}
+              label={t('fieldScenario')}
+              value={draft.scenario}
+              limit={CHARACTER_PERSONA_LIMITS.scenario}
+              onSave={(text) => save({ scenario: text })}
+              {...pin('scenario')}
             />
-            {draft.examples.trim() ? null : draftButton('examples')}
-          </div>
-          {/* 学到的说法（10-26「更像真人」F）：聊天里从你的话学来的。心情不在卡上（10-31 三层：跟着聊天走）。 */}
-          <CharacterTextField
-            label={t('fieldLearnedPhrases')}
-            value={draft.learnedPhrases}
-            hint={t('learnedPhrasesHint')}
-            onSave={(text) => save({ learnedPhrases: text })}
-            {...pin('learnedPhrases')}
-          />
-          {/* 和你的关系（10-26「更像真人」C）：她整理聊天时自己写，称呼跟着它。 */}
-          <CharacterTextField
-            label={t('fieldRelationship')}
-            value={draft.relationship}
-            limit={CHARACTER_PERSONA_LIMITS.relationship}
-            hint={t('relationshipHint')}
-            onSave={(text) => save({ relationship: text })}
-            {...pin('relationship')}
-          />
-          <div className="flex min-w-0 flex-col gap-3">
-            {greetings.map((greeting, index) => (
+            <div className="flex min-w-0 flex-col gap-2">
               <CharacterTextField
-                key={`${index}-${greeting}`}
-                label={t('alternateGreetingLabel', { index: index + 1 })}
-                value={greeting}
+                label={t('fieldOpening')}
+                value={draft.opening}
                 limit={CHARACTER_PERSONA_LIMITS.opening}
-                hint={t('alternateGreetingHint')}
-                onSave={(text) =>
-                  save({
-                    alternateGreetings: text
-                      ? greetings.map((item, i) => (i === index ? text : item))
-                      : greetings.filter((_, i) => i !== index),
-                  })
-                }
+                onSave={(text) => save({ opening: text })}
+                {...pin('opening')}
               />
-            ))}
-            {greetings.length < TAVERN_CARD.MAX_ALTERNATE_GREETINGS ? (
-              <button
-                type="button"
-                onClick={() => setAdding(true)}
-                className="flex w-fit items-center gap-1 text-xs text-muted-foreground transition-colors duration-fast hover:text-foreground"
-              >
-                <Plus className="size-3.5" aria-hidden />
-                {t('alternateGreetingAdd')}
-              </button>
-            ) : null}
-            <CharacterFieldEditor
-              open={adding}
-              label={t('alternateGreetingLabel', {
-                index: greetings.length + 1,
-              })}
-              value=""
-              limit={CHARACTER_PERSONA_LIMITS.opening}
-              onSave={(text) =>
-                save({ alternateGreetings: [...greetings, text] })
-              }
-              onClose={() => setAdding(false)}
+              {draft.opening.trim() ? null : draftOpeningButton}
+            </div>
+            {/* 学到的说法（10-26「更像真人」F）：聊天里从你的话学来的。 */}
+            <CharacterTextField
+              label={t('fieldLearnedPhrases')}
+              value={draft.learnedPhrases}
+              hint={t('learnedPhrasesHint')}
+              onSave={(text) => save({ learnedPhrases: text })}
+              {...pin('learnedPhrases')}
             />
+            <div className="flex min-w-0 flex-col gap-3">
+              {greetings.map((greeting, index) => (
+                <CharacterTextField
+                  key={`${index}-${greeting}`}
+                  label={t('alternateGreetingLabel', { index: index + 1 })}
+                  value={greeting}
+                  limit={CHARACTER_PERSONA_LIMITS.opening}
+                  hint={t('alternateGreetingHint')}
+                  onSave={(text) =>
+                    save({
+                      alternateGreetings: text
+                        ? greetings.map((item, i) =>
+                            i === index ? text : item,
+                          )
+                        : greetings.filter((_, i) => i !== index),
+                    })
+                  }
+                />
+              ))}
+              {greetings.length < TAVERN_CARD.MAX_ALTERNATE_GREETINGS ? (
+                <button
+                  type="button"
+                  onClick={() => setAdding(true)}
+                  className="flex w-fit items-center gap-1 text-xs text-muted-foreground transition-colors duration-fast hover:text-foreground"
+                >
+                  <Plus className="size-3.5" aria-hidden />
+                  {t('alternateGreetingAdd')}
+                </button>
+              ) : null}
+              <CharacterFieldEditor
+                open={adding}
+                label={t('alternateGreetingLabel', {
+                  index: greetings.length + 1,
+                })}
+                value=""
+                limit={CHARACTER_PERSONA_LIMITS.opening}
+                onSave={(text) =>
+                  save({ alternateGreetings: [...greetings, text] })
+                }
+                onClose={() => setAdding(false)}
+              />
+            </div>
+            <CharacterTextField
+              label={t('fieldSummary')}
+              value={draft.summary}
+              limit={CHARACTER_CARD.SUMMARY_MAX_LENGTH}
+              hint={t('summaryWhat')}
+              onSave={(text) => save({ summary: text })}
+            />
+            <CharacterTextField
+              label={t('fieldSystemPrompt')}
+              value={draft.systemPrompt}
+              hint={t('systemPromptWhat')}
+              onSave={(text) => save({ systemPrompt: text })}
+            />
+            <CharacterTextField
+              label={t('fieldPostHistory')}
+              value={draft.postHistoryInstructions}
+              hint={t('postHistoryWhat')}
+              onSave={(text) => save({ postHistoryInstructions: text })}
+            />
+            <div className="flex min-w-0 flex-col gap-1">
+              <p className="flex min-h-7 items-center text-xs text-muted-foreground">
+                {t('fieldLorebook')}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {t('lorebookWhat')}
+              </p>
+              <p className="text-base leading-relaxed lg:text-sm">
+                {lorebook
+                  ? t('lorebookCount', { count: lorebook })
+                  : t('emptyField')}
+              </p>
+            </div>
           </div>
         </div>
-      </SettingGroup>
-
-      <SettingGroup title={t('settingTavern')}>
-        <div className="grid gap-x-10 gap-y-5 xl:grid-cols-2">
-          <CharacterTextField
-            label={t('fieldSummary')}
-            value={draft.summary}
-            limit={CHARACTER_CARD.SUMMARY_MAX_LENGTH}
-            hint={t('summaryWhat')}
-            onSave={(text) => save({ summary: text })}
-          />
-          <CharacterTextField
-            label={t('fieldSystemPrompt')}
-            value={draft.systemPrompt}
-            hint={t('systemPromptWhat')}
-            onSave={(text) => save({ systemPrompt: text })}
-          />
-          <CharacterTextField
-            label={t('fieldPostHistory')}
-            value={draft.postHistoryInstructions}
-            hint={t('postHistoryWhat')}
-            onSave={(text) => save({ postHistoryInstructions: text })}
-          />
-          <div className="flex min-w-0 flex-col gap-1">
-            <p className="flex min-h-7 items-center text-xs text-muted-foreground">
-              {t('fieldLorebook')}
-            </p>
-            <p className="text-xs text-muted-foreground">{t('lorebookWhat')}</p>
-            <p className="text-base leading-relaxed lg:text-sm">
-              {lorebook
-                ? t('lorebookCount', { count: lorebook })
-                : t('emptyField')}
-            </p>
-          </div>
-        </div>
-      </SettingGroup>
-    </>
+      ) : null}
+    </div>
   )
 }
 

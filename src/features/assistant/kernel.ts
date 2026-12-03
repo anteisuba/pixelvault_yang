@@ -52,7 +52,7 @@ import { CHARACTER_REFLECTION } from '@/constants/cards'
 import { CHAT_LEARN_PHRASES } from '@/constants/chat-voice'
 import { logger } from '@/lib/logger'
 import { type AiFetchTrace, withAiFetchTrace } from '@/lib/ai-gateway'
-import { voiceCueRules } from '@/lib/chat-voice'
+import { voiceCallRules } from '@/lib/chat-voice'
 import { openCharacterImages } from '@/lib/assistant-v3-cards-board'
 import { carriedWebFinds } from '@/lib/assistant-web-finds'
 import {
@@ -1234,14 +1234,8 @@ async function* runNextTurn(
     const reminder = character
       ? chatReminder(persona, reminderMood, turnReplyLanguage)
       : null
-    // 会被念出来（聊天页开着声音）：方括号语气提示的写法，和薄管子同一段（⛔ 进系统提示：开关随时会变）。
-    const voice = request.chatVoice
-      ? `HOW YOUR VOICE SOUNDS\n${voiceCueRules(request.chatVoice.expressive)}\n- These cues are not stage directions: they are allowed, and they are how the voice gets its feeling.${
-          chat
-            ? ''
-            : '\n- While a bench is open a reply of three or more paragraphs is read aloud only at its first and last paragraph: put the cues there.'
-        }`
-      : null
+    // 会被念出来（聊天页开着声音）：只收口语节奏，⛔ 塞 43 个英文配音标记（情绪统一由 TTS 侧声学导演处理，⛔ 进 L1 缓存）。
+    const voice = request.chatVoice ? voiceCallRules(Boolean(chat)) : null
     // 「/」点名的技能：全文直接进这一轮的消息，不等模型自己去读。
     const called = renderCalledSkills(latestUserText, skills)
     // 上一轮在网上找到的（`#n`）：冻进板子，「交给她」交回来的号才认得出（11-06）。

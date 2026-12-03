@@ -28,7 +28,7 @@ describe('chatReminder（10-31 三层：心情跟着聊天走）', () => {
 
   it('没想出来就只有她是谁那一句，⛔ 随机口吻', () => {
     expect(chatReminder(persona)).toBe(
-      '(You are Denia — 说话慢. Answer what the creator just said, in the language they wrote it in — only the words you would send, no actions or narration.)',
+      '(You are Denia — 说话慢. Answer what they just said, in the language they wrote it in — only the words you would send, no actions or narration.)',
     )
   })
 
@@ -105,7 +105,7 @@ describe('每轮会变的几段不进系统提示（11-10：缓存）', () => {
       accountName: null,
       language: 'chinese',
     }).text
-    expect(text).toContain("Your card's opening line")
+    expect(text).toContain('Opening line (sets character flavor')
     expect(text).toContain('「你来啦。」')
     expect(text).toContain('A new chat opens with it (or one of its variants)')
     expect(text).not.toContain('the chat never showed it')
@@ -224,7 +224,7 @@ describe('有没有台 × 有没有角色（11-18：去掉「聊天 / 工作」�
     expect(text).not.toContain('WHAT YOU CAN DO WITHOUT A BENCH')
     expect(text).not.toContain('THE PAGE: NO BENCH OPEN')
     // 有台的「她」不发手机气泡（那是没台聊天的写法）。
-    expect(text).not.toContain('one line is one message bubble')
+    expect(text).not.toContain('Send a single bubble by default')
   })
 
   it('有台 + 默认助手：干活规矩照旧，⛔ 角色那几段', () => {
@@ -234,27 +234,31 @@ describe('有没有台 × 有没有角色（11-18：去掉「聊天 / 工作」�
     expect(text).not.toContain('WHO YOU ARE')
   })
 
-  it('⭐ 没台 + 角色：干活规矩照带（改库 / 设置 / 记忆、开台），只是没有表单可改 —— 要台就自己开台接着做', () => {
-    const { text } = build(denia, false)
+  it('⭐ 没台 + 角色（方向 3）：走极简角色优先 L1 前缀，卸掉 1500 词工单重力，仍保留全部工具索引与开台能力', () => {
+    const { stable, text } = build(denia, false)
+    expect(stable.startsWith('WHO YOU ARE')).toBe(true)
+    expect(stable).not.toContain("You are ANTEI's creative assistant")
+    expect(stable).not.toContain('HOW YOU WORK')
     expect(text).toContain('THE CHARACTER — you are Denia')
-    expect(text).toContain('HOW YOU WORK')
-    expect(text).toContain('The library ops work on every bench')
+    expect(text).toContain('WHAT ELSE YOU CAN DO')
     expect(text).toContain('WHAT YOU CAN DO WITHOUT A BENCH')
     expect(text).toContain('THE PAGE: NO BENCH OPEN')
     expect(text).toContain('open that bench yourself')
     expect(text).toContain('carry on there in the same turn')
     expect(text).toContain('ask once with an ask card')
-    expect(text).toContain('one line is one message bubble')
+    expect(text).toContain('Send a single bubble by default')
+    expect(text).toContain('never paste raw foreign-language headlines')
     expect(text).not.toContain('THE BENCH:')
     // ⛔ 再叫创作者「去那个台再问一遍」，⛔ 只看不改那一段。
     expect(text).not.toMatch(/ask (you|again) there|YOU DON'T CHANGE/i)
   })
 
-  it('没台 + 默认助手：能做的和选了角色时一样（角色只管口吻与设定段）', () => {
+  it('没台 + 默认助手：保留完整干活工单；选角色纯聊用极简工具索引且同样可开台', () => {
     const plainText = build(plain, false).text
     const deniaText = build(denia, false).text
+    expect(plainText).toContain('HOW YOU WORK')
+    expect(deniaText).toContain('WHAT ELSE YOU CAN DO')
     for (const marker of [
-      'HOW YOU WORK',
       'WHAT YOU CAN DO WITHOUT A BENCH',
       'open that bench yourself',
     ]) {
@@ -263,8 +267,8 @@ describe('有没有台 × 有没有角色（11-18：去掉「聊天 / 工作」�
     }
   })
 
-  it('⭐ 首页带小配方 + 角色（bench: true, chat: true）：保留首页画图规则，同时保持聊天人设、多气泡与故事向摘要', () => {
-    const { text } = buildNextSystemPrompt({
+  it('⭐ 首页带小配方 + 角色（bench: true, chat: true）：保留首页画图规则，同时走角色优先骨架、口语收口与故事向摘要', () => {
+    const { stable, text } = buildNextSystemPrompt({
       face: 'home',
       bench: true,
       chat: true,
@@ -273,9 +277,11 @@ describe('有没有台 × 有没有角色（11-18：去掉「聊天 / 工作」�
       accountName: null,
       language: 'chinese',
     })
+    expect(stable.startsWith('WHO YOU ARE')).toBe(true)
     expect(text).toContain('THE PAGE: HOME')
-    expect(text).toContain('you are not here to keep the creator happy')
-    expect(text).toContain('one line is one message bubble')
+    expect(text).toContain('you are not here to please or counsel them')
+    expect(text).toContain('Send a single bubble by default')
+    expect(text).toContain('never paste raw foreign-language headlines')
     const facts = turnFactsSection({
       request,
       persona: denia,
@@ -295,20 +301,22 @@ describe('有没有台 × 有没有角色（11-18：去掉「聊天 / 工作」�
     expect(facts).toContain('约好周末去图书馆')
   })
 
-  it('⭐ 四种拼法开头同一句（稳定前缀），只按「有没有台 / 有没有角色」换段；⛔ 再提「聊天 / 工作」开关', () => {
-    const texts = [
-      build(denia, true).text,
-      build(denia, false).text,
-      build(plain, true).text,
-      build(plain, false).text,
-    ]
-    const prefix = "You are ANTEI's creative assistant."
-    for (const text of texts) {
-      expect(text.startsWith(prefix)).toBe(true)
+  it('⭐ 四种拼法各自稳定前缀（方向 3：纯角色聊走角色优先骨架，其余三种走工作台前缀）；⛔ 再提「聊天 / 工作」开关', () => {
+    const deniaBench = build(denia, true).text
+    const deniaChat = build(denia, false).text
+    const plainBench = build(plain, true).text
+    const plainChat = build(plain, false).text
+    const studioPrefix = "You are ANTEI's creative assistant."
+    for (const text of [deniaBench, plainBench, plainChat]) {
+      expect(text.startsWith(studioPrefix)).toBe(true)
+    }
+    expect(deniaChat.startsWith('WHO YOU ARE')).toBe(true)
+    for (const text of [deniaBench, deniaChat, plainBench, plainChat]) {
       expect(text).not.toMatch(/work mode|chat mode|聊天 \/ 工作/i)
     }
     // 同一种拼法逐字不变（缓存）。
-    expect(build(denia, true).text).toBe(texts[0])
+    expect(build(denia, true).text).toBe(deniaBench)
+    expect(build(denia, false).text).toBe(deniaChat)
   })
 })
 

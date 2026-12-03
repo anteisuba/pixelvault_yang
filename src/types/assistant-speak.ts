@@ -5,10 +5,12 @@ import {
   SPEAK_SOURCE_VALUES,
   STUDIO_OPERATOR_VOICE,
 } from '@/constants/studio-operator-voice'
+import { VOICE_EMOTION_MODES } from '@/lib/voice-direction'
 
 /**
  * 用她的嗓子念一段（对话里 🔊 念回复 ②c-2 / 配音台念台词 ③）：念哪段、用哪个型号（缺省 = 目录里第一个可用的）。
- * 语气写在字里（`[happy]`，配音台「语气」菜单插的），⛔ 另给情绪参数。
+ * 配音台的语气写在字里（`[happy]`，配音台「语气」菜单插的）；对话念回复的情绪默认走自动导演（`emotionMode: 'auto'`），
+ * 设为 `'plain'` 时关闭自动情绪演绎、纯平实朗读。
  */
 export const AssistantSpeakRequestSchema = z.object({
   text: z.string().trim().min(1).max(STUDIO_OPERATOR_VOICE.maxChars),
@@ -25,6 +27,11 @@ export const AssistantSpeakRequestSchema = z.object({
    * 多显示一条，⛔ 因为来源字段写错就整段念不了。
    */
   source: z.enum(SPEAK_SOURCE_VALUES).optional().catch(undefined),
+  /**
+   * 对话念回复的情绪模式（仅 `assistant_reply` 生效）：`'auto'`（默认）走前哨基调 / Drama 3 轻导演；
+   * `'plain'` 关闭自动情绪标记，纯平实朗读。
+   */
+  emotionMode: z.enum(VOICE_EMOTION_MODES).optional().catch(undefined),
   /**
    * 配音台本次的临时音色（声音库「用这副嗓子配音」/ 做同款带来的原音色）：给了就用这副念，
    * ⛔ 改角色卡绑定；不给 = 角色绑的那副。归属由服务端按 userId 查卡校验。

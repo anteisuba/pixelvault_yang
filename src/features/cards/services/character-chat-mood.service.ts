@@ -156,11 +156,13 @@ function saveChatMood(input: {
       })
     }
   }
+  // 立即启动非阻塞落库，再用 after() 兜底保活：主模型还在流式生成（3–8s）期间心情就已写完，
+  // 客户端随后调 `/api/assistant/speak` 时一定能读到本轮最新心情。
+  const pending = save()
   try {
-    after(save)
+    after(() => pending)
   } catch {
-    // 不在请求里（单测 / 脚本）：当场存。
-    void save()
+    // 不在请求里（单测 / 脚本）：已经在跑了。
   }
 }
 
@@ -237,7 +239,7 @@ export async function planChatTurn(input: {
     const parsed = parseChatPlan(raw)
     if (!parsed) return null
     const plan = settleChatPlan(parsed, silentRun)
-    if (input.save && (plan.intent === 'chat' || plan.intent === 'mixed'))
+    if (input.save && plan.intent !== 'craft')
       saveChatMood({
         userId: input.userId,
         cardId: input.cardId,

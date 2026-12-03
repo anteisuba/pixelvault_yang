@@ -7,16 +7,14 @@ import {
   splitFishSegments,
 } from './fish-segments'
 
-describe('splitFishSegments (owner 10-30: say it in pieces)', () => {
-  it('one line is one piece', () => {
+describe('splitFishSegments (coherent packing + cross-segment cue carry)', () => {
+  it('packs short multi-line replies into ONE coherent Fish take to prevent emotion jumps', () => {
     expect(
       splitFishSegments(
         '[soft tone] 诶……不用突然这样夸我吧。\n\n可爱又不能当饭吃……\n说真的～',
       ),
     ).toEqual([
-      '[soft tone] 诶……不用突然这样夸我吧。',
-      '可爱又不能当饭吃……',
-      '说真的～',
+      '[soft tone] 诶……不用突然这样夸我吧。\n可爱又不能当饭吃……\n说真的～',
     ])
   })
 
@@ -28,7 +26,9 @@ describe('splitFishSegments (owner 10-30: say it in pieces)', () => {
       pieces.every((piece) => piece.length <= FISH_SEGMENTS.maxChars),
     ).toBe(true)
     expect(pieces.join('')).toBe(long)
-    const many = Array.from({ length: 30 }, (_, i) => `第${i}行。`).join('\n')
+    const many = Array.from({ length: 20 }, (_, i) =>
+      `第${i}行这是一段超过单段上限的长句用来测试合并。`.repeat(4),
+    ).join('\n')
     expect(splitFishSegments(many)).toHaveLength(FISH_SEGMENTS.maxSegments)
   })
 })
@@ -90,11 +90,15 @@ describe('splitFishSegments carries cues across a long line (11-17)', () => {
     }
   })
 
-  it('short lines are not touched (each line already starts with its own cue)', () => {
+  it('short multi-line replies stay in one take and longer multi-line replies carry cues across line breaks', () => {
     expect(splitFishSegments('[happy] 好。\n走吧。')).toEqual([
-      '[happy] 好。',
-      '走吧。',
+      '[happy] 好。\n走吧。',
     ])
+    const multiLine = `[soft tone] ${sentence('甲')}${sentence('乙')}${sentence('丙')}\n${sentence('丁')}${sentence('戊')}`
+    const pieces = splitFishSegments(multiLine)
+    expect(pieces).toHaveLength(2)
+    expect(pieces[0]!.startsWith('[soft tone] ')).toBe(true)
+    expect(pieces[1]!.startsWith('[soft tone] ')).toBe(true)
   })
 })
 

@@ -10,6 +10,7 @@ import {
   AI_MODELS,
   getExecutionModelId,
   getModelById,
+  isH3RunnerModel,
 } from '@/constants/models'
 import { AI_ADAPTER_TYPES, getProviderLabel } from '@/constants/providers'
 import type {
@@ -20,11 +21,31 @@ import type {
   VideoSubmitResponseData,
 } from '@/types'
 import {
+  createPresignedR2GetUrl,
+  createPresignedR2PutUrl,
   fetchAsBuffer,
   generateStorageKey,
+  r2ObjectExists,
   uploadToR2,
 } from '@/services/storage/r2'
-import { failGenerationJob } from '@/services/usage.service'
+import {
+  findCivitaiLorasWithDownloadDisabled,
+  getCivitaiTokenByInternalUserId,
+} from '@/features/lora/server'
+import { prepareRunnerLoras } from '@/services/runner/civitai-lora-to-r2.service'
+import {
+  H3_LATENT_R2_PREFIX,
+  isH3Pass1Refinable,
+  readH3LatentsFromSnapshot,
+  type H3LatentsMetadata,
+  type H3Mode,
+} from '@/lib/h3-latents'
+import { computeH3QuotaUnits, resolveH3QuotaMode } from '@/lib/h3-quota'
+import {
+  assertH3VideoQuotaNotExceeded,
+  assertVideoGenerationLimitNotExceeded,
+  failGenerationJob,
+} from '@/services/usage.service'
 import { buildVideoRecipeDraft } from '@/services/generation-recipe.service'
 import {
   createWorkerGenerationJob,
@@ -79,8 +100,75 @@ function canSubmitVideoViaExecutionWorker(route: {
   return (
     isExecutionWorkerDispatchConfigured() &&
     WORKER_CAPABLE_VIDEO_ADAPTERS.has(route.adapterType) &&
-    (Boolean(route.resolvedApiKeyId) || route.isFreeGeneration === true)
+    (route.adapterType === AI_ADAPTER_TYPES.RUNNER ||
+      Boolean(route.resolvedApiKeyId) ||
+      route.isFreeGeneration === true)
   )
+}
+
+function normalizeH3RefineModelId(modelId: string): string {
+  if (modelId === AI_MODELS.MINIMAX_H3_PRISM_RUNNER_REFERENCE) {
+    return AI_MODELS.MINIMAX_H3_PRISM_RUNNER
+  }
+  if (modelId === AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER_REFERENCE) {
+    return AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER
+  }
+  return modelId
+}
+
+interface ResolvedH3RefineParent {
+  readonly parentGenerationId: string
+  readonly latents: H3LatentsMetadata
+  readonly pass1Key: string
+  readonly modelId: string
+}
+
+async function resolveH3RefineParent(
+  userId: string,
+  parentGenerationId: string,
+  requestedModelId: string,
+): Promise<ResolvedH3RefineParent> {
+  const parent = await db.generation.findUnique({
+    where: { id: parentGenerationId },
+    select: {
+      id: true,
+      userId: true,
+      model: true,
+      snapshot: true,
+    },
+  })
+  if (!parent || parent.userId !== userId) {
+    throw new GenerateImageServiceError(
+      'NOT_FOUND',
+      'Parent generation not found',
+      404,
+    )
+  }
+  const latents = readH3LatentsFromSnapshot(parent.snapshot)
+  if (!latents || !isH3Pass1Refinable(latents) || !latents.pass1Key) {
+    throw new GenerateImageServiceError(
+      'VALIDATION_ERROR',
+      'This clip cannot be refined because its Pass 1 latent is missing or expired.',
+      410,
+    )
+  }
+  const exists = await r2ObjectExists(latents.pass1Key)
+  if (!exists) {
+    throw new GenerateImageServiceError(
+      'VALIDATION_ERROR',
+      'Pass 1 latent expired and is no longer available in storage.',
+      410,
+    )
+  }
+  const effectiveModelId = normalizeH3RefineModelId(
+    isH3RunnerModel(parent.model) ? parent.model : requestedModelId,
+  )
+  return {
+    parentGenerationId: parent.id,
+    latents,
+    pass1Key: latents.pass1Key,
+    modelId: effectiveModelId,
+  }
 }
 
 // ─── Submit video to fal.ai queue ────────────────────────────────
@@ -118,9 +206,26 @@ export async function submitVideoGenerationForUserId(
       400,
     )
   }
+  const h3RefineParent = input.h3RefineParentGenerationId
+    ? await resolveH3RefineParent(
+        userId,
+        input.h3RefineParentGenerationId,
+        input.modelId,
+      )
+    : null
+  const effectiveInput: GenerateVideoRequest = h3RefineParent
+    ? {
+        ...input,
+        modelId: h3RefineParent.modelId,
+        resolution: '1080p',
+        referenceImage: undefined,
+        referenceImages: undefined,
+      }
+    : input
+
   const timer = new GenerationStageTimer({
     outputType: 'VIDEO',
-    modelId: input.modelId,
+    modelId: effectiveInput.modelId,
   })
 
   const { executionRoute, provider, modelConfig } = await timer.measure(
@@ -128,8 +233,8 @@ export async function submitVideoGenerationForUserId(
     async () => {
       // 长度只认模型自己声明的上限（厂商硬上限）；没声明就不拦（owner 2026-09-27）。
       const promptCheck = validatePrompt(
-        input.prompt,
-        getModelById(input.modelId)?.maxPromptChars ?? null,
+        effectiveInput.prompt,
+        getModelById(effectiveInput.modelId)?.maxPromptChars ?? null,
       )
       if (!promptCheck.valid) {
         throw new GenerateImageServiceError(
@@ -140,17 +245,18 @@ export async function submitVideoGenerationForUserId(
       }
 
       validateVideoGenerationInput({
-        modelId: input.modelId,
-        aspectRatio: input.aspectRatio,
-        duration: input.duration,
-        referenceImage: input.referenceImage ?? input.referenceImages?.[0],
-        referenceImages: input.referenceImages,
-        audioUrls: input.audioUrls,
-        videoUrls: input.videoUrls,
-        resolution: input.resolution,
+        modelId: effectiveInput.modelId,
+        aspectRatio: effectiveInput.aspectRatio,
+        duration: effectiveInput.duration,
+        referenceImage:
+          effectiveInput.referenceImage ?? effectiveInput.referenceImages?.[0],
+        referenceImages: effectiveInput.referenceImages,
+        audioUrls: effectiveInput.audioUrls,
+        videoUrls: effectiveInput.videoUrls,
+        resolution: effectiveInput.resolution,
       })
 
-      const resolvedRoute = await resolveGenerationRoute(userId, input)
+      const resolvedRoute = await resolveGenerationRoute(userId, effectiveInput)
       const resolvedProvider = getProviderLabel(resolvedRoute.providerConfig)
 
       return {
@@ -171,12 +277,12 @@ export async function submitVideoGenerationForUserId(
 
   if (modelConfig && canSubmitVideoViaExecutionWorker(executionRoute)) {
     return submitFalVideoWorkerRun({
-      input,
+      input: effectiveInput,
       userId,
       adapterType: executionRoute.adapterType,
       provider,
       routeModelId: executionRoute.modelId,
-      apiKeyId: executionRoute.resolvedApiKeyId ?? input.apiKeyId,
+      apiKeyId: executionRoute.resolvedApiKeyId ?? effectiveInput.apiKeyId,
       useSystemKey:
         executionRoute.isFreeGeneration === true &&
         !executionRoute.resolvedApiKeyId,
@@ -185,6 +291,7 @@ export async function submitVideoGenerationForUserId(
       isPlatformFunded: !executionRoute.resolvedApiKeyId,
       modelConfig,
       externalModelId: executionRoute.externalModelId,
+      h3RefineParent,
       timer,
     })
   }
@@ -208,6 +315,7 @@ async function submitFalVideoWorkerRun(params: {
   isPlatformFunded: boolean
   modelConfig: NonNullable<ResolvedGenerationRoute['modelConfig']>
   externalModelId?: string
+  h3RefineParent: ResolvedH3RefineParent | null
   timer: GenerationStageTimer
 }): Promise<VideoSubmitResponseData> {
   const {
@@ -222,15 +330,56 @@ async function submitFalVideoWorkerRun(params: {
     isPlatformFunded,
     modelConfig,
     externalModelId,
+    h3RefineParent,
     timer,
   } = params
 
-  if (!apiKeyId && !useSystemKey) {
+  const isRunner = adapterType === AI_ADAPTER_TYPES.RUNNER
+  if (!isRunner && !apiKeyId && !useSystemKey) {
     throw new GenerateImageServiceError(
       'MISSING_API_KEY',
       'Execution worker runs require a saved API key or platform key',
       400,
     )
+  }
+
+  // Compute H3 mode & weighted compute units up front (using the parent clip's
+  // real frame count on Pass 2 refine so callers cannot spoof shorter duration).
+  const h3Mode: H3Mode | null = isRunner
+    ? resolveH3QuotaMode({
+        resolution: input.resolution,
+        isRefine: Boolean(h3RefineParent),
+      })
+    : null
+  const effectiveH3Duration = h3RefineParent?.latents.frames
+    ? Math.round(h3RefineParent.latents.frames / 24)
+    : input.duration
+  const h3QuotaUnits = h3Mode
+    ? computeH3QuotaUnits({ mode: h3Mode, duration: effectiveH3Duration })
+    : 1
+
+  // Fast-fail quota & concurrency guardrails before uploading reference images
+  // or creating presigned R2 URLs. Re-checked atomically under DB lock inside
+  // `createWorkerGenerationJob`.
+  if (isRunner) {
+    await assertH3VideoQuotaNotExceeded(userId, h3QuotaUnits)
+  }
+  await assertVideoGenerationLimitNotExceeded(userId)
+
+  // Loud-fail Civitai Creator Controls before creating a job row.
+  const loraUrls = isRunner ? (input.loras ?? []).map((lora) => lora.url) : []
+  if (loraUrls.length > 0) {
+    const blocked = await findCivitaiLorasWithDownloadDisabled(loraUrls)
+    if (blocked.length > 0) {
+      const names = blocked
+        .map((policy) => policy.name ?? `#${policy.modelVersionId}`)
+        .join('、')
+      throw new GenerateImageServiceError(
+        'LORA_DOWNLOAD_DISABLED',
+        `The creator disabled downloads for this LoRA on Civitai (${names}), so no backend can fetch its weights. Pick a different LoRA.`,
+        422,
+      )
+    }
   }
 
   // Multi-reference models (Veo 3.1) supply `referenceImages`; for everything
@@ -318,6 +467,8 @@ async function submitFalVideoWorkerRun(params: {
       adapterType,
       provider,
       modelId: routeModelId,
+      outputType: 'VIDEO',
+      quotaUnits: h3QuotaUnits,
       prompt: input.prompt,
       externalRequestId: JSON.stringify(metadata),
       isPlatformFunded,
@@ -327,58 +478,227 @@ async function submitFalVideoWorkerRun(params: {
   timer.setContext({ jobId: generationJob.id })
 
   const isSandAi = adapterType === AI_ADAPTER_TYPES.SAND_AI
-  const runContext: WorkerRunContext = {
-    runId: generationJob.id,
-    workflowId: EXECUTION_WORKFLOW_IDS.FAL_QUEUE,
-    outputType: 'VIDEO',
-    providerId: adapterType,
-    apiKeyId: apiKeyId ?? undefined,
-    useSystemKey: useSystemKey || undefined,
-    callbackUrl: buildInternalUrl(EXECUTION_INTERNAL.CALLBACK_PATH),
-    resolveKeyUrl: buildInternalUrl(EXECUTION_INTERNAL.RESOLVE_KEY_PATH),
-    timeoutMs: isSandAi
-      ? EXECUTION_WORKER.SAND_AI_TIMEOUT_MS
-      : (modelConfig.timeoutMs ?? EXECUTION_WORKER.DEFAULT_TIMEOUT_MS),
-    maxAttempts: isSandAi
-      ? EXECUTION_WORKER.SAND_AI_MAX_ATTEMPTS
-      : EXECUTION_WORKER.DEFAULT_MAX_ATTEMPTS,
-    pollIntervalMs: isSandAi
-      ? EXECUTION_WORKER.SAND_AI_POLL_INTERVAL_MS
-      : EXECUTION_WORKER.DEFAULT_POLL_INTERVAL_MS,
-    providerInput: {
-      prompt: input.prompt,
-      modelId: routeModelId,
-      externalModelId: externalModelId ?? getExecutionModelId(routeModelId),
-      aspectRatio: input.aspectRatio,
-      duration: input.duration,
-      referenceImage: referenceImageUrl,
-      referenceImages: uploadedRefUrls.length > 1 ? uploadedRefUrls : undefined,
-      audioUrls:
-        input.audioUrls && input.audioUrls.length > 0
-          ? input.audioUrls
-          : undefined,
-      audioBindings:
-        input.audioBindings && input.audioBindings.length > 0
-          ? input.audioBindings
-          : undefined,
-      videoUrls:
-        input.videoUrls && input.videoUrls.length > 0
-          ? input.videoUrls
-          : undefined,
-      negativePrompt: input.negativePrompt,
-      generateAudio: input.generateAudio,
-      seed: input.seed,
-      resolution: input.resolution,
-      i2vModelId: modelConfig.i2vModelId,
-      videoDefaults: modelConfig.videoDefaults,
-      providerBaseUrl: modelConfig.providerConfig.baseUrl,
-      outputStorageKey,
-      width,
-      height,
-    },
-  }
-
   try {
+    let h3Runner:
+      | Extract<
+          WorkerRunContext,
+          { outputType: 'VIDEO' }
+        >['providerInput']['h3Runner']
+      | undefined
+
+    if (isRunner && h3Mode) {
+      const posterKey = outputStorageKey.replace(/\.mp4$/i, '-poster.jpg')
+      const pass1LatentKey =
+        h3Mode !== 'pass2_refine'
+          ? `${H3_LATENT_R2_PREFIX}/${userId}/${generationJob.id}/pass1.safetensors`
+          : undefined
+      const pass2LatentKey =
+        h3Mode !== 'pass1'
+          ? `${H3_LATENT_R2_PREFIX}/${userId}/${generationJob.id}/pass2.safetensors`
+          : undefined
+
+      const [
+        videoPutUrl,
+        posterPutUrl,
+        pass1PutUrl,
+        pass2PutUrl,
+        parentPass1LatentUrl,
+        preparedLoras,
+      ] = await Promise.all([
+        createPresignedR2PutUrl({
+          key: outputStorageKey,
+          mimeType: 'video/mp4',
+          expiresInSeconds: 3600,
+          cacheControl: 'public, max-age=31536000, immutable',
+        }),
+        createPresignedR2PutUrl({
+          key: posterKey,
+          mimeType: 'image/jpeg',
+          expiresInSeconds: 3600,
+          cacheControl: 'public, max-age=31536000, immutable',
+        }),
+        pass1LatentKey
+          ? createPresignedR2PutUrl({
+              key: pass1LatentKey,
+              mimeType: 'application/octet-stream',
+              expiresInSeconds: 3600,
+            })
+          : Promise.resolve(undefined),
+        pass2LatentKey
+          ? createPresignedR2PutUrl({
+              key: pass2LatentKey,
+              mimeType: 'application/octet-stream',
+              expiresInSeconds: 3600,
+            })
+          : Promise.resolve(undefined),
+        h3RefineParent
+          ? createPresignedR2GetUrl({
+              key: h3RefineParent.pass1Key,
+              expiresInSeconds: 3600,
+            })
+          : Promise.resolve(undefined),
+        input.loras && input.loras.length > 0
+          ? (async () => {
+              const userCivitaiToken = await getCivitaiTokenByInternalUserId(
+                userId,
+              ).catch(() => null)
+              try {
+                return await prepareRunnerLoras(
+                  input.loras!,
+                  userCivitaiToken,
+                  {
+                    requesterUserId: userId,
+                  },
+                )
+              } catch (error) {
+                const runnerCode =
+                  error instanceof Error && 'code' in error
+                    ? error.code
+                    : undefined
+                throw new GenerateImageServiceError(
+                  runnerCode === 'AUTH_REQUIRED'
+                    ? 'INVALID_API_KEY'
+                    : 'PROVIDER_ERROR',
+                  error instanceof Error
+                    ? error.message
+                    : 'Failed to prepare runner LoRA',
+                  runnerCode === 'AUTH_REQUIRED'
+                    ? 401
+                    : runnerCode === 'ACCESS_DENIED'
+                      ? 403
+                      : 502,
+                )
+              }
+            })()
+          : Promise.resolve([]),
+      ])
+
+      h3Runner = {
+        mode: h3Mode,
+        checkpointId:
+          h3RefineParent?.latents.checkpointId ??
+          externalModelId ??
+          getExecutionModelId(routeModelId),
+        outputUploads: {
+          video: {
+            url: videoPutUrl,
+            contentType: 'video/mp4',
+            cacheControl: 'public, max-age=31536000, immutable',
+          },
+          poster: {
+            url: posterPutUrl,
+            contentType: 'image/jpeg',
+            cacheControl: 'public, max-age=31536000, immutable',
+          },
+          ...(pass1PutUrl
+            ? {
+                pass1Latent: {
+                  url: pass1PutUrl,
+                  contentType: 'application/octet-stream',
+                },
+              }
+            : {}),
+          ...(pass2PutUrl
+            ? {
+                pass2Latent: {
+                  url: pass2PutUrl,
+                  contentType: 'application/octet-stream',
+                },
+              }
+            : {}),
+        },
+        posterKey,
+        ...(pass1LatentKey ? { pass1LatentKey } : {}),
+        ...(pass2LatentKey ? { pass2LatentKey } : {}),
+        ...(parentPass1LatentUrl ? { parentPass1LatentUrl } : {}),
+        ...(h3RefineParent?.latents.frames
+          ? { frames: h3RefineParent.latents.frames }
+          : {}),
+        ...(h3RefineParent?.latents.pass1Width
+          ? { pass1Width: h3RefineParent.latents.pass1Width }
+          : {}),
+        ...(h3RefineParent?.latents.pass1Height
+          ? { pass1Height: h3RefineParent.latents.pass1Height }
+          : {}),
+        ...(h3RefineParent?.latents.pass2Width
+          ? { pass2Width: h3RefineParent.latents.pass2Width }
+          : {}),
+        ...(h3RefineParent?.latents.pass2Height
+          ? { pass2Height: h3RefineParent.latents.pass2Height }
+          : {}),
+        ...(preparedLoras.length > 0
+          ? {
+              loras: preparedLoras.map((lora) => ({
+                filename: lora.filename,
+                url: lora.downloadUrl,
+                source: 'r2' as const,
+                strength: lora.scale,
+                pass: 'both' as const,
+              })),
+            }
+          : {}),
+      }
+    }
+
+    const runContext: WorkerRunContext = {
+      runId: generationJob.id,
+      workflowId: EXECUTION_WORKFLOW_IDS.FAL_QUEUE,
+      outputType: 'VIDEO',
+      providerId: adapterType,
+      apiKeyId: apiKeyId ?? undefined,
+      useSystemKey: useSystemKey || undefined,
+      callbackUrl: buildInternalUrl(EXECUTION_INTERNAL.CALLBACK_PATH),
+      resolveKeyUrl: buildInternalUrl(EXECUTION_INTERNAL.RESOLVE_KEY_PATH),
+      timeoutMs: isRunner
+        ? EXECUTION_WORKER.RUNNER_VIDEO_TIMEOUT_MS
+        : isSandAi
+          ? EXECUTION_WORKER.SAND_AI_TIMEOUT_MS
+          : (modelConfig.timeoutMs ?? EXECUTION_WORKER.DEFAULT_TIMEOUT_MS),
+      maxAttempts: isRunner
+        ? EXECUTION_WORKER.RUNNER_VIDEO_MAX_ATTEMPTS
+        : isSandAi
+          ? EXECUTION_WORKER.SAND_AI_MAX_ATTEMPTS
+          : EXECUTION_WORKER.DEFAULT_MAX_ATTEMPTS,
+      pollIntervalMs: isRunner
+        ? EXECUTION_WORKER.RUNNER_VIDEO_POLL_INTERVAL_MS
+        : isSandAi
+          ? EXECUTION_WORKER.SAND_AI_POLL_INTERVAL_MS
+          : EXECUTION_WORKER.DEFAULT_POLL_INTERVAL_MS,
+      providerInput: {
+        prompt: input.prompt,
+        modelId: routeModelId,
+        externalModelId: externalModelId ?? getExecutionModelId(routeModelId),
+        aspectRatio: input.aspectRatio,
+        duration: input.duration,
+        referenceImage: referenceImageUrl,
+        referenceImages:
+          uploadedRefUrls.length > 1 ? uploadedRefUrls : undefined,
+        audioUrls:
+          input.audioUrls && input.audioUrls.length > 0
+            ? input.audioUrls
+            : undefined,
+        audioBindings:
+          input.audioBindings && input.audioBindings.length > 0
+            ? input.audioBindings
+            : undefined,
+        videoUrls:
+          input.videoUrls && input.videoUrls.length > 0
+            ? input.videoUrls
+            : undefined,
+        negativePrompt: input.negativePrompt,
+        generateAudio: input.generateAudio,
+        seed: input.seed,
+        resolution: input.resolution,
+        i2vModelId: modelConfig.i2vModelId,
+        videoDefaults: modelConfig.videoDefaults,
+        providerBaseUrl: modelConfig.providerConfig.baseUrl,
+        outputStorageKey,
+        ...(h3Runner ? { h3Runner } : {}),
+        width,
+        height,
+      },
+    }
+
     const dispatch = await timer.measure(GENERATION_STAGE.WORKER_DISPATCH, () =>
       dispatchWorkerRunDurably(runContext),
     )
@@ -559,7 +879,9 @@ function mapGenerationToRecord(gen: {
   isPromptPublic: boolean
   userId?: string | null
   seed?: bigint | string | number | null
+  snapshot?: unknown
 }): GenerationRecord {
+  const h3Latents = readH3LatentsFromSnapshot(gen.snapshot)
   return {
     id: gen.id,
     createdAt: gen.createdAt,
@@ -587,5 +909,6 @@ function mapGenerationToRecord(gen: {
     // serialization in the video status API (seed ≤ 2^31, Number is exact).
     // Without this, JSON.stringify throws "Do not know how to serialize a BigInt".
     seed: gen.seed != null ? Number(gen.seed) : null,
+    ...(h3Latents ? { h3Latents } : {}),
   }
 }

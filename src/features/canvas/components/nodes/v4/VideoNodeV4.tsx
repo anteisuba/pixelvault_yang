@@ -42,6 +42,7 @@ import {
   Pause,
   Play,
   Scissors,
+  Sparkles,
   StepForward,
   Trash2,
   Upload,
@@ -244,7 +245,10 @@ export function VideoNodeV4({ id, data, selected }: NodeProps) {
     railItems,
     canvasCandidates,
     paramsChip,
+    loraChip,
     modelChip,
+    canRefineH3,
+    refineH3,
     audioToggle,
     mentionOptions,
     characterMentions,
@@ -601,6 +605,19 @@ export function VideoNodeV4({ id, data, selected }: NodeProps) {
         disabled: !videoData.url || frames.grabbing !== null,
         onSelect: () => void runContinue(),
       },
+      // 画法 1（owner 定）：仅当当前版本是未过期的 MiniMax H3 Pass 1 快抽时，
+      // 紧贴「续拍」右侧出现「精修」，一键二采 1080p 落为本卡新版本。
+      ...(canRefineH3
+        ? [
+            {
+              id: 'refine',
+              label: tVideo('toolbar.refine'),
+              icon: Sparkles,
+              disabled: generating || !videoData.url,
+              onSelect: () => void refineH3(),
+            },
+          ]
+        : []),
       // 裁剪（§4 shot）：宿主没接落卡（预览 / 单测）就不摆 —— ⛔ 摆一颗确认了也落不下的键。
       ...(canvas.videoTrim
         ? [
@@ -1422,7 +1439,7 @@ export function VideoNodeV4({ id, data, selected }: NodeProps) {
               recipeSlash.pick(option.id)?.compiledPrompt
             }
             renderValue={renderPromptValue}
-            chips={[paramsChip, modelChip].filter(Boolean)}
+            chips={[paramsChip, loraChip, modelChip].filter(Boolean)}
             // chip 与发送钮之间那颗声音开关（画板「画布提示词栏 · 结果」）。
             // ⛔ 不当第三颗 chip：出不出声是这一枪的开关，不是规格。
             {...(audioToggle ? { trailing: audioToggle } : {})}

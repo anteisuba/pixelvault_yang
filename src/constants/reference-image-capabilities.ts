@@ -278,6 +278,36 @@ const VIDEO_MODEL_REFERENCE_OVERRIDES: Partial<
     defaultRole: 'subject',
     mode: 'native',
   },
+  // Self-hosted MiniMax H3 Runner: base = first_frame + optional last_frame;
+  // reference = 1–9 Ref2VA subject/scene images.
+  [AI_MODELS.MINIMAX_H3_PRISM_RUNNER]: {
+    kind: 'flexible',
+    min: 0,
+    max: 2,
+    defaultRole: 'general',
+    mode: 'native',
+  },
+  [AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER]: {
+    kind: 'flexible',
+    min: 0,
+    max: 2,
+    defaultRole: 'general',
+    mode: 'native',
+  },
+  [AI_MODELS.MINIMAX_H3_PRISM_RUNNER_REFERENCE]: {
+    kind: 'flexible',
+    min: 1,
+    max: 9,
+    defaultRole: 'subject',
+    mode: 'native',
+  },
+  [AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER_REFERENCE]: {
+    kind: 'flexible',
+    min: 1,
+    max: 9,
+    defaultRole: 'subject',
+    mode: 'native',
+  },
   // Sand AI MAGI-2 base: first_frame + optional last_frame.
   [AI_MODELS.MAGI_2]: {
     kind: 'flexible',

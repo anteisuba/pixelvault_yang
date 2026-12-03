@@ -21,7 +21,10 @@ import {
   SAMPLE_PROMPT_KEYS,
   SAMPLE_PROMPT_STORAGE_KEY,
 } from '@/constants/sample-prompts'
+import { getModelById, isH3RunnerModel } from '@/constants/models'
 import { getVideoModelSendContract } from '@/constants/video-model-send-plan'
+import { VideoLoraChip } from '@/components/business/studio-shared/video/VideoLoraChip'
+import { H3QuotaBadge } from '@/components/business/studio-shared/video/H3QuotaBadge'
 import {
   STUDIO_TOOL_PANEL_NAMES,
   useStudioForm,
@@ -173,6 +176,10 @@ export const StudioPromptArea = memo(function StudioPromptArea({
     videoAssets.send &&
     getVideoModelSendContract(videoAssets.send.modelId).parameters
       .negativePrompt,
+  )
+  const videoSupportsLora = Boolean(
+    isVideoMode &&
+    getModelById(videoAssets.send?.modelId ?? '')?.supportsLora === true,
   )
 
   /**
@@ -551,10 +558,28 @@ export const StudioPromptArea = memo(function StudioPromptArea({
             >
               <Toolbar.Root className="flex flex-wrap items-center gap-1.5">
                 {isVideoMode ? (
-                  <StudioVideoAssetChip
-                    assets={videoAssets}
-                    disabled={isGenerating}
-                  />
+                  <>
+                    <StudioVideoAssetChip
+                      assets={videoAssets}
+                      disabled={isGenerating}
+                    />
+                    {videoSupportsLora ? (
+                      <VideoLoraChip
+                        loras={state.advancedParams.loras ?? []}
+                        disabled={isGenerating}
+                        onChange={(nextLoras) =>
+                          dispatch({
+                            type: 'SET_ADVANCED_PARAMS',
+                            payload: {
+                              ...state.advancedParams,
+                              loras:
+                                nextLoras.length > 0 ? nextLoras : undefined,
+                            },
+                          })
+                        }
+                      />
+                    ) : null}
+                  </>
                 ) : (
                   <>
                     <ReferenceImageChip disabled={isGenerating} />
@@ -708,7 +733,13 @@ export const StudioPromptArea = memo(function StudioPromptArea({
                 )}
                 {isVideoMode ? (
                   // ⚠ 视频恒单条 —— 传 `selectedModel`，不是图片矩阵那份 `runModels`。
-                  selectedModel && videoCostBasis ? (
+                  // H3 自托管视频不扣美元而按月算力格计额，这里直接展示本次消耗与余量。
+                  selectedModel && isH3RunnerModel(selectedModel.modelId) ? (
+                    <H3QuotaBadge
+                      resolution={state.advancedParams.resolution}
+                      duration={state.videoDuration}
+                    />
+                  ) : selectedModel && videoCostBasis ? (
                     <StudioCostPreview
                       variant="line"
                       models={[selectedModel]}

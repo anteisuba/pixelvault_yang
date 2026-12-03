@@ -118,6 +118,12 @@ export const MODEL_MESSAGE_KEYS: Record<string, string> = {
   [AI_MODELS.MINIMAX_H3_CN]: 'minimaxH3Cn',
   [AI_MODELS.MINIMAX_H3_REFERENCE_CN]: 'minimaxH3ReferenceCn',
   [AI_MODELS.MINIMAX_H3_MAX_TURBO]: 'minimaxH3MaxTurbo',
+  [AI_MODELS.MINIMAX_H3_PRISM_RUNNER]: 'minimaxH3PrismRunner',
+  [AI_MODELS.MINIMAX_H3_PRISM_RUNNER_REFERENCE]:
+    'minimaxH3PrismRunnerReference',
+  [AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER]: 'minimaxH3OfficialRunner',
+  [AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER_REFERENCE]:
+    'minimaxH3OfficialRunnerReference',
   [AI_MODELS.MAGI_2]: 'magi2',
   [AI_MODELS.MAGI_2_REFERENCE]: 'magi2Reference',
   [AI_MODELS.HUNYUAN3D_2_1]: 'hunyuan3d21',
@@ -289,6 +295,10 @@ export const MODEL_FAMILIES: Record<string, string> = {
   [AI_MODELS.MINIMAX_H3_CN]: 'MiniMax',
   [AI_MODELS.MINIMAX_H3_REFERENCE_CN]: 'MiniMax',
   [AI_MODELS.MINIMAX_H3_MAX_TURBO]: 'MiniMax',
+  [AI_MODELS.MINIMAX_H3_PRISM_RUNNER]: 'MiniMax',
+  [AI_MODELS.MINIMAX_H3_PRISM_RUNNER_REFERENCE]: 'MiniMax',
+  [AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER]: 'MiniMax',
+  [AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER_REFERENCE]: 'MiniMax',
   [AI_MODELS.MAGI_2]: 'MAGI',
   [AI_MODELS.MAGI_2_REFERENCE]: 'MAGI',
   [AI_MODELS.SEEDANCE_20]: 'Seedance',
@@ -325,6 +335,32 @@ export const MODEL_FAMILIES: Record<string, string> = {
   // family 的模型会掉出所有分组、变成用户选不到的孤儿。
   [AI_MODELS.RODIN_GEN_2_5]: 'Rodin',
 }
+
+const H3_RUNNER_VIDEO_MODEL_ID_SET = new Set<string>([
+  AI_MODELS.MINIMAX_H3_PRISM_RUNNER,
+  AI_MODELS.MINIMAX_H3_PRISM_RUNNER_REFERENCE,
+  AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER,
+  AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER_REFERENCE,
+])
+
+const H3_RUNNER_REFERENCE_MODEL_ID_SET = new Set<string>([
+  AI_MODELS.MINIMAX_H3_PRISM_RUNNER_REFERENCE,
+  AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER_REFERENCE,
+])
+
+/** True for self-hosted MiniMax H3 Modal Runner video models (both base and reference faces). */
+export const isH3RunnerModel = (modelId: string | undefined): boolean =>
+  Boolean(
+    modelId && H3_RUNNER_VIDEO_MODEL_ID_SET.has(normalizeModelId(modelId)),
+  )
+
+/** True when the model is one of the self-hosted H3 Ref2VA (1–9 reference images) entries. */
+export const isH3RunnerReferenceModel = (
+  modelId: string | undefined,
+): boolean =>
+  Boolean(
+    modelId && H3_RUNNER_REFERENCE_MODEL_ID_SET.has(normalizeModelId(modelId)),
+  )
 
 /** Get the model family for a model ID. */
 export const getModelFamily = (modelId: string): string | null =>
@@ -391,6 +427,12 @@ export const MODEL_VARIANTS: Record<string, string> = {
   [AI_MODELS.MINIMAX_H3_CN]: 'minimax-h3',
   [AI_MODELS.MINIMAX_H3_REFERENCE_CN]: 'minimax-h3',
   [AI_MODELS.MINIMAX_H3_MAX_TURBO]: 'minimax-h3-max-turbo',
+  // Self-hosted MiniMax H3 Runner：2 个独立 checkpoint 型号 × 2 端点（关键帧 / 多图参考）
+  [AI_MODELS.MINIMAX_H3_PRISM_RUNNER]: 'minimax-h3-prism-runner',
+  [AI_MODELS.MINIMAX_H3_PRISM_RUNNER_REFERENCE]: 'minimax-h3-prism-runner',
+  [AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER]: 'minimax-h3-official-runner',
+  [AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER_REFERENCE]:
+    'minimax-h3-official-runner',
   // Sand AI MAGI-2：2 条目 = 1 型号 × 1 官方渠道 × 2 端点（关键帧 / 全能参考）
   [AI_MODELS.MAGI_2]: 'magi-2',
   [AI_MODELS.MAGI_2_REFERENCE]: 'magi-2',

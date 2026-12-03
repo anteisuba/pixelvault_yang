@@ -1509,6 +1509,7 @@
         "toolbar": {
           "label": "動画の操作",
           "continue": "続きを撮る",
+          "refine": "精細化",
           "trim": "トリム",
           "extract": "フレーム抽出",
           "more": "その他",

@@ -57,6 +57,11 @@
       "runnerQuota": "{used} / {limit}",
       "runnerExplain": "Generations that run on ANTEI’s own machines (such as LoRA images) are paid for by ANTEI, not your keys: {limit} per person per month, resetting {date}. The quota counts generation jobs; the ANTEI Runner row above counts every request (including failures and retries), so the two numbers differ.",
       "runnerExplainExempt": "Generations that run on ANTEI’s own machines (such as LoRA images) are paid for by ANTEI, not your keys. Your account has no monthly limit; the count resets {date}.",
+      "h3VideoTitle": "MiniMax H3 video quota",
+      "h3VideoQuota": "{used} / {limit} units",
+      "h3VideoQuotaExempt": "{used} units",
+      "h3VideoExplain": "Self-hosted H200 video generation is metered separately from image Runner ({limit} units/month, resetting {date}). 480p Draft costs 1 unit, Pass 2 Refine costs 2 units, and 1080p Refine costs 3 units (7–10s clips double).",
+      "h3VideoExplainExempt": "Your account is exempt from H3 video limits; your count resets {date}. Shared non-admin pool remaining: {siteDailyRemaining} today · {siteMonthlyRemaining} this month.",
       "total": "Total"
     },
     "preferences": {

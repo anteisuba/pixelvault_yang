@@ -65,6 +65,8 @@ export interface SpecChipProps {
   onDurationChange?(seconds: number): void
   /** 清晰度段的标题：图片「尺寸 / 清晰度」，视频「清晰度」。 */
   readonly resolutionLabel: string
+  /** Optional display labels per resolution tier (e.g. H3 480p Draft / 1080p Refine). */
+  readonly resolutionLabels?: Readonly<Partial<Record<string, string>>>
   /** 比例被首帧锁住时那一句「是谁锁的、怎么解除」。 */
   readonly ratioLockedHint?: string
   /** 底部虚线以下的附加段内容；不给就整段不渲染。 */
@@ -190,6 +192,7 @@ export function SpecChip({
   onResolutionChange,
   onDurationChange,
   resolutionLabel,
+  resolutionLabels,
   ratioLockedHint,
   more,
   primarySlot,
@@ -366,7 +369,7 @@ export function SpecChip({
               <LiquidSegmented
                 items={model.resolutions.map((tier) => ({
                   value: tier.value,
-                  label: tier.value,
+                  label: resolutionLabels?.[tier.value] ?? tier.value,
                   ...(tier.supported
                     ? {}
                     : { hint: resolutionUnsupportedTitle(tier.value) }),

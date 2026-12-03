@@ -288,6 +288,39 @@ export const MEDIA_MODEL_STRENGTHS: Partial<Record<AI_MODELS, ModelStrength>> =
       enhanceHint: MINIMAX_H3_CN_HINT,
       negativePrompt: 'unsupported',
     },
+    [AI_MODELS.MINIMAX_H3_PRISM_RUNNER]: {
+      bestFor: ['general', 'motion-quality', 'native-audio', 'quick-iteration'],
+      promptStyle: 'natural-language',
+      enhanceHint:
+        'Self-hosted MiniMax H3 PRISM Uncensored (Modal H200). Frees pose and framing while keeping crisp dynamic range and synchronized stereo audio. 480p runs fast Pass 1 draft (~10s, refineable to 1080p); 1080p runs two-pass 3D-upscaled refine. Supports optional first/last frame guides and H3 LoRAs. Describe subject, action, camera movement, and audio in natural language.',
+      negativePrompt: 'unsupported',
+    },
+    [AI_MODELS.MINIMAX_H3_PRISM_RUNNER_REFERENCE]: {
+      bestFor: ['reference-driven', 'motion-quality', 'native-audio'],
+      promptStyle: 'natural-language',
+      enhanceHint:
+        'Self-hosted MiniMax H3 PRISM Ref2VA (Modal H200). Accepts 1–9 reference images using <Picture 1>, <Picture 2>, etc. Breaks free from static reference poses for expressive motion while locking subject identity and outfits. Supports H3 LoRAs and 480p draft → 1080p refine.',
+      negativePrompt: 'unsupported',
+    },
+    [AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER]: {
+      bestFor: ['general', 'motion-quality', 'native-audio'],
+      promptStyle: 'natural-language',
+      enhanceHint:
+        'Self-hosted MiniMax H3 Official Ref2VA int8 checkpoint (Modal H200). Faithful lighting, framing, and style preservation with synchronized native audio. 480p fast Pass 1 draft or 1080p two-pass refine; supports optional first/last frame guides and H3 LoRAs.',
+      negativePrompt: 'unsupported',
+    },
+    [AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER_REFERENCE]: {
+      bestFor: [
+        'reference-driven',
+        'character-consistency',
+        'motion-quality',
+        'native-audio',
+      ],
+      promptStyle: 'natural-language',
+      enhanceHint:
+        'Self-hosted MiniMax H3 Official Ref2VA (Modal H200). Accepts 1–9 reference images using <Picture 1>, <Picture 2>, etc. Ultra-faithful to reference art style, shading, and framing with synchronized audio and optional H3 LoRAs.',
+      negativePrompt: 'unsupported',
+    },
     // ── Sand AI MAGI-2 ──────────────────────────────────────────────────
     [AI_MODELS.MAGI_2]: {
       bestFor: ['long-clip', 'native-audio', 'cinematic', 'motion-quality'],

@@ -665,6 +665,7 @@ export function inferBaseModelFamily(
   if (v.includes('illustrious') || v.includes('noob')) return 'illustrious'
   if (v.includes('pony') && !v.includes('v7')) return 'pony'
   if (v.includes('moss')) return 'moss-image'
+  if (compact.includes('minimaxh3')) return 'minimax-h3'
   if (compact.startsWith('zimage')) return 'z-image'
   if (compact.startsWith('krea2')) return 'krea2'
   if (v.includes('qwen')) return 'qwen'

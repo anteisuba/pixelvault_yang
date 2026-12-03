@@ -17,7 +17,7 @@ import { useEffect, useState } from 'react'
 import { useTranslations } from 'next-intl'
 
 import type { AspectRatio } from '@/constants/config'
-import { getModelById } from '@/constants/models'
+import { getModelById, isH3RunnerModel } from '@/constants/models'
 import {
   NOVELAI_OPUS_FREE_LIMITS,
   getNovelAiOpusCost,
@@ -324,6 +324,14 @@ function StudioVideoSpecChip({
       model={model}
       ariaLabel={t('chipLabel')}
       resolutionLabel={t('videoResolutionLabel')}
+      {...(isH3RunnerModel(sendModelId)
+        ? {
+            resolutionLabels: {
+              '480p': t('h3Resolution.draft'),
+              '1080p': t('h3Resolution.refine'),
+            },
+          }
+        : {})}
       aspectRatio={state.aspectRatio}
       onAspectRatioChange={(next) =>
         dispatch({ type: 'SET_ASPECT_RATIO', payload: next as AspectRatio })

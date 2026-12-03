@@ -57,6 +57,11 @@
       "runnerQuota": "{used} / {limit}",
       "runnerExplain": "LoRA 出图这类跑在 ANTEI 自己机器上的生成由平台出钱，不花你的 key，每人每月 {limit} 次，{date} 重置。额度按出图任务数计；上表的 ANTEI Runner 按每次请求计（含失败和重试），所以两个数不一样。",
       "runnerExplainExempt": "LoRA 出图这类跑在 ANTEI 自己机器上的生成由平台出钱，不花你的 key。你的账号不受每月额度限制，计数 {date} 归零。",
+      "h3VideoTitle": "MiniMax H3 视频体验额度",
+      "h3VideoQuota": "{used} / {limit} 格",
+      "h3VideoQuotaExempt": "{used} 格",
+      "h3VideoExplain": "自托管 H200 视频与生图 Runner 分桶独立计额，每人每月 {limit} 格，{date} 重置。480p 快抽 = 1 格、Pass 2 精修 = 2 格、1080p 精修 = 3 格（7–10s 翻倍）。",
+      "h3VideoExplainExempt": "你的账号不受 H3 视频限额约束，计数 {date} 归零。非管理员全站共享池剩余：今日 {siteDailyRemaining} 格 · 本月 {siteMonthlyRemaining} 格。",
       "total": "合计"
     },
     "preferences": {

@@ -48,6 +48,8 @@ import type { AdvancedParams } from '@/types'
 interface StudioSpecChipProps {
   readonly disabled?: boolean
   readonly triggerClassName?: string
+  /** `micro` = 输入框底边浮条里的无框紧凑小字触发器（与 LoRA 台一致）。 */
+  readonly triggerVariant?: 'pill' | 'micro'
   /** 图片档：把张数写进 chip 摘要（底部输入框，owner 2026-09-26）。 */
   readonly showCount?: boolean
   /** 弹层对齐；底部输入框里它在右组，传 `end`。 */
@@ -93,6 +95,7 @@ function useReferenceNaturalDimensions(
 function StudioImageSpecChip({
   disabled,
   triggerClassName,
+  triggerVariant,
   showCount = false,
   popoverAlign,
 }: StudioSpecChipProps) {
@@ -191,6 +194,7 @@ function StudioImageSpecChip({
         : {})}
       data-testid="studio-spec-chip"
       {...(triggerClassName ? { triggerClassName } : {})}
+      {...(triggerVariant ? { triggerVariant } : {})}
       {...(popoverAlign ? { popoverAlign } : {})}
       {...(showCount
         ? { summarySuffix: t('countSummary', { count: state.imageBatchCount }) }
@@ -212,6 +216,7 @@ function StudioImageSpecChip({
 function StudioVideoSpecChip({
   disabled,
   triggerClassName,
+  triggerVariant,
   popoverAlign,
 }: StudioSpecChipProps) {
   const { state, dispatch } = useStudioForm()
@@ -344,6 +349,7 @@ function StudioVideoSpecChip({
       flashSignal={flashSignal}
       data-testid="studio-spec-chip"
       {...(triggerClassName ? { triggerClassName } : {})}
+      {...(triggerVariant ? { triggerVariant } : {})}
       {...(popoverAlign ? { popoverAlign } : {})}
       {...(disabled === undefined ? {} : { disabled })}
       {...(supportsGenerateAudio

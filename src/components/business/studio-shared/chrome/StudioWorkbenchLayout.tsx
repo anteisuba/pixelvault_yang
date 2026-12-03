@@ -156,13 +156,14 @@ export const StudioWorkbenchLayout = memo(function StudioWorkbenchLayout({
     // （`.workbench-ground`）——桌面端显式高度改成 `.studio-workbench-shell`
     // （src/styles/studio.css，`calc(100svh - 36px)`），不能再用 `h-svh` 原样撑满，
     // 否则子级仍按整屏高度算，会把卡片顶出地台的下边距，出现整页滚动条。
-    <div className="studio-workbench-shell flex min-h-0 flex-1 flex-col lg:flex-none lg:flex-row lg:gap-3">
+    <div className="studio-workbench-shell flex min-h-0 flex-1 flex-col lg:flex-none lg:flex-row lg:gap-4">
       {params ? (
         <div
-          // 靠左的参数栏（竖排那一档，音频）：外壳「拉」时叠补偿平移（一般台的列是居中锚）。
+          // 靠左的参数栏（标签台与 LoRA 台统一使用 STUDIO_COMPOSER_CARD_CLASS 卡片骨架）。
           {...studioShellPullAnchorProps('start')}
           className={cn(
-            'studio-param-panel studio-subtle-scroll flex shrink-0 flex-col gap-3 rounded-2xl border border-border bg-card p-3 lg:overflow-x-hidden lg:overflow-y-auto lg:p-4',
+            STUDIO_COMPOSER_CARD_CLASS,
+            'studio-param-panel @container/composer relative flex min-h-0 shrink-0 flex-col gap-0 overflow-hidden p-0 lg:mx-0 lg:h-full lg:max-w-none',
             paramsWidthClass,
             busy && BUSY_CLASS,
           )}
@@ -171,26 +172,12 @@ export const StudioWorkbenchLayout = memo(function StudioWorkbenchLayout({
           {params}
         </div>
       ) : null}
-      {/* 结果区 = 白卡（`.workbench-card`，工作台脊柱，owner 2026-09-03）。
-          ⚠ 结果区要把高度传给 StudioCanvas，否则空态的 `grow + justify-center`
-          没有可撑的高度就贴顶。src/styles/studio.css 里
-          `.studio-workbench-stage:has(.studio-empty-state)` 负责把
-          `.studio-canvas` 撑成满高的 flex 列。 */}
-      {/* ⚠ 包裹层不带 `relative`：结果区里绝对定位的东西参照物不能变；浮层自己住
-          在舞台后面那个零高度的定位层里，贴着舞台下沿往上浮。 */}
+      {/* 结果区：手机保留 `.workbench-card` 白卡；桌面直接落在白板上（ui-spec §1，与图片台 / LoRA 台同一套设计语言）。 */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div
           className={cn(
-            // ⚠ 2026-09-03 owner 报「查看操作教程」被底部固定 composer 压住：底边距
-            // 在此拆成 px/pt + 条件 pb，不再用一把 `p-3 lg:p-6` 兜到底——`.studio-mobile-stage`
-            // 在 src/styles/studio.css `@layer components` 里给 padding-bottom 算的
-            // `--studio-mobile-composer-height` 预留值，被 Tailwind `p-3`/`lg:p-6`
-            // 在 `@layer utilities`（永远压过 components，与写法先后/特异度无关）
-            // 整条覆盖成了字面 12px，composer 越高盖得越多。没有 composer 的场景
-            // （桌面、或压根不挂移动端 composer）用 `pb-3 lg:pb-6` 原样保留旧观感；
-            // 有 composer 时把 pb-* 让给 `.studio-mobile-stage`，两者不再抢同一个属性。
-            'studio-workbench-stage workbench-card studio-scroll-area flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-3 pt-3 lg:px-6 lg:pt-6',
-            composer ? STUDIO_MOBILE_STAGE_CLASS : 'pb-3 lg:pb-6',
+            'studio-workbench-stage workbench-card studio-scroll-area flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-3 pt-3 lg:rounded-none lg:border-0 lg:bg-transparent lg:px-2 lg:pt-0 lg:shadow-none',
+            composer ? STUDIO_MOBILE_STAGE_CLASS : 'pb-3 lg:pb-0',
           )}
         >
           {stage}

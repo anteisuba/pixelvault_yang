@@ -3317,13 +3317,13 @@ export function StudioOperatorPanel({
                   if (files.length > 0) upload.uploadFiles(files)
                 }}
                 className={cn(
-                  'relative flex shrink-0 flex-col border transition-shadow duration-fast ease-standard focus-within:border-input focus-within:ring-1 focus-within:ring-foreground/10',
+                  'relative flex shrink-0 flex-col transition-shadow duration-fast ease-standard focus-within:ring-1 focus-within:ring-foreground/20',
                   mobileChatWindow
-                    ? 'mx-0 mb-0 gap-1.5 rounded-[26px] border-border/70 bg-muted/60 px-2 py-1.5 shadow-none dark:border-border dark:bg-muted/75'
+                    ? 'mx-0 mb-0 gap-1.5 rounded-[28px] bg-card px-2.5 py-2 shadow-lift ring-1 ring-border/75 dark:bg-muted/85 dark:ring-white/10'
                     : cn(
-                        'mx-3 mb-4 gap-2 rounded-16 border-border/80 bg-card px-3.5 py-2.5 shadow-card',
+                        'mx-3 mb-4 gap-2 rounded-20 bg-card px-4 py-3 shadow-card ring-1 ring-border/70',
                         headerAvatar === 'boardStatic' &&
-                          'mx-3 mb-2 rounded-20 px-4 py-3',
+                          'mx-3 mb-2 rounded-24 px-4.5 py-3',
                       ),
                 )}
               >
@@ -3529,13 +3529,16 @@ export function StudioOperatorPanel({
                               operatorHost.face.inputPlaceholder)
                       }
                       className={cn(
-                        'resize-none overflow-y-auto overscroll-contain bg-transparent text-base outline-none placeholder:text-muted-foreground/70 lg:text-md',
+                        'resize-none overflow-y-auto overscroll-contain bg-transparent text-base outline-none placeholder:text-muted-foreground/60 lg:text-md',
                         mobileChatWindow
-                          ? 'max-h-32 min-h-8 min-w-0 flex-1 px-1 py-1 leading-6'
+                          ? 'max-h-32 min-h-9 min-w-0 flex-1 px-1 py-1.5 leading-6'
                           : 'max-h-40 min-h-9 w-full px-1 py-1 leading-reading',
                       )}
                     />
                   )
+                  const hasInput =
+                    draft.trim().length > 0 || attachments.length > 0
+                  const sendSizePx = mobileChatWindow ? 36 : SEND_BUTTON_SIZE_PX
                   const sendControl = (
                     <motion.button
                       type="button"
@@ -3546,11 +3549,15 @@ export function StudioOperatorPanel({
                       onClick={showStop ? stop : () => submit(draft)}
                       initial={false}
                       animate={{
-                        width: showStop ? 'auto' : SEND_BUTTON_SIZE_PX,
+                        width: showStop ? 'auto' : sendSizePx,
                       }}
                       transition={reducedMotion ? { duration: 0 } : SPRING.slot}
                       className={cn(
-                        'touch-target flex h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-foreground text-background transition-[background-color,color,transform] duration-fast ease-standard hover:bg-foreground/90 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none disabled:cursor-not-allowed disabled:bg-surface-fill-track disabled:text-muted-foreground',
+                        'touch-target flex shrink-0 items-center justify-center whitespace-nowrap rounded-full transition-[background-color,color,transform] duration-fast ease-standard active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none disabled:cursor-not-allowed disabled:bg-surface-fill-track disabled:text-muted-foreground',
+                        mobileChatWindow ? 'h-9' : 'h-8',
+                        showStop || hasInput || uploading
+                          ? 'bg-foreground text-background hover:bg-foreground/90'
+                          : 'bg-muted text-muted-foreground/50 hover:bg-fill-strong hover:text-foreground',
                         showStop && 'px-3.5',
                       )}
                     >

@@ -265,7 +265,7 @@ export function LoraParamsChip({
           className={
             variant === 'micro'
               ? cn(
-                  'touch-target-y relative inline-flex h-6.5 min-w-0 max-w-44 items-center gap-1 rounded-md px-1.5 text-2xs text-foreground/80 transition-colors duration-fast ease-standard hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45',
+                  'touch-target-y relative inline-flex h-7 min-w-0 max-w-44 items-center gap-1.5 rounded-full px-2 text-xs text-foreground/80 transition-colors duration-fast ease-standard hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45',
                   error
                     ? 'bg-status-risk-surface text-status-risk hover:bg-status-risk-surface hover:text-status-risk'
                     : open

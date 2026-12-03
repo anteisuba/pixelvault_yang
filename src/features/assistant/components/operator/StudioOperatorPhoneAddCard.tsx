@@ -92,10 +92,10 @@ export function StudioOperatorPhoneAddCard({
               'touch-target grid shrink-0 place-items-center rounded-full transition-colors duration-fast ease-standard active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none',
               inPill
                 ? cn(
-                    'size-8',
+                    'size-9',
                     open
                       ? 'bg-fill-strong text-foreground'
-                      : 'bg-transparent text-muted-foreground hover:bg-surface-fill hover:text-foreground',
+                      : 'bg-transparent text-muted-foreground/85 hover:bg-muted/80 hover:text-foreground',
                   )
                 : cn(
                     'size-9 border border-border',

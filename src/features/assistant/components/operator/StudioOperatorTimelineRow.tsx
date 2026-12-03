@@ -273,7 +273,7 @@ export function StudioOperatorTimelineRow({
         data-align={ROW_ALIGNS.end}
         role="article"
         aria-label={rowLabel}
-        className="mt-5 flex justify-end first:mt-0"
+        className="mt-6 flex justify-end first:mt-0"
       >
         <div
           data-testid="operator-timeline-content"
@@ -379,7 +379,7 @@ export function StudioOperatorTurns({
       <div
         key={run.key}
         data-testid="operator-turn"
-        className="mt-4 flex min-w-0 flex-col gap-1.5 first:mt-0"
+        className="mt-5 flex min-w-0 flex-col gap-1.5 first:mt-0"
       >
         {showName ? (
           <StudioOperatorRoundHeader {...(persona ? { persona } : {})} />

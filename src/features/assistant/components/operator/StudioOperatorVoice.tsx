@@ -80,9 +80,12 @@ export function StudioOperatorVoiceKey({
               data-testid="operator-voice-key"
               aria-pressed={true}
               aria-label={t('controls')}
-              className="touch-target flex h-7 shrink-0 items-center gap-1 rounded-full bg-foreground px-2 text-2xs font-semibold text-background transition-opacity duration-fast ease-standard hover:opacity-90 focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none"
+              className="touch-target flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-muted/90 px-2.5 text-xs font-medium text-foreground ring-1 ring-inset ring-border/70 transition-colors duration-fast ease-standard hover:bg-fill-strong focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none"
             >
-              <Volume2 className="size-3.5 shrink-0" aria-hidden />
+              <Volume2
+                className="size-3.5 shrink-0 text-foreground/80"
+                aria-hidden
+              />
               <span className="leading-none">{shortTier}</span>
             </button>
           </PopoverTrigger>
@@ -337,10 +340,8 @@ export function StudioOperatorChatVoice({
                 : playOperatorVoice(entryId, voice.url)
             }
             className={cn(
-              'touch-target inline-flex size-8 items-center justify-center rounded-md transition-colors duration-fast hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              playing
-                ? 'bg-accent/70 text-foreground'
-                : 'text-muted-foreground',
+              'touch-target inline-flex size-8 items-center justify-center rounded-full transition-colors duration-fast hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              playing ? 'bg-muted text-foreground' : 'text-muted-foreground/70',
             )}
           >
             {playing ? (

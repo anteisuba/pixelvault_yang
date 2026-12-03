@@ -120,7 +120,7 @@
      canvas.css 里另写一份作用域内的，不要把本配方扩到 .domain-canvas。 */
 @layer components {
   .message-md {
-    line-height: 1.6;
+    line-height: 1.72;
   }
 
   .message-md > :first-child {
@@ -145,8 +145,8 @@
   .message-md h5,
   .message-md h6 {
     margin-block: 1.2em 0.45em;
-    font-weight: 600;
-    line-height: 1.3;
+    font-weight: 550;
+    line-height: 1.38;
   }
 
   .message-md h1 {
@@ -590,7 +590,8 @@
   .operator-mobile-chat .operator-prose-bubble {
     width: 100%;
     max-width: 100%;
-    font-size: 0.9375rem;
-    line-height: 1.65;
+    font-size: 1rem;
+    line-height: 1.75;
+    letter-spacing: -0.005em;
   }
 }

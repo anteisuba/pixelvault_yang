@@ -209,7 +209,7 @@ export function StudioShellPersonaKey() {
           type="button"
           aria-label={t('switchPersona', { name })}
           data-testid="studio-shell-persona"
-          className="group/persona touch-target-y relative flex h-9 min-w-0 shrink items-center gap-2 rounded-full py-0 pr-2 pl-0.5 text-foreground transition-colors duration-fast ease-standard hover:bg-surface-fill focus-visible:outline-none focus-visible:shadow-focus data-[state=open]:bg-surface-fill motion-reduce:transition-none max-md:h-6 max-md:gap-1.5 max-md:bg-transparent max-md:px-1 max-md:shadow-none"
+          className="group/persona touch-target-y relative flex h-9 min-w-0 shrink items-center gap-2 rounded-full py-0 pr-2 pl-0.5 text-foreground transition-colors duration-fast ease-standard hover:bg-surface-fill focus-visible:outline-none focus-visible:shadow-focus data-[state=open]:bg-surface-fill motion-reduce:transition-none max-md:h-6.5 max-md:gap-1.5 max-md:bg-transparent max-md:px-1.5 max-md:shadow-none"
         >
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.span
@@ -223,18 +223,18 @@ export function StudioShellPersonaKey() {
             >
               <span
                 {...{ [STUDIO_SHELL_AVATAR_ATTR]: 'header' }}
-                className="size-5 shrink-0 rounded-full md:size-8"
+                className="size-5.5 shrink-0 rounded-full md:size-8"
               >
                 <StudioOperatorCurrentAvatar />
               </span>
-              <span className="min-w-0 truncate text-2sm font-semibold md:text-md">
+              <span className="min-w-0 truncate text-md font-medium tracking-tight md:text-md md:font-medium">
                 {name}
               </span>
             </motion.span>
           </AnimatePresence>
           <ChevronDown
             aria-hidden
-            className="size-3 shrink-0 text-muted-foreground transition-transform duration-base ease-standard group-data-[state=open]/persona:rotate-180 motion-reduce:transition-none md:size-3.5"
+            className="size-3.5 shrink-0 text-muted-foreground/75 transition-transform duration-base ease-standard group-data-[state=open]/persona:rotate-180 motion-reduce:transition-none"
           />
         </button>
       </StudioOperatorAvatarSwitcher>

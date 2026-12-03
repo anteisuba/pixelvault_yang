@@ -310,7 +310,7 @@ export function StudioOperatorModelChip({
             className={cn(
               'touch-target flex min-w-0 shrink items-center gap-1 transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none',
               mobileHeader
-                ? 'h-4.5 max-w-full rounded-full px-1.5 text-2xs leading-tight text-muted-foreground hover:text-foreground'
+                ? 'h-5 max-w-full rounded-full px-1.5 text-xs font-normal leading-tight text-muted-foreground/80 hover:text-foreground'
                 : mobileComposer
                   ? cn(
                       'h-8 rounded-full px-2.5 text-2sm active:bg-muted',

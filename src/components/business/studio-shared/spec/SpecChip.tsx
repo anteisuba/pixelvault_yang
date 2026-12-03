@@ -491,7 +491,7 @@ export function SpecChip({
           className={cn(
             'nodrag nopan touch-target-y inline-flex min-w-0 items-center transition-[background-color,color,box-shadow] duration-fast ease-standard',
             triggerVariant === 'micro' && !compact
-              ? 'h-6.5 gap-1 rounded-md px-1.5 text-2xs'
+              ? 'h-7 gap-1.5 rounded-full px-2 text-xs'
               : 'h-8 gap-1.5 rounded-full px-3 text-2sm',
             compact &&
               'h-7 gap-1 border-0 bg-surface-fill px-2.5 text-2sm transition-colors duration-fast hover:bg-surface-fill-hover',

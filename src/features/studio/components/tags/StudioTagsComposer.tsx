@@ -758,7 +758,7 @@ export function StudioTagsComposer({
                     )
                   }
                   className={cn(
-                    'touch-target-y inline-flex h-6.5 items-center gap-1 rounded-md px-1.5 text-2xs font-medium whitespace-nowrap transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45',
+                    'touch-target-y inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45',
                     activePanel === 'templates'
                       ? 'bg-fill-strong text-foreground'
                       : 'text-muted-foreground hover:bg-muted hover:text-foreground',
@@ -774,7 +774,7 @@ export function StudioTagsComposer({
                   aria-pressed={activePanel === 'catalog'}
                   onClick={openLookup}
                   className={cn(
-                    'touch-target-y inline-flex h-6.5 items-center gap-1 rounded-md px-1.5 text-2xs font-medium whitespace-nowrap transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus',
+                    'touch-target-y inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus',
                     activePanel === 'catalog'
                       ? 'bg-fill-strong text-foreground'
                       : 'text-muted-foreground hover:bg-muted hover:text-foreground',
@@ -790,7 +790,7 @@ export function StudioTagsComposer({
                   aria-pressed={activePanel === 'favorites'}
                   onClick={openFavorites}
                   className={cn(
-                    'touch-target-y inline-flex h-6.5 items-center gap-1 rounded-md px-1.5 text-2xs font-medium whitespace-nowrap transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus',
+                    'touch-target-y inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus',
                     activePanel === 'favorites'
                       ? 'bg-fill-strong text-foreground'
                       : 'text-muted-foreground hover:bg-muted hover:text-foreground',
@@ -806,7 +806,7 @@ export function StudioTagsComposer({
                   aria-pressed={activePanel === 'blocks'}
                   onClick={openBlocks}
                   className={cn(
-                    'touch-target-y inline-flex h-6.5 items-center gap-1 rounded-md px-1.5 text-2xs font-medium whitespace-nowrap transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus',
+                    'touch-target-y inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus',
                     activePanel === 'blocks' || activeBlocks.length > 0
                       ? 'bg-fill-strong text-foreground'
                       : 'text-muted-foreground hover:bg-muted hover:text-foreground',
@@ -853,7 +853,7 @@ export function StudioTagsComposer({
               </div>
             </div>
 
-            <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-t border-border/60 bg-card px-3.5">
+            <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-t border-border/50 bg-card px-4">
               <div data-assistant-field="model" className="min-w-0 flex-1">
                 <MainModelPicker
                   modality="image"
@@ -871,7 +871,7 @@ export function StudioTagsComposer({
                   popoverAlign="start"
                   contentClassName="w-80"
                   disabled={isGenerating}
-                  className="h-7 max-w-full justify-start gap-1 rounded-md border-0 bg-transparent px-1.5 text-xs font-medium text-foreground shadow-none hover:bg-muted data-[state=open]:bg-fill-strong"
+                  className="h-8 max-w-full justify-start gap-1.5 rounded-full border-0 bg-transparent px-2.5 text-2sm font-medium text-foreground shadow-none hover:bg-muted data-[state=open]:bg-fill-strong"
                 />
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
@@ -881,14 +881,14 @@ export function StudioTagsComposer({
                     variant="secondary"
                     size="sm"
                     onClick={cancelAllRunItems}
-                    className="h-7.5 shrink-0 rounded-full px-3 text-xs font-semibold"
+                    className="h-8 shrink-0 rounded-full px-3.5 text-2sm font-medium"
                   >
                     {tCancel('cancelAll')}
                   </Button>
                 ) : null}
                 <StudioGenerateButton
                   variant="pill"
-                  className="h-7.5 px-4 text-xs"
+                  className="h-8 px-4 text-2sm font-medium"
                   count={imageCount}
                   ariaLabel={tStudio('generate')}
                   isGenerating={isGenerating}
@@ -1005,7 +1005,7 @@ function TagCapabilityChip({
           className={cn(
             micro
               ? cn(
-                  'touch-target-y relative inline-flex h-6.5 min-w-0 max-w-44 items-center gap-1 rounded-md px-1.5 text-2xs text-foreground/80 transition-colors duration-fast ease-standard hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45 data-[state=open]:bg-fill-strong data-[state=open]:text-foreground',
+                  'touch-target-y relative inline-flex h-7 min-w-0 max-w-44 items-center gap-1.5 rounded-full px-2 text-xs text-foreground/80 transition-colors duration-fast ease-standard hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45 data-[state=open]:bg-fill-strong data-[state=open]:text-foreground',
                   anySet && 'text-foreground',
                 )
               : cn(

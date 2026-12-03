@@ -292,8 +292,8 @@ export function StudioTagsDesktopEditor({
             data-assistant-field="prompt"
             className="flex min-w-0 flex-col gap-1.5 px-3 pt-2.5 pb-2.5"
           >
-            <div className="flex items-center justify-between gap-2 text-2xs">
-              <span className="font-semibold text-muted-foreground">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-medium text-muted-foreground/85">
                 {who
                   ? t('positiveSectionCharacter', { who })
                   : t('positiveSectionWhole')}
@@ -422,9 +422,9 @@ export function StudioTagsDesktopEditor({
               data-assistant-field="negativePrompt"
               className="flex min-w-0 flex-col gap-1.5 px-3 pt-2.5 pb-2.5"
             >
-              <div className="flex items-center justify-between gap-2 text-2xs">
+              <div className="flex items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-1.5">
-                  <span className="font-semibold text-muted-foreground">
+                  <span className="font-medium text-muted-foreground/85">
                     {who
                       ? t('negativeSectionCharacter', { who })
                       : t('negativeSectionWhole')}

@@ -5120,7 +5120,7 @@ function GenerateBranch({
                     ) : null}
                   </div>
                 </div>
-                <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-t border-border/60 bg-card px-3 @4xl/bench:px-3.5">
+                <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-t border-border/50 bg-card px-4">
                   <div className="min-w-0 flex-1">
                     <LoraBasePill
                       variant="ghost"
@@ -5146,7 +5146,7 @@ function GenerateBranch({
                     canGenerate={canGenerate}
                     disabled={!canGenerate}
                     onGenerate={handleGenerateClick}
-                    className="h-7.5 px-4 text-xs"
+                    className="h-8 px-4 text-2sm font-medium"
                   />
                 </div>
               </StudioChipLookProvider>

@@ -1103,8 +1103,8 @@ export function StudioOperatorUserText({
       ) : null}
       <p
         data-testid="operator-user-text"
-        /* ui-spec §9 Message（owner 11-04）：你的那一句是冷灰 `bubble` 气泡，手机端同样用柔和浅灰胶囊（ChatGPT / Claude 样式）。 */
-        className="w-fit max-w-full whitespace-pre-wrap rounded-2xl rounded-tr-sm bg-bubble px-3 py-2 text-md leading-reading text-foreground max-md:max-w-[82%] max-md:rounded-3xl max-md:rounded-br-md max-md:bg-bubble max-md:px-4 max-md:py-2.5 max-md:text-[15px] max-md:leading-[1.55] max-md:text-foreground max-md:shadow-none"
+        /* ui-spec §9 Message：柔和浅灰圆角胶囊，手机端对标 ChatGPT / Claude 对称大圆角与 16px 舒展字号。 */
+        className="w-fit max-w-full whitespace-pre-wrap rounded-[20px] rounded-tr-md bg-bubble/90 px-3.5 py-2.5 text-md leading-reading text-foreground max-md:max-w-[82%] max-md:rounded-[22px] max-md:bg-muted/85 max-md:px-4 max-md:py-2.5 max-md:text-base max-md:leading-[1.6] max-md:text-foreground/95 max-md:shadow-none"
       >
         {node}
         {trailing.length ? (

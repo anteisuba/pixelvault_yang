@@ -20,7 +20,7 @@ const ACTION_CLASS =
   'inline-flex h-8 items-center gap-1 rounded-md px-1.5 text-2sm text-muted-foreground transition-colors duration-fast hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 coarse:min-h-11'
 
 const ICON_ACTION_CLASS =
-  'touch-target inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40'
+  'touch-target inline-flex size-8 items-center justify-center rounded-full text-muted-foreground/70 transition-colors duration-fast hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40'
 
 /** 复制回复纯文本（手机单行极简操作栏共用）。 */
 export function StudioOperatorCopyButton({ text }: { text: string }) {
@@ -47,9 +47,9 @@ export function StudioOperatorCopyButton({ text }: { text: string }) {
       className={cn(ICON_ACTION_CLASS, copied && 'text-foreground')}
     >
       {copied ? (
-        <Check className="size-3.5" aria-hidden />
+        <Check className="size-4" aria-hidden />
       ) : (
-        <Copy className="size-3.5" aria-hidden />
+        <Copy className="size-4" aria-hidden />
       )}
     </button>
   )
@@ -211,7 +211,7 @@ export function StudioOperatorReplyActions({
               disabled={busy}
               onClick={onRegenerate}
             >
-              <RefreshCw className="size-3.5" aria-hidden />
+              <RefreshCw className="size-4" aria-hidden />
             </button>
             <button
               type="button"
@@ -222,7 +222,7 @@ export function StudioOperatorReplyActions({
               disabled={busy}
               onClick={() => setDraft(entry.text)}
             >
-              <Pencil className="size-3.5" aria-hidden />
+              <Pencil className="size-4" aria-hidden />
             </button>
             {versions ? (
               <span className="ml-auto inline-flex items-center">

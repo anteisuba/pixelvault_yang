@@ -65,6 +65,7 @@ import {
   StudioOperatorGreetingText,
 } from './StudioOperatorChatBubbles'
 import { StudioOperatorChatVoice } from './StudioOperatorVoice'
+import { StudioOperatorCopyButton } from './StudioOperatorReplyActions'
 import { withFindRefs } from './StudioOperatorFindRef'
 import { openOperatorLightbox } from './StudioOperatorLightbox'
 import {
@@ -130,6 +131,10 @@ interface StudioOperatorMessageBodyProps {
    * 那份缺席 = 长的收成三行 +「展开全文」（11-18）。
    */
   greetingOffered?: boolean
+  /** 手机全屏聊天模式：旧回复底部收成单行紧凑图标栏（语音 + 复制）。 */
+  compactActions?: boolean
+  /** 外层 `StudioOperatorReplyActions` 已在单行操作栏里接管语音图标，正文内不再重复画一行。 */
+  hideInlineVoice?: boolean
 }
 
 /** 没有可认的号时共用这一份，⛔ 别写成行内 `new Map()`（每次 render 换引用）。 */
@@ -712,6 +717,8 @@ export function StudioOperatorMessageBody({
   thoughtAbsorbed = false,
   onSwitchModel,
   greetingOffered = false,
+  compactActions = false,
+  hideInlineVoice = false,
 }: StudioOperatorMessageBodyProps) {
   const t = useTranslations('StudioOperator')
   /**
@@ -785,8 +792,27 @@ export function StudioOperatorMessageBody({
           onPickCitation={pickCitation}
         />
       )}
-      {/* 🔊 开着时这段念到哪了（②c-2）：聊天整段、开着台只念首尾段。 */}
-      {entry.voice ? (
+      {/* 🔊 开着时这段念到哪了（②c-2）：聊天整段、开着台只念首尾段。
+          手机全屏聊天：最新一句由外层 `StudioOperatorReplyActions` 接进同一行；更早的回复收成单行裸图标（语音 + 复制）。 */}
+      {hideInlineVoice ? null : compactActions ? (
+        !entry.streaming && (entry.voice || entry.text.trim()) ? (
+          <div
+            data-testid="operator-mobile-reply-bar"
+            className="flex items-center gap-0.5 pt-0.5"
+          >
+            {entry.voice ? (
+              <StudioOperatorChatVoice
+                entryId={entry.id}
+                voice={entry.voice}
+                compact
+              />
+            ) : null}
+            {entry.text.trim() ? (
+              <StudioOperatorCopyButton text={entry.text} />
+            ) : null}
+          </div>
+        ) : null
+      ) : entry.voice ? (
         <StudioOperatorChatVoice entryId={entry.id} voice={entry.voice} />
       ) : null}
 
@@ -1077,9 +1103,8 @@ export function StudioOperatorUserText({
       ) : null}
       <p
         data-testid="operator-user-text"
-        /* ui-spec §9 Message（owner 11-04）：你的那一句是冷灰 `bubble` 气泡，右上角收成小圆角。
-           ⛔ 别再用输入条那块象牙料（09-25 旧版）—— 气泡色只认 `bubble` 这一格。 */
-        className="w-fit max-w-full whitespace-pre-wrap rounded-2xl rounded-tr-sm bg-bubble px-3 py-2 text-md leading-reading text-foreground max-md:max-w-5/6 max-md:rounded-br-sm max-md:rounded-tr-2xl max-md:bg-primary max-md:px-3.5 max-md:py-2 max-md:text-primary-foreground max-md:shadow-soft [&_[data-testid=operator-user-mention]]:max-md:text-primary-foreground/85"
+        /* ui-spec §9 Message（owner 11-04）：你的那一句是冷灰 `bubble` 气泡，手机端同样用柔和浅灰胶囊（ChatGPT / Claude 样式）。 */
+        className="w-fit max-w-full whitespace-pre-wrap rounded-2xl rounded-tr-sm bg-bubble px-3 py-2 text-md leading-reading text-foreground max-md:max-w-[82%] max-md:rounded-3xl max-md:rounded-br-md max-md:bg-bubble max-md:px-4 max-md:py-2.5 max-md:text-[15px] max-md:leading-[1.55] max-md:text-foreground max-md:shadow-none"
       >
         {node}
         {trailing.length ? (

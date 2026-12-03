@@ -120,7 +120,10 @@ import {
   type StudioOperatorChangedCard,
 } from '@/features/assistant/components/operator/StudioOperatorChangedCards'
 import { StudioOperatorHistoryItem } from '@/features/assistant/components/operator/StudioOperatorHistoryItem'
-import { StudioOperatorVoiceStrip } from '@/features/assistant/components/operator/StudioOperatorVoice'
+import {
+  StudioOperatorChatVoice,
+  StudioOperatorVoiceStrip,
+} from '@/features/assistant/components/operator/StudioOperatorVoice'
 import { StudioOperatorDomainMark } from '@/features/assistant/components/operator/StudioOperatorChatMark'
 import { StudioOperatorLogItem } from '@/features/assistant/components/operator/StudioOperatorLogItem'
 import { StudioOperatorWebCandidateGrid } from '@/features/assistant/components/operator/StudioOperatorWebCandidateGrid'
@@ -153,7 +156,6 @@ import { StudioOperatorQuestionBlock } from '@/features/assistant/components/ope
 import { StudioOperatorResearchProgress } from '@/features/assistant/components/operator/StudioOperatorResearchProgress'
 import { StudioOperatorQueueBar } from '@/features/assistant/components/operator/StudioOperatorQueueBar'
 import { StudioOperatorEmptyState } from '@/features/assistant/components/operator/StudioOperatorEmptyState'
-import { AssistantTimelineAvatar } from '@/features/assistant/components/operator/TimelineAvatar'
 import { StudioOperatorErrorBar } from '@/features/assistant/components/operator/StudioOperatorErrorBar'
 import {
   StudioOperatorHeader,
@@ -651,6 +653,7 @@ export function StudioOperatorPanel({
   const [libraryOpen, setLibraryOpen] = useState(false)
   // 手机输入栏：三颗裸图标收进一颗 ＋ 小卡片（iOS 稿 v16）。
   const isMobile = useIsMobile()
+  const mobileChatWindow = isMobile && headerAvatar === 'boardStatic'
   /**
    * 错误条上「配置 Key」就地打开的那一家（Hard Rule 8，⛔ 跳 `/settings/keys`）：
    * 一把 key 都没有 → Gemini 免费档；选定的模型缺 key → 就是它那一家（owner 2026-10-15）。
@@ -2067,10 +2070,13 @@ export function StudioOperatorPanel({
         const thoughtAbsorbed = absorbedThoughts.messages.has(entry.id)
         // 只想没说、「想」又并进了过程那一行：这一段整条不画（⛔ 留一个空头像行）。
         if (thoughtAbsorbed && !entry.text) return null
+        const isLatestChatReply = entry.id === latestChatReplyId
         const body = (
           <StudioOperatorMessageBody
             entry={entry}
             thoughtAbsorbed={thoughtAbsorbed}
+            compactActions={mobileChatWindow}
+            hideInlineVoice={mobileChatWindow && isLatestChatReply}
             {...(entry.streaming && !entry.text
               ? { onSwitchModel: switchModelAndRetry }
               : {})}
@@ -2116,10 +2122,22 @@ export function StudioOperatorPanel({
             card={STUDIO_OPERATOR_CARD_KINDS.message}
             {...(persona ? { persona } : {})}
           >
-            {entry.id === latestChatReplyId ? (
+            {isLatestChatReply ? (
               <StudioOperatorReplyActions
                 entry={entry}
                 busy={working}
+                compact={mobileChatWindow}
+                {...(mobileChatWindow && entry.voice
+                  ? {
+                      voiceSlot: (
+                        <StudioOperatorChatVoice
+                          entryId={entry.id}
+                          voice={entry.voice}
+                          compact
+                        />
+                      ),
+                    }
+                  : {})}
                 onRegenerate={regenerate}
                 onSelectVersion={(index) => selectReplyVersion(entry.id, index)}
                 onRewrite={(text) =>
@@ -2398,10 +2416,6 @@ export function StudioOperatorPanel({
       </button>
     ) : null
 
-  const mobileChatWindow = isMobile && headerAvatar === 'boardStatic'
-  const personaDisplayName =
-    persona?.name?.trim() || t('timeline.assistantFallback')
-
   return (
     <>
       {/* ── 头部（v2 §4.1）—— 进度带整条删掉（决策 14），进度由状态词说（§3.6）。 */}
@@ -2412,6 +2426,28 @@ export function StudioOperatorPanel({
         onOpenAssistantSettings={onOpenAssistantSettings}
         onCollapse={onCollapse}
         avatar={headerAvatar}
+        mobileChatWindow={mobileChatWindow}
+        {...(mobileChatWindow
+          ? {
+              mobileSubtitle: (
+                <StudioOperatorModelChip
+                  value={persona?.routeModel ?? ASSISTANT_ROUTE_MODEL_AUTO}
+                  onChange={selectRouteModel}
+                  open={modelPickerOpen}
+                  onOpenChange={changeModelPickerOpen}
+                  searchable
+                  mobileHeader
+                  effortControl={{
+                    value:
+                      persona?.reasoningEffort ??
+                      ASSISTANT_PERSONA_DEFAULTS.reasoningEffort,
+                    onChange: onSelectReasoningEffort,
+                  }}
+                  footer={autoReviewChip}
+                />
+              ),
+            }
+          : {})}
         {...(persona ? { persona } : {})}
         /* ⚠ 续跑 chip 的正位是**结论记录块的尾部**（§3.6）——头部这一颗只在
            一条结论记录都没有时出现（见 `resumeHost` 的头注）。 */
@@ -2422,8 +2458,9 @@ export function StudioOperatorPanel({
             })}
       />
 
-      {/* 开着语音时头下面那一条（②c-2）：只在白框里（外壳那一档头部才有 🔊）。 */}
-      {headerAvatar === 'board' || headerAvatar === 'boardStatic' ? (
+      {/* 开着语音时头下面那一条（②c-2）：桌面白框里展开；手机全屏聊天已收进右上 🔊 浮层，0 额外占高。 */}
+      {!mobileChatWindow &&
+      (headerAvatar === 'board' || headerAvatar === 'boardStatic') ? (
         <StudioOperatorVoiceStrip />
       ) : null}
 
@@ -2496,38 +2533,11 @@ export function StudioOperatorPanel({
             className={cn(
               'relative px-4 pt-4 pb-8',
               headerAvatar === 'boardStatic' &&
-                'mx-auto w-full max-w-3xl px-3 pt-4 pb-2 md:px-6 md:pt-8 md:pb-10',
-              threadEmpty && !greeting.entry
-                ? 'flex h-full min-h-0 flex-col'
-                : mobileChatWindow && 'flex min-h-full flex-col',
+                'mx-auto w-full max-w-3xl px-4 pt-3 pb-4 md:px-6 md:pt-8 md:pb-10',
+              threadEmpty && !greeting.entry && 'flex h-full min-h-0 flex-col',
             )}
           >
-            {/* 手机 C 风格私聊流顶：居中角色名片头，滚走自然；下方消息靠 mt-auto 贴近输入框，消除半屏留白。 */}
-            {mobileChatWindow && !(threadEmpty && !greeting.entry) ? (
-              <div
-                data-testid="operator-mobile-chat-intro"
-                className="flex flex-col items-center pt-2 pb-4 text-center md:hidden"
-              >
-                <AssistantTimelineAvatar
-                  {...(persona ? { persona } : {})}
-                  className="size-12 shrink-0 ring-2 ring-card shadow-soft"
-                />
-                <span className="mt-2 max-w-60 truncate text-2sm font-semibold text-foreground">
-                  {personaDisplayName}
-                </span>
-                <span className="mt-0.5 text-2xs text-muted-foreground">
-                  {t('chat.withPersona', { name: personaDisplayName })}
-                </span>
-              </div>
-            ) : null}
-
-            <div
-              className={cn(
-                mobileChatWindow &&
-                  !(threadEmpty && !greeting.entry) &&
-                  'mt-auto flex flex-col',
-              )}
-            >
+            <div>
               {/* ── 空态（§4.2）—— ⛔ 不再是一行灰字：头像 + 自我介绍 + 三颗起手势。
                 和她聊的新会话里换成她卡上的开场白（她先开口，酒馆 first_mes）。 */}
               {threadEmpty && greeting.entry ? (
@@ -2537,17 +2547,8 @@ export function StudioOperatorPanel({
                 >
                   <div
                     data-testid="operator-greeting"
-                    className={cn(
-                      'flex w-full min-w-0',
-                      mobileChatWindow ? 'items-end gap-2' : 'flex-col gap-1',
-                    )}
+                    className="flex w-full min-w-0 flex-col gap-1"
                   >
-                    {mobileChatWindow ? (
-                      <AssistantTimelineAvatar
-                        {...(persona ? { persona } : {})}
-                        className="mb-0.5 size-7 shrink-0 ring-0 md:hidden"
-                      />
-                    ) : null}
                     <div className="flex min-w-0 flex-1 flex-col gap-1">
                       <StudioOperatorMessageBody
                         entry={greeting.entry}
@@ -2968,7 +2969,7 @@ export function StudioOperatorPanel({
                           node: renderHistoryRound(summaryIndex),
                         }),
                       )}
-                      mobileSideAvatar={mobileChatWindow}
+                      hideRoundHeader={mobileChatWindow}
                       {...(persona ? { persona } : {})}
                     />
                     {older.length > 0 ? (
@@ -2982,7 +2983,7 @@ export function StudioOperatorPanel({
                         </summary>
                         <StudioOperatorTurns
                           items={renderHistoryGroups(older)}
-                          mobileSideAvatar={mobileChatWindow}
+                          hideRoundHeader={mobileChatWindow}
                           {...(persona ? { persona } : {})}
                         />
                       </details>
@@ -2994,7 +2995,7 @@ export function StudioOperatorPanel({
                         ...liveItems,
                         ...tailItems,
                       ]}
-                      mobileSideAvatar={mobileChatWindow}
+                      hideRoundHeader={mobileChatWindow}
                       {...(persona ? { persona } : {})}
                     />
                   </>
@@ -3316,11 +3317,11 @@ export function StudioOperatorPanel({
                   if (files.length > 0) upload.uploadFiles(files)
                 }}
                 className={cn(
-                  'relative flex shrink-0 flex-col border bg-card transition-shadow duration-fast ease-standard focus-within:border-input focus-within:ring-1 focus-within:ring-foreground/10',
+                  'relative flex shrink-0 flex-col border transition-shadow duration-fast ease-standard focus-within:border-input focus-within:ring-1 focus-within:ring-foreground/10',
                   mobileChatWindow
-                    ? 'mx-0 mb-0 gap-1 rounded-3xl border-transparent px-3 pt-2.5 pb-2 shadow-card dark:border-border'
+                    ? 'mx-0 mb-0 gap-1.5 rounded-[26px] border-border/70 bg-muted/60 px-2 py-1.5 shadow-none dark:border-border dark:bg-muted/75'
                     : cn(
-                        'mx-3 mb-4 gap-2 rounded-16 border-border/80 px-3.5 py-2.5 shadow-card',
+                        'mx-3 mb-4 gap-2 rounded-16 border-border/80 bg-card px-3.5 py-2.5 shadow-card',
                         headerAvatar === 'boardStatic' &&
                           'mx-3 mb-2 rounded-20 px-4 py-3',
                       ),
@@ -3413,196 +3414,221 @@ export function StudioOperatorPanel({
                     }}
                   />
                 ) : null}
-                <MentionInput
-                  ref={inputRef}
-                  value={draft}
-                  aria-label={operatorHost.face.inputPlaceholder}
-                  onValueChange={(value) => {
-                    onDraftChange(value)
-                    skillMenu.sync()
-                  }}
-                  tokens={composer.tokens}
-                  /* `@` 菜单外置（§10b）：输入框认出 `@查询`、挂 combobox ARIA，导航键交给
-               `useAssistantMentionMenu`；菜单本身画在上面那一格。 */
-                  mentionMenu={mentionMenu.binding}
-                  onChipClick={(name, rect) => {
-                    const [token] = parseMentionTokens(name)
-                    const area = inputAreaRef.current?.getBoundingClientRect()
-                    if (!token || !area) return
-                    setChipCard({
-                      key: token.key,
-                      left: Math.max(
-                        0,
-                        Math.min(
-                          rect.left - area.left,
-                          area.width - MENTION_CARD_WIDTH_PX,
-                        ),
-                      ),
-                    })
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.nativeEvent.isComposing || event.keyCode === 229)
-                      return
-                    if (!mentionMenu.open && skillMenu.onKeyDown(event)) return
-                    if (
-                      event.key === 'Enter' &&
-                      !event.shiftKey &&
-                      enterSends()
-                    ) {
-                      event.preventDefault()
-                      submit(draft)
-                    }
-                  }}
-                  /**
-                   * 粘贴成附件（拍板 16 的第三个手势）。
-                   *
-                   * ⚠ 只在剪贴板**没有文本**时 `preventDefault`：从网页上复制一段
-                   * 图文再粘进来，用户要的是那段文字**和**那张图，吞掉文字是错的。
-                   * ⚠ 走 `clipboardData.files` 而不是 `items` —— `files` 已经是
-                   * `File`，`items` 还要 `getAsFile()` 一层且在部分浏览器里会给出
-                   * 一堆 `string` 类型的空条目。
-                   */
-                  onPaste={(event) => {
-                    const files = [...(event.clipboardData?.files ?? [])]
-                    if (files.length === 0) return
-                    if (!event.clipboardData?.getData('text/plain')) {
-                      event.preventDefault()
-                    }
-                    upload.uploadFiles(files)
-                  }}
-                  placeholder={
-                    /* ⚠ 有未答问题时换一句（§3.4）：用户可以**不答直接打字**，而
-                     默认那句「写点什么…」会让人以为必须先答上面那张卡。 */
-                    question
-                      ? t('placeholderQuestion')
-                      : working
-                        ? t('placeholderWorking')
-                        : /* 空闲那一句**四处各写各的**（D7b ③）——这是输入区唯一的
-                           文案差异，⛔ 别把它也做成四套输入区。聊天档另一句（见上）。 */
-                          (chattingPlaceholder ??
-                          operatorHost.face.inputPlaceholder)
-                  }
-                  className={cn(
-                    'resize-none overflow-y-auto overscroll-contain bg-transparent text-base outline-none placeholder:text-muted-foreground/70 lg:text-md',
-                    mobileChatWindow
-                      ? 'max-h-32 min-h-7 w-full px-1 py-0.5 leading-6'
-                      : 'max-h-40 min-h-9 w-full px-1 py-1 leading-reading',
-                  )}
-                />
-                <div
-                  data-testid="operator-toolbar"
-                  className="flex items-center gap-1 @container"
-                >
-                  <ResponsivePopoverPhoneCard>
-                    {isMobile ? (
-                      <StudioOperatorPhoneAddCard
-                        inPill={mobileChatWindow}
-                        onPickLibrary={() => setLibraryOpen(true)}
-                        onPickRecent={(generation) =>
-                          pickLibraryAssets([generation])
-                        }
-                        onPickFile={() => uploadInputRef.current?.click()}
-                        onCameraFiles={handleUploadFiles}
-                        onMention={() => inputRef.current?.openMention()}
-                      />
-                    ) : (
-                      <StudioOperatorAddMenu
-                        onPickRecent={insertMentionCandidates}
-                        onOpenLibrary={() => setLibraryOpen(true)}
-                        onUpload={() => uploadInputRef.current?.click()}
-                        onMention={() => inputRef.current?.openMention()}
-                      />
-                    )}
-                  </ResponsivePopoverPhoneCard>
-                  <input
-                    ref={uploadInputRef}
-                    type="file"
-                    multiple
-                    accept={STUDIO_OPERATOR_UPLOAD_ACCEPT}
-                    data-testid="operator-attach-file-input"
-                    className="hidden"
-                    onChange={(event) => {
-                      const files = [...(event.target.files ?? [])]
-                      event.target.value = ''
-                      if (files.length > 0) handleUploadFiles(files)
-                    }}
-                  />
-                  {/* Claude / Gemini 手机布局：左 ＋，右侧贴近发送键集中放模型与思考强度。 */}
-                  {mobileChatWindow ? <span className="flex-1" /> : null}
-                  {/* 助手用的文本模型（§4.5）：手机上走全宽底部抽屉并内嵌思考档位切换。 */}
-                  <StudioOperatorModelChip
-                    value={persona?.routeModel ?? ASSISTANT_ROUTE_MODEL_AUTO}
-                    onChange={selectRouteModel}
-                    open={modelPickerOpen}
-                    onOpenChange={changeModelPickerOpen}
-                    searchable={isMobile}
-                    mobileComposer={mobileChatWindow}
-                    {...(mobileChatWindow
-                      ? {
-                          effortControl: {
-                            value:
-                              persona?.reasoningEffort ??
-                              ASSISTANT_PERSONA_DEFAULTS.reasoningEffort,
-                            onChange: onSelectReasoningEffort,
-                          },
-                        }
-                      : {})}
-                  />
-                  <ResponsivePopoverPhoneCard>
-                    <StudioOperatorEffortChip
-                      value={
-                        persona?.reasoningEffort ??
-                        ASSISTANT_PERSONA_DEFAULTS.reasoningEffort
-                      }
-                      onChange={onSelectReasoningEffort}
-                      mobileComposer={mobileChatWindow}
-                      /* 自己看几轮收进这张参数卡（手机 iOS 稿 v19，桌面 11-04 跟进），栏上只留 ＋ · 模型 · 思考 · 发送。 */
-                      footer={autoReviewChip}
+                {(() => {
+                  const uploadInput = (
+                    <input
+                      ref={uploadInputRef}
+                      type="file"
+                      multiple
+                      accept={STUDIO_OPERATOR_UPLOAD_ACCEPT}
+                      data-testid="operator-attach-file-input"
+                      className="hidden"
+                      onChange={(event) => {
+                        const files = [...(event.target.files ?? [])]
+                        event.target.value = ''
+                        if (files.length > 0) handleUploadFiles(files)
+                      }}
                     />
-                  </ResponsivePopoverPhoneCard>
-                  {mobileChatWindow ? null : <span className="flex-1" />}
-                  <motion.button
-                    type="button"
-                    data-testid={showStop ? 'operator-stop' : 'operator-send'}
-                    disabled={!showStop && uploading}
-                    title={showStop ? t('stop') : sendLabel}
-                    aria-label={showStop ? t('stop') : sendLabel}
-                    onClick={showStop ? stop : () => submit(draft)}
-                    initial={false}
-                    animate={{
-                      width: showStop ? 'auto' : SEND_BUTTON_SIZE_PX,
-                    }}
-                    transition={reducedMotion ? { duration: 0 } : SPRING.slot}
-                    className={cn(
-                      'touch-target flex h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-foreground text-background transition-[background-color,color,transform] duration-fast ease-standard hover:bg-foreground/90 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none disabled:cursor-not-allowed disabled:bg-surface-fill-track disabled:text-muted-foreground',
-                      showStop && 'px-3.5',
-                    )}
-                  >
-                    <BlurSwap
-                      swapKey={
-                        showStop ? 'stop' : uploading ? 'uploading' : 'send'
-                      }
-                      className="min-w-0 max-w-full gap-1.5 overflow-hidden"
-                    >
-                      {showStop ? (
-                        <>
-                          <Square
-                            weight="fill"
-                            className="size-2.5 shrink-0"
-                            aria-hidden
-                          />
-                          <span className="text-2sm font-semibold">
-                            {t('stopShort')}
-                          </span>
-                        </>
-                      ) : uploading ? (
-                        <Spinner size="sm" className="text-background" />
+                  )
+                  const addControl = (
+                    <ResponsivePopoverPhoneCard>
+                      {isMobile ? (
+                        <StudioOperatorPhoneAddCard
+                          inPill={mobileChatWindow}
+                          onPickLibrary={() => setLibraryOpen(true)}
+                          onPickRecent={(generation) =>
+                            pickLibraryAssets([generation])
+                          }
+                          onPickFile={() => uploadInputRef.current?.click()}
+                          onCameraFiles={handleUploadFiles}
+                          onMention={() => inputRef.current?.openMention()}
+                        />
                       ) : (
-                        <ArrowUp className="size-4" aria-hidden />
+                        <StudioOperatorAddMenu
+                          onPickRecent={insertMentionCandidates}
+                          onOpenLibrary={() => setLibraryOpen(true)}
+                          onUpload={() => uploadInputRef.current?.click()}
+                          onMention={() => inputRef.current?.openMention()}
+                        />
                       )}
-                    </BlurSwap>
-                  </motion.button>
-                </div>
+                    </ResponsivePopoverPhoneCard>
+                  )
+                  const mentionInput = (
+                    <MentionInput
+                      ref={inputRef}
+                      value={draft}
+                      aria-label={operatorHost.face.inputPlaceholder}
+                      onValueChange={(value) => {
+                        onDraftChange(value)
+                        skillMenu.sync()
+                      }}
+                      tokens={composer.tokens}
+                      /* `@` 菜单外置（§10b）：输入框认出 `@查询`、挂 combobox ARIA，导航键交给
+                   `useAssistantMentionMenu`；菜单本身画在上面那一格。 */
+                      mentionMenu={mentionMenu.binding}
+                      onChipClick={(name, rect) => {
+                        const [token] = parseMentionTokens(name)
+                        const area =
+                          inputAreaRef.current?.getBoundingClientRect()
+                        if (!token || !area) return
+                        setChipCard({
+                          key: token.key,
+                          left: Math.max(
+                            0,
+                            Math.min(
+                              rect.left - area.left,
+                              area.width - MENTION_CARD_WIDTH_PX,
+                            ),
+                          ),
+                        })
+                      }}
+                      onKeyDown={(event) => {
+                        if (
+                          event.nativeEvent.isComposing ||
+                          event.keyCode === 229
+                        )
+                          return
+                        if (!mentionMenu.open && skillMenu.onKeyDown(event))
+                          return
+                        if (
+                          event.key === 'Enter' &&
+                          !event.shiftKey &&
+                          enterSends()
+                        ) {
+                          event.preventDefault()
+                          submit(draft)
+                        }
+                      }}
+                      /**
+                       * 粘贴成附件（拍板 16 的第三个手势）。
+                       *
+                       * ⚠ 只在剪贴板**没有文本**时 `preventDefault`：从网页上复制一段
+                       * 图文再粘进来，用户要的是那段文字**和**那张图，吞掉文字是错的。
+                       * ⚠ 走 `clipboardData.files` 而不是 `items` —— `files` 已经是
+                       * `File`，`items` 还要 `getAsFile()` 一层且在部分浏览器里会给出
+                       * 一堆 `string` 类型的空条目。
+                       */
+                      onPaste={(event) => {
+                        const files = [...(event.clipboardData?.files ?? [])]
+                        if (files.length === 0) return
+                        if (!event.clipboardData?.getData('text/plain')) {
+                          event.preventDefault()
+                        }
+                        upload.uploadFiles(files)
+                      }}
+                      placeholder={
+                        /* ⚠ 有未答问题时换一句（§3.4）：用户可以**不答直接打字**，而
+                         默认那句「写点什么…」会让人以为必须先答上面那张卡。 */
+                        question
+                          ? t('placeholderQuestion')
+                          : working
+                            ? t('placeholderWorking')
+                            : /* 空闲那一句**四处各写各的**（D7b ③）——这是输入区唯一的
+                               文案差异，⛔ 别把它也做成四套输入区。聊天档另一句（见上）。 */
+                              (chattingPlaceholder ??
+                              operatorHost.face.inputPlaceholder)
+                      }
+                      className={cn(
+                        'resize-none overflow-y-auto overscroll-contain bg-transparent text-base outline-none placeholder:text-muted-foreground/70 lg:text-md',
+                        mobileChatWindow
+                          ? 'max-h-32 min-h-8 min-w-0 flex-1 px-1 py-1 leading-6'
+                          : 'max-h-40 min-h-9 w-full px-1 py-1 leading-reading',
+                      )}
+                    />
+                  )
+                  const sendControl = (
+                    <motion.button
+                      type="button"
+                      data-testid={showStop ? 'operator-stop' : 'operator-send'}
+                      disabled={!showStop && uploading}
+                      title={showStop ? t('stop') : sendLabel}
+                      aria-label={showStop ? t('stop') : sendLabel}
+                      onClick={showStop ? stop : () => submit(draft)}
+                      initial={false}
+                      animate={{
+                        width: showStop ? 'auto' : SEND_BUTTON_SIZE_PX,
+                      }}
+                      transition={reducedMotion ? { duration: 0 } : SPRING.slot}
+                      className={cn(
+                        'touch-target flex h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-foreground text-background transition-[background-color,color,transform] duration-fast ease-standard hover:bg-foreground/90 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none disabled:cursor-not-allowed disabled:bg-surface-fill-track disabled:text-muted-foreground',
+                        showStop && 'px-3.5',
+                      )}
+                    >
+                      <BlurSwap
+                        swapKey={
+                          showStop ? 'stop' : uploading ? 'uploading' : 'send'
+                        }
+                        className="min-w-0 max-w-full gap-1.5 overflow-hidden"
+                      >
+                        {showStop ? (
+                          <>
+                            <Square
+                              weight="fill"
+                              className="size-2.5 shrink-0"
+                              aria-hidden
+                            />
+                            <span className="text-2sm font-semibold">
+                              {t('stopShort')}
+                            </span>
+                          </>
+                        ) : uploading ? (
+                          <Spinner size="sm" className="text-background" />
+                        ) : (
+                          <ArrowUp className="size-4" aria-hidden />
+                        )}
+                      </BlurSwap>
+                    </motion.button>
+                  )
+                  if (mobileChatWindow) {
+                    /* ChatGPT / Gemini 手机极简浮动药丸：左 ＋ · 自动增高输入 · 右发送键；模型与思考已移进顶栏副标。 */
+                    return (
+                      <div
+                        data-testid="operator-toolbar"
+                        className="flex items-end gap-1.5"
+                      >
+                        {addControl}
+                        {uploadInput}
+                        {mentionInput}
+                        {sendControl}
+                      </div>
+                    )
+                  }
+                  return (
+                    <>
+                      {mentionInput}
+                      <div
+                        data-testid="operator-toolbar"
+                        className="flex items-center gap-1 @container"
+                      >
+                        {addControl}
+                        {uploadInput}
+                        {/* 助手用的文本模型（§4.5）：桌面芯片 / 工作台手机抽屉。 */}
+                        <StudioOperatorModelChip
+                          value={
+                            persona?.routeModel ?? ASSISTANT_ROUTE_MODEL_AUTO
+                          }
+                          onChange={selectRouteModel}
+                          open={modelPickerOpen}
+                          onOpenChange={changeModelPickerOpen}
+                          searchable={isMobile}
+                        />
+                        <ResponsivePopoverPhoneCard>
+                          <StudioOperatorEffortChip
+                            value={
+                              persona?.reasoningEffort ??
+                              ASSISTANT_PERSONA_DEFAULTS.reasoningEffort
+                            }
+                            onChange={onSelectReasoningEffort}
+                            /* 自己看几轮收进这张参数卡（手机 iOS 稿 v19，桌面 11-04 跟进），栏上只留 ＋ · 模型 · 思考 · 发送。 */
+                            footer={autoReviewChip}
+                          />
+                        </ResponsivePopoverPhoneCard>
+                        <span className="flex-1" />
+                        {sendControl}
+                      </div>
+                    </>
+                  )
+                })()}
               </div>
             </>
           )}

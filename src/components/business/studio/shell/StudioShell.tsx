@@ -697,7 +697,7 @@ function StudioShellStage({
           'relative min-h-0 min-w-0 flex-col',
           bench
             ? 'hidden lg:flex lg:shrink-0 lg:overflow-hidden lg:bg-surface-companion'
-            : 'flex h-page flex-1 max-md:bg-bubble dark:max-md:bg-background',
+            : 'flex h-page flex-1 max-md:bg-background',
           conversationFloating && 'lg:absolute lg:inset-y-0 lg:left-0',
           // 「拉」的那一段画在台那一列上面：列挂着 transform 自成层叠上下文、DOM 里又靠后，
           // 居中锚下它左边那截会盖住滑动中的栏（见上面的平移注释）。

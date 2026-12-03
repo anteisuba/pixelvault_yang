@@ -8,10 +8,15 @@ import {
   STUDIO_OPERATOR_VOICE,
   type StudioOperatorVoiceModelId,
 } from '@/constants/studio-operator-voice'
-import { ChevronDown, Play, Square, Volume2 } from '@/components/icons'
+import { ChevronDown, Play, Square, Volume2, VolumeX } from '@/components/icons'
 import { QuickSetupDialog } from '@/components/business/studio-shared/setup/QuickSetupDialog'
 import { VoicePickerDialog } from '@/components/business/voices/VoicePickerDialog'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover'
 import {
   playOperatorVoice,
   retryOperatorReply,
@@ -26,15 +31,128 @@ import type { StudioOperatorMessageVoice } from '@/types/studio-assistant-operat
 /** 三档型号的文案键（和 `STUDIO_OPERATOR_VOICE.modelIds` 同序）。 */
 const MODEL_LABEL_KEYS = ['free', 'pro', 'drama'] as const
 
+function voiceModelKeyOf(modelId: StudioOperatorVoiceModelId) {
+  const index = STUDIO_OPERATOR_VOICE.modelIds.indexOf(modelId)
+  return MODEL_LABEL_KEYS[index >= 0 ? index : 0]!
+}
+
 /**
  * 对话头那颗 🔊（样件 v5）：关着是一颗圆键，开着拉长成墨蓝的「语音」胶囊。
+ * 手机全屏聊天（`mobilePopover`）：语音开着时不占顶栏下方整行，点亮后轻点弹出紧凑浮层调开关 / 音色 / 档位。
  * 只有换成了某个角色才有（默认助手没有嗓子）。
  */
-export function StudioOperatorVoiceKey() {
+export function StudioOperatorVoiceKey({
+  mobilePopover = false,
+}: {
+  mobilePopover?: boolean
+} = {}) {
   const t = useTranslations('StudioOperator.voice')
-  const { characterCardId } = usePersonaVoice()
-  const { on, setOn } = useOperatorVoice()
-  if (!characterCardId) return null
+  const voice = usePersonaVoice()
+  const { on, setOn, modelId, setModel } = useOperatorVoice()
+  const [popoverOpen, setPopoverOpen] = useState(false)
+  const [picking, setPicking] = useState(false)
+
+  if (!voice.characterCardId) return null
+
+  if (mobilePopover) {
+    const shortTier = t(`shortModels.${voiceModelKeyOf(modelId)}`)
+    if (!on) {
+      return (
+        <button
+          type="button"
+          data-testid="operator-voice-key"
+          aria-pressed={false}
+          aria-label={t('turnOn')}
+          onClick={() => setOn(true)}
+          className="touch-target grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors duration-fast ease-standard hover:bg-surface-fill hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none"
+        >
+          <Volume2 className="size-4" aria-hidden />
+        </button>
+      )
+    }
+
+    return (
+      <>
+        <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              data-testid="operator-voice-key"
+              aria-pressed={true}
+              aria-label={t('controls')}
+              className="touch-target flex h-7 shrink-0 items-center gap-1 rounded-full bg-foreground px-2 text-2xs font-semibold text-background transition-opacity duration-fast ease-standard hover:opacity-90 focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none"
+            >
+              <Volume2 className="size-3.5 shrink-0" aria-hidden />
+              <span className="leading-none">{shortTier}</span>
+            </button>
+          </PopoverTrigger>
+          <PopoverContent
+            align="end"
+            sideOffset={8}
+            data-testid="operator-voice-popover"
+            className="w-64 space-y-2.5 p-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-2sm font-semibold text-foreground">
+                {t('label')}
+              </span>
+              <button
+                type="button"
+                data-testid="operator-voice-turn-off"
+                onClick={() => {
+                  setPopoverOpen(false)
+                  setOn(false)
+                }}
+                className="inline-flex h-7 items-center gap-1 rounded-full bg-muted px-2.5 text-2xs font-medium text-muted-foreground transition-colors duration-fast hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <VolumeX className="size-3.5" aria-hidden />
+                {t('turnOff')}
+              </button>
+            </div>
+            <button
+              type="button"
+              data-testid="operator-voice-pick"
+              onClick={() => {
+                setPopoverOpen(false)
+                setPicking(true)
+              }}
+              className="touch-target-y flex h-9 w-full items-center justify-between gap-2 rounded-lg bg-muted px-3 text-2sm text-foreground transition-colors duration-fast ease-standard hover:bg-surface-fill focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none"
+            >
+              <span className="text-muted-foreground">{t('voiceLabel')}</span>
+              <span className="flex min-w-0 items-center gap-1 font-medium">
+                <span className="truncate">
+                  {voice.voiceName ?? t('pickVoice')}
+                </span>
+                <ChevronDown
+                  className="size-3 shrink-0 text-muted-foreground"
+                  aria-hidden
+                />
+              </span>
+            </button>
+            <LiquidSegmented<StudioOperatorVoiceModelId>
+              semantics="radio"
+              size="row"
+              fill
+              ariaLabel={t('model')}
+              value={modelId}
+              onChange={setModel}
+              items={STUDIO_OPERATOR_VOICE.modelIds.map((id, index) => ({
+                value: id,
+                label: t(`models.${MODEL_LABEL_KEYS[index]}`),
+              }))}
+              className="w-full"
+            />
+          </PopoverContent>
+        </Popover>
+        <VoicePickerDialog
+          open={picking}
+          onOpenChange={setPicking}
+          onPick={(card) => void voice.bind(card)}
+        />
+      </>
+    )
+  }
+
   return (
     <button
       type="button"
@@ -164,9 +282,12 @@ export function StudioOperatorVoiceStrip() {
 export function StudioOperatorChatVoice({
   entryId,
   voice,
+  compact = false,
 }: {
   entryId: string
   voice: StudioOperatorMessageVoice
+  /** 手机极简操作行模式：收成单颗裸图标，与其他操作排在同一行。 */
+  compact?: boolean
 }) {
   const t = useTranslations('StudioOperator.voice')
   const playing = usePlayingOperatorVoice() === entryId
@@ -175,34 +296,78 @@ export function StudioOperatorChatVoice({
   const [dialog, setDialog] = useState<'voice' | 'key' | null>(null)
   const retry = () => retryOperatorReply(entryId)
 
-  const action =
-    'touch-target-y flex h-8 w-fit items-center gap-1 rounded-full border border-border bg-card px-3 text-2sm text-foreground transition-colors duration-fast ease-standard hover:bg-surface-fill focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none'
+  const action = compact
+    ? 'touch-target-y inline-flex h-7 w-fit items-center gap-1 rounded-full border border-border bg-card px-2.5 text-2xs text-foreground transition-colors duration-fast ease-standard hover:bg-surface-fill focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none'
+    : 'touch-target-y flex h-8 w-fit items-center gap-1 rounded-full border border-border bg-card px-3 text-2sm text-foreground transition-colors duration-fast ease-standard hover:bg-surface-fill focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none'
 
   return (
-    <div data-testid="operator-chat-voice" data-status={voice.status}>
+    <div
+      data-testid="operator-chat-voice"
+      data-status={voice.status}
+      className={compact ? 'inline-flex items-center' : undefined}
+    >
       {voice.status === 'pending' ? (
-        <span className="flex h-8 items-center gap-1.5 px-1 text-2xs text-muted-foreground">
-          <Volume2 className="size-3.5" aria-hidden />
-          {t('pending')}
+        <span
+          title={t('pending')}
+          aria-label={t('pending')}
+          className={cn(
+            'inline-flex h-8 items-center gap-1.5 text-2xs text-muted-foreground',
+            compact ? 'px-1.5' : 'px-1',
+          )}
+        >
+          <Volume2
+            className={cn(
+              'size-3.5',
+              compact && 'animate-pulse motion-reduce:animate-none',
+            )}
+            aria-hidden
+          />
+          {compact ? null : t('pending')}
         </span>
       ) : voice.status === 'ready' ? (
-        <button
-          type="button"
-          className={action}
-          aria-pressed={playing}
-          onClick={() =>
-            playing
-              ? stopOperatorVoice()
-              : playOperatorVoice(entryId, voice.url)
-          }
-        >
-          {playing ? (
-            <Square className="size-3" aria-hidden />
-          ) : (
-            <Play className="size-3" aria-hidden />
-          )}
-          {playing ? t('stop') : t('replay')}
-        </button>
+        compact ? (
+          <button
+            type="button"
+            aria-pressed={playing}
+            aria-label={playing ? t('stop') : t('replay')}
+            title={playing ? t('stop') : t('replay')}
+            onClick={() =>
+              playing
+                ? stopOperatorVoice()
+                : playOperatorVoice(entryId, voice.url)
+            }
+            className={cn(
+              'touch-target inline-flex size-8 items-center justify-center rounded-md transition-colors duration-fast hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              playing
+                ? 'bg-accent/70 text-foreground'
+                : 'text-muted-foreground',
+            )}
+          >
+            {playing ? (
+              <Square className="size-3.5" aria-hidden />
+            ) : (
+              <Volume2 className="size-4" aria-hidden />
+            )}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={action}
+            aria-pressed={playing}
+            onClick={() =>
+              playing
+                ? stopOperatorVoice()
+                : playOperatorVoice(entryId, voice.url)
+            }
+          >
+            {playing ? (
+              <Square className="size-3" aria-hidden />
+            ) : (
+              <Play className="size-3" aria-hidden />
+            )}
+            {playing ? t('stop') : t('replay')}
+          </button>
+        )
       ) : voice.status === 'unbound' ? (
         <button
           type="button"

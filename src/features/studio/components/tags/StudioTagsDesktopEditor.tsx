@@ -76,7 +76,6 @@ export function StudioTagsDesktopEditor({
   tagModelId,
   disabled,
   carry,
-  resourceBar,
   secondaryActions,
   onOpenBlocks,
   children,
@@ -85,8 +84,6 @@ export function StudioTagsDesktopEditor({
   disabled: boolean
   /** 从自然语言台带过来的那一句「正在翻成标签…」（只挂整体页）。 */
   carry: ReactNode
-  /** 等宽 4 格词库资源条（模板 · 查资料 · 收藏 · 积木）。 */
-  resourceBar?: ReactNode
   /** 次级轻动作条（从图读串 · 改图 · 角色构图），与画面文字 / 互动台词合排成一行。 */
   secondaryActions?: ReactNode
   /** 展开右侧「提示词积木」面板（用于正向/负向写词卡内嵌的前置/后置积木条）。 */
@@ -220,11 +217,11 @@ export function StudioTagsDesktopEditor({
     : null
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2.5">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-0">
       {/* 1. 页签行吸顶固定（挂 data-bench-header，对话收起时头像与本行左端稳定对齐，不随正文滚走） */}
       <div
         data-bench-header
-        className="flex min-w-0 shrink-0 items-center gap-1.5"
+        className="flex min-w-0 shrink-0 items-center gap-1.5 px-4 pt-3.5 pb-1.5"
       >
         <StudioTagPageTabs
           whole={{
@@ -272,9 +269,9 @@ export function StudioTagsDesktopEditor({
         />
       </div>
 
-      {/* 2. 单一竖向滚动正文区（禁横向溢出，静默细滚条，悬停时浮现） */}
-      <div className="studio-subtle-scroll flex min-h-0 min-w-0 flex-1 flex-col gap-2.5 overflow-x-hidden overflow-y-auto overscroll-contain pr-0.5">
-        {/* 正向 + 负向统一双段写词卡（图一方案 A：同卡分层、极细发丝线隔开） */}
+      {/* 2. 单一竖向滚动正文区（禁横向溢出，静默细滚条，悬停时浮现；内距对齐 LoRA 台左栏卡片） */}
+      <div className="studio-subtle-scroll flex min-h-0 min-w-0 flex-1 flex-col gap-2.5 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pt-1 pb-1.5">
+        {/* 正向 + 负向统一双段写词卡（与 LoRA 台负向区同材质：`rounded-xl border-border/60 bg-muted/30`） */}
         <motion.div
           key={activeIndex ?? WHOLE}
           initial={
@@ -288,7 +285,7 @@ export function StudioTagsDesktopEditor({
             duration: LIQUID_TIMING.swapInS,
             ease: EASE_STANDARD,
           }}
-          className="flex min-w-0 flex-col rounded-16 bg-muted/60"
+          className="flex min-w-0 flex-col rounded-xl border border-border/60 bg-muted/30"
         >
           {/* 正向段 */}
           <div
@@ -537,10 +534,7 @@ export function StudioTagsDesktopEditor({
           )}
         </motion.div>
 
-        {/* 3. 等宽 4 格高频资源条 */}
-        {resourceBar}
-
-        {/* 4. 轻量次级动作条：从图读串 · 改图 · 角色构图 + 画面文字 / 互动与台词合排一行 */}
+        {/* 3. 轻量次级动作条：从图读串 · 改图 · 角色构图 + 画面文字 / 互动与台词合排一行 */}
         {secondaryActions || characters.mode ? (
           <div className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1">
             {secondaryActions}

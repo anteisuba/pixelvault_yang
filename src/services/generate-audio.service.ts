@@ -552,6 +552,7 @@ export async function generateAudioForUser(
       adapterType: route.adapterType,
       provider: providerLabel,
       modelId: route.modelId,
+      outputType: 'AUDIO',
       // resolvedApiKeyId 非空 = 调用方自带 key(BYOK)，平台没掏钱。
       isPlatformFunded: !route.resolvedApiKeyId,
     }),
@@ -755,6 +756,7 @@ export async function generateSoundEffectForUser(
       adapterType: route.adapterType,
       provider: providerLabel,
       modelId: route.modelId,
+      outputType: 'AUDIO',
       // resolvedApiKeyId 非空 = 调用方自带 key(BYOK)，平台没掏钱。
       isPlatformFunded: !route.resolvedApiKeyId,
     }),
@@ -909,6 +911,7 @@ export async function generateMusicForUser(
       adapterType: route.adapterType,
       provider: providerLabel,
       modelId: route.modelId,
+      outputType: 'AUDIO',
       isPlatformFunded: !route.resolvedApiKeyId,
     }),
   )
@@ -1133,6 +1136,7 @@ export async function submitAudioGeneration(
           adapterType: route.adapterType,
           provider: providerLabel,
           modelId: route.modelId,
+          outputType: 'AUDIO',
           prompt: request.prompt,
           externalRequestId: serializeAudioQueueMetadata({
             route: routeIdentity,
@@ -1233,6 +1237,7 @@ async function submitAudioWorkerRun(params: {
       adapterType: route.adapterType,
       provider: providerLabel,
       modelId: route.modelId,
+      outputType: 'AUDIO',
       prompt: request.prompt,
       externalRequestId: serializeAudioQueueMetadata(metadata),
       // resolvedApiKeyId 非空 = 调用方自带 key(BYOK)，平台没掏钱。

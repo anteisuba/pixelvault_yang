@@ -278,6 +278,19 @@ export function getStudioVideoTokenFormat(
         prefixed: false,
       }
     case 'minimax':
+      return adapterType === AI_ADAPTER_TYPES.RUNNER
+        ? {
+            image: (n) => `<Picture ${n}>`,
+            video: (n) => `Video ${n}`,
+            audio: (n) => `Audio ${n}`,
+            prefixed: false,
+          }
+        : {
+            image: (n) => `Image ${n}`,
+            video: (n) => `Video ${n}`,
+            audio: (n) => `Audio ${n}`,
+            prefixed: false,
+          }
     case 'magi':
       return {
         image: (n) => `Image ${n}`,

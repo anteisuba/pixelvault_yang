@@ -78,6 +78,11 @@ interface GetRouteConfig<
         data: z.infer<TSchema>
         clerkId: string | null
       }) => string | undefined)
+  /** Optional extra response headers (e.g. `X-ANTEI-Admin: 1` for admin-only UI gates). */
+  extraHeaders?: (args: {
+    data: z.infer<TSchema>
+    clerkId: string | null
+  }) => Record<string, string> | undefined
   /** Handler receives the validated query object */
   handler: (args: {
     clerkId: string | null
@@ -742,6 +747,15 @@ export function createApiGetRoute<TSchema extends z.ZodType, TResult>(
             : config.cacheHeader
         if (value) {
           response.headers.set('Cache-Control', value)
+        }
+      }
+
+      if (config.extraHeaders) {
+        const extra = config.extraHeaders({ data: parseResult.data, clerkId })
+        if (extra) {
+          for (const [key, value] of Object.entries(extra)) {
+            response.headers.set(key, value)
+          }
         }
       }
 

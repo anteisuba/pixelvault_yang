@@ -1006,13 +1006,117 @@ export const RUNAWAY_GENERATION_GUARD = {
  * total. See docs/references/domains/runner.md.
  */
 export const RUNNER_MONTHLY_LIMIT = {
-  /** Site-wide RUNNER generation attempts per calendar month (UTC). */
+  /** Site-wide image RUNNER generation attempts per calendar month (UTC). */
   SITE_LIMIT: 600,
-  /** RUNNER generation attempts per user per calendar month (UTC). */
+  /** Image RUNNER generation attempts per user per calendar month (UTC). */
   PER_USER_LIMIT: 100,
   /** Whether the runner is enabled at all — see FEATURE_FLAGS.comfyRunner. */
   ENABLED: true,
 } as const
+
+function parsePositiveIntEnv(name: string, fallback: number): number {
+  const raw = process.env[name]?.trim()
+  if (!raw) return fallback
+  const parsed = Number.parseInt(raw, 10)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
+}
+
+/**
+ * Self-hosted MiniMax H3 video Runner (Modal H200) budget & concurrency guardrails
+ * (owner 2026-12-03, Plan B).
+ *
+ * Isolated from `RUNNER_MONTHLY_LIMIT` (image Runner) so H200 video jobs can
+ * never drain or starve LoRA image generation. Charged in compute units (CU):
+ * 480p Pass 1 = 1, Pass 2 refine = 2, 1080p two-pass = 3; 7–10s doubled.
+ *
+ * All thresholds can be hot-tuned via Vercel env vars without code deploys.
+ * Non-admin site pools exclude `ADMIN_USER_IDS` + `H3_EXEMPT_USER_IDS` so owner
+ * testing never locks out ordinary users.
+ */
+export const H3_VIDEO_QUOTA_DEFAULTS = {
+  /** Per-user monthly compute-unit allowance (UTC calendar month). */
+  PER_USER_MONTHLY_UNITS: 15,
+  /** Non-admin site-wide monthly compute-unit hard cap (~$12–$18 incl. cold starts). */
+  SITE_MONTHLY_UNITS: 200,
+  /** Non-admin site-wide daily leaky bucket (prevents Day-1 Sybil pool drain). */
+  SITE_DAILY_UNITS: 25,
+  /** Max concurrent active H3 jobs per non-admin user. */
+  PER_USER_MAX_ACTIVE_JOBS: 1,
+  /** Max concurrent active/queued non-admin H3 jobs site-wide (`max_containers=1`). */
+  SITE_MAX_ACTIVE_JOBS: 3,
+} as const
+
+export interface H3VideoQuotaConfig {
+  readonly enabled: boolean
+  readonly publicEnabled: boolean
+  readonly perUserMonthlyUnits: number
+  readonly siteMonthlyUnits: number
+  readonly siteDailyUnits: number
+  readonly perUserMaxActiveJobs: number
+  readonly siteMaxActiveJobs: number
+}
+
+/** Emergency kill switch: set `H3_PUBLIC_ENABLED=false` to instantly lock H3 back to admins/exempt users. */
+export function isH3PublicEnabled(): boolean {
+  return process.env.H3_PUBLIC_ENABLED !== 'false'
+}
+
+export function getH3VideoQuotaConfig(): H3VideoQuotaConfig {
+  return {
+    enabled: RUNNER_MONTHLY_LIMIT.ENABLED,
+    publicEnabled: isH3PublicEnabled(),
+    perUserMonthlyUnits: parsePositiveIntEnv(
+      'H3_USER_MONTHLY_UNITS',
+      H3_VIDEO_QUOTA_DEFAULTS.PER_USER_MONTHLY_UNITS,
+    ),
+    siteMonthlyUnits: parsePositiveIntEnv(
+      'H3_SITE_MONTHLY_UNITS',
+      H3_VIDEO_QUOTA_DEFAULTS.SITE_MONTHLY_UNITS,
+    ),
+    siteDailyUnits: parsePositiveIntEnv(
+      'H3_SITE_DAILY_UNITS',
+      H3_VIDEO_QUOTA_DEFAULTS.SITE_DAILY_UNITS,
+    ),
+    perUserMaxActiveJobs: parsePositiveIntEnv(
+      'H3_USER_MAX_ACTIVE_JOBS',
+      H3_VIDEO_QUOTA_DEFAULTS.PER_USER_MAX_ACTIVE_JOBS,
+    ),
+    siteMaxActiveJobs: parsePositiveIntEnv(
+      'H3_SITE_MAX_ACTIVE_JOBS',
+      H3_VIDEO_QUOTA_DEFAULTS.SITE_MAX_ACTIVE_JOBS,
+    ),
+  }
+}
+
+/**
+ * Platform-wide video generation anti-abuse caps (applies to ALL AI video
+ * models including BYOK, protecting R2 storage & Worker dispatch).
+ * Admins (`ADMIN_USER_IDS`) are exempt.
+ */
+export const VIDEO_GENERATION_LIMITS_DEFAULTS = {
+  /** Max AI video jobs per non-admin user per UTC calendar day. */
+  PER_USER_DAILY_JOBS: 20,
+  /** Max AI video jobs per non-admin user per UTC calendar month. */
+  PER_USER_MONTHLY_JOBS: 200,
+} as const
+
+export interface VideoGenerationLimitConfig {
+  readonly perUserDailyJobs: number
+  readonly perUserMonthlyJobs: number
+}
+
+export function getVideoGenerationLimitConfig(): VideoGenerationLimitConfig {
+  return {
+    perUserDailyJobs: parsePositiveIntEnv(
+      'VIDEO_USER_DAILY_LIMIT',
+      VIDEO_GENERATION_LIMITS_DEFAULTS.PER_USER_DAILY_JOBS,
+    ),
+    perUserMonthlyJobs: parsePositiveIntEnv(
+      'VIDEO_USER_MONTHLY_LIMIT',
+      VIDEO_GENERATION_LIMITS_DEFAULTS.PER_USER_MONTHLY_JOBS,
+    ),
+  }
+}
 
 /** Pagination defaults */
 export const PAGINATION = {

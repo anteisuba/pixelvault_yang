@@ -106,6 +106,12 @@ function inferBaseModelFromHint(hint: string): string | null {
   if (s.includes('illustrious') || s.includes('noob')) return 'Illustrious'
   if (s.includes('pony') && !s.includes('v7')) return 'Pony'
   if (s.includes('moss')) return 'MOSS Image'
+  if (
+    compact.includes('minimaxh3') ||
+    s.includes('minimax_h3') ||
+    s.includes('minimax-h3')
+  )
+    return 'MiniMax H3'
   if (compact.includes('zimage')) return 'Z-Image'
   if (compact.includes('krea2')) return 'Krea 2'
   if (s.includes('qwen')) return 'Qwen'

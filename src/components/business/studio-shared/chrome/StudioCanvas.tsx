@@ -61,6 +61,8 @@ import { ImageRecipeImportDialog } from '@/components/business/studio-shared/ima
 import { CompareGrid } from '@/features/studio'
 import { SearchGroundingRail } from '@/components/business/studio-shared/search-grounding/SearchGroundingRail'
 import { StudioReferenceRail } from '@/components/business/studio-shared/chrome/StudioReferenceRail'
+import { snapVideoDuration } from '@/constants/video-model-capabilities'
+import { isH3Pass1Refinable, readH3LatentsFromSnapshot } from '@/lib/h3-latents'
 import { StudioVideoQueueStrip } from '@/components/business/studio-shared/chrome/StudioVideoQueueStrip'
 import { GenerationPreview } from '@/features/studio'
 import {
@@ -132,6 +134,7 @@ export const StudioCanvas = memo(function StudioCanvas({
     lastGeneration: rawLastGeneration,
     error: rawRunError,
     retry,
+    generate,
     activeRun: rawActiveRun,
     selectWinner,
     lastEvaluation,
@@ -617,6 +620,51 @@ export const StudioCanvas = memo(function StudioCanvas({
     [onEdit],
   )
 
+  const handleRefineH3 = useCallback(
+    (generation: GenerationRecord) => {
+      const latents =
+        generation.h3Latents ?? readH3LatentsFromSnapshot(generation.snapshot)
+      if (!isH3Pass1Refinable(latents)) return
+      const w = generation.width || latents?.pass1Width || 16
+      const h = generation.height || latents?.pass1Height || 9
+      const ratio = w / h
+      const candidates: ReadonlyArray<
+        ['16:9' | '9:16' | '1:1' | '4:3' | '3:4', number]
+      > = [
+        ['16:9', 16 / 9],
+        ['9:16', 9 / 16],
+        ['1:1', 1],
+        ['4:3', 4 / 3],
+        ['3:4', 3 / 4],
+      ]
+      let aspectRatio: '16:9' | '9:16' | '1:1' | '4:3' | '3:4' = '16:9'
+      let bestDiff = Number.POSITIVE_INFINITY
+      for (const [label, value] of candidates) {
+        const diff = Math.abs(ratio - value)
+        if (diff < bestDiff) {
+          bestDiff = diff
+          aspectRatio = label
+        }
+      }
+      const duration = snapVideoDuration(
+        generation.model,
+        Math.max(1, Math.round(generation.duration ?? 5)),
+      )
+      void generate({
+        mode: 'video',
+        video: {
+          prompt: generation.prompt,
+          modelId: generation.model,
+          aspectRatio,
+          duration,
+          resolution: '1080p',
+          h3RefineParentGenerationId: generation.id,
+        },
+      })
+    },
+    [generate],
+  )
+
   // 审查 D3：从画布结果一键存配方——复用 ImageDetailModal 同款深链，
   // 不再绕道 Gallery 详情。
   const handleSaveRecipe = useCallback(
@@ -848,6 +896,7 @@ export const StudioCanvas = memo(function StudioCanvas({
               onRemix={handleRemix}
               remixPending={remixingId !== null}
               onEdit={handleEdit}
+              onRefineH3={handleRefineH3}
               onSaveRecipe={handleSaveRecipe}
               onRetry={retry}
               fillStage={stageBoxFillsStage}

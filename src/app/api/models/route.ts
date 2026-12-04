@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server'
 
+import { isH3PublicEnabled } from '@/constants/config'
+import { isH3RunnerModel } from '@/constants/models'
 import { CACHE_TAGS, cacheableFn } from '@/lib/cache-tags'
 import { getResolvedModelOptions } from '@/services/model-config.service'
 
@@ -8,7 +10,7 @@ export const revalidate = 60
 const getCachedAvailableModels = cacheableFn(
   async () => {
     const models = await getResolvedModelOptions()
-    return models.filter((m) => m.available)
+    return models.filter((m) => m.available && !m.adminOnly)
   },
   ['models:available:v1'],
   { tags: [CACHE_TAGS.modelsAvailable], revalidate: 60 },
@@ -16,7 +18,10 @@ const getCachedAvailableModels = cacheableFn(
 
 export async function GET() {
   try {
-    const available = await getCachedAvailableModels()
+    const h3Public = isH3PublicEnabled()
+    const available = (await getCachedAvailableModels()).filter(
+      (m) => h3Public || !isH3RunnerModel(m.id),
+    )
     return NextResponse.json(
       { success: true, data: available },
       {

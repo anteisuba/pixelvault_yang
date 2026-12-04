@@ -62,6 +62,20 @@ export const GENERATION_ERROR_CODES = {
   LORA_DOWNLOAD_DISABLED: 'lora_download_disabled',
   /** RUNNER's monthly generation budget cap (RUNNER_MONTHLY_LIMIT) was hit. */
   RUNNER_MONTHLY_LIMIT_EXCEEDED: 'runner_monthly_limit_exceeded',
+  /** User's monthly MiniMax H3 video compute-unit allowance was exhausted. */
+  H3_VIDEO_USER_QUOTA_EXCEEDED: 'h3_video_user_quota_exceeded',
+  /** Site-wide non-admin daily MiniMax H3 video leaky bucket is full for today. */
+  H3_VIDEO_SITE_DAILY_EXCEEDED: 'h3_video_site_daily_exceeded',
+  /** Site-wide non-admin monthly MiniMax H3 video budget cap was reached. */
+  H3_VIDEO_SITE_MONTHLY_EXCEEDED: 'h3_video_site_monthly_exceeded',
+  /** Non-admin user already has an active H3 video generation running. */
+  H3_VIDEO_CONCURRENCY_EXCEEDED: 'h3_video_concurrency_exceeded',
+  /** Non-admin site-wide H3 video active queue is at capacity. */
+  H3_VIDEO_QUEUE_BUSY: 'h3_video_queue_busy',
+  /** User hit the platform-wide daily video generation cap. */
+  VIDEO_DAILY_LIMIT_EXCEEDED: 'video_daily_limit_exceeded',
+  /** User hit the platform-wide monthly video generation cap. */
+  VIDEO_MONTHLY_LIMIT_EXCEEDED: 'video_monthly_limit_exceeded',
   /** A requested LoRA isn't pre-baked on the runner's Network Volume yet. */
   RUNNER_LORA_UNAVAILABLE: 'runner_lora_unavailable',
   /**
@@ -502,6 +516,18 @@ const BACKEND_ERROR_CODE_MAP: Record<string, GenerationErrorCode> = {
   PROVIDER_NO_OUTPUT: GENERATION_ERROR_CODES.PROVIDER_NO_OUTPUT,
   RUNNER_MONTHLY_LIMIT_EXCEEDED:
     GENERATION_ERROR_CODES.RUNNER_MONTHLY_LIMIT_EXCEEDED,
+  H3_VIDEO_USER_QUOTA_EXCEEDED:
+    GENERATION_ERROR_CODES.H3_VIDEO_USER_QUOTA_EXCEEDED,
+  H3_VIDEO_SITE_DAILY_EXCEEDED:
+    GENERATION_ERROR_CODES.H3_VIDEO_SITE_DAILY_EXCEEDED,
+  H3_VIDEO_SITE_MONTHLY_EXCEEDED:
+    GENERATION_ERROR_CODES.H3_VIDEO_SITE_MONTHLY_EXCEEDED,
+  H3_VIDEO_CONCURRENCY_EXCEEDED:
+    GENERATION_ERROR_CODES.H3_VIDEO_CONCURRENCY_EXCEEDED,
+  H3_VIDEO_QUEUE_BUSY: GENERATION_ERROR_CODES.H3_VIDEO_QUEUE_BUSY,
+  VIDEO_DAILY_LIMIT_EXCEEDED: GENERATION_ERROR_CODES.VIDEO_DAILY_LIMIT_EXCEEDED,
+  VIDEO_MONTHLY_LIMIT_EXCEEDED:
+    GENERATION_ERROR_CODES.VIDEO_MONTHLY_LIMIT_EXCEEDED,
   RUNNER_LORA_UNAVAILABLE: GENERATION_ERROR_CODES.RUNNER_LORA_UNAVAILABLE,
   LORA_DOWNLOAD_DISABLED: GENERATION_ERROR_CODES.LORA_DOWNLOAD_DISABLED,
   // Provider 原样的错误码（worker 把火山 / BytePlus 的 `error.code` 直接存进
@@ -553,6 +579,11 @@ const RETRY_FUTILE_ERROR_CODES: ReadonlySet<GenerationErrorCode> = new Set([
   GENERATION_ERROR_CODES.PROVIDER_MODEL_NOT_ACTIVATED,
   GENERATION_ERROR_CODES.LORA_DOWNLOAD_DISABLED,
   GENERATION_ERROR_CODES.RUNNER_MONTHLY_LIMIT_EXCEEDED,
+  GENERATION_ERROR_CODES.H3_VIDEO_USER_QUOTA_EXCEEDED,
+  GENERATION_ERROR_CODES.H3_VIDEO_SITE_DAILY_EXCEEDED,
+  GENERATION_ERROR_CODES.H3_VIDEO_SITE_MONTHLY_EXCEEDED,
+  GENERATION_ERROR_CODES.VIDEO_DAILY_LIMIT_EXCEEDED,
+  GENERATION_ERROR_CODES.VIDEO_MONTHLY_LIMIT_EXCEEDED,
   GENERATION_ERROR_CODES.EXECUTION_REQUEST_REJECTED,
 ])
 
@@ -656,6 +687,27 @@ export function getGenerationErrorI18nKeyForCode(
   }
   if (errorCode === GENERATION_ERROR_CODES.RUNNER_MONTHLY_LIMIT_EXCEEDED) {
     return 'errors.provider.runnerMonthlyLimitExceeded'
+  }
+  if (errorCode === GENERATION_ERROR_CODES.H3_VIDEO_USER_QUOTA_EXCEEDED) {
+    return 'errors.provider.h3VideoUserQuotaExceeded'
+  }
+  if (errorCode === GENERATION_ERROR_CODES.H3_VIDEO_SITE_DAILY_EXCEEDED) {
+    return 'errors.provider.h3VideoSiteDailyExceeded'
+  }
+  if (errorCode === GENERATION_ERROR_CODES.H3_VIDEO_SITE_MONTHLY_EXCEEDED) {
+    return 'errors.provider.h3VideoSiteMonthlyExceeded'
+  }
+  if (errorCode === GENERATION_ERROR_CODES.H3_VIDEO_CONCURRENCY_EXCEEDED) {
+    return 'errors.provider.h3VideoConcurrencyExceeded'
+  }
+  if (errorCode === GENERATION_ERROR_CODES.H3_VIDEO_QUEUE_BUSY) {
+    return 'errors.provider.h3VideoQueueBusy'
+  }
+  if (errorCode === GENERATION_ERROR_CODES.VIDEO_DAILY_LIMIT_EXCEEDED) {
+    return 'errors.provider.videoDailyLimitExceeded'
+  }
+  if (errorCode === GENERATION_ERROR_CODES.VIDEO_MONTHLY_LIMIT_EXCEEDED) {
+    return 'errors.provider.videoMonthlyLimitExceeded'
   }
   if (errorCode === GENERATION_ERROR_CODES.RUNNER_LORA_UNAVAILABLE) {
     return 'errors.provider.runnerLoraUnavailable'

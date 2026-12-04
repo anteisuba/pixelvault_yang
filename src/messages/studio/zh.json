@@ -702,6 +702,7 @@
     "remixFailed": "没取到这张图的配方，请再点一次重混",
     "remixModelUnavailable": "原本用的 {model} 已不可用，保持当前模型",
     "toolEdit": "AI 编辑",
+    "toolRefineH3": "精修 1080p",
     "toolAskAssistant": "问助手",
     "toolSaveRecipe": "存为配方",
     "toolInpaint": "局部重绘",
@@ -1012,6 +1013,26 @@
     "aspectRatioLabel": "比例",
     "imageResolutionLabel": "尺寸 / 清晰度",
     "videoResolutionLabel": "清晰度",
+    "h3Resolution": {
+      "draft": "480p 快抽",
+      "refine": "1080p 精修"
+    },
+    "videoLora": {
+      "label": "LoRA",
+      "title": "视频 LoRA",
+      "empty": "最多可挂载 {max} 把 LoRA",
+      "add": "从 LoRA 库添加",
+      "strength": "权重",
+      "remove": "移除 LoRA",
+      "limitHint": "最多 {max} 把"
+    },
+    "h3Quota": {
+      "remaining": "本次 {cost} 格 · 剩 {remaining}/{limit}",
+      "remainingCompact": "{cost} 格 · 剩 {remaining}/{limit}",
+      "exempt": "本次 {cost} 格 · 管理员不限",
+      "exemptCompact": "{cost} 格 · 不限",
+      "paused": "已暂停"
+    },
     "durationLabel": "时长",
     "durationSeconds": "{seconds}s",
     "tierUnsupported": "{tier} · 此模型不支持",

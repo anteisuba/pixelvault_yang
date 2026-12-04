@@ -122,6 +122,13 @@ import {
   pollAndPersistRunnerImageJob,
   submitRunnerImageJob,
 } from './providers/runner/image'
+import {
+  cancelRunnerH3VideoJob,
+  H3_PROVIDER_JOB_ID_PREFIX,
+  type WorkerH3LoraInput,
+  type WorkerH3RunnerInput,
+  type WorkerH3UploadTarget,
+} from './providers/runner/h3-video'
 import { type FalImageResult } from './providers/fal/image'
 import { type ReplicatePrediction } from './providers/replicate/image'
 import {
@@ -274,6 +281,8 @@ export interface ExecutionEnv {
   STATE_ENCRYPTION_KEY?: string
   /** Comfy Runner 的 Modal 入口（`workers/runner-modal`）。 */
   RUNNER_MODAL_URL?: string
+  /** Self-hosted MiniMax H3 Modal H200 Runner (`workers/runner-modal/h3_app.py`). */
+  RUNNER_H3_MODAL_URL?: string
   /** wrangler secret；与 Modal Secret `pixelvault-runner-token` 同值。 */
   RUNNER_MODAL_TOKEN?: string
   CINEMATIC_SHORT_VIDEO_WORKFLOW: Workflow<WorkerRunContext>
@@ -338,6 +347,8 @@ export interface WorkerVideoRunContext extends WorkerRunContextBase {
     videoDefaults?: Record<string, unknown>
     providerBaseUrl?: string
     outputStorageKey?: string
+    /** Self-hosted MiniMax H3 Modal Runner inputs (presigned R2 PUTs, latents, LoRAs). */
+    h3Runner?: WorkerH3RunnerInput
     width: number
     height: number
   }
@@ -482,6 +493,10 @@ export interface FalQueueStatusResult {
   artifactUrl?: string
   thumbnailUrl?: string
   mimeType?: string
+  /** Actual video dimensions/duration reported by providers that probe output (e.g. H3 runner). */
+  width?: number
+  height?: number
+  duration?: number
   /** Actual seed the provider used (fal output schema returns it) — for the
    *  reproducibility loop. Written back to Generation.seed via the callback. */
   seed?: number
@@ -594,6 +609,99 @@ async function handleEcho(
   }
 }
 
+function parseH3UploadTarget(value: unknown): WorkerH3UploadTarget | undefined {
+  if (!isRecord(value)) return undefined
+  const url = readStringField(value, 'url')
+  const contentType = readStringField(value, 'contentType')
+  if (!url || !contentType) return undefined
+  const cacheControl = readStringField(value, 'cacheControl') ?? undefined
+  return {
+    url,
+    contentType,
+    ...(cacheControl ? { cacheControl } : {}),
+  }
+}
+
+function parseH3RunnerInput(value: unknown): WorkerH3RunnerInput | undefined {
+  if (!isRecord(value)) return undefined
+  const modeRaw = readStringField(value, 'mode')
+  if (
+    modeRaw !== 'pass1' &&
+    modeRaw !== 'two_pass' &&
+    modeRaw !== 'pass2_refine'
+  ) {
+    return undefined
+  }
+  const uploadsRaw = isRecord(value.outputUploads) ? value.outputUploads : null
+  const video = uploadsRaw ? parseH3UploadTarget(uploadsRaw.video) : undefined
+  if (!video) return undefined
+  const poster = uploadsRaw ? parseH3UploadTarget(uploadsRaw.poster) : undefined
+  const pass1Latent = uploadsRaw
+    ? parseH3UploadTarget(uploadsRaw.pass1Latent)
+    : undefined
+  const pass2Latent = uploadsRaw
+    ? parseH3UploadTarget(uploadsRaw.pass2Latent)
+    : undefined
+
+  const loras = Array.isArray(value.loras)
+    ? value.loras.flatMap((entry): WorkerH3LoraInput[] => {
+        if (!isRecord(entry)) return []
+        const filename = readStringField(entry, 'filename')
+        const url = readStringField(entry, 'url')
+        const sourceRaw = readStringField(entry, 'source')
+        const strength = readNumberField(entry, 'strength')
+        if (
+          !filename ||
+          !url ||
+          strength === null ||
+          (sourceRaw !== 'r2' &&
+            sourceRaw !== 'civitai' &&
+            sourceRaw !== 'huggingface')
+        ) {
+          return []
+        }
+        const sha256 = readStringField(entry, 'sha256') ?? undefined
+        const passRaw = readStringField(entry, 'pass')
+        const pass =
+          passRaw === 'both' || passRaw === 'pass1' || passRaw === 'pass2'
+            ? passRaw
+            : undefined
+        return [
+          {
+            filename,
+            url,
+            source: sourceRaw,
+            strength,
+            ...(sha256 ? { sha256 } : {}),
+            ...(pass ? { pass } : {}),
+          },
+        ]
+      })
+    : undefined
+
+  return {
+    mode: modeRaw,
+    checkpointId: readStringField(value, 'checkpointId') ?? undefined,
+    outputUploads: {
+      video,
+      ...(poster ? { poster } : {}),
+      ...(pass1Latent ? { pass1Latent } : {}),
+      ...(pass2Latent ? { pass2Latent } : {}),
+    },
+    posterKey: readStringField(value, 'posterKey') ?? undefined,
+    pass1LatentKey: readStringField(value, 'pass1LatentKey') ?? undefined,
+    pass2LatentKey: readStringField(value, 'pass2LatentKey') ?? undefined,
+    parentPass1LatentUrl:
+      readStringField(value, 'parentPass1LatentUrl') ?? undefined,
+    frames: readPositiveNumberField(value, 'frames') ?? undefined,
+    pass1Width: readPositiveNumberField(value, 'pass1Width') ?? undefined,
+    pass1Height: readPositiveNumberField(value, 'pass1Height') ?? undefined,
+    pass2Width: readPositiveNumberField(value, 'pass2Width') ?? undefined,
+    pass2Height: readPositiveNumberField(value, 'pass2Height') ?? undefined,
+    ...(loras && loras.length > 0 ? { loras } : {}),
+  }
+}
+
 export function parseWorkerRunContext(input: unknown): WorkerRunContext | null {
   if (!isRecord(input)) return null
   const providerInput = input.providerInput
@@ -614,11 +722,12 @@ export function parseWorkerRunContext(input: unknown): WorkerRunContext | null {
   const modelId = readStringField(providerInput, 'modelId')
   const externalModelId = readStringField(providerInput, 'externalModelId')
 
+  const needsProviderKey = providerId !== RUNNER_PROVIDER_ID
   if (
     !runId ||
     !isWorkerWorkflowId(workflowId) ||
     !providerId ||
-    (!apiKeyId && !useSystemKey) ||
+    (needsProviderKey && !apiKeyId && !useSystemKey) ||
     !callbackUrl ||
     !resolveKeyUrl ||
     !timeoutMs ||
@@ -785,6 +894,7 @@ export function parseWorkerRunContext(input: unknown): WorkerRunContext | null {
         readStringField(providerInput, 'providerBaseUrl') ?? undefined,
       outputStorageKey:
         readStringField(providerInput, 'outputStorageKey') ?? undefined,
+      h3Runner: parseH3RunnerInput(providerInput.h3Runner),
       width,
       height,
     },
@@ -1135,21 +1245,26 @@ export class CinematicShortVideoWorkflow extends WorkflowEntrypoint<
     try {
       // Resolve the API key ONCE, AES-GCM encrypt before persisting in
       // workflow state via step.do. Subsequent steps decrypt in-memory.
-      // Avoids (a) hitting Cloudflare's per-workflow subrequest budget by
-      // re-resolving every poll, and (b) leaking the plaintext BYOK key into
-      // workflow state visible to anyone with state read access. Mirrors the
-      // Hyper3DRodinWorkflow / Hunyuan3DWorkflow pattern.
-      const encryptedApiKey = await step.do(
-        'resolve-api-key',
-        {
-          retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' },
-          timeout: '30 seconds',
-        },
-        async () => {
-          const plaintext = await resolveRunApiKey(this.env, context)
-          return encryptStateString(plaintext, this.env)
-        },
-      )
+      // Runner jobs authenticate to Modal with RUNNER_MODAL_TOKEN and carry no
+      // user/system provider key, so skip resolve-api-key for runner.
+      const encryptedApiKey =
+        context.providerId === RUNNER_PROVIDER_ID
+          ? null
+          : await step.do(
+              'resolve-api-key',
+              {
+                retries: {
+                  limit: 2,
+                  delay: '5 seconds',
+                  backoff: 'exponential',
+                },
+                timeout: '30 seconds',
+              },
+              async () => {
+                const plaintext = await resolveRunApiKey(this.env, context)
+                return encryptStateString(plaintext, this.env)
+              },
+            )
 
       if (
         context.outputType === 'AUDIO' &&
@@ -1163,7 +1278,9 @@ export class CinematicShortVideoWorkflow extends WorkflowEntrypoint<
             timeout: Math.min(context.timeoutMs, 1_800_000),
           },
           async () => {
-            const apiKey = await decryptStateString(encryptedApiKey, this.env)
+            const apiKey = encryptedApiKey
+              ? await decryptStateString(encryptedApiKey, this.env)
+              : ''
             return submitWithSafeRetry(
               () => submitFishAudio(this.env, context, apiKey),
               { attempts: 3 },
@@ -1190,7 +1307,10 @@ export class CinematicShortVideoWorkflow extends WorkflowEntrypoint<
         {
           env: this.env,
           context,
-          readApiKey: () => decryptStateString(encryptedApiKey, this.env),
+          readApiKey: async () =>
+            encryptedApiKey
+              ? decryptStateString(encryptedApiKey, this.env)
+              : '',
         },
         buildQueueMediaDriver(context),
         // 视频音频这条没有「离开排队」这一段，不回报阶段。
@@ -2175,11 +2295,23 @@ export async function cancelProviderJob(
   providerJobId: string,
 ): Promise<CancelProviderResult> {
   if (provider === RUNNER_PROVIDER_ID) {
-    const ok = await cancelRunnerImageJob(providerJobId, env)
+    const isH3 = providerJobId.startsWith(H3_PROVIDER_JOB_ID_PREFIX)
+    const ok = isH3
+      ? await cancelRunnerH3VideoJob(
+          providerJobId.slice(H3_PROVIDER_JOB_ID_PREFIX.length),
+          env,
+        )
+      : await cancelRunnerImageJob(providerJobId, env)
     return {
       attempted: true,
       ok,
-      detail: ok ? 'Modal cancel requested.' : 'Modal cancel request failed.',
+      detail: ok
+        ? isH3
+          ? 'Modal H3 cancel requested.'
+          : 'Modal cancel requested.'
+        : isH3
+          ? 'Modal H3 cancel request failed.'
+          : 'Modal cancel request failed.',
     }
   }
 

@@ -280,6 +280,17 @@ const MINIMAX_IDS = new Set<string>([
   ...MINIMAX_REFERENCE_IDS,
 ])
 
+const MINIMAX_H3_RUNNER_REFERENCE_IDS = new Set<string>([
+  AI_MODELS.MINIMAX_H3_PRISM_RUNNER_REFERENCE,
+  AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER_REFERENCE,
+])
+
+const MINIMAX_H3_RUNNER_IDS = new Set<string>([
+  AI_MODELS.MINIMAX_H3_PRISM_RUNNER,
+  AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER,
+  ...MINIMAX_H3_RUNNER_REFERENCE_IDS,
+])
+
 const MAGI_IDS = new Set<string>([AI_MODELS.MAGI_2, AI_MODELS.MAGI_2_REFERENCE])
 
 /**
@@ -298,6 +309,7 @@ const WORKER_READY_VIDEO_ADAPTERS: ReadonlySet<string> = new Set([
   AI_ADAPTER_TYPES.VOLCENGINE,
   AI_ADAPTER_TYPES.BYTEPLUS,
   AI_ADAPTER_TYPES.SAND_AI,
+  AI_ADAPTER_TYPES.RUNNER,
 ])
 
 function executionStatus(
@@ -409,6 +421,39 @@ export function getVideoModelSendContract(
       imageAspectRatioLock: null,
       // 非参考端点发 first_frame + last_frame（v2 content role）；参考端点与
       // 首尾帧互斥。
+      keyframeSlots: referenceMode ? 1 : 2,
+    }
+  }
+
+  if (MINIMAX_H3_RUNNER_IDS.has(normalized)) {
+    const referenceMode = MINIMAX_H3_RUNNER_REFERENCE_IDS.has(normalized)
+    return {
+      family: 'minimax',
+      referenceMode: referenceMode
+        ? 'multimodal-reference'
+        : 'text-or-first-frame',
+      // Slice 1: up to 9 reference images via MiniMaxH3ReferenceToVideo (video/audio
+      // reference slots arrive in Slice 2). Base face supports T2V or first+last frame.
+      slots: referenceMode
+        ? {
+            images: 9,
+            videos: 0,
+            audio: 0,
+            total: 9,
+            audioRequiresVisual: true,
+          }
+        : FIRST_LAST_FRAME_SLOTS,
+      parameters: {
+        duration: true,
+        aspectRatio: true,
+        resolution: true,
+        negativePrompt: false,
+        generateAudio: true,
+        seed: true,
+      },
+      execution: executionStatus(adapterType),
+      positionalImageTokens: referenceMode,
+      imageAspectRatioLock: null,
       keyframeSlots: referenceMode ? 1 : 2,
     }
   }

@@ -8,6 +8,7 @@ import type {
   FalQueueSubmitResult,
   WorkerRunContext,
 } from '../index'
+import { buildR2PublicUrl } from '../lib/image-io'
 import {
   downloadAndUploadAudioArtifact,
   downloadAndUploadVideoArtifact,
@@ -25,6 +26,11 @@ import { pollFalQueue, submitFalQueue } from './fal/queue'
 import { pollGeminiVideoQueue, submitGeminiVideoQueue } from './gemini/video'
 import { pollMiniMaxQueue, submitMiniMaxQueue } from './minimax/video'
 import { RETRY_TWICE } from './multi-step'
+import {
+  cancelRunnerH3VideoJob,
+  pollRunnerH3VideoJob,
+  submitRunnerH3VideoJob,
+} from './runner/h3-video'
 import { pollSandAiQueue, submitSandAiQueue } from './sand-ai/video'
 import {
   SAND_AI_MIN_POLL_INTERVAL_MS,
@@ -48,11 +54,13 @@ export interface QueueDriver {
     queue: FalQueueSubmitResult,
     apiKey: string,
     context: WorkerRunContext,
+    env: ExecutionEnv,
   ): Promise<FalQueueStatusResult>
   /** 等满预算时撤掉服务商的任务（best-effort）。没有取消接口的（MiniMax / Gemini）不写。 */
   cancel?(
     queue: FalQueueSubmitResult,
     apiKey: string,
+    env: ExecutionEnv,
   ): Promise<ProviderCancelOutcome>
 }
 
@@ -85,6 +93,39 @@ const sandAiQueueDriver: QueueDriver = {
   cancel: (queue, apiKey) => cancelArkTaskIfQueued(queue.statusUrl, apiKey),
 }
 
+const runnerVideoQueueDriver: QueueDriver = {
+  submit: (context, apiKey, env) => {
+    if (context.outputType !== 'VIDEO') {
+      throw new WorkerProviderError({
+        message: 'Runner video queue driver only supports VIDEO output.',
+        provider: context.providerId,
+        phase: 'provider_submit',
+      })
+    }
+    return submitRunnerH3VideoJob(context, apiKey, env)
+  },
+  poll: (queue, apiKey, context, env) => {
+    if (context.outputType !== 'VIDEO') {
+      throw new WorkerProviderError({
+        message: 'Runner video queue driver only supports VIDEO output.',
+        provider: context.providerId,
+        phase: 'provider_poll',
+      })
+    }
+    return pollRunnerH3VideoJob(queue, apiKey, context, env)
+  },
+  cancel: async (queue, _apiKey, env) => {
+    const ok = await cancelRunnerH3VideoJob(queue.requestId, env)
+    return {
+      attempted: true,
+      ok,
+      detail: ok
+        ? 'Modal H3 cancel requested.'
+        : 'Modal H3 cancel request failed.',
+    }
+  },
+}
+
 /** 按共享契约 `worker-video-providers.ts` 穷举：契约里多一家、这里没写，类型检查报错。 */
 const VIDEO_QUEUE_DRIVERS: Record<WorkerVideoProviderId, QueueDriver> = {
   gemini: {
@@ -97,6 +138,7 @@ const VIDEO_QUEUE_DRIVERS: Record<WorkerVideoProviderId, QueueDriver> = {
   volcengine: volcEngineQueueDriver,
   byteplus: volcEngineQueueDriver,
   sand_ai: sandAiQueueDriver,
+  runner: runnerVideoQueueDriver,
 }
 
 /**
@@ -175,8 +217,8 @@ export function buildQueueMediaDriver(
     async submit({ env, readApiKey }) {
       return queueDriver.submit(context, await readApiKey(), env)
     },
-    async poll({ readApiKey }, queue) {
-      return queueDriver.poll(queue, await readApiKey(), context)
+    async poll({ env, readApiKey }, queue) {
+      return queueDriver.poll(queue, await readApiKey(), context, env)
     },
     readPoll(polled) {
       if (polled.status === 'FAILED') {
@@ -206,7 +248,8 @@ export function buildQueueMediaDriver(
       return { state: 'pending' }
     },
     cancelOnTimeout: cancelQueue
-      ? async ({ readApiKey }, queue) => cancelQueue(queue, await readApiKey())
+      ? async ({ env, readApiKey }, queue) =>
+          cancelQueue(queue, await readApiKey(), env)
       : undefined,
     timeoutError: (queue) =>
       createGenerationWaitLimitError({
@@ -225,6 +268,34 @@ export function buildQueueMediaDriver(
             done.mimeType ?? 'audio/wav',
           )
         }
+        if (
+          context.providerId === 'runner' &&
+          done.providerMetadata?.directUploaded === true
+        ) {
+          const outputKey = context.providerInput.outputStorageKey
+          if (!outputKey) {
+            throw new WorkerProviderError({
+              message:
+                'Runner video reported direct upload without outputStorageKey.',
+              provider: context.providerId,
+              phase: 'r2_upload',
+            })
+          }
+          // Modal H3 direct-uploaded MP4 to R2 via presigned PUT; zero-memory HEAD verify.
+          const head = await env.GENERATION_BUCKET.head(outputKey)
+          if (!head || head.size <= 0) {
+            throw new WorkerProviderError({
+              message:
+                'Runner H3 reported direct upload but video object is missing in R2.',
+              provider: context.providerId,
+              phase: 'r2_upload',
+            })
+          }
+          return {
+            artifactUrl: buildR2PublicUrl(env, outputKey),
+            videoR2Key: outputKey,
+          }
+        }
         return downloadAndUploadVideoArtifact(
           env,
           context,
@@ -242,17 +313,22 @@ export function buildQueueMediaDriver(
         videoR2Key: uploaded?.videoR2Key,
         thumbnailUrl: done.thumbnailUrl,
         providerMetadata: done.providerMetadata,
-        width: isVideo ? context.providerInput.width : undefined,
-        height: isVideo ? context.providerInput.height : undefined,
+        width: isVideo
+          ? (done.width ?? context.providerInput.width)
+          : undefined,
+        height: isVideo
+          ? (done.height ?? context.providerInput.height)
+          : undefined,
         // The 'auto' literal can't satisfy ExecutionCallbackResultDataSchema's
         // numeric duration field — coerce to undefined and let DB store
         // null (the real output length comes from fal's response metadata
         // in future iterations).
         duration:
-          isVideo &&
-          !isGemini &&
-          typeof context.providerInput.duration === 'number'
-            ? context.providerInput.duration
+          isVideo && !isGemini
+            ? (done.duration ??
+              (typeof context.providerInput.duration === 'number'
+                ? context.providerInput.duration
+                : undefined))
             : undefined,
         requestCount: 1,
         seed: done.seed,

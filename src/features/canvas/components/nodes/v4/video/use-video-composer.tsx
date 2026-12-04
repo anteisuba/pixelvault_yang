@@ -21,9 +21,13 @@ import { toast } from 'sonner'
 import type { ReactNode } from 'react'
 
 import { PROGRESS_TICK_MS } from '@/constants/generation-progress'
+import { getModelById, isH3RunnerModel } from '@/constants/models'
 import { NODE_ASSISTANT_OP_V4_IDS } from '@/constants/node-assistant-ops'
 import { NODE_SLOT_IDS } from '@/constants/node-slots'
 import { NODE_MEDIA_KIND_IDS } from '@/constants/node-types'
+import { H3QuotaBadge } from '@/components/business/studio-shared/video/H3QuotaBadge'
+import { VideoLoraChip } from '@/components/business/studio-shared/video/VideoLoraChip'
+import { isH3Pass1Refinable } from '@/lib/h3-latents'
 import {
   resolveNodeVideoSendModelId,
   useNodeMediaGenerationV4,
@@ -110,6 +114,8 @@ export interface VideoSubmitOptions {
   readonly model?: NodeWorkflowModelSelection
   /** 刚在 `QuickSetupDialog` 里配好 key —— 渲染闭包里的 `missingKey` 还没刷新。 */
   readonly keyVerified?: boolean
+  /** Pass 2 1080p refine parent generation ID (lands as a new version on the same card). */
+  readonly h3RefineParentGenerationId?: string
 }
 
 export interface VideoComposer extends Omit<
@@ -132,7 +138,12 @@ export interface VideoComposer extends Omit<
   readonly canvasCandidates: readonly VideoSlotCandidate[]
 
   readonly paramsChip: ReactNode
+  readonly loraChip: ReactNode
   readonly modelChip: ReactNode
+  /** True when the active video version is a Pass 1 H3 draft eligible for 1080p refine. */
+  readonly canRefineH3: boolean
+  /** Trigger one-click Pass 2 1080p refine landing as a new version on this card. */
+  refineH3(): Promise<VideoSubmitOutcome> | null
   /**
    * 提示词栏 chip 与发送钮之间那颗声音开关（D2 ④ 定案点 6）。⚠ 这条端点发不出
    * `generateAudio` 时是 `null` —— 宿主照原样传给 `trailing`，那一格连同两条竖线
@@ -522,13 +533,17 @@ export function useVideoComposer({
   const submitPrompt = (
     options: VideoSubmitOptions = {},
   ): Promise<VideoSubmitOutcome> | null => {
-    if (draft.trim().length === 0 || generating) return null
+    const promptText = options.h3RefineParentGenerationId
+      ? draft.trim() || currentPrompt.trim()
+      : draft
+    if (promptText.trim().length === 0 || generating) return null
     if (keyGate.missingKey && !options.keyVerified) {
       keyGate.openKeySetup()
       return null
     }
     const sendModel = options.model ?? effectiveModel
     if (
+      !options.h3RefineParentGenerationId &&
       options.asNewCard &&
       shouldRetakeAsNewCard(
         canvas.readGraph().nodes.find((item) => item.id === id),
@@ -539,16 +554,19 @@ export function useVideoComposer({
       setDraft(currentPrompt)
       return null
     }
-    if (draft !== currentPrompt) canvas.onSetPrompt(id, draft)
+    if (!options.h3RefineParentGenerationId && draft !== currentPrompt) {
+      canvas.onSetPrompt(id, draft)
+    }
     // 默认模型 / 默认档到这一刻才落库：用户按了生成，它就是**用户的**选择了。
     if (sendModel && (options.model || !videoData.model))
       canvas.onSetModel(id, sendModel)
     if (
-      !videoData.params ||
-      videoData.params.duration !== effectiveParams.duration ||
-      videoData.params.resolution !== effectiveParams.resolution ||
-      videoData.params.aspectRatio !== effectiveParams.aspectRatio ||
-      videoData.params.generateAudio !== effectiveParams.generateAudio
+      !options.h3RefineParentGenerationId &&
+      (!videoData.params ||
+        videoData.params.duration !== effectiveParams.duration ||
+        videoData.params.resolution !== effectiveParams.resolution ||
+        videoData.params.aspectRatio !== effectiveParams.aspectRatio ||
+        videoData.params.generateAudio !== effectiveParams.generateAudio)
     ) {
       canvas.onSetParams(id, effectiveParams)
     }
@@ -563,7 +581,9 @@ export function useVideoComposer({
             data: {
               ...item.data,
               ...(sendModel ? { model: sendModel } : {}),
-              params: effectiveParams,
+              params: options.h3RefineParentGenerationId
+                ? { ...effectiveParams, resolution: '1080p' }
+                : effectiveParams,
             },
           } as NodeV4)
         : item,
@@ -577,7 +597,12 @@ export function useVideoComposer({
         id,
         { nodes, edges: graph.edges, shotlist: graph.shotlist },
         {
-          prompt: draft,
+          prompt: promptText,
+          ...(options.h3RefineParentGenerationId
+            ? {
+                h3RefineParentGenerationId: options.h3RefineParentGenerationId,
+              }
+            : {}),
           onJobCreated: (jobId) => {
             if (run !== runRef.current) return
             jobRef.current = jobId
@@ -613,6 +638,9 @@ export function useVideoComposer({
               mediaJobId: undefined,
               ...(result.thumbnailUrl
                 ? { videoThumbnailUrl: result.thumbnailUrl }
+                : {}),
+              ...(result.generation.h3Latents
+                ? { h3Latents: result.generation.h3Latents }
                 : {}),
             })
           },
@@ -728,6 +756,44 @@ export function useVideoComposer({
     />
   ) : null
 
+  const isH3Video = isH3RunnerModel(sendModelId ?? '')
+  const supportsLora = getModelById(sendModelId ?? '')?.supportsLora === true
+  const loraChip =
+    supportsLora || isH3Video ? (
+      <span key="lora" className="inline-flex items-center gap-1">
+        {supportsLora ? (
+          <VideoLoraChip
+            compact
+            popoverSide="top"
+            loras={videoData.params?.loras ?? []}
+            disabled={generating}
+            onChange={(nextLoras) =>
+              setParams({ loras: nextLoras.length > 0 ? nextLoras : undefined })
+            }
+          />
+        ) : null}
+        {isH3Video ? (
+          <H3QuotaBadge
+            compact
+            resolution={effectiveParams.resolution}
+            duration={effectiveParams.duration}
+          />
+        ) : null}
+      </span>
+    ) : null
+
+  const canRefineH3 = Boolean(
+    videoData.generationId && isH3Pass1Refinable(videoData.h3Latents),
+  )
+
+  const refineH3 = (): Promise<VideoSubmitOutcome> | null => {
+    if (!canRefineH3 || !videoData.generationId) return null
+    return submitPrompt({
+      asNewCard: false,
+      h3RefineParentGenerationId: videoData.generationId,
+    })
+  }
+
   const modelChip = (
     <NodeModelChip
       key="model"
@@ -754,7 +820,10 @@ export function useVideoComposer({
     railCandidatesOf: rail.candidatesOf,
     canvasCandidates,
     paramsChip,
+    loraChip,
     modelChip,
+    canRefineH3,
+    refineH3,
     audioToggle,
     mentionOptions,
     characterMentions: characterMentions.mentions,

@@ -7,7 +7,13 @@ import {
   getModelVariant,
 } from '@/constants/models'
 import { getVideoUnitPricePerSecond } from '@/constants/models/unit-prices'
-import { AI_ADAPTER_TYPES, isBytedanceArkAdapter } from '@/constants/providers'
+import { AI_PROVIDER_ENDPOINTS } from '@/constants/config'
+import {
+  AI_ADAPTER_TYPES,
+  getSandAiStation,
+  isBytedanceArkAdapter,
+  isSandAiOfficialEndpoint,
+} from '@/constants/providers'
 import {
   getVideoModelCapabilities,
   videoModelSupportsSeed,
@@ -123,11 +129,12 @@ describe('Sand AI MAGI-2 catalog & adapter wiring', () => {
     expect(tokenFormat.prefixed).toBe(false)
   })
 
-  it('probes Ark-compatible task lookup for healthCheck (404 = valid auth, 401/403 = bad key)', async () => {
+  it('probes Ark-compatible task lookup for healthCheck (404 = valid auth, 401/403/5xx = unavailable)', async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(new Response('not found', { status: 404 }))
       .mockResolvedValueOnce(new Response('unauthorized', { status: 401 }))
+      .mockResolvedValueOnce(new Response('bad gateway', { status: 502 }))
     vi.stubGlobal('fetch', fetchMock)
 
     const okResult = await sandAiAdapter.healthCheck!({
@@ -156,5 +163,34 @@ describe('Sand AI MAGI-2 catalog & adapter wiring', () => {
       status: 'unavailable',
       error: 'HTTP 401',
     })
+
+    const upstreamErr = await sandAiAdapter.healthCheck!({
+      modelId: 'magi-2',
+      apiKey: 'sand-any-key',
+      baseUrl: 'https://api.sandai.cn/compatible/ark/api/v3',
+      timeoutMs: 5_000,
+    })
+    expect(upstreamErr).toMatchObject({
+      status: 'unavailable',
+      error: 'HTTP 502',
+    })
+  })
+
+  it('classifies Sand AI official endpoints and stations accurately', () => {
+    expect(isSandAiOfficialEndpoint(AI_PROVIDER_ENDPOINTS.SAND_AI)).toBe(true)
+    expect(isSandAiOfficialEndpoint(AI_PROVIDER_ENDPOINTS.SAND_AI_CN)).toBe(
+      true,
+    )
+    expect(
+      isSandAiOfficialEndpoint(`${AI_PROVIDER_ENDPOINTS.SAND_AI_CN}/`),
+    ).toBe(true)
+    expect(isSandAiOfficialEndpoint('https://proxy.example.com/v3')).toBe(false)
+
+    expect(getSandAiStation(AI_PROVIDER_ENDPOINTS.SAND_AI_CN)).toBe('cn')
+    expect(getSandAiStation(AI_PROVIDER_ENDPOINTS.SAND_AI)).toBe('global')
+    expect(getSandAiStation('https://evil-sandai.cn.example.com/v3')).toBe(
+      'global',
+    )
+    expect(getSandAiStation(undefined)).toBe('global')
   })
 })

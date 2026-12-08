@@ -29,7 +29,12 @@
       "configure": "Set up",
       "replaceKey": "Replace key",
       "toggleKeys": "Show {provider} keys",
-      "station": { "volcengine": "China", "byteplus": "Global" },
+      "station": {
+        "volcengine": "China",
+        "byteplus": "Global",
+        "sand_ai_cn": "China",
+        "sand_ai_global": "Global"
+      },
       "defaultBadge": "Default",
       "setDefault": "Make default",
       "setDefaultFailed": "Couldn’t make it the default. Try again.",

@@ -5,6 +5,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { AI_PROVIDER_ENDPOINTS } from '@/constants/config'
 import { AI_MODELS } from '@/constants/models'
 import {
   AI_ADAPTER_TYPES,
@@ -142,6 +143,43 @@ describe('SettingsKeysSection', () => {
     expect(screen.getByText('personal')).toBeInTheDocument()
     expect(screen.getByText('work')).toBeInTheDocument()
     expect(screen.getByText(t('addAnother'))).toBeInTheDocument()
+  })
+
+  it('Sand AI：按 key 的 baseUrl 标国内站 / 海外站', async () => {
+    const cnKey: UserApiKeyRecord = {
+      ...apiKeyRecord('sand-cn', AI_ADAPTER_TYPES.SAND_AI, 'Sand CN'),
+      providerConfig: {
+        label: 'Sand AI',
+        baseUrl: AI_PROVIDER_ENDPOINTS.SAND_AI_CN,
+      },
+    }
+    const globalKey: UserApiKeyRecord = {
+      ...apiKeyRecord('sand-global', AI_ADAPTER_TYPES.SAND_AI, 'Sand Global'),
+      providerConfig: {
+        label: 'Sand AI',
+        baseUrl: AI_PROVIDER_ENDPOINTS.SAND_AI,
+      },
+    }
+    await mountWith([cnKey, globalKey], {
+      'sand-cn': 'available',
+      'sand-global': 'available',
+    })
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: t('toggleKeys', { provider: 'Sand AI' }),
+      }),
+    )
+
+    const cnLine = screen.getByText('Sand CN').parentElement as HTMLElement
+    const globalLine = screen.getByText('Sand Global')
+      .parentElement as HTMLElement
+    expect(
+      within(cnLine).getByText(t('station.sand_ai_cn')),
+    ).toBeInTheDocument()
+    expect(
+      within(globalLine).getByText(t('station.sand_ai_global')),
+    ).toBeInTheDocument()
   })
 
   describe('字节：两站合成一行（owner 2026-11-11）', () => {

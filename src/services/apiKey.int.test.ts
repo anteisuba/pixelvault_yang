@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 
 import { API_KEY_MASK } from '@/constants/api-keys'
+import { AI_PROVIDER_ENDPOINTS } from '@/constants/config'
 import {
   ADAPTER_CUSTOM_MODEL_EXAMPLES,
   AI_ADAPTER_TYPES,
@@ -150,6 +151,79 @@ describe('字节 key：保存时认站（真库，假网络）', () => {
     net.respond = () => new Response(null, { status: 401 })
     const saved = await saveArk()
     expect(saved.adapterType).toBe(AI_ADAPTER_TYPES.VOLCENGINE)
+  })
+})
+
+describe('Sand AI key：保存与更新时并发认站（真库，假网络）', () => {
+  const saveSand = (key = 'sand-test-key-1234') =>
+    createApiKey(
+      me.id,
+      ADAPTER_CUSTOM_MODEL_EXAMPLES[AI_ADAPTER_TYPES.SAND_AI],
+      AI_ADAPTER_TYPES.SAND_AI,
+      getDefaultProviderConfig(AI_ADAPTER_TYPES.SAND_AI),
+      'Sand AI',
+      key,
+    )
+
+  it('国内站通（404）、海外站 401：baseUrl 存成 api.sandai.cn，后续校验也打国内站', async () => {
+    net.respond = () => {
+      const last = net.calls.at(-1)?.url ?? ''
+      return new Response(null, {
+        status: last.includes('api.sandai.cn') ? 404 : 401,
+      })
+    }
+
+    const saved = await saveSand('sand-cn-key-1234')
+    expect(saved.providerConfig).toEqual({
+      label: 'Sand AI',
+      baseUrl: AI_PROVIDER_ENDPOINTS.SAND_AI_CN,
+    })
+
+    net.calls = []
+    const verified = await verifyApiKey(saved.id, me.id)
+    expect(verified.status).toBe('available')
+    expect(net.calls.map((c) => c.url)).toEqual([
+      `${AI_PROVIDER_ENDPOINTS.SAND_AI_CN}/contents/generations/tasks/healthcheck-probe`,
+    ])
+  })
+
+  it('海外站 502、国内站 401：5xx 不算通过，保留默认地址并由验证报失败', async () => {
+    net.respond = () => {
+      const last = net.calls.at(-1)?.url ?? ''
+      return new Response(null, {
+        status: last.includes('api.sand.ai') ? 502 : 401,
+      })
+    }
+
+    const saved = await saveSand('sand-bad-key-1234')
+    expect(saved.providerConfig.baseUrl).toBe(AI_PROVIDER_ENDPOINTS.SAND_AI)
+
+    const verified = await verifyApiKey(saved.id, me.id)
+    expect(verified.status).toBe('failed')
+  })
+
+  it('更新 key 时跨站换密钥：自动切换 providerConfig.baseUrl', async () => {
+    const existing = await seedKey('sand-global-key', {
+      adapterType: AI_ADAPTER_TYPES.SAND_AI,
+      modelId: 'magi-2',
+      providerConfig: {
+        label: 'Sand AI',
+        baseUrl: AI_PROVIDER_ENDPOINTS.SAND_AI,
+      },
+    })
+    net.respond = () => {
+      const last = net.calls.at(-1)?.url ?? ''
+      return new Response(null, {
+        status: last.includes('api.sandai.cn') ? 404 : 401,
+      })
+    }
+
+    const updated = await updateApiKey(existing.id, me.id, {
+      keyValue: 'sand-cn-replacement-key',
+    })
+    expect(updated.providerConfig.baseUrl).toBe(
+      AI_PROVIDER_ENDPOINTS.SAND_AI_CN,
+    )
   })
 })
 

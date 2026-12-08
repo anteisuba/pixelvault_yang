@@ -185,6 +185,9 @@ export async function submitVideoGenerationForUserId(
       isPlatformFunded: !executionRoute.resolvedApiKeyId,
       modelConfig,
       externalModelId: executionRoute.externalModelId,
+      providerBaseUrl:
+        executionRoute.providerConfig.baseUrl ||
+        modelConfig.providerConfig.baseUrl,
       timer,
     })
   }
@@ -208,6 +211,7 @@ async function submitFalVideoWorkerRun(params: {
   isPlatformFunded: boolean
   modelConfig: NonNullable<ResolvedGenerationRoute['modelConfig']>
   externalModelId?: string
+  providerBaseUrl: string
   timer: GenerationStageTimer
 }): Promise<VideoSubmitResponseData> {
   const {
@@ -222,6 +226,7 @@ async function submitFalVideoWorkerRun(params: {
     isPlatformFunded,
     modelConfig,
     externalModelId,
+    providerBaseUrl,
     timer,
   } = params
 
@@ -371,7 +376,7 @@ async function submitFalVideoWorkerRun(params: {
       resolution: input.resolution,
       i2vModelId: modelConfig.i2vModelId,
       videoDefaults: modelConfig.videoDefaults,
-      providerBaseUrl: modelConfig.providerConfig.baseUrl,
+      providerBaseUrl,
       outputStorageKey,
       width,
       height,

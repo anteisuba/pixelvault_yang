@@ -40,7 +40,11 @@ export const sandAiAdapter: ProviderAdapter = {
       })
 
       const latencyMs = Date.now() - start
-      if (response.status === 401 || response.status === 403) {
+      if (
+        response.status === 401 ||
+        response.status === 403 ||
+        response.status >= 500
+      ) {
         return {
           status: 'unavailable' as const,
           latencyMs,

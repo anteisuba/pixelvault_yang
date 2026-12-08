@@ -13,8 +13,12 @@ import {
   VOLCENGINE_TRANSPARENT_BACKGROUND,
 } from '@/constants/provider-capabilities'
 
-import { API_USAGE } from '@/constants/config'
-import { getModelById, type ModelOption } from '@/constants/models'
+import { API_USAGE, isH3PublicEnabled } from '@/constants/config'
+import {
+  getModelById,
+  isH3RunnerModel,
+  type ModelOption,
+} from '@/constants/models'
 import {
   getImageReferenceCapability,
   getReferenceCapabilityMax,
@@ -38,6 +42,7 @@ import {
   uploadToR2,
 } from '@/services/storage/r2'
 import {
+  assertPlatformGenerationEnabled,
   assertRunnerMonthlyLimitNotExceeded,
   createGenerationJob,
   RunnerMonthlyLimitExceededError,
@@ -53,6 +58,8 @@ import {
   flattenImage,
   luminance,
 } from '@/lib/image-pixels'
+import { isAdmin, isH3QuotaExempt } from '@/lib/admin'
+import { db } from '@/lib/db'
 import { logger } from '@/lib/logger'
 import { isGifImageUrl } from '@/lib/gif-image'
 import { isSvgImageUrl } from '@/lib/svg-image'
@@ -80,6 +87,7 @@ export interface ResolvedGenerationRoute {
 type GenerateImageServiceErrorCode =
   | 'CIVITAI_TOKEN_INVALID'
   | 'CUSTOM_MODEL_REQUIRES_ROUTE'
+  | 'FORBIDDEN'
   | 'INVALID_API_KEY'
   | 'INVALID_JOB'
   | 'LORA_DOWNLOAD_DISABLED'
@@ -87,6 +95,7 @@ type GenerateImageServiceErrorCode =
   | 'INVALID_ROUTE_SELECTION'
   | 'JOB_NOT_FOUND'
   | 'MISSING_API_KEY'
+  | 'NOT_FOUND'
   | 'NOVELAI_TIER_LIMIT'
   | 'PLATFORM_KEY_MISSING'
   | 'PROVIDER_ERROR'
@@ -134,6 +143,20 @@ export async function resolveGenerationRoute(
       'This model is no longer available for new generations',
       400,
     )
+  }
+
+  if (builtInModel?.adminOnly) {
+    const dbUser = await db.user.findUnique({
+      where: { id: userId },
+      select: { clerkId: true },
+    })
+    if (!dbUser || !isAdmin(dbUser.clerkId)) {
+      throw new GenerateImageServiceError(
+        'FORBIDDEN',
+        'This model is restricted to administrators',
+        403,
+      )
+    }
   }
 
   if (apiKeyId) {
@@ -200,21 +223,41 @@ export async function resolveGenerationRoute(
   }
 
   // Comfy Runner has no BYOK path and no key on this side at all: the Worker
-  // calls Modal with its own RUNNER_MODAL_TOKEN. It is gated by per-user and
-  // site monthly caps. See
-  // constants/config.ts RUNNER_MONTHLY_LIMIT and services/usage.service.ts.
+  // calls Modal with its own RUNNER_MODAL_TOKEN. Image Runner is gated by
+  // `RUNNER_MONTHLY_LIMIT`; MiniMax H3 video Runner has its own weighted
+  // compute-unit & concurrency caps checked in `generate-video.service.ts`
+  // and `createGenerationJobWithinLimits`.
   if (builtInModel.adapterType === AI_ADAPTER_TYPES.RUNNER) {
-    try {
-      await assertRunnerMonthlyLimitNotExceeded(userId)
-    } catch (error) {
-      if (error instanceof RunnerMonthlyLimitExceededError) {
-        throw new GenerateImageServiceError(
-          'RUNNER_MONTHLY_LIMIT_EXCEEDED',
-          error.message,
-          429,
-        )
+    const isH3Video =
+      builtInModel.outputType === 'VIDEO' || isH3RunnerModel(builtInModel.id)
+    if (isH3Video) {
+      if (!isH3PublicEnabled()) {
+        const dbUser = await db.user.findUnique({
+          where: { id: userId },
+          select: { clerkId: true },
+        })
+        if (!dbUser || !isH3QuotaExempt(dbUser.clerkId)) {
+          throw new GenerateImageServiceError(
+            'FORBIDDEN',
+            'MiniMax H3 video Runner is currently restricted to administrators',
+            403,
+          )
+        }
       }
-      throw error
+      assertPlatformGenerationEnabled()
+    } else {
+      try {
+        await assertRunnerMonthlyLimitNotExceeded(userId)
+      } catch (error) {
+        if (error instanceof RunnerMonthlyLimitExceededError) {
+          throw new GenerateImageServiceError(
+            'RUNNER_MONTHLY_LIMIT_EXCEEDED',
+            error.message,
+            429,
+          )
+        }
+        throw error
+      }
     }
 
     return {

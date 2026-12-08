@@ -20,7 +20,7 @@ import { toast } from 'sonner'
 import type { z } from 'zod'
 
 import type { AspectRatio } from '@/constants/config'
-import { supportsSearchGrounding } from '@/constants/models'
+import { getModelById, supportsSearchGrounding } from '@/constants/models'
 import { audioModelAcceptsReferenceAudio } from '@/constants/models/audio'
 import { TTS_REFERENCE_TEXT_MAX_CHARS } from '@/constants/audio-options'
 import {
@@ -113,6 +113,8 @@ export interface V4GenerationPlan {
   readonly resolution?: VideoResolution
   readonly duration?: number | 'auto'
   readonly generateAudio?: boolean
+  /** Optional LoRAs attached on LoRA-capable video nodes (e.g. MiniMax H3 Runner). */
+  readonly loras?: readonly { readonly url: string; readonly scale?: number }[]
   /** 图片画质档 —— 走 `advancedParams.quality`（服务端 `AdvancedParamsSchema`）。 */
   readonly quality?: string
   /** 图片分辨率档 —— 同上，走 `advancedParams.resolution`。 */
@@ -474,6 +476,16 @@ export function planV4Generation(
       ...(sendParams.generateAudio === undefined
         ? {}
         : { generateAudio: sendParams.generateAudio }),
+      ...(getModelById(sendModelId)?.supportsLora &&
+      data.params?.loras &&
+      data.params.loras.length > 0
+        ? {
+            loras: data.params.loras.map((lora) => ({
+              url: lora.url,
+              ...(typeof lora.scale === 'number' ? { scale: lora.scale } : {}),
+            })),
+          }
+        : {}),
       referenceImages: payload.imageUrls,
       referenceSlots: getVideoModelSendContract(
         sendModelId,
@@ -896,6 +908,8 @@ export function useNodeMediaGenerationV4() {
       graph: V4GenerateGraph,
       options: {
         readonly prompt?: string
+        /** Optional parent Pass 1 H3 generation ID for one-click Pass 2 1080p refine. */
+        readonly h3RefineParentGenerationId?: string
         /**
          * 每一枪的 job 建好时叫一次。`shot.total > 1` = 并行的一批：落卡用
          * `pendingJobPatch(shot, jobId)`，⛔ 写单字段 `mediaJobId`（几单互相盖掉）。
@@ -1030,11 +1044,24 @@ export function useNodeMediaGenerationV4() {
             ...(plan.apiKeyId ? { apiKeyId: plan.apiKeyId } : {}),
             ...(plan.displayLabel ? { displayLabel: plan.displayLabel } : {}),
             ...(plan.aspectRatio ? { aspectRatio: plan.aspectRatio } : {}),
-            ...(plan.resolution ? { resolution: plan.resolution } : {}),
+            ...(options.h3RefineParentGenerationId
+              ? { resolution: '1080p' as VideoResolution }
+              : plan.resolution
+                ? { resolution: plan.resolution }
+                : {}),
             ...(plan.duration === undefined ? {} : { duration: plan.duration }),
             ...(plan.generateAudio === undefined
               ? {}
               : { generateAudio: plan.generateAudio }),
+            ...(plan.loras?.length
+              ? { loras: plan.loras.map((l) => ({ ...l })) }
+              : {}),
+            ...(options.h3RefineParentGenerationId
+              ? {
+                  h3RefineParentGenerationId:
+                    options.h3RefineParentGenerationId,
+                }
+              : {}),
             ...(plan.voiceId ? { voiceId: plan.voiceId } : {}),
             ...(plan.referenceAudioUrl && plan.referenceText
               ? {

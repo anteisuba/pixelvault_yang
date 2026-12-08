@@ -146,6 +146,8 @@ interface ApiKeysSnapshot {
   userId: string
   keys: UserApiKeyRecord[]
   healthMap: Record<string, ApiKeyHealthStatus>
+  isAdmin: boolean
+  h3PublicEnabled: boolean
   fetchedAt: number
 }
 
@@ -229,6 +231,8 @@ async function loadApiKeysSnapshot(
         userId,
         keys: response.data,
         healthMap,
+        isAdmin: response.isAdmin === true,
+        h3PublicEnabled: response.h3PublicEnabled !== false,
         fetchedAt: Date.now(),
       }
       apiKeysCache = snapshot
@@ -249,6 +253,10 @@ async function loadApiKeysSnapshot(
 export interface UseApiKeysReturn {
   keys: UserApiKeyRecord[]
   isLoading: boolean
+  /** True when the authenticated user is a site admin (server-signaled via X-ANTEI-Admin). */
+  isAdmin: boolean
+  /** False when `H3_PUBLIC_ENABLED=false` for a non-exempt user (server-signaled via X-ANTEI-H3-Public). */
+  h3PublicEnabled: boolean
   /**
    * 当前用户的名单已经从服务端拿到过（未登录 = 名单确定为空，也算）。
    *
@@ -284,6 +292,12 @@ export function useApiKeys({
   const cachedSnapshot = userId ? getFreshApiKeysSnapshot(userId) : null
   const [keys, setKeys] = useState<UserApiKeyRecord[]>(
     () => cachedSnapshot?.keys ?? [],
+  )
+  const [isAdmin, setIsAdmin] = useState<boolean>(
+    () => cachedSnapshot?.isAdmin ?? false,
+  )
+  const [h3PublicEnabled, setH3PublicEnabled] = useState<boolean>(
+    () => cachedSnapshot?.h3PublicEnabled ?? true,
   )
   const [isLoading, setIsLoading] = useState(false)
   /** `keys` 是哪位用户的、已从服务端拿到的名单；还没拿到 = null。 */
@@ -331,6 +345,8 @@ export function useApiKeys({
         if (isCancelled) return
         setKeys(snapshot.keys)
         setHealthMap(snapshot.healthMap)
+        setIsAdmin(snapshot.isAdmin)
+        setH3PublicEnabled(snapshot.h3PublicEnabled)
         setLoadedUserId(snapshot.userId)
         setError(null)
       } catch (loadError) {
@@ -348,6 +364,8 @@ export function useApiKeys({
       apiKeysRequest = null
       setKeys([])
       setHealthMap({})
+      setIsAdmin(false)
+      setH3PublicEnabled(true)
       setLoadedUserId(null)
       setError(null)
       setIsLoading(false)
@@ -358,6 +376,8 @@ export function useApiKeys({
     if (cached) {
       setKeys(cached.keys)
       setHealthMap(cached.healthMap)
+      setIsAdmin(cached.isAdmin)
+      setH3PublicEnabled(cached.h3PublicEnabled)
       setLoadedUserId(cached.userId)
       setError(null)
       setIsLoading(false)
@@ -413,6 +433,8 @@ export function useApiKeys({
     if (!userId) {
       setKeys([])
       setHealthMap({})
+      setIsAdmin(false)
+      setH3PublicEnabled(true)
       setLoadedUserId(null)
       setIsLoading(false)
       return
@@ -424,6 +446,8 @@ export function useApiKeys({
       const snapshot = await loadApiKeysSnapshot(userId, true)
       setKeys(snapshot.keys)
       setHealthMap(snapshot.healthMap)
+      setIsAdmin(snapshot.isAdmin)
+      setH3PublicEnabled(snapshot.h3PublicEnabled)
       setLoadedUserId(snapshot.userId)
     } catch (loadError) {
       setError(errText.thrown(loadError, t('apiKeyLoadFailed')))
@@ -543,6 +567,8 @@ export function useApiKeys({
   return {
     keys,
     isLoading,
+    isAdmin,
+    h3PublicEnabled,
     // Clerk 还没认出人 = 不知道；认出了 = 只认**这位**用户的名单（换号时旧名单不算）。
     hasLoaded: isLoaded && (!isSignedIn || loadedUserId === userId),
     error,

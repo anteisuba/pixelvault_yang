@@ -702,6 +702,7 @@
     "remixFailed": "この画像のレシピを取得できませんでした。もう一度リミックスしてください",
     "remixModelUnavailable": "元の {model} は使えなくなったため、現在のモデルのままにします",
     "toolEdit": "AIで編集",
+    "toolRefineH3": "1080p 精細化",
     "toolAskAssistant": "アシスタントに聞く",
     "toolSaveRecipe": "レシピとして保存",
     "toolInpaint": "部分修復",
@@ -1012,6 +1013,26 @@
     "aspectRatioLabel": "アスペクト比",
     "imageResolutionLabel": "サイズ / 解像度",
     "videoResolutionLabel": "解像度",
+    "h3Resolution": {
+      "draft": "480p ドラフト",
+      "refine": "1080p 精細"
+    },
+    "videoLora": {
+      "label": "LoRA",
+      "title": "動画 LoRA",
+      "empty": "最大 {max} 個まで LoRA を装着できます",
+      "add": "LoRA ライブラリから追加",
+      "strength": "強度",
+      "remove": "LoRA を外す",
+      "limitHint": "最大 {max} 個"
+    },
+    "h3Quota": {
+      "remaining": "今回 {cost}枠 · 残 {remaining}/{limit}",
+      "remainingCompact": "{cost}枠 · 残{remaining}/{limit}",
+      "exempt": "今回 {cost}枠 · 無制限",
+      "exemptCompact": "{cost}枠 · ∞",
+      "paused": "一時停止中"
+    },
     "durationLabel": "長さ",
     "durationSeconds": "{seconds}s",
     "tierUnsupported": "{tier} · このモデルは非対応",

@@ -57,6 +57,11 @@
       "runnerQuota": "{used} / {limit}",
       "runnerExplain": "LoRA 画像など ANTEI 自前のマシンで動く生成は ANTEI 負担で、あなたのキーは使いません。1 人あたり月 {limit} 回、{date} にリセットされます。枠は生成ジョブ数で数え、上の表の ANTEI Runner はリクエストごと（失敗・再試行を含む）に数えるため、2 つの数は一致しません。",
       "runnerExplainExempt": "LoRA 画像など ANTEI 自前のマシンで動く生成は ANTEI 負担で、あなたのキーは使いません。このアカウントには月間上限がなく、カウントは {date} にリセットされます。",
+      "h3VideoTitle": "MiniMax H3 動画クォータ",
+      "h3VideoQuota": "{used} / {limit} 枠",
+      "h3VideoQuotaExempt": "{used} 枠",
+      "h3VideoExplain": "自前 H200 での動画生成は画像 Runner とは別枠で計算されます（月 {limit} 枠、{date} にリセット）。480p ドラフト = 1 枠、Pass 2 精細 = 2 枠、1080p 精細 = 3 枠（7〜10 秒は 2 倍）。",
+      "h3VideoExplainExempt": "このアカウントは H3 動画上限の対象外です（{date} にリセット）。一般ユーザー共有枠の残り：本日 {siteDailyRemaining} 枠 · 今月 {siteMonthlyRemaining} 枠。",
       "total": "合計"
     },
     "preferences": {

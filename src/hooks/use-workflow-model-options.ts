@@ -7,6 +7,7 @@ import {
   getAvailableImageModels,
   getAvailableVideoModels,
   IMAGE_KIND,
+  isH3RunnerModel,
   VIDEO_KIND,
   type ModelOption,
 } from '@/constants/models'
@@ -44,14 +45,22 @@ function toNodeWorkflowModelOption(
 }
 
 export function useWorkflowModelOptions(): NodeWorkflowModelOptionsByType {
-  const { keys, healthMap } = useApiKeysContext()
+  const { keys, healthMap, isAdmin, h3PublicEnabled } = useApiKeysContext()
   const imageModels = useMemo(
-    () => getAvailableImageModels(IMAGE_KIND.GENERATE),
-    [],
+    () =>
+      getAvailableImageModels(IMAGE_KIND.GENERATE).filter(
+        (model) => !model.adminOnly || isAdmin,
+      ),
+    [isAdmin],
   )
   const videoModels = useMemo(
-    () => getAvailableVideoModels(VIDEO_KIND.GENERATE),
-    [],
+    () =>
+      getAvailableVideoModels(VIDEO_KIND.GENERATE).filter(
+        (model) =>
+          (!model.adminOnly || isAdmin) &&
+          (!isH3RunnerModel(model.id) || h3PublicEnabled || isAdmin),
+      ),
+    [h3PublicEnabled, isAdmin],
   )
   const audioModels = useMemo(() => getAvailableAudioModels(), [])
 

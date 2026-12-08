@@ -316,6 +316,22 @@
       "label": "H3 Max Turbo",
       "description": "fal 优化的 MiniMax H3 快速版，支持原生音频、首尾帧和 5–15 秒视频。原生 480p/768p，1080p 由 768p 高精细化。"
     },
+    "minimaxH3PrismRunner": {
+      "label": "MiniMax H3 PRISM（自建）",
+      "description": "自建 H200 Runner（PRISM 无审查融合）— 动作构图更自由、立体声音频、支持 LoRA，480p 快抽后可一键 1080p 精修。"
+    },
+    "minimaxH3PrismRunnerReference": {
+      "label": "MiniMax H3 PRISM（参考，自建）",
+      "description": "自建 H200 参考生视频（PRISM 无审查）— 最多 9 张参考图，摆脱静态束缚、保留角色细节，支持立体声与 H3 LoRA。"
+    },
+    "minimaxH3OfficialRunner": {
+      "label": "MiniMax H3 官方原版（自建）",
+      "description": "自建 H200 Runner（官方 Ref2VA 原版）— 忠实还原画风与光影，支持立体声、LoRA 与 480p 快抽 → 1080p 精修。"
+    },
+    "minimaxH3OfficialRunnerReference": {
+      "label": "MiniMax H3 官方原版（参考，自建）",
+      "description": "自建 H200 参考生视频（官方 Ref2VA 原版）— 最多 9 张参考图，高保真锁定原画笔触与构图，支持 H3 LoRA。"
+    },
     "minimaxH3": {
       "label": "MiniMax H3",
       "description": "MiniMax 直连 — 2K、原生立体声、4-15 秒。Artificial Analysis 视频编辑榜第一"

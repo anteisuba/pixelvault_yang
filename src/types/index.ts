@@ -79,6 +79,7 @@ import {
   NOVELAI_SAMPLER_OPTIONS,
 } from '@/constants/novelai'
 import { PIXAI_SIZES, PIXAI_TSUBAKI_MODES } from '@/constants/pixai'
+import { H3_MODES, type H3LatentsMetadata } from '@/lib/h3-latents'
 import { AI_ADAPTER_TYPES, type ProviderConfig } from '@/constants/providers'
 import {
   NOVELAI_QUALITY_TOGGLE_OPTIONS,
@@ -860,6 +861,21 @@ const GenerateVideoRequestObjectSchema = z.object({
   /** 这一枪叫什么（切片 Y）—— 判据与 `StudioGenerateSchema.displayLabel` 同源。 */
   displayLabel: z.string().trim().min(1).max(160).optional(),
   conversationId: GenerationConversationIdSchema.optional(),
+  /** Optional LoRAs for LoRA-capable video models (e.g. self-hosted MiniMax H3 Runner). */
+  loras: z
+    .array(
+      z.object({
+        url: z.string().trim().min(1).max(2000),
+        scale: z.number().min(0).max(2).optional(),
+      }),
+    )
+    .max(4)
+    .optional(),
+  /**
+   * Optional parent Pass 1 H3 generation ID for one-click Pass 2 1080p refine.
+   * Reuses the parent clip's `pass1_latent.safetensors` to lock motion & framing.
+   */
+  h3RefineParentGenerationId: z.string().trim().min(1).max(160).optional(),
 })
 
 export const GenerateVideoRequestSchema =
@@ -2076,6 +2092,45 @@ const WorkerRunContextBaseSchema = z.object({
   pollIntervalMs: z.number().int().positive(),
 })
 
+const WorkerH3UploadTargetSchema = z.object({
+  url: z.string().trim().url(),
+  contentType: z.string().trim().min(1),
+  cacheControl: z.string().trim().min(1).optional(),
+})
+
+const WorkerH3RunnerInputSchema = z.object({
+  mode: z.enum(H3_MODES),
+  checkpointId: z.string().trim().min(1).optional(),
+  outputUploads: z.object({
+    video: WorkerH3UploadTargetSchema,
+    poster: WorkerH3UploadTargetSchema.optional(),
+    pass1Latent: WorkerH3UploadTargetSchema.optional(),
+    pass2Latent: WorkerH3UploadTargetSchema.optional(),
+  }),
+  posterKey: z.string().trim().min(1).optional(),
+  pass1LatentKey: z.string().trim().min(1).optional(),
+  pass2LatentKey: z.string().trim().min(1).optional(),
+  parentPass1LatentUrl: z.string().trim().url().optional(),
+  frames: z.number().int().positive().optional(),
+  pass1Width: z.number().int().positive().optional(),
+  pass1Height: z.number().int().positive().optional(),
+  pass2Width: z.number().int().positive().optional(),
+  pass2Height: z.number().int().positive().optional(),
+  loras: z
+    .array(
+      z.object({
+        filename: z.string().trim().min(1),
+        url: z.string().trim().url(),
+        source: z.enum(['r2', 'civitai', 'huggingface']),
+        strength: z.number().min(-2).max(2),
+        sha256: z.string().trim().min(1).optional(),
+        pass: z.enum(['both', 'pass1', 'pass2']).optional(),
+      }),
+    )
+    .max(4)
+    .optional(),
+})
+
 const WorkerVideoProviderInputSchema = z.object({
   prompt: z.string().min(1),
   modelId: z.string().min(1),
@@ -2119,6 +2174,7 @@ const WorkerVideoProviderInputSchema = z.object({
   videoDefaults: z.unknown().optional(),
   providerBaseUrl: z.string().trim().url().optional(),
   outputStorageKey: z.string().trim().min(1).optional(),
+  h3Runner: WorkerH3RunnerInputSchema.optional(),
   width: z.number().int().positive(),
   height: z.number().int().positive(),
 })
@@ -2219,7 +2275,13 @@ export const WorkerRunContextSchema = z
     }),
   ])
   .superRefine((value, ctx) => {
-    if (value.apiKeyId || value.useSystemKey) return
+    if (
+      value.apiKeyId ||
+      value.useSystemKey ||
+      value.providerId === AI_ADAPTER_TYPES.RUNNER
+    ) {
+      return
+    }
 
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
@@ -2403,6 +2465,12 @@ export interface GenerationRecord {
   } | null
   /** B0: Full input parameter snapshot — parse with GenerationSnapshotSchema */
   snapshot?: unknown
+  /**
+   * Compact MiniMax H3 Runner latent metadata (extracted from snapshot so video
+   * status polling & UI cards can offer one-click Pass 2 refine without fetching
+   * multi-MB snapshots).
+   */
+  h3Latents?: H3LatentsMetadata | null
   /** B0: Seed used for generation (bigint from DB, string/number after JSON) */
   seed?: bigint | string | number | null
   /** B0: Run group ID for compare/variant */
@@ -2500,6 +2568,9 @@ export interface UserApiKeyRecord {
 export interface ApiKeysResponse {
   success: boolean
   data?: UserApiKeyRecord[]
+  isAdmin?: boolean
+  /** False when `H3_PUBLIC_ENABLED=false` for a non-exempt user. */
+  h3PublicEnabled?: boolean
   error?: string
 }
 
@@ -4505,6 +4576,18 @@ export type CivitaiModelDescriptionResult = z.infer<
   typeof CivitaiModelDescriptionResultSchema
 >
 
+export const RunnerVideoUsageSchema = z.object({
+  enabled: z.boolean(),
+  publicEnabled: z.boolean(),
+  used: z.number().int().nonnegative(),
+  limit: z.number().int().nonnegative(),
+  remaining: z.number().int().nonnegative(),
+  siteDailyRemaining: z.number().int().nonnegative(),
+  siteMonthlyRemaining: z.number().int().nonnegative(),
+  exempt: z.boolean(),
+})
+export type RunnerVideoUsage = z.infer<typeof RunnerVideoUsageSchema>
+
 // 当前用户的 runner 月度额度，给 LoRA 工作台主动提示「本月剩余 N/100」用。
 // enabled=false 时前端不显示。见 `getRunnerUsage`。
 export const RunnerUsageResultSchema = z.object({
@@ -4520,6 +4603,8 @@ export const RunnerUsageResultSchema = z.object({
    * 否则工作台会承诺一个不存在的可用性。见 `getRunnerUsage`。
    */
   platformEnabled: z.boolean(),
+  /** MiniMax H3 video Runner independent compute-unit quota snapshot (Plan B). */
+  video: RunnerVideoUsageSchema.optional(),
 })
 export type RunnerUsageResult = z.infer<typeof RunnerUsageResultSchema>
 

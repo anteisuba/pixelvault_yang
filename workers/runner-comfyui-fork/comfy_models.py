@@ -35,6 +35,7 @@ MODEL_FILE_FIELDS = {
     "LoraLoader": "lora_name",
     "LoraLoaderModelOnly": "lora_name",
     "UpscaleModelLoader": "model_name",
+    "LatentUpscaleModelLoader": "model_name",
 }
 
 

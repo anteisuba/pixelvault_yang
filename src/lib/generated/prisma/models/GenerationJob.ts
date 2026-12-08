@@ -27,10 +27,12 @@ export type AggregateGenerationJob = {
 }
 
 export type GenerationJobAvgAggregateOutputType = {
+  quotaUnits: number | null
   requestCount: number | null
 }
 
 export type GenerationJobSumAggregateOutputType = {
+  quotaUnits: number | null
   requestCount: number | null
 }
 
@@ -41,6 +43,8 @@ export type GenerationJobMinAggregateOutputType = {
   adapterType: string | null
   provider: string | null
   modelId: string | null
+  outputType: $Enums.OutputType | null
+  quotaUnits: number | null
   status: $Enums.GenerationJobStatus | null
   requestCount: number | null
   prompt: string | null
@@ -64,6 +68,8 @@ export type GenerationJobMaxAggregateOutputType = {
   adapterType: string | null
   provider: string | null
   modelId: string | null
+  outputType: $Enums.OutputType | null
+  quotaUnits: number | null
   status: $Enums.GenerationJobStatus | null
   requestCount: number | null
   prompt: string | null
@@ -87,6 +93,8 @@ export type GenerationJobCountAggregateOutputType = {
   adapterType: number
   provider: number
   modelId: number
+  outputType: number
+  quotaUnits: number
   status: number
   requestCount: number
   prompt: number
@@ -107,10 +115,12 @@ export type GenerationJobCountAggregateOutputType = {
 
 
 export type GenerationJobAvgAggregateInputType = {
+  quotaUnits?: true
   requestCount?: true
 }
 
 export type GenerationJobSumAggregateInputType = {
+  quotaUnits?: true
   requestCount?: true
 }
 
@@ -121,6 +131,8 @@ export type GenerationJobMinAggregateInputType = {
   adapterType?: true
   provider?: true
   modelId?: true
+  outputType?: true
+  quotaUnits?: true
   status?: true
   requestCount?: true
   prompt?: true
@@ -144,6 +156,8 @@ export type GenerationJobMaxAggregateInputType = {
   adapterType?: true
   provider?: true
   modelId?: true
+  outputType?: true
+  quotaUnits?: true
   status?: true
   requestCount?: true
   prompt?: true
@@ -167,6 +181,8 @@ export type GenerationJobCountAggregateInputType = {
   adapterType?: true
   provider?: true
   modelId?: true
+  outputType?: true
+  quotaUnits?: true
   status?: true
   requestCount?: true
   prompt?: true
@@ -278,6 +294,8 @@ export type GenerationJobGroupByOutputType = {
   adapterType: string
   provider: string
   modelId: string
+  outputType: $Enums.OutputType
+  quotaUnits: number
   status: $Enums.GenerationJobStatus
   requestCount: number
   prompt: string | null
@@ -325,6 +343,8 @@ export type GenerationJobWhereInput = {
   adapterType?: Prisma.StringFilter<"GenerationJob"> | string
   provider?: Prisma.StringFilter<"GenerationJob"> | string
   modelId?: Prisma.StringFilter<"GenerationJob"> | string
+  outputType?: Prisma.EnumOutputTypeFilter<"GenerationJob"> | $Enums.OutputType
+  quotaUnits?: Prisma.IntFilter<"GenerationJob"> | number
   status?: Prisma.EnumGenerationJobStatusFilter<"GenerationJob"> | $Enums.GenerationJobStatus
   requestCount?: Prisma.IntFilter<"GenerationJob"> | number
   prompt?: Prisma.StringNullableFilter<"GenerationJob"> | string | null
@@ -353,6 +373,8 @@ export type GenerationJobOrderByWithRelationInput = {
   adapterType?: Prisma.SortOrder
   provider?: Prisma.SortOrder
   modelId?: Prisma.SortOrder
+  outputType?: Prisma.SortOrder
+  quotaUnits?: Prisma.SortOrder
   status?: Prisma.SortOrder
   requestCount?: Prisma.SortOrder
   prompt?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -384,6 +406,8 @@ export type GenerationJobWhereUniqueInput = Prisma.AtLeast<{
   adapterType?: Prisma.StringFilter<"GenerationJob"> | string
   provider?: Prisma.StringFilter<"GenerationJob"> | string
   modelId?: Prisma.StringFilter<"GenerationJob"> | string
+  outputType?: Prisma.EnumOutputTypeFilter<"GenerationJob"> | $Enums.OutputType
+  quotaUnits?: Prisma.IntFilter<"GenerationJob"> | number
   status?: Prisma.EnumGenerationJobStatusFilter<"GenerationJob"> | $Enums.GenerationJobStatus
   requestCount?: Prisma.IntFilter<"GenerationJob"> | number
   prompt?: Prisma.StringNullableFilter<"GenerationJob"> | string | null
@@ -412,6 +436,8 @@ export type GenerationJobOrderByWithAggregationInput = {
   adapterType?: Prisma.SortOrder
   provider?: Prisma.SortOrder
   modelId?: Prisma.SortOrder
+  outputType?: Prisma.SortOrder
+  quotaUnits?: Prisma.SortOrder
   status?: Prisma.SortOrder
   requestCount?: Prisma.SortOrder
   prompt?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -444,6 +470,8 @@ export type GenerationJobScalarWhereWithAggregatesInput = {
   adapterType?: Prisma.StringWithAggregatesFilter<"GenerationJob"> | string
   provider?: Prisma.StringWithAggregatesFilter<"GenerationJob"> | string
   modelId?: Prisma.StringWithAggregatesFilter<"GenerationJob"> | string
+  outputType?: Prisma.EnumOutputTypeWithAggregatesFilter<"GenerationJob"> | $Enums.OutputType
+  quotaUnits?: Prisma.IntWithAggregatesFilter<"GenerationJob"> | number
   status?: Prisma.EnumGenerationJobStatusWithAggregatesFilter<"GenerationJob"> | $Enums.GenerationJobStatus
   requestCount?: Prisma.IntWithAggregatesFilter<"GenerationJob"> | number
   prompt?: Prisma.StringNullableWithAggregatesFilter<"GenerationJob"> | string | null
@@ -466,6 +494,8 @@ export type GenerationJobCreateInput = {
   adapterType: string
   provider: string
   modelId: string
+  outputType?: $Enums.OutputType
+  quotaUnits?: number
   status?: $Enums.GenerationJobStatus
   requestCount?: number
   prompt?: string | null
@@ -494,6 +524,8 @@ export type GenerationJobUncheckedCreateInput = {
   adapterType: string
   provider: string
   modelId: string
+  outputType?: $Enums.OutputType
+  quotaUnits?: number
   status?: $Enums.GenerationJobStatus
   requestCount?: number
   prompt?: string | null
@@ -518,6 +550,8 @@ export type GenerationJobUpdateInput = {
   adapterType?: Prisma.StringFieldUpdateOperationsInput | string
   provider?: Prisma.StringFieldUpdateOperationsInput | string
   modelId?: Prisma.StringFieldUpdateOperationsInput | string
+  outputType?: Prisma.EnumOutputTypeFieldUpdateOperationsInput | $Enums.OutputType
+  quotaUnits?: Prisma.IntFieldUpdateOperationsInput | number
   status?: Prisma.EnumGenerationJobStatusFieldUpdateOperationsInput | $Enums.GenerationJobStatus
   requestCount?: Prisma.IntFieldUpdateOperationsInput | number
   prompt?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -546,6 +580,8 @@ export type GenerationJobUncheckedUpdateInput = {
   adapterType?: Prisma.StringFieldUpdateOperationsInput | string
   provider?: Prisma.StringFieldUpdateOperationsInput | string
   modelId?: Prisma.StringFieldUpdateOperationsInput | string
+  outputType?: Prisma.EnumOutputTypeFieldUpdateOperationsInput | $Enums.OutputType
+  quotaUnits?: Prisma.IntFieldUpdateOperationsInput | number
   status?: Prisma.EnumGenerationJobStatusFieldUpdateOperationsInput | $Enums.GenerationJobStatus
   requestCount?: Prisma.IntFieldUpdateOperationsInput | number
   prompt?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -572,6 +608,8 @@ export type GenerationJobCreateManyInput = {
   adapterType: string
   provider: string
   modelId: string
+  outputType?: $Enums.OutputType
+  quotaUnits?: number
   status?: $Enums.GenerationJobStatus
   requestCount?: number
   prompt?: string | null
@@ -594,6 +632,8 @@ export type GenerationJobUpdateManyMutationInput = {
   adapterType?: Prisma.StringFieldUpdateOperationsInput | string
   provider?: Prisma.StringFieldUpdateOperationsInput | string
   modelId?: Prisma.StringFieldUpdateOperationsInput | string
+  outputType?: Prisma.EnumOutputTypeFieldUpdateOperationsInput | $Enums.OutputType
+  quotaUnits?: Prisma.IntFieldUpdateOperationsInput | number
   status?: Prisma.EnumGenerationJobStatusFieldUpdateOperationsInput | $Enums.GenerationJobStatus
   requestCount?: Prisma.IntFieldUpdateOperationsInput | number
   prompt?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -618,6 +658,8 @@ export type GenerationJobUncheckedUpdateManyInput = {
   adapterType?: Prisma.StringFieldUpdateOperationsInput | string
   provider?: Prisma.StringFieldUpdateOperationsInput | string
   modelId?: Prisma.StringFieldUpdateOperationsInput | string
+  outputType?: Prisma.EnumOutputTypeFieldUpdateOperationsInput | $Enums.OutputType
+  quotaUnits?: Prisma.IntFieldUpdateOperationsInput | number
   status?: Prisma.EnumGenerationJobStatusFieldUpdateOperationsInput | $Enums.GenerationJobStatus
   requestCount?: Prisma.IntFieldUpdateOperationsInput | number
   prompt?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -657,6 +699,8 @@ export type GenerationJobCountOrderByAggregateInput = {
   adapterType?: Prisma.SortOrder
   provider?: Prisma.SortOrder
   modelId?: Prisma.SortOrder
+  outputType?: Prisma.SortOrder
+  quotaUnits?: Prisma.SortOrder
   status?: Prisma.SortOrder
   requestCount?: Prisma.SortOrder
   prompt?: Prisma.SortOrder
@@ -675,6 +719,7 @@ export type GenerationJobCountOrderByAggregateInput = {
 }
 
 export type GenerationJobAvgOrderByAggregateInput = {
+  quotaUnits?: Prisma.SortOrder
   requestCount?: Prisma.SortOrder
 }
 
@@ -685,6 +730,8 @@ export type GenerationJobMaxOrderByAggregateInput = {
   adapterType?: Prisma.SortOrder
   provider?: Prisma.SortOrder
   modelId?: Prisma.SortOrder
+  outputType?: Prisma.SortOrder
+  quotaUnits?: Prisma.SortOrder
   status?: Prisma.SortOrder
   requestCount?: Prisma.SortOrder
   prompt?: Prisma.SortOrder
@@ -708,6 +755,8 @@ export type GenerationJobMinOrderByAggregateInput = {
   adapterType?: Prisma.SortOrder
   provider?: Prisma.SortOrder
   modelId?: Prisma.SortOrder
+  outputType?: Prisma.SortOrder
+  quotaUnits?: Prisma.SortOrder
   status?: Prisma.SortOrder
   requestCount?: Prisma.SortOrder
   prompt?: Prisma.SortOrder
@@ -725,6 +774,7 @@ export type GenerationJobMinOrderByAggregateInput = {
 }
 
 export type GenerationJobSumOrderByAggregateInput = {
+  quotaUnits?: Prisma.SortOrder
   requestCount?: Prisma.SortOrder
 }
 
@@ -846,6 +896,8 @@ export type GenerationJobCreateWithoutUserInput = {
   adapterType: string
   provider: string
   modelId: string
+  outputType?: $Enums.OutputType
+  quotaUnits?: number
   status?: $Enums.GenerationJobStatus
   requestCount?: number
   prompt?: string | null
@@ -872,6 +924,8 @@ export type GenerationJobUncheckedCreateWithoutUserInput = {
   adapterType: string
   provider: string
   modelId: string
+  outputType?: $Enums.OutputType
+  quotaUnits?: number
   status?: $Enums.GenerationJobStatus
   requestCount?: number
   prompt?: string | null
@@ -927,6 +981,8 @@ export type GenerationJobScalarWhereInput = {
   adapterType?: Prisma.StringFilter<"GenerationJob"> | string
   provider?: Prisma.StringFilter<"GenerationJob"> | string
   modelId?: Prisma.StringFilter<"GenerationJob"> | string
+  outputType?: Prisma.EnumOutputTypeFilter<"GenerationJob"> | $Enums.OutputType
+  quotaUnits?: Prisma.IntFilter<"GenerationJob"> | number
   status?: Prisma.EnumGenerationJobStatusFilter<"GenerationJob"> | $Enums.GenerationJobStatus
   requestCount?: Prisma.IntFilter<"GenerationJob"> | number
   prompt?: Prisma.StringNullableFilter<"GenerationJob"> | string | null
@@ -949,6 +1005,8 @@ export type GenerationJobCreateWithoutGenerationInput = {
   adapterType: string
   provider: string
   modelId: string
+  outputType?: $Enums.OutputType
+  quotaUnits?: number
   status?: $Enums.GenerationJobStatus
   requestCount?: number
   prompt?: string | null
@@ -975,6 +1033,8 @@ export type GenerationJobUncheckedCreateWithoutGenerationInput = {
   adapterType: string
   provider: string
   modelId: string
+  outputType?: $Enums.OutputType
+  quotaUnits?: number
   status?: $Enums.GenerationJobStatus
   requestCount?: number
   prompt?: string | null
@@ -1015,6 +1075,8 @@ export type GenerationJobUpdateWithoutGenerationInput = {
   adapterType?: Prisma.StringFieldUpdateOperationsInput | string
   provider?: Prisma.StringFieldUpdateOperationsInput | string
   modelId?: Prisma.StringFieldUpdateOperationsInput | string
+  outputType?: Prisma.EnumOutputTypeFieldUpdateOperationsInput | $Enums.OutputType
+  quotaUnits?: Prisma.IntFieldUpdateOperationsInput | number
   status?: Prisma.EnumGenerationJobStatusFieldUpdateOperationsInput | $Enums.GenerationJobStatus
   requestCount?: Prisma.IntFieldUpdateOperationsInput | number
   prompt?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1041,6 +1103,8 @@ export type GenerationJobUncheckedUpdateWithoutGenerationInput = {
   adapterType?: Prisma.StringFieldUpdateOperationsInput | string
   provider?: Prisma.StringFieldUpdateOperationsInput | string
   modelId?: Prisma.StringFieldUpdateOperationsInput | string
+  outputType?: Prisma.EnumOutputTypeFieldUpdateOperationsInput | $Enums.OutputType
+  quotaUnits?: Prisma.IntFieldUpdateOperationsInput | number
   status?: Prisma.EnumGenerationJobStatusFieldUpdateOperationsInput | $Enums.GenerationJobStatus
   requestCount?: Prisma.IntFieldUpdateOperationsInput | number
   prompt?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1065,6 +1129,8 @@ export type GenerationJobCreateWithoutExecutionOutboxesInput = {
   adapterType: string
   provider: string
   modelId: string
+  outputType?: $Enums.OutputType
+  quotaUnits?: number
   status?: $Enums.GenerationJobStatus
   requestCount?: number
   prompt?: string | null
@@ -1092,6 +1158,8 @@ export type GenerationJobUncheckedCreateWithoutExecutionOutboxesInput = {
   adapterType: string
   provider: string
   modelId: string
+  outputType?: $Enums.OutputType
+  quotaUnits?: number
   status?: $Enums.GenerationJobStatus
   requestCount?: number
   prompt?: string | null
@@ -1131,6 +1199,8 @@ export type GenerationJobUpdateWithoutExecutionOutboxesInput = {
   adapterType?: Prisma.StringFieldUpdateOperationsInput | string
   provider?: Prisma.StringFieldUpdateOperationsInput | string
   modelId?: Prisma.StringFieldUpdateOperationsInput | string
+  outputType?: Prisma.EnumOutputTypeFieldUpdateOperationsInput | $Enums.OutputType
+  quotaUnits?: Prisma.IntFieldUpdateOperationsInput | number
   status?: Prisma.EnumGenerationJobStatusFieldUpdateOperationsInput | $Enums.GenerationJobStatus
   requestCount?: Prisma.IntFieldUpdateOperationsInput | number
   prompt?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1158,6 +1228,8 @@ export type GenerationJobUncheckedUpdateWithoutExecutionOutboxesInput = {
   adapterType?: Prisma.StringFieldUpdateOperationsInput | string
   provider?: Prisma.StringFieldUpdateOperationsInput | string
   modelId?: Prisma.StringFieldUpdateOperationsInput | string
+  outputType?: Prisma.EnumOutputTypeFieldUpdateOperationsInput | $Enums.OutputType
+  quotaUnits?: Prisma.IntFieldUpdateOperationsInput | number
   status?: Prisma.EnumGenerationJobStatusFieldUpdateOperationsInput | $Enums.GenerationJobStatus
   requestCount?: Prisma.IntFieldUpdateOperationsInput | number
   prompt?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1181,6 +1253,8 @@ export type GenerationJobCreateWithoutApiUsageLedgerInput = {
   adapterType: string
   provider: string
   modelId: string
+  outputType?: $Enums.OutputType
+  quotaUnits?: number
   status?: $Enums.GenerationJobStatus
   requestCount?: number
   prompt?: string | null
@@ -1208,6 +1282,8 @@ export type GenerationJobUncheckedCreateWithoutApiUsageLedgerInput = {
   adapterType: string
   provider: string
   modelId: string
+  outputType?: $Enums.OutputType
+  quotaUnits?: number
   status?: $Enums.GenerationJobStatus
   requestCount?: number
   prompt?: string | null
@@ -1247,6 +1323,8 @@ export type GenerationJobUpdateWithoutApiUsageLedgerInput = {
   adapterType?: Prisma.StringFieldUpdateOperationsInput | string
   provider?: Prisma.StringFieldUpdateOperationsInput | string
   modelId?: Prisma.StringFieldUpdateOperationsInput | string
+  outputType?: Prisma.EnumOutputTypeFieldUpdateOperationsInput | $Enums.OutputType
+  quotaUnits?: Prisma.IntFieldUpdateOperationsInput | number
   status?: Prisma.EnumGenerationJobStatusFieldUpdateOperationsInput | $Enums.GenerationJobStatus
   requestCount?: Prisma.IntFieldUpdateOperationsInput | number
   prompt?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1274,6 +1352,8 @@ export type GenerationJobUncheckedUpdateWithoutApiUsageLedgerInput = {
   adapterType?: Prisma.StringFieldUpdateOperationsInput | string
   provider?: Prisma.StringFieldUpdateOperationsInput | string
   modelId?: Prisma.StringFieldUpdateOperationsInput | string
+  outputType?: Prisma.EnumOutputTypeFieldUpdateOperationsInput | $Enums.OutputType
+  quotaUnits?: Prisma.IntFieldUpdateOperationsInput | number
   status?: Prisma.EnumGenerationJobStatusFieldUpdateOperationsInput | $Enums.GenerationJobStatus
   requestCount?: Prisma.IntFieldUpdateOperationsInput | number
   prompt?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1298,6 +1378,8 @@ export type GenerationJobCreateManyUserInput = {
   adapterType: string
   provider: string
   modelId: string
+  outputType?: $Enums.OutputType
+  quotaUnits?: number
   status?: $Enums.GenerationJobStatus
   requestCount?: number
   prompt?: string | null
@@ -1320,6 +1402,8 @@ export type GenerationJobUpdateWithoutUserInput = {
   adapterType?: Prisma.StringFieldUpdateOperationsInput | string
   provider?: Prisma.StringFieldUpdateOperationsInput | string
   modelId?: Prisma.StringFieldUpdateOperationsInput | string
+  outputType?: Prisma.EnumOutputTypeFieldUpdateOperationsInput | $Enums.OutputType
+  quotaUnits?: Prisma.IntFieldUpdateOperationsInput | number
   status?: Prisma.EnumGenerationJobStatusFieldUpdateOperationsInput | $Enums.GenerationJobStatus
   requestCount?: Prisma.IntFieldUpdateOperationsInput | number
   prompt?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1346,6 +1430,8 @@ export type GenerationJobUncheckedUpdateWithoutUserInput = {
   adapterType?: Prisma.StringFieldUpdateOperationsInput | string
   provider?: Prisma.StringFieldUpdateOperationsInput | string
   modelId?: Prisma.StringFieldUpdateOperationsInput | string
+  outputType?: Prisma.EnumOutputTypeFieldUpdateOperationsInput | $Enums.OutputType
+  quotaUnits?: Prisma.IntFieldUpdateOperationsInput | number
   status?: Prisma.EnumGenerationJobStatusFieldUpdateOperationsInput | $Enums.GenerationJobStatus
   requestCount?: Prisma.IntFieldUpdateOperationsInput | number
   prompt?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1371,6 +1457,8 @@ export type GenerationJobUncheckedUpdateManyWithoutUserInput = {
   adapterType?: Prisma.StringFieldUpdateOperationsInput | string
   provider?: Prisma.StringFieldUpdateOperationsInput | string
   modelId?: Prisma.StringFieldUpdateOperationsInput | string
+  outputType?: Prisma.EnumOutputTypeFieldUpdateOperationsInput | $Enums.OutputType
+  quotaUnits?: Prisma.IntFieldUpdateOperationsInput | number
   status?: Prisma.EnumGenerationJobStatusFieldUpdateOperationsInput | $Enums.GenerationJobStatus
   requestCount?: Prisma.IntFieldUpdateOperationsInput | number
   prompt?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1435,6 +1523,8 @@ export type GenerationJobSelect<ExtArgs extends runtime.Types.Extensions.Interna
   adapterType?: boolean
   provider?: boolean
   modelId?: boolean
+  outputType?: boolean
+  quotaUnits?: boolean
   status?: boolean
   requestCount?: boolean
   prompt?: boolean
@@ -1464,6 +1554,8 @@ export type GenerationJobSelectCreateManyAndReturn<ExtArgs extends runtime.Types
   adapterType?: boolean
   provider?: boolean
   modelId?: boolean
+  outputType?: boolean
+  quotaUnits?: boolean
   status?: boolean
   requestCount?: boolean
   prompt?: boolean
@@ -1490,6 +1582,8 @@ export type GenerationJobSelectUpdateManyAndReturn<ExtArgs extends runtime.Types
   adapterType?: boolean
   provider?: boolean
   modelId?: boolean
+  outputType?: boolean
+  quotaUnits?: boolean
   status?: boolean
   requestCount?: boolean
   prompt?: boolean
@@ -1516,6 +1610,8 @@ export type GenerationJobSelectScalar = {
   adapterType?: boolean
   provider?: boolean
   modelId?: boolean
+  outputType?: boolean
+  quotaUnits?: boolean
   status?: boolean
   requestCount?: boolean
   prompt?: boolean
@@ -1533,7 +1629,7 @@ export type GenerationJobSelectScalar = {
   updatedAt?: boolean
 }
 
-export type GenerationJobOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "generationId" | "adapterType" | "provider" | "modelId" | "status" | "requestCount" | "prompt" | "errorMessage" | "errorCode" | "providerFailure" | "externalRequestId" | "providerJobId" | "startedAt" | "completedAt" | "slotKey" | "slotAcquiredAt" | "conversationId" | "createdAt" | "updatedAt", ExtArgs["result"]["generationJob"]>
+export type GenerationJobOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "generationId" | "adapterType" | "provider" | "modelId" | "outputType" | "quotaUnits" | "status" | "requestCount" | "prompt" | "errorMessage" | "errorCode" | "providerFailure" | "externalRequestId" | "providerJobId" | "startedAt" | "completedAt" | "slotKey" | "slotAcquiredAt" | "conversationId" | "createdAt" | "updatedAt", ExtArgs["result"]["generationJob"]>
 export type GenerationJobInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
   generation?: boolean | Prisma.GenerationJob$generationArgs<ExtArgs>
@@ -1565,6 +1661,16 @@ export type $GenerationJobPayload<ExtArgs extends runtime.Types.Extensions.Inter
     adapterType: string
     provider: string
     modelId: string
+    /**
+     * Output modality of this job (IMAGE / VIDEO / AUDIO / MODEL_3D). Isolates
+     * image Runner, H3 video Runner, and BYOK video quota buckets cleanly.
+     */
+    outputType: $Enums.OutputType
+    /**
+     * Immutable cost-weight units locked at submit time (e.g. H3 480p = 1,
+     * Pass 2 refine = 2, 1080p two-pass = 3; 7–10s doubled). Non-H3 jobs = 1.
+     */
+    quotaUnits: number
     status: $Enums.GenerationJobStatus
     requestCount: number
     prompt: string | null
@@ -2023,6 +2129,8 @@ export interface GenerationJobFieldRefs {
   readonly adapterType: Prisma.FieldRef<"GenerationJob", 'String'>
   readonly provider: Prisma.FieldRef<"GenerationJob", 'String'>
   readonly modelId: Prisma.FieldRef<"GenerationJob", 'String'>
+  readonly outputType: Prisma.FieldRef<"GenerationJob", 'OutputType'>
+  readonly quotaUnits: Prisma.FieldRef<"GenerationJob", 'Int'>
   readonly status: Prisma.FieldRef<"GenerationJob", 'GenerationJobStatus'>
   readonly requestCount: Prisma.FieldRef<"GenerationJob", 'Int'>
   readonly prompt: Prisma.FieldRef<"GenerationJob", 'String'>

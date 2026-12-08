@@ -459,18 +459,35 @@ export async function submitImageGeneration(
           // 大声失败：LoRA 下载/缓存失败 → 明确报错而非静默出一张没挂 LoRA 的图。
           const runnerCode =
             error instanceof Error && 'code' in error ? error.code : undefined
-          throw new GenerateImageServiceError(
-            runnerCode === 'AUTH_REQUIRED'
-              ? 'INVALID_API_KEY'
-              : 'PROVIDER_ERROR',
+          const message =
             error instanceof Error
               ? error.message
-              : 'Failed to prepare runner LoRA',
-            runnerCode === 'AUTH_REQUIRED'
-              ? 401
-              : runnerCode === 'ACCESS_DENIED'
-                ? 403
-                : 502,
+              : 'Failed to prepare runner LoRA'
+          if (runnerCode === 'EARLY_ACCESS') {
+            throw new GenerateImageServiceError(
+              'LORA_EARLY_ACCESS',
+              message,
+              422,
+            )
+          }
+          if (runnerCode === 'DOWNLOAD_DISABLED') {
+            throw new GenerateImageServiceError(
+              'LORA_DOWNLOAD_DISABLED',
+              message,
+              422,
+            )
+          }
+          if (runnerCode === 'AUTH_REQUIRED') {
+            throw new GenerateImageServiceError(
+              'CIVITAI_TOKEN_INVALID',
+              message,
+              401,
+            )
+          }
+          throw new GenerateImageServiceError(
+            'PROVIDER_ERROR',
+            message,
+            runnerCode === 'ACCESS_DENIED' ? 403 : 502,
           )
         }
       }

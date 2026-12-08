@@ -316,5 +316,35 @@ class RpHandlerV2Test(unittest.TestCase):
                     )
 
 
+    def test_ensure_loras_sends_user_agent_without_token_and_surfaces_early_access(self):
+        seen_headers = []
+        early_access_body = (
+            b'{"error":"Early Access","deadline":"2026-12-09T09:21:56.490Z",'
+            b'"message":"This asset is in Early Access."}'
+        )
+
+        def fake_get(url, stream=True, timeout=None, headers=None):
+            seen_headers.append(headers)
+            return FakeResponse(body=early_access_body, status_code=403)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with (
+                patch.object(rp_handler, "LORA_DIR", os.path.join(tmp, "loras")),
+                patch.object(rp_handler, "CIVITAI_TOKEN", None),
+                patch.object(rp_handler.requests, "get", side_effect=fake_get),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "HTTP 403.*Early Access"):
+                    rp_handler.ensure_loras(
+                        [
+                            {
+                                "filename": "civitai-3497136.safetensors",
+                                "url": "https://civitai.com/api/download/models/3497136",
+                                "source": "civitai",
+                            }
+                        ]
+                    )
+        self.assertEqual(seen_headers, [{"User-Agent": "pixelvault-runner/1.0"}])
+
+
 if __name__ == "__main__":
     unittest.main()

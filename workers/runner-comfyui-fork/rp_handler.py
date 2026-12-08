@@ -210,6 +210,24 @@ def _persist_cache_manifest(inventory):
         )
 
 
+def _read_error_excerpt(resp, limit: int = 300) -> str:
+    try:
+        chunk = next(resp.iter_content(chunk_size=1024), b"")
+    except Exception:
+        return ""
+    if isinstance(chunk, bytes):
+        return chunk.decode("utf-8", errors="replace").strip()[:limit]
+    return str(chunk).strip()[:limit]
+
+
+def _civitai_download_headers() -> dict:
+    # Civitai 前面是 Cloudflare，默认 python-requests UA 会被 403；无论有没有 token 都带 UA。
+    headers = {"User-Agent": "pixelvault-runner/1.0"}
+    if CIVITAI_TOKEN:
+        headers["Authorization"] = f"Bearer {CIVITAI_TOKEN}"
+    return headers
+
+
 def _download_to(
     url: str,
     dest: str,
@@ -224,6 +242,12 @@ def _download_to(
         with requests.get(
             url, stream=True, timeout=timeout, headers=headers
         ) as resp:
+            if resp.status_code >= 400:
+                excerpt = _read_error_excerpt(resp)
+                detail = f": {excerpt}" if excerpt else ""
+                raise RuntimeError(
+                    f"HTTP {resp.status_code} downloading {os.path.basename(dest)!r} from {url}{detail}"
+                )
             resp.raise_for_status()
             incoming_bytes = int(resp.headers.get("content-length") or 0)
             if max_bytes is not None and incoming_bytes > max_bytes:
@@ -316,9 +340,7 @@ def ensure_checkpoint(spec, protected_paths=()) -> None:
     if os.path.exists(dest):
         touch_cache_hit(dest)
         return  # 缓存命中：Volume 上已有，跳过下载
-    headers = (
-        {"Authorization": f"Bearer {CIVITAI_TOKEN}"} if CIVITAI_TOKEN else None
-    )
+    headers = _civitai_download_headers()
     print(f"[runner-fork] downloading checkpoint {filename} …", flush=True)
     _download_to(
         url,
@@ -449,12 +471,7 @@ def ensure_loras(loras_to_fetch, protected_paths=()) -> None:
         if os.path.exists(dest):
             touch_cache_hit(dest)
             continue  # 缓存命中：Volume 上已有，跳过下载
-        headers = None
-        if source == "civitai" and CIVITAI_TOKEN:
-            headers = {
-                "Authorization": f"Bearer {CIVITAI_TOKEN}",
-                "User-Agent": "pixelvault-runner/1.0",
-            }
+        headers = _civitai_download_headers() if source == "civitai" else None
         print(f"[runner-fork] downloading LoRA {filename} ({source}) …", flush=True)
         _download_to(
             url,

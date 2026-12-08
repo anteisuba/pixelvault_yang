@@ -10,6 +10,7 @@ import {
   createPresignedR2PutUrl,
   getR2ObjectMetadata,
   R2SourceChecksumMismatchError,
+  R2SourceHttpError,
   r2ObjectExists,
   uploadVerifiedHttpToR2,
 } from '@/services/storage/r2'
@@ -149,7 +150,10 @@ describe('civitai-lora-to-r2.service', () => {
       expect.objectContaining({
         sourceUrl: URL_3118200,
         key: R2_KEY,
-        fetchHeaders: { Authorization: 'Bearer civitai-token' },
+        fetchHeaders: {
+          Authorization: 'Bearer civitai-token',
+          'User-Agent': 'pixelvault-runner/1.0',
+        },
         timeoutMs: 240_000,
         maxBytes: RUNNER_LORA_MAX_BYTES,
       }),
@@ -205,13 +209,19 @@ describe('civitai-lora-to-r2.service', () => {
     expect(mockUpload).toHaveBeenNthCalledWith(
       1,
       expect.objectContaining({
-        fetchHeaders: { Authorization: 'Bearer user-civitai-token' },
+        fetchHeaders: {
+          Authorization: 'Bearer user-civitai-token',
+          'User-Agent': 'pixelvault-runner/1.0',
+        },
       }),
     )
     expect(mockUpload).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({
-        fetchHeaders: { Authorization: 'Bearer civitai-token' },
+        fetchHeaders: {
+          Authorization: 'Bearer civitai-token',
+          'User-Agent': 'pixelvault-runner/1.0',
+        },
       }),
     )
   })
@@ -228,7 +238,9 @@ describe('civitai-lora-to-r2.service', () => {
     await ensureCivitaiLoraInR2(URL_3118200)
 
     expect(mockUpload).toHaveBeenCalledWith(
-      expect.objectContaining({ fetchHeaders: undefined }),
+      expect.objectContaining({
+        fetchHeaders: { 'User-Agent': 'pixelvault-runner/1.0' },
+      }),
     )
   })
 
@@ -250,6 +262,54 @@ describe('civitai-lora-to-r2.service', () => {
     await expect(
       ensureCivitaiLoraInR2(URL_3118200, 'expired-user-token'),
     ).rejects.toMatchObject({ code: 'AUTH_REQUIRED' })
+  })
+
+  it('classifies Civitai 403 Early Access as EARLY_ACCESS with deadline instead of AUTH_REQUIRED', async () => {
+    mockExists.mockResolvedValue(false)
+    mockUpload.mockRejectedValue(
+      new R2SourceHttpError(
+        403,
+        URL_3118200,
+        '{"error":"Early Access","deadline":"2026-12-09T09:21:56.490Z","message":"This asset is in Early Access. You can use Buzz access it now!"}',
+      ),
+    )
+
+    await expect(
+      ensureCivitaiLoraInR2(URL_3118200, 'user-civitai-token'),
+    ).rejects.toMatchObject({
+      code: 'EARLY_ACCESS',
+      message: expect.stringContaining('2026-12-09T09:21:56.490Z'),
+    })
+  })
+
+  it('fails fast with DOWNLOAD_DISABLED when Civitai says the creator disabled downloads', async () => {
+    mockExists.mockResolvedValue(false)
+    mockUpload.mockRejectedValue(
+      new R2SourceHttpError(
+        401,
+        URL_3118200,
+        '{"message":"The creator of this asset has disabled downloads on this file"}',
+      ),
+    )
+
+    await expect(
+      ensureCivitaiLoraInR2(URL_3118200, 'user-civitai-token'),
+    ).rejects.toMatchObject({ code: 'DOWNLOAD_DISABLED' })
+    expect(mockUpload).toHaveBeenCalledTimes(1)
+  })
+
+  it('classifies plain 403 Forbidden as ACCESS_DENIED rather than expired token', async () => {
+    mockExists.mockResolvedValue(false)
+    mockUpload.mockRejectedValue(
+      new R2SourceHttpError(403, URL_3118200, '<html>Access denied</html>'),
+    )
+
+    await expect(
+      ensureCivitaiLoraInR2(URL_3118200, 'user-civitai-token'),
+    ).rejects.toMatchObject({
+      code: 'ACCESS_DENIED',
+      message: expect.stringContaining('403 Forbidden'),
+    })
   })
 
   it('maps oversized remote files to TOO_LARGE (base checkpoint mis-attached as LoRA)', async () => {

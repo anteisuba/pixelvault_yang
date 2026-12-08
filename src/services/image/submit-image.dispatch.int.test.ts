@@ -526,7 +526,7 @@ describe('submitImageGeneration · LoRA 与 Runner', () => {
     expect(worker.requests).toHaveLength(0)
   })
 
-  it('Civitai token 全被拒：归成 INVALID_API_KEY（401）', async () => {
+  it('Civitai token 全被拒：归成 CIVITAI_TOKEN_INVALID（401），不冒充生图服务商 INVALID_API_KEY', async () => {
     fakeBucket.verifiedUpload = async ({ sourceUrl }) => {
       throw new Error(`Failed to fetch file for upload (401): ${sourceUrl}`)
     }
@@ -537,10 +537,30 @@ describe('submitImageGeneration · LoRA 与 Runner', () => {
         modelId: AI_MODELS.ILLUSTRIOUS_RECIPE_CLONE,
         advancedParams: { loras: [LORA(2266398)] },
       }),
-    ).rejects.toMatchObject({ code: 'INVALID_API_KEY', status: 401 })
+    ).rejects.toMatchObject({ code: 'CIVITAI_TOKEN_INVALID', status: 401 })
     const job = await onlyJob()
     expect(job.status).toBe('FAILED')
     expect(job.errorMessage).toBe('Civitai API token is invalid or expired.')
+    expect(worker.requests).toHaveLength(0)
+  })
+
+  it('Civitai Early Access LoRA（403）：归成 LORA_EARLY_ACCESS（422），不误报 API Key 过期', async () => {
+    fakeBucket.verifiedUpload = async ({ sourceUrl }) => {
+      throw new Error(
+        `Failed to fetch file for upload (403): ${sourceUrl} — {"error":"Early Access","deadline":"2026-12-09T09:21:56.490Z","message":"This asset is in Early Access."}`,
+      )
+    }
+
+    await expect(
+      submitImageGeneration(me.clerkId, {
+        ...INPUT,
+        modelId: AI_MODELS.ANIMA_DIT_RUNNER,
+        advancedParams: { loras: [LORA(3497136)] },
+      }),
+    ).rejects.toMatchObject({ code: 'LORA_EARLY_ACCESS', status: 422 })
+    const job = await onlyJob()
+    expect(job.status).toBe('FAILED')
+    expect(job.errorMessage).toContain('Early Access')
     expect(worker.requests).toHaveLength(0)
   })
 

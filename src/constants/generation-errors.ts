@@ -60,6 +60,20 @@ export const GENERATION_ERROR_CODES = {
    * 送去查一把根本没坏的 key，而**唯一的出路是换一把 LoRA**。
    */
   LORA_DOWNLOAD_DISABLED: 'lora_download_disabled',
+  /**
+   * 这把 LoRA 在 Civitai 上正处于 Early Access（付费抢先体验期）：
+   * `/api/download/models/:id` 返回 403 `{"error":"Early Access","deadline":"..."}`，
+   * 而 `/api/v1/model-versions/:id` 的 `usageControl` 仍然写着 `Download`。
+   * 此前 403 被 `ensureCivitaiLoraInR2` 归进 `AUTH_REQUIRED` → `INVALID_API_KEY`，
+   * 在自托管 Runner（Anima Base）上把人送去查不存在的「当前服务商 API Key」。
+   */
+  LORA_EARLY_ACCESS: 'lora_early_access',
+  /**
+   * 下载需要登录的 Civitai LoRA 时鉴权失败（个人 Civitai Token 与平台兜底均被 401 拒绝）。
+   * 单列出来，与生图服务商 BYOK 的 `INVALID_API_KEY` 分开：在自托管 Runner（Anima /
+   * SDXL / Z-Image 等）上不会再误导用户去改不存在的「当前服务商 API Key」。
+   */
+  CIVITAI_TOKEN_INVALID: 'civitai_token_invalid',
   /** RUNNER's monthly generation budget cap (RUNNER_MONTHLY_LIMIT) was hit. */
   RUNNER_MONTHLY_LIMIT_EXCEEDED: 'runner_monthly_limit_exceeded',
   /** A requested LoRA isn't pre-baked on the runner's Network Volume yet. */
@@ -254,11 +268,27 @@ const ERROR_PATTERNS: Array<{
     code: GENERATION_ERROR_CODES.UNKNOWN,
   },
   {
+    // Civitai Early Access（付费抢先体验）与作者禁用下载。
+    // ⚠ 必须在 LORA_UNREACHABLE 和 `\b401\b` 之前，避免被误报成 API Key 无效。
+    pattern:
+      /This asset is in Early Access|LoRA is in Early Access|"error"\s*:\s*"Early Access"/i,
+    code: GENERATION_ERROR_CODES.LORA_EARLY_ACCESS,
+  },
+  {
+    pattern:
+      /creator of this asset has disabled downloads|creator disabled downloads for this LoRA/i,
+    code: GENERATION_ERROR_CODES.LORA_DOWNLOAD_DISABLED,
+  },
+  {
+    pattern: /Civitai API token is invalid or expired/i,
+    code: GENERATION_ERROR_CODES.CIVITAI_TOKEN_INVALID,
+  },
+  {
     // LoRA 文件取不到。⚠ 必须在参考图 UNREACHABLE、`\b401\b`、`\b502\b` 之前。
     // Replicate 的 `URL responded with status code: 4xx` / `URL not downloadable`
     // 线上全是 LoRA 权重链接（参考图走 R2 公开地址，不会 401）。
     pattern:
-      /LoRA file URL is not accessible|Failed to download Civitai LoRA|LoRA model file could not be loaded|LoRA download failed|Failed to upload LoRA|"loc":\s*\[\s*"body",\s*"loras"|URL responded with status code: 4\d\d|URL not downloadable/i,
+      /LoRA file URL is not accessible|Failed to download Civitai LoRA|Civitai rejected download for LoRA|HTTP 40[13] downloading .*civitai|40[13] Client Error:.*civitai\.com\/api\/download\/models\/|LoRA model file could not be loaded|LoRA download failed|Failed to upload LoRA|"loc":\s*\[\s*"body",\s*"loras"|URL responded with status code: 4\d\d|URL not downloadable/i,
     code: GENERATION_ERROR_CODES.LORA_UNREACHABLE,
   },
   {
@@ -504,6 +534,8 @@ const BACKEND_ERROR_CODE_MAP: Record<string, GenerationErrorCode> = {
     GENERATION_ERROR_CODES.RUNNER_MONTHLY_LIMIT_EXCEEDED,
   RUNNER_LORA_UNAVAILABLE: GENERATION_ERROR_CODES.RUNNER_LORA_UNAVAILABLE,
   LORA_DOWNLOAD_DISABLED: GENERATION_ERROR_CODES.LORA_DOWNLOAD_DISABLED,
+  LORA_EARLY_ACCESS: GENERATION_ERROR_CODES.LORA_EARLY_ACCESS,
+  CIVITAI_TOKEN_INVALID: GENERATION_ERROR_CODES.CIVITAI_TOKEN_INVALID,
   // Provider 原样的错误码（worker 把火山 / BytePlus 的 `error.code` 直接存进
   // errorCode）—— 原话里不一定带着这个词，只看 message 会漏。
   SetLimitExceeded: GENERATION_ERROR_CODES.PROVIDER_ACCOUNT_LIMIT_REACHED,
@@ -552,6 +584,8 @@ const RETRY_FUTILE_ERROR_CODES: ReadonlySet<GenerationErrorCode> = new Set([
   GENERATION_ERROR_CODES.PROVIDER_ACCOUNT_LIMIT_REACHED,
   GENERATION_ERROR_CODES.PROVIDER_MODEL_NOT_ACTIVATED,
   GENERATION_ERROR_CODES.LORA_DOWNLOAD_DISABLED,
+  GENERATION_ERROR_CODES.LORA_EARLY_ACCESS,
+  GENERATION_ERROR_CODES.CIVITAI_TOKEN_INVALID,
   GENERATION_ERROR_CODES.RUNNER_MONTHLY_LIMIT_EXCEEDED,
   GENERATION_ERROR_CODES.EXECUTION_REQUEST_REJECTED,
 ])
@@ -653,6 +687,12 @@ export function getGenerationErrorI18nKeyForCode(
   }
   if (errorCode === GENERATION_ERROR_CODES.LORA_DOWNLOAD_DISABLED) {
     return 'errors.provider.loraDownloadDisabled'
+  }
+  if (errorCode === GENERATION_ERROR_CODES.LORA_EARLY_ACCESS) {
+    return 'errors.provider.loraEarlyAccess'
+  }
+  if (errorCode === GENERATION_ERROR_CODES.CIVITAI_TOKEN_INVALID) {
+    return 'errors.provider.civitaiTokenInvalid'
   }
   if (errorCode === GENERATION_ERROR_CODES.RUNNER_MONTHLY_LIMIT_EXCEEDED) {
     return 'errors.provider.runnerMonthlyLimitExceeded'

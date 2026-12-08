@@ -857,6 +857,42 @@ export class R2SourceChecksumMismatchError extends Error {
   }
 }
 
+const R2_SOURCE_ERROR_BODY_MAX_CHARS = 512
+
+/** 远端 HTTP 拉取返回非 2xx；保留状态码与一小段响应体，供上游区分 Early Access / 403 / 401。 */
+export class R2SourceHttpError extends Error {
+  constructor(
+    readonly status: number,
+    readonly sourceUrl: string,
+    readonly responseBody = '',
+  ) {
+    super(
+      responseBody
+        ? `Failed to fetch file for upload (${status}): ${sourceUrl} — ${responseBody}`
+        : `Failed to fetch file for upload (${status}): ${sourceUrl}`,
+    )
+    this.name = 'R2SourceHttpError'
+  }
+}
+
+async function readShortErrorBody(response: Response): Promise<string> {
+  if (!response.body) return ''
+  try {
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let text = ''
+    while (text.length < R2_SOURCE_ERROR_BODY_MAX_CHARS) {
+      const { value, done } = await reader.read()
+      if (done) break
+      text += decoder.decode(value, { stream: true })
+    }
+    await reader.cancel().catch(() => undefined)
+    return text.trim().slice(0, R2_SOURCE_ERROR_BODY_MAX_CHARS)
+  } catch {
+    return ''
+  }
+}
+
 /** 分片大小 × 并发 ≈ 这一路占的内存上限（还有一份拼片时的拷贝）。 */
 const VERIFIED_UPLOAD_PART_BYTES = 8 * 1024 * 1024
 const VERIFIED_UPLOAD_QUEUE_SIZE = 4
@@ -898,9 +934,8 @@ export async function uploadVerifiedHttpToR2(params: {
         signal: deadline,
       })
       if (!response.ok || !response.body) {
-        throw new Error(
-          `Failed to fetch file for upload (${response.status}): ${params.sourceUrl}`,
-        )
+        const detail = await readShortErrorBody(response)
+        throw new R2SourceHttpError(response.status, params.sourceUrl, detail)
       }
 
       if (maxBytes !== undefined) {

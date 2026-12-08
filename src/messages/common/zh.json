@@ -371,7 +371,9 @@
       "loraIncompatibleHosted": "这个 LoRA 的层格式托管模型不支持。如果有 ANTEI Runner 模型（忠实复刻）可用，试试切换过去。",
       "runnerMonthlyLimitExceeded": "ANTEI Runner 本月生成额度已用完。请下月再试，或改用托管模型。",
       "runnerLoraUnavailable": "当前生成服务还不能使用这个 LoRA。请更换 LoRA，或选择支持它的模型。",
-      "loraDownloadDisabled": "这把 LoRA 的作者在 Civitai 关掉了下载，任何后端都取不到它的权重。请换一把 LoRA。"
+      "loraDownloadDisabled": "这把 LoRA 的作者在 Civitai 关掉了下载，任何后端都取不到它的权重。请换一把 LoRA。",
+      "loraEarlyAccess": "这把 LoRA 在 Civitai 上处于抢先体验期（Early Access），需要用 Buzz 解锁并配合个人 Civitai Token 下载，或等抢先期结束 / 换一把 LoRA。",
+      "civitaiTokenInvalid": "下载这把 Civitai LoRA 时鉴权失败：你的 Civitai Token 可能无效或已过期，请到设置中更新 Civitai Token 后再试，或换一把公开 LoRA。"
     },
     "generation": {
       "provider_timeout": "服务商那边处理超时了（它自己没在时限内回完），不是 Key 或设置的问题。请稍后重试，或换一个模型。",
@@ -410,6 +412,8 @@
       "runner_monthly_limit_exceeded": "本月 Runner 的出图额度已经用完。可以先改用托管模型，或等下个月额度重置。",
       "runner_lora_unavailable": "当前生成服务还不能使用这个 LoRA。请更换 LoRA，或选择支持它的模型。",
       "lora_download_disabled": "这把 LoRA 的作者在 Civitai 关掉了下载，它只能在 Civitai 站内出图。这跟 API Key 无关，换任何 token 都取不到权重——请换一把 LoRA。",
+      "lora_early_access": "这把 LoRA 在 Civitai 上处于抢先体验期（Early Access），需要用 Buzz 解锁并配合个人 Civitai Token 下载，或等抢先期结束 / 换一把 LoRA。",
+      "civitai_token_invalid": "下载这把 Civitai LoRA 时鉴权失败：你的 Civitai Token 可能无效或已过期，请到设置中更新 Civitai Token 后再试，或换一把公开 LoRA。",
       "publish_blocked": "公开画廊面向所有年龄，这件作品的提示词含成人内容，不能公开。它仍留在你的素材库里。",
       "publish_blocked_search": "出图时用了 Google 搜索，按条款只能自己看，不能发布。",
       "unknown": "这次生成没有成功，暂时无法确定原因。请稍后重试；如果仍然失败，可将错误详情提供给管理员。",

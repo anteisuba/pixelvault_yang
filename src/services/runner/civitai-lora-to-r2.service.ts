@@ -16,6 +16,7 @@ import {
   getR2ObjectMetadata,
   parseOwnedStorageKey,
   R2SourceChecksumMismatchError,
+  R2SourceHttpError,
   r2ObjectExists,
   uploadVerifiedHttpToR2,
 } from '@/services/storage/r2'
@@ -29,6 +30,8 @@ const RUNNER_LORA_R2_PREFIX = 'runner-loras/'
 const OWNED_LORA_R2_PREFIX = 'lora-weights/'
 const CIVITAI_DOWNLOAD_VERSION_PATTERN =
   /civitai\.com\/api\/download\/models\/(\d+)/
+// Civitai 前面是 Cloudflare，不带 UA 容易被 403（与 workers/runner-modal/app.py 保持一致）。
+const CIVITAI_DOWNLOAD_USER_AGENT = 'pixelvault-runner/1.0'
 
 /**
  * Hard cap for a single LoRA weight served through the Runner path (2 GiB).
@@ -59,6 +62,8 @@ export class RunnerLoraR2Error extends Error {
     readonly code:
       | 'INVALID_LORA_URL'
       | 'AUTH_REQUIRED'
+      | 'EARLY_ACCESS'
+      | 'DOWNLOAD_DISABLED'
       | 'ACCESS_DENIED'
       | 'DOWNLOAD_FAILED'
       | 'TOO_LARGE'
@@ -123,11 +128,67 @@ function isRemoteFileTooLargeError(error: unknown): error is Error {
   )
 }
 
-function isRemoteAuthenticationError(error: unknown): error is Error {
-  return (
-    error instanceof Error &&
-    /file for upload \((?:401|403)\)/.test(error.message)
-  )
+type CivitaiHttpFailure =
+  | { kind: 'early_access'; deadline: string | null; status: number }
+  | { kind: 'download_disabled'; status: number }
+  | { kind: 'unauthorized'; status: 401 }
+  | { kind: 'forbidden'; status: 403 }
+
+function parseEarlyAccessDeadline(body: string): string | null {
+  try {
+    const parsed = JSON.parse(body) as { deadline?: unknown }
+    return typeof parsed.deadline === 'string' && parsed.deadline.trim()
+      ? parsed.deadline.trim()
+      : null
+  } catch {
+    const match = body.match(/"deadline"\s*:\s*"([^"]+)"/)
+    return match?.[1] ?? null
+  }
+}
+
+function classifyCivitaiHttpFailure(error: unknown): CivitaiHttpFailure | null {
+  if (!(error instanceof Error)) return null
+  let status: number | null = null
+  let body = ''
+  if (error instanceof R2SourceHttpError) {
+    status = error.status
+    body = error.responseBody
+  } else {
+    const match = error.message.match(/file for upload \((\d{3})\)/)
+    if (match) {
+      status = Number(match[1])
+      body = error.message
+    }
+  }
+  if (status !== 401 && status !== 403) return null
+
+  if (/early\s*access/i.test(body)) {
+    return {
+      kind: 'early_access',
+      deadline: parseEarlyAccessDeadline(body),
+      status,
+    }
+  }
+  if (/disabled\s+downloads/i.test(body)) {
+    return { kind: 'download_disabled', status }
+  }
+  if (status === 401) {
+    return { kind: 'unauthorized', status: 401 }
+  }
+  return { kind: 'forbidden', status: 403 }
+}
+
+function buildCivitaiDownloadHeaders(
+  token: string | null,
+): Record<string, string> {
+  return token
+    ? {
+        Authorization: `Bearer ${token}`,
+        'User-Agent': CIVITAI_DOWNLOAD_USER_AGENT,
+      }
+    : {
+        'User-Agent': CIVITAI_DOWNLOAD_USER_AGENT,
+      }
 }
 
 function getCivitaiTokenCandidates(
@@ -263,13 +324,17 @@ export async function ensureCivitaiLoraInR2(
   const acceptedSha256s =
     (await fetchCivitaiModelFileSha256s(versionId)) ?? undefined
   let lastAuthenticationError: Error | null = null
+  let sawEarlyAccess = false
+  let earlyAccessDeadline: string | null = null
+  let sawUnauthorized = false
+  let sawForbidden = false
   for (const token of getCivitaiTokenCandidates(preferredToken)) {
     try {
       await uploadVerifiedHttpToR2({
         sourceUrl: loraDownloadUrl,
         key: r2Key,
         mimeType: 'application/octet-stream',
-        fetchHeaders: token ? { Authorization: `Bearer ${token}` } : undefined,
+        fetchHeaders: buildCivitaiDownloadHeaders(token),
         timeoutMs: RUNNER_LORA_DOWNLOAD_TIMEOUT_MS,
         maxBytes: RUNNER_LORA_MAX_BYTES,
         acceptedSha256s,
@@ -284,8 +349,29 @@ export async function ensureCivitaiLoraInR2(
         })
         throw toRunnerLoraChecksumError(`Civitai version ${versionId}`)
       }
-      if (isRemoteAuthenticationError(error)) {
-        lastAuthenticationError = error
+      const httpFailure = classifyCivitaiHttpFailure(error)
+      if (httpFailure) {
+        if (httpFailure.kind === 'download_disabled') {
+          logger.warn('Civitai LoRA downloads disabled by creator', {
+            versionId,
+            status: httpFailure.status,
+          })
+          throw new RunnerLoraR2Error(
+            `The creator disabled downloads for this LoRA on Civitai (#${versionId}).`,
+            'DOWNLOAD_DISABLED',
+          )
+        }
+        lastAuthenticationError = error as Error
+        if (httpFailure.kind === 'early_access') {
+          sawEarlyAccess = true
+          if (!earlyAccessDeadline && httpFailure.deadline) {
+            earlyAccessDeadline = httpFailure.deadline
+          }
+        } else if (httpFailure.kind === 'unauthorized') {
+          sawUnauthorized = true
+        } else {
+          sawForbidden = true
+        }
         continue
       }
       logger.warn('Failed to cache Civitai LoRA to R2', {
@@ -302,13 +388,38 @@ export async function ensureCivitaiLoraInR2(
     }
   }
 
-  logger.warn('Civitai authentication failed while caching LoRA to R2', {
+  if (sawEarlyAccess) {
+    logger.warn('Civitai LoRA is in Early Access', {
+      versionId,
+      deadline: earlyAccessDeadline,
+    })
+    throw new RunnerLoraR2Error(
+      earlyAccessDeadline
+        ? `This LoRA is in Early Access on Civitai until ${earlyAccessDeadline}. Unlock it with Buzz or choose another LoRA.`
+        : 'This LoRA is in Early Access on Civitai. Unlock it with Buzz or choose another LoRA.',
+      'EARLY_ACCESS',
+    )
+  }
+
+  if (sawUnauthorized) {
+    logger.warn('Civitai authentication failed while caching LoRA to R2', {
+      versionId,
+      error: lastAuthenticationError?.message ?? 'Unauthorized',
+    })
+    throw new RunnerLoraR2Error(
+      'Civitai API token is invalid or expired.',
+      'AUTH_REQUIRED',
+    )
+  }
+
+  logger.warn('Civitai rejected LoRA download with 403 Forbidden', {
     versionId,
-    error: lastAuthenticationError?.message ?? 'Unauthorized',
+    sawForbidden,
+    error: lastAuthenticationError?.message ?? 'Forbidden',
   })
   throw new RunnerLoraR2Error(
-    'Civitai API token is invalid or expired.',
-    'AUTH_REQUIRED',
+    `Civitai rejected download for LoRA ${versionId} (403 Forbidden).`,
+    'ACCESS_DENIED',
   )
 }
 

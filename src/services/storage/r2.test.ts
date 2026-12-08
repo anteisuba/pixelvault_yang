@@ -70,6 +70,7 @@ import {
   streamUploadToR2,
   uploadVerifiedHttpToR2,
   R2SourceChecksumMismatchError,
+  R2SourceHttpError,
   deleteFromR2,
   isOwnedStorageUrl,
   uploadFromHttpToR2,
@@ -775,6 +776,34 @@ describe('uploadVerifiedHttpToR2', () => {
         key: 'test/nope.glb',
       }),
     ).rejects.toThrow('Failed to fetch file for upload (403)')
+  })
+
+  it('preserves status and response body excerpt on R2SourceHttpError', async () => {
+    const bodyText =
+      '{"error":"Early Access","deadline":"2026-12-09T09:21:56.490Z","message":"This asset is in Early Access."}'
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 403,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(bodyText))
+          controller.close()
+        },
+      }),
+    })
+
+    await expect(
+      uploadVerifiedHttpToR2({
+        sourceUrl: 'https://civitai.com/api/download/models/3497136',
+        key: 'runner-loras/civitai-3497136.safetensors',
+      }),
+    ).rejects.toMatchObject({
+      name: 'R2SourceHttpError',
+      status: 403,
+      responseBody: bodyText,
+    })
+    expect(R2SourceHttpError).toBeDefined()
   })
 })
 

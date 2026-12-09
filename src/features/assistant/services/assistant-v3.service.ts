@@ -21,6 +21,7 @@ import {
   type AssistantV3Tool,
 } from '@/constants/assistant-v3'
 import { NODE_SCRIPT_SHOT_STATE_IDS } from '@/constants/node-script'
+import { NODE_SLOT_IDS } from '@/constants/node-slots'
 import { AI_ADAPTER_TYPES } from '@/constants/providers'
 import {
   NATIVE_SEARCH_FILTER_LIMITS,
@@ -968,11 +969,57 @@ async function* executeGenerate(
       error: false,
     }
 
+  const requestedIds = new Set(
+    cards
+      .map((card) => context.handles.idOf(card))
+      .filter((id): id is string => Boolean(id)),
+  )
+  // 同一批 generate 里如果某张音频卡已有产出且已经作为参考音频（voice / timbre）连入批里的另一张卡，
+  // 禁止顺手重生成这张参考音频卡（只生成下游目标卡，避免误覆盖或生成失败）。
+  const refAudioInBatch = new Map<string, string>()
+  for (const card of cards) {
+    const id = context.handles.idOf(card)
+    const node = id
+      ? context.nodes.find((candidate) => candidate.id === id)
+      : undefined
+    if (!node) continue
+    for (const input of node.inputs ?? []) {
+      if (
+        input.slot !== NODE_SLOT_IDS.voice &&
+        input.slot !== NODE_SLOT_IDS.timbre
+      )
+        continue
+      if (!requestedIds.has(input.from)) continue
+      const source = context.nodes.find(
+        (candidate) => candidate.id === input.from,
+      )
+      if (source?.kind === NODE_MEDIA_KIND_IDS.audio && source.hasOutput) {
+        refAudioInBatch.set(source.id, context.handles.handleOf(node.id))
+      }
+    }
+  }
+
   const ready: AssistantOperatorGenerationRequest[] = []
   const outputs: string[] = []
   for (const card of cards) {
+    const targetId = context.handles.idOf(card)
+    const downstreamHandle = targetId
+      ? refAudioInBatch.get(targetId)
+      : undefined
+    if (targetId && downstreamHandle) {
+      const outcome = yield* rejectedStep(
+        context,
+        TOOL.canvasGenerate,
+        `${text.generate} ${nameOf(context, card)}`,
+        REJECT.noSuchControl,
+        `${context.handles.handleOf(targetId)} already has audio output and is wired as a reference audio into ${downstreamHandle} — do not regenerate it; generate only ${downstreamHandle}.`,
+        true,
+      )
+      if (outcome.kind === 'result') outputs.push(outcome.output)
+      continue
+    }
     const plan = await planSafely(context, TOOL.canvasGenerate, {
-      target: context.handles.idOf(card),
+      target: targetId,
     })
     if (plan.kind === 'confirmGenerate') {
       // 剧本镜头卡的卡名是整段镜头描述：确认卡上写镜号（S04a）。

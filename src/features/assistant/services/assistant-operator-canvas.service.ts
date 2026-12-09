@@ -31,6 +31,8 @@ import {
 } from '@/constants/node-assistant-ops'
 import type { NodeAssistantOpV4 } from '@/types/node-assistant-ops'
 import { NODE_SCRIPT_PROJECTION_MODE_IDS } from '@/constants/node-script'
+import { NODE_SLOT_IDS } from '@/constants/node-slots'
+import { NODE_MEDIA_KIND_IDS } from '@/constants/node-types'
 import { resolveAdapterType } from '@/constants/models'
 import { ApiRequestError } from '@/lib/errors'
 import { buildCanvasGenerationRequest } from '@/lib/studio-operator-canvas-snapshot'
@@ -939,6 +941,28 @@ export async function planCanvasGenerate(
       REJECT.noModelSelected,
       `The card ${args.target} has no model to run. Text cards never generate; for a media card set its model with canvas_apply set_model first.`,
     )
+  }
+  // 音频卡前置护栏：画布音频生成需要台词文本（自身 prompt 或连入 text 槽的文本卡）；
+  // 没有台词却已有产出的音频卡是创作者上传的现成参考音频，直接连线使用，⛔ 再次生成（会直接因空台词失败）。
+  if (node.kind === NODE_MEDIA_KIND_IDS.audio) {
+    const allNodes = canvas.shots.flatMap((shot) =>
+      shot.expanded ? shot.nodes : [],
+    )
+    const hasTextSource =
+      Boolean(node.text?.trim()) ||
+      (node.inputs ?? []).some((input) => {
+        if (input.slot !== NODE_SLOT_IDS.text) return false
+        const source = allNodes.find((candidate) => candidate.id === input.from)
+        return Boolean(source?.text?.trim())
+      })
+    if (!hasTextSource) {
+      return reject(
+        REJECT.noSuchControl,
+        node.hasOutput
+          ? `The audio card ${node.name} already has audio output and no dialogue text to synthesize — it is a ready reference audio. Connect it directly (port "voice" on a video card or "timbre" on another audio card); do NOT call generate on it.`
+          : `The audio card ${node.name} has no dialogue prompt or connected text card to synthesize, so generating it would fail. Write its dialogue text first; if you meant to use an existing reference audio from the creator, wire that existing audio card instead of creating and generating an empty one.`,
+      )
+    }
   }
   // 助手带着要点写过的卡（图例张数 = 参考图张数）不再算要点，直接出确认卡。
   const legendMatches =

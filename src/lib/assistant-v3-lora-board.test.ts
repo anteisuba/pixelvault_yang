@@ -55,7 +55,6 @@ describe('LoRA 台的板子（v3 S6）', () => {
       snapshot: SNAPSHOT,
       handles,
       attachedNames: [],
-      latestUserText: '交给你调',
     })
     expect(board).toContain('enabled weights add up to 2.2')
     expect(board).toContain('this base model allows at most 2')
@@ -92,7 +91,6 @@ describe('renderAssistantV3LoraBoard · results on the stage', () => {
       },
       handles: buildAssistantV3LoraHandles(SNAPSHOT),
       attachedNames: [],
-      latestUserText: '这张脸再收一点',
     })
     expect(board).toContain(
       'result-1 "提弗洛斯" (selected on the stage: "this one" / "这张" means it), result-2',

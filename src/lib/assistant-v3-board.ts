@@ -240,7 +240,11 @@ export function renderAssistantV3Card(
       : node.availableModels?.length
         ? `models ${node.availableModels.join(', ')}`
         : null,
-    node.hasOutput ? 'has output' : null,
+    node.hasOutput
+      ? node.kind === NODE_MEDIA_KIND_IDS.audio && !node.text?.trim()
+        ? 'has output (ready reference audio — connect directly, do not generate)'
+        : 'has output'
+      : null,
     node.generating ? 'generating' : null,
     node.referenceImageIndex === undefined
       ? null
@@ -308,7 +312,11 @@ export function renderAssistantV3BriefCard(
     node.kind === NODE_MEDIA_KIND_IDS.text
       ? null
       : `model ${node.model ?? 'none'}`,
-    node.hasOutput ? 'has output' : null,
+    node.hasOutput
+      ? node.kind === NODE_MEDIA_KIND_IDS.audio && !node.text?.trim()
+        ? 'has output (ready reference audio)'
+        : 'has output'
+      : null,
     node.generating ? 'generating' : null,
     text ? `${text.length} chars` : null,
     node.lastFailure?.code ? `last failure ${node.lastFailure.code}` : null,

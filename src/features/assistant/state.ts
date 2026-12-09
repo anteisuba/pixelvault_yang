@@ -7,6 +7,7 @@ import type { ModelMessage, ToolResultPart } from 'ai'
 
 import { logger } from '@/lib/logger'
 import type {
+  AssistantV3ClipRef,
   AssistantV3HistorySummary,
   AssistantV3PictureRef,
   AssistantV3Transcript,
@@ -58,6 +59,7 @@ export interface NextTurnState {
   readonly pending?: {
     readonly results: ToolResultPart[]
     readonly looked: AssistantV3PictureRef[]
+    readonly lookedClips?: AssistantV3ClipRef[]
     readonly canvas: readonly PendingCanvasEdit[]
     readonly open?: PendingOpen
     /** 工作台：停在 `bench_sync` 时交给浏览器落表单的那几次 edit（下一跳按真实快照读回）。 */

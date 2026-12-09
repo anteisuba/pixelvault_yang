@@ -18,7 +18,6 @@ function board(capabilities: AssistantOperatorSnapshot['capabilities']) {
   return renderAssistantV3ImageBoard({
     snapshot: { ...SNAPSHOT, capabilities },
     attachedNames: [],
-    latestUserText: '锁住这张的种子',
   })
 }
 
@@ -56,7 +55,6 @@ describe('renderAssistantV3ImageBoard · results on the stage', () => {
         ],
       },
       attachedNames: [],
-      latestUserText: '这张怎么样',
     })
     expect(text).toContain(
       'result-1 "图_1701·malfoy", result-2 "图_1702·malfoy" (selected on the stage',
@@ -95,7 +93,6 @@ describe('renderAssistantV3ImageBoard · NovelAI Precise References', () => {
     const text = renderAssistantV3ImageBoard({
       snapshot,
       attachedNames: [],
-      latestUserText: '加强角色参考',
     })
     expect(text).toContain('Precise references (precise_references;')
     expect(text).toContain('+5 Anlas each')

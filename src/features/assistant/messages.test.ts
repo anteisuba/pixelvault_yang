@@ -331,3 +331,109 @@ describe('清旧工具结果（第 6 步）', () => {
     expect(outputs(clearOldToolResults(once, limits))[0]).toBe(cleared)
   })
 })
+
+describe('视频片子水合（原生视频含声音 / 抽帧 / 未加载 / 超上限）', () => {
+  const bytes = async () => null
+
+  it('Gemini 原生档：look 返回的片子水合成 file part（同时保留画面与音轨）', async () => {
+    const raw = [
+      lookedPicturesMessage(
+        [],
+        [{ url: 'https://cdn.test/luxier.mp4', label: '露希尔丨' }],
+      ),
+    ]
+    const hydrated = await hydratePictures(raw, bytes, 10, 4, {
+      loadClip: async (ref) => ({
+        kind: 'video',
+        ref,
+        clip: { data: Buffer.from([1, 2, 3, 4]), mediaType: 'video/mp4' },
+      }),
+    })
+    expect(hydrated).toEqual([
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'CLIPS FROM YOUR look:' },
+          { type: 'text', text: '[clip: 露希尔丨]' },
+          {
+            type: 'file',
+            data: new Uint8Array([1, 2, 3, 4]),
+            mediaType: 'video/mp4',
+          },
+        ],
+      },
+    ])
+  })
+
+  it('抽帧档：水合成带时间戳的 image parts；超出 maxClips 的旧片子换成一行提示', async () => {
+    const raw = [
+      openingUserMessage(
+        'BOARD',
+        [],
+        [{ url: 'https://cdn.test/old.mp4', label: '旧镜头' }],
+      ),
+      lookedPicturesMessage(
+        [],
+        [{ url: 'https://cdn.test/new.mp4', label: '露希尔丨' }],
+      ),
+    ]
+    const hydrated = await hydratePictures(raw, bytes, 10, 4, {
+      maxClips: 1,
+      loadClip: async (ref) => ({
+        kind: 'frames',
+        ref,
+        durationSeconds: 4,
+        frames: [
+          {
+            index: 0,
+            timestampSeconds: 0.5,
+            picture: {
+              data: Buffer.from([9, 8]),
+              mediaType: 'image/jpeg',
+              width: 320,
+              height: 180,
+            },
+          },
+        ],
+      }),
+    })
+    expect(hydrated[0]!.content).toContainEqual({
+      type: 'text',
+      text: '(an earlier clip — no longer in front of you; look again if you need it)',
+    })
+    expect(hydrated[1]!.content).toEqual([
+      { type: 'text', text: 'CLIPS FROM YOUR look:' },
+      { type: 'text', text: '[clip: 露希尔丨]' },
+      { type: 'text', text: '[clip: 露希尔丨 · 0.5 s]' },
+      {
+        type: 'image',
+        image: new Uint8Array([9, 8]),
+        mediaType: 'image/jpeg',
+      },
+    ])
+  })
+
+  it('片子没加载出来：诚实落成未看未听提示，不编造画面或声音', async () => {
+    const raw = [
+      lookedPicturesMessage(
+        [],
+        [{ url: 'https://cdn.test/missing.mp4', label: '试衣间丨' }],
+      ),
+    ]
+    const hydrated = await hydratePictures(raw, bytes, 10, 4, {
+      loadClip: async (ref) => ({
+        kind: 'none',
+        ref,
+        tooLarge: true,
+        unloadable: false,
+        frames: 'missing',
+        note: 'too large to watch directly',
+      }),
+    })
+    const texts = (hydrated[0]!.content as { type: string; text?: string }[])
+      .filter((part) => part.type === 'text')
+      .map((part) => part.text)
+    expect(texts.at(-1)).toContain('「试衣间丨」 did NOT load')
+    expect(texts.at(-1)).toContain('have not seen or heard it')
+  })
+})

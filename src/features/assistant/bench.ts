@@ -15,6 +15,7 @@ import {
 import {
   ASSISTANT_V3_CARDS_EDIT_OP_IDS,
   ASSISTANT_V3_CARDS_PROFILE_PARTS,
+  ASSISTANT_V3_CLIP_LIMITS,
   ASSISTANT_V3_FACE_IDS,
   ASSISTANT_V3_IMAGE_EDIT_OP_IDS,
   ASSISTANT_V3_LORA_EDIT_OP_IDS,
@@ -49,6 +50,7 @@ import type {
   AssistantOperatorSnapshot,
 } from '@/types/assistant-operator'
 import type {
+  AssistantV3ClipRef,
   AssistantV3PictureRef,
   AssistantV3Transcript,
 } from '@/types/assistant-v3'
@@ -250,6 +252,8 @@ export interface BenchResult {
   readonly error: boolean
   /** look 摆到模型眼前的图（地址 + 称呼）；字节由循环现下。 */
   readonly pictures?: readonly AssistantV3PictureRef[]
+  /** look 摆到模型眼前的片子（地址 + 称呼）；Gemini 下本体（含声音），别家用浏览器抽帧。 */
+  readonly clips?: readonly AssistantV3ClipRef[]
   /** 联网找到的图 / 视频（`#n`）—— 循环记进本轮记录，后面的 look / 挂卡按号换回那一张。 */
   readonly finds?: readonly AssistantWebFind[]
   /** 停在问题卡 / 确认卡上：这一轮到此为止。 */
@@ -317,6 +321,28 @@ export function benchContext(input: {
   const { prepared, request } = input
   const adapterType = prepared.route.adapterType
   const seesImages = assistantAdapterSupportsImage(adapterType, input.modelId)
+  // 附在消息里的音频（📎 或 `@` 素材库）登记进本轮音频准入名单，视频台 `add_audio` 才能按名字挂载。
+  const attachedAudios = (request.mediaAttachments ?? []).filter(
+    (item) => item.kind === 'audio',
+  )
+  for (const [index, audio] of attachedAudios.entries()) {
+    const mention = (request.mentions ?? []).find(
+      (item) =>
+        item.kind === 'audio' &&
+        item.label.trim().toLowerCase() === audio.label.trim().toLowerCase(),
+    )
+    const assetId =
+      mention?.generationId ?? mention?.id ?? `attached-audio-${index + 1}`
+    if (!prepared.run.searchIndex.has(assetId)) {
+      prepared.run.searchIndex.set(assetId, {
+        assetId,
+        displayName: audio.label,
+        prompt: audio.label,
+        url: audio.url,
+        kind: 'audio',
+      })
+    }
+  }
   // 画布：每一跳按这一跳的快照现读（浏览器落完带回来的新画面，新卡这时才有 id）。
   const nodes =
     input.face === ASSISTANT_V3_FACE_IDS.canvas && request.snapshot.canvas
@@ -482,8 +508,6 @@ function renderBenchBody(
       attachedNames.length
         ? `Pictures attached to this message (attached below; use these names with look): ${attachedNames.map((name) => `"${name}"`).join(', ')}`
         : null,
-      '',
-      `CREATOR SAID: ${latestUserText}`,
     ]
       .filter((line): line is string => line !== null)
       .join('\n')
@@ -494,8 +518,6 @@ function renderBenchBody(
       attachedNames.length
         ? `Pictures attached to this message (attached below; use these names with look): ${attachedNames.map((name) => `"${name}"`).join(', ')}`
         : null,
-      '',
-      `CREATOR SAID: ${latestUserText}`,
     ]
       .filter((line): line is string => line !== null)
       .join('\n')
@@ -503,7 +525,6 @@ function renderBenchBody(
     return `${HOME_DRAFT_BOARD}\n\n${renderAssistantV3ImageBoard({
       snapshot: currentSnapshot(context),
       attachedNames,
-      latestUserText,
     })
       .replace(
         /^IMAGE WORKBENCH — this is the form\.[^\n]*/,
@@ -527,19 +548,19 @@ function renderBenchBody(
           snapshot,
           handles: context.handles,
           attachedNames,
-          latestUserText,
         })
       : context.face === ASSISTANT_V3_FACE_IDS.cards
         ? renderAssistantV3CardsBoard({
             snapshot,
             handles: context.handles,
             attachedNames,
-            latestUserText,
           })
         : renderAssistantV3ImageBoard({
             snapshot,
             attachedNames,
-            latestUserText,
+            attachedAudioNames: (context.request.mediaAttachments ?? [])
+              .filter((item) => item.kind === 'audio')
+              .map((item) => item.label),
           })
   return text
     .replace(
@@ -577,6 +598,7 @@ function outcomeOf(outcome: V3Outcome): BenchResult {
     output: outcome.output,
     error: outcome.error,
     ...(outcome.images?.length ? { pictures: outcome.images } : {}),
+    ...(outcome.clips?.length ? { clips: outcome.clips } : {}),
     ...(outcome.finds?.length ? { finds: outcome.finds } : {}),
   }
 }
@@ -880,11 +902,20 @@ function characterHandleOf(context: V3Context, name: string): string {
 /** 附在这条消息上的声音按名字认（旧执行器要素材 id）。 */
 function attachedIdOf(context: V3Context, name: string): string {
   const key = name.trim().toLowerCase()
-  return (
-    (context.request.mentionedAssets ?? []).find(
-      (asset) => asset.label?.trim().toLowerCase() === key,
-    )?.id ?? name
+  const mentioned = (context.request.mentionedAssets ?? []).find(
+    (asset) => asset.label?.trim().toLowerCase() === key,
   )
+  if (mentioned) return mentioned.id
+  for (const [assetId, asset] of context.prepared.run.searchIndex.entries()) {
+    if (asset.kind !== 'audio') continue
+    if (
+      assetId.toLowerCase() === key ||
+      asset.displayName?.trim().toLowerCase() === key ||
+      asset.url.toLowerCase() === key
+    )
+      return assetId
+  }
+  return name
 }
 
 /** 一条改动里的编号与名字换成执行器认的那一种（图 → generationId、角色 → 句柄、附件 → id）。 */
@@ -1467,6 +1498,7 @@ export async function* runLook(
   if (names.length === 0) return { output: bench, error: false }
   const parts: string[] = []
   const pictures: AssistantV3PictureRef[] = []
+  const clips: AssistantV3ClipRef[] = []
   /** 认图要认的：眼前摆上来的之外，还有已在眼前的附图（不再附第二遍，但要认）。 */
   const toTag: AssistantV3PictureRef[] = []
   const benchNames: string[] = []
@@ -1568,6 +1600,7 @@ export async function* runLook(
         ),
       )
       pictures.push(...(seen.pictures ?? []))
+      clips.push(...(seen.clips ?? []))
       parts.push(seen.output)
     }
   } else if (benchNames.length > 0) {
@@ -1585,6 +1618,7 @@ export async function* runLook(
     )
     if (looked.error) failed += 1
     pictures.push(...(looked.pictures ?? []))
+    clips.push(...(looked.clips ?? []))
     parts.unshift(looked.output)
   }
   if (input.tagger)
@@ -1596,6 +1630,9 @@ export async function* runLook(
     error: failed === names.length,
     ...(pictures.length
       ? { pictures: pictures.slice(0, ASSISTANT_NEXT_LIMITS.maxLookPictures) }
+      : {}),
+    ...(clips.length
+      ? { clips: clips.slice(0, ASSISTANT_V3_CLIP_LIMITS.maxClips) }
       : {}),
   }
 }

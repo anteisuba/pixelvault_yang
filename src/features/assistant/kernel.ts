@@ -34,6 +34,7 @@ import {
   ASSISTANT_TURN_RECORD_OUTCOME_IDS as TURN_OUTCOME,
 } from '@/constants/assistant-turn-record'
 import {
+  ASSISTANT_V3_CLIP_LIMITS,
   ASSISTANT_V3_FACE_IDS,
   ASSISTANT_V3_LIMITS,
   ASSISTANT_V3_TOOL_IDS,
@@ -69,6 +70,7 @@ import type {
 } from '@/types/assistant-operator'
 import type { AssistantTurnRecordOutcome } from '@/types/assistant-turn-record'
 import type {
+  AssistantV3ClipRef,
   AssistantV3PictureRef,
   AssistantV3Transcript,
 } from '@/types/assistant-v3'
@@ -152,6 +154,7 @@ import {
 } from '@/features/assistant/services/assistant-operator-prompt.service'
 import { isFatalOperatorToolError } from '@/features/assistant/services/assistant-operator-run.service'
 import { loadPicture } from '@/features/assistant/services/assistant-v3-look.service'
+import { viewClips } from '@/features/assistant/services/assistant-v3-watch.service'
 import { refused } from '@/features/assistant/services/assistant-v3-bench.service'
 import {
   priorFindsText,
@@ -832,6 +835,12 @@ async function* runNextTurn(
     isHome && !initialRequest.chatCharacterId
       ? await homeChatCharacter(clerkId)
       : null
+  const audioMediaAttachments = (initialRequest.mediaAttachments ?? []).filter(
+    (item) => item.kind === 'audio',
+  )
+  const benchAcceptsAudioRef =
+    initialRequest.domain === ASSISTANT_PROTOCOL_DOMAIN_IDS.video ||
+    initialRequest.domain === ASSISTANT_PROTOCOL_DOMAIN_IDS.canvas
   const request: AssistantOperatorRequest = {
     ...initialRequest,
     ...(homeChatCharacterId ? { chatCharacterId: homeChatCharacterId } : {}),
@@ -839,7 +848,9 @@ async function* runNextTurn(
     ...(initialRequest.mediaAttachments
       ? {
           mediaAttachments: initialRequest.mediaAttachments.filter(
-            (item) => item.kind !== 'video',
+            (item) =>
+              item.kind !== 'video' &&
+              !(benchAcceptsAudioRef && item.kind === 'audio'),
           ),
         }
       : {}),
@@ -850,6 +861,10 @@ async function* runNextTurn(
     playSettingsCharacter: !isHome,
     ...(routeModel ? { routeModel } : {}),
   })
+  // 视频台 / 画布附上的音频用于挂参考音（add_audio 等），跳过 Gemini 媒体理解闸后还原回请求供板子与执行器认领。
+  if (benchAcceptsAudioRef && audioMediaAttachments.length > 0) {
+    request.mediaAttachments = audioMediaAttachments
+  }
   const { user, persona, rules, route, run, modelId } = prepared
   /** 她是哪位角色（有没有台都一样）：卡、世界书、表情包、每轮末尾那句提醒、她那份记忆都跟着。 */
   const character = playedCharacterOf(persona)
@@ -1269,6 +1284,16 @@ async function* runNextTurn(
     ]
       .map((part) => part.trim())
       .filter(Boolean)
+    const pointedClips: AssistantV3ClipRef[] = context.seesImages
+      ? (request.videoClips ?? [])
+          .filter((clip) => !clip.mounted)
+          .slice(0, ASSISTANT_V3_CLIP_LIMITS.maxClips)
+          .map((clip) => ({
+            url: clip.sourceUrl,
+            label: clip.label,
+            ...(clip.nodeId ? { nodeId: clip.nodeId } : {}),
+          }))
+      : []
     messages = [
       openingUserMessage(
         [
@@ -1276,6 +1301,9 @@ async function* runNextTurn(
           bench,
           priorFindsText(priorFinds),
           called,
+          // ⭐ 创作者这一句由内核统一贴在这里（与上面的 splitAssistantV3History 成对）：
+          // ⛔ 散落到各台板子渲染器里，之前首页（#502）与画布都因此把用户刚发的话整句弄丢。
+          `CREATOR SAID: ${latestUserText}`,
           voice,
           reminder,
           wantsAskOnlyTurn(latestUserText)
@@ -1290,12 +1318,14 @@ async function* runNextTurn(
           .filter(Boolean)
           .join('\n\n'),
         pictures,
+        pointedClips,
       ),
     ]
     transcript.push({
       type: ASSISTANT_V3_TRANSCRIPT_ENTRY_IDS.board,
       text: bench.slice(0, ASSISTANT_V3_LIMITS.maxBoardChars),
       images: pictures.slice(0, ASSISTANT_V3_LIMITS.maxLookCards * 2),
+      ...(pointedClips.length ? { clips: pointedClips } : {}),
       ...(priorFinds.length ? { finds: priorFinds } : {}),
       turn: { id: turnId, hop },
     })
@@ -1395,8 +1425,14 @@ async function* runNextTurn(
         role: 'tool',
         content: [...saved.pending.results, ...landed, ...readBack, ...opened],
       },
-      ...(saved.pending.looked.length && context.seesImages
-        ? [lookedPicturesMessage(saved.pending.looked)]
+      ...((saved.pending.looked.length || saved.pending.lookedClips?.length) &&
+      context.seesImages
+        ? [
+            lookedPicturesMessage(
+              saved.pending.looked,
+              saved.pending.lookedClips ?? [],
+            ),
+          ]
         : []),
     ])
   }
@@ -1433,6 +1469,28 @@ async function* runNextTurn(
     const bytes = { data: picture.data, mediaType: picture.mediaType }
     // 有的厂商只收部分格式（Grok：jpg / png）：交出去之前由那条接法换格式（11-18）。
     return model.preparePicture ? model.preparePicture(bytes) : bytes
+  }
+  const loadClipForModel = async (ref: AssistantV3ClipRef) => {
+    const [view] = await viewClips(context, [ref])
+    if (!view || view.kind !== 'frames' || !model.preparePicture) return view!
+    const prepare = model.preparePicture
+    const frames = await Promise.all(
+      view.frames.map(async (frame) => {
+        const prepared = await prepare({
+          data: frame.picture.data,
+          mediaType: frame.picture.mediaType,
+        })
+        return {
+          ...frame,
+          picture: {
+            ...frame.picture,
+            data: Buffer.from(prepared.data),
+            mediaType: prepared.mediaType,
+          },
+        }
+      }),
+    )
+    return { ...view, frames }
   }
   const text = TITLE_TEXT[language]
   const keepState = (pending?: NextTurnState['pending']) =>
@@ -1578,6 +1636,9 @@ async function* runNextTurn(
       const hydrated = await hydratePictures(
         pairProviderToolParts(messages),
         loadBytes,
+        undefined,
+        undefined,
+        { loadClip: loadClipForModel },
       )
       const { result, trace } = withAiFetchTrace(() =>
         streamText({
@@ -1937,6 +1998,7 @@ async function* runNextTurn(
 
     const results: ToolResultPart[] = []
     const looked: AssistantV3PictureRef[] = []
+    const lookedClips: AssistantV3ClipRef[] = []
     let stopped = false
     let editFailed = false
     /** 画布：这一步里交给浏览器落的那几次 edit（合成一批，落完再接着跑）。 */
@@ -1999,6 +2061,11 @@ async function* runNextTurn(
               ),
             }
           : {}),
+        ...(result.clips?.length
+          ? {
+              clips: result.clips.slice(0, ASSISTANT_V3_CLIP_LIMITS.maxClips),
+            }
+          : {}),
         ...(result.finds?.length ? { finds: [...result.finds] } : {}),
       })
       // 画布出图前的核对按本轮记录认「已经报过」；联网找到的 `#n` 也按它换回那一张
@@ -2059,6 +2126,7 @@ async function* runNextTurn(
         failedCalls.set(keyOf(call), { output: result.output, okCount })
       else okCount += 1
       if (result.pictures?.length) looked.push(...result.pictures)
+      if (result.clips?.length) lookedClips.push(...result.clips)
       if (result.stop) stopped = true
       if (result.error && call.toolName === ASSISTANT_NEXT_TOOL_IDS.edit)
         editFailed = true
@@ -2118,7 +2186,13 @@ async function* runNextTurn(
       // 交给浏览器落：存好这一步（结果待补），交接力条，停在 bench_sync；下一跳按真实快照读回。
       const kept =
         !stopped && !opening
-          ? await keepState({ results, looked, canvas: [], bench: pending })
+          ? await keepState({
+              results,
+              looked,
+              ...(lookedClips.length ? { lookedClips } : {}),
+              canvas: [],
+              bench: pending,
+            })
           : false
       if (kept) {
         yield {
@@ -2202,7 +2276,12 @@ async function* runNextTurn(
             input: edit.batch.input,
             ...(edit.batch.createsCards ? { knownIds } : {}),
           }))
-          const kept = await keepState({ results, looked, canvas: pending })
+          const kept = await keepState({
+            results,
+            looked,
+            ...(lookedClips.length ? { lookedClips } : {}),
+            canvas: pending,
+          })
           if (kept) {
             yield {
               type: ASSISTANT_OPERATOR_EVENTS.transcript,
@@ -2256,6 +2335,7 @@ async function* runNextTurn(
         const kept = await keepState({
           results,
           looked,
+          ...(lookedClips.length ? { lookedClips } : {}),
           canvas: [],
           open: {
             toolCallId: opening.call.toolCallId,
@@ -2283,8 +2363,8 @@ async function* runNextTurn(
     messages = clearOldToolResults([
       ...messages,
       { role: 'tool', content: results },
-      ...(looked.length && context.seesImages
-        ? [lookedPicturesMessage(looked)]
+      ...((looked.length || lookedClips.length) && context.seesImages
+        ? [lookedPicturesMessage(looked, lookedClips)]
         : []),
     ])
 

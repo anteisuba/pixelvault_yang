@@ -153,7 +153,6 @@ export function renderAssistantV3LoraBoard(input: {
   handles: AssistantV3Handles
   /** 这条消息带的图（结果、截图）的名字 —— `look` 按名字找。 */
   attachedNames: readonly string[]
-  latestUserText: string
 }): string {
   const { snapshot, handles } = input
   const loras = snapshot.loras
@@ -217,8 +216,6 @@ export function renderAssistantV3LoraBoard(input: {
           `Pictures attached to this message (attached below; use these names with look): ${input.attachedNames.map((name) => `"${name}"`).join(', ')}`,
         ]
       : []),
-    '',
-    `CREATOR SAID: ${input.latestUserText}`,
   ].join('\n')
 }
 

@@ -93,7 +93,7 @@ flowchart LR
 
 ### 文档编辑边界
 
-旧画布源码与 Markdown 镜像（`docs/design/roadmap-canvas/`）已于 2026-10-29 删除，需要时从 git 历史取；进度以 [roadmap.md](../roadmap.md) 为准。
+旧画布源码与 Markdown 镜像（`docs/design/roadmap-canvas/`）已于 2026-10-29 删除，需要时从 git 历史取；进度以[施工单 artifact](https://claude.ai/artifact/26GyGzhHfYtBR4S8NVZBU7)为准。
 
 ## 3 · 原始需求与历史对照（保留 owner 原话及参考图）
 

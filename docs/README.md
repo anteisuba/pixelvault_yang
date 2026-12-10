@@ -10,7 +10,6 @@ docs/
 ├── WORKFLOW.md      任务怎么做：自主执行 + 按风险澄清与验证 + 任务类型×业务域路由矩阵
 ├── brand-dna.md     薄品牌脊柱 + 设计权力分层 + 域级确认流程 + 工程气质
 ├── forbidden.md     禁忌清单：AVOID/PREFER 成对，分域（UI/代码/架构/DB/CI/测试）
-├── roadmap.md       旧施工单快照（2026-10-29 起不再维护；现行施工单见 artifact 链接，顶部有说明）
 ├── status.md        唯一活跃状态（覆盖更新，不追加历史）
 ├── design/          待做模块的设计稿（worker / prompt-save / libraries / tag-studio-nai）；research/ 是一手调研稿
 ├── checklists/      P0/P1/P2 质检：ui · backend · database · release
@@ -30,7 +29,7 @@ UI 设计文档按职责读取：`brand-dna.md` 管全局不变量与设计权�
 
 `references/pages/` 里两处**一个主题只有一份现行基准**，别读错那一份：
 
-- 助手 → `assistant-shell.md`（**现行施工基准**，2026-09-06 方向 C；旧方向 A 的决策逐条状态在它 §16「历史决策表」）
+- 助手 → `assistant-shell-v2.md`（**现行施工基准**，2026-09-10 起）；`assistant-shell.md` 只作现状记录与钱闸 / 检索链参考（旧方向 A 的决策状态在它 §16「历史决策表」）
 - 助手的 op → `assistant-op-table.md`（进度表 21 的 spec：三个宿主「改」与「请求生成」的 op · inverse · 费用档 · 落点，外加回执 / 撤销契约与差距清单。⛔ 它不重抄协议，五动词与卡片仍以 `assistant-shell-v2.md` 为准）
 - 画布 → `node-canvas-v2.md`（**唯一基准**：§1 通用语言 · §2–§5 四类节点的呈现与提示词栏 · §6 剪辑台 · §7 画布外壳与新建词表 · §8 随之而来的数据改动 · §9 分类法/具名槽/连线矩阵 · §10 命名与快照 · §11 动作出口与撤销 · §12 剧本投影 · §13 助手 op 与提案卡 · §14 存储与升级 · §15 皮肤收尾）。⚠ 同目录的 `node-canvas.md` 与 `canvas-*.md` 描述的是已删除的 v3 实现，只作旧决策的论据来源，⛔ 不作施工依据。界面重做的施工规格 `node-canvas-v3-spec.md` 与 `canvas-generate-composer.md` 已于 2026-09-10 并回 / 删除，实现历史见 git log。
 

@@ -13,6 +13,15 @@ Personal AI Gallery — multi-model AI 生成（图/视频/音频/3D）+ 永久�
 
 **进度与下一步看施工单 artifact（[链接](https://claude.ai/artifact/26GyGzhHfYtBR4S8NVZBU7)，唯一来源，owner 2026-10-29 定）**；owner 的工作规矩在 AGENTS.md「owner 工作规矩」，待做模块的设计稿在 `docs/design/`。按 [WORKFLOW](docs/WORKFLOW.md) 选择最小 scene/业务域阅读集与验证。问题先从已有上下文和代码回答，缺少实质决策时才问 owner。代码修改前读 `docs/forbidden.md` 的相关节。
 
+## 完成定义（检查命令）
+
+改了 `src/`、`prisma/` 或配置，结束前必须通过：
+
+- 定向（默认）：`npx tsc --noEmit` · 对改动文件跑 `npx eslint <files>` · `npx vitest run --project node --project dom --changed origin/main --passWithNoTests`
+- 全量（共享 / 高风险改动、发布前）：`npm run preflight`（= typecheck + lint + test:run）
+- `int` 项目本机跑不了（PGlite 起手即断），只在 CI 的 Integration Tests job 跑；本机报它失败不算回归
+- Stop hook（`.claude/hooks/stop-check.mjs`）会在结束前自动跑定向检查，不过会挡住结束；同一份改动挡过一次仍修不好时放行并提示 owner。报告里分清「定向通过」和「全量通过」
+
 ## 工程原则
 
 共享原则只维护在 [AGENTS.md](AGENTS.md)：最小端到端切片、现有依赖优先、模块边界、删除过时实现和授权范围。
@@ -28,20 +37,11 @@ Personal AI Gallery — multi-model AI 生成（图/视频/音频/3D）+ 永久�
 7. **Import order** — React/Next → 第三方 → 内部 constants/types → components/hooks → styles
 8. **API key gates** — 缺 API key 时不禁用 UI。**选模型**：点没配 key 的模型先不选中，就地弹 `QuickSetupDialog`，验证通过才选上（owner 2026-10-07：一律就地弹窗，⛔ 跳 `/settings/keys`）；**出图 / 生成键等动作**缺 key 同样走 `QuickSetupDialog`。`/settings/keys` 只留给「配置渠道与 key…」这类主动管理入口
 
-## Key Entry Points
+## 分层（读代码不明显的部分）
 
-| Path                       | Role                                                  |
-| -------------------------- | ----------------------------------------------------- |
-| `src/constants/`           | All config, enums, routes — **check here first**      |
-| `src/types/index.ts`       | Zod schemas + TypeScript types                        |
-| `src/services/`            | Server-only business logic（唯一碰 DB/外部 API 的层） |
-| `src/hooks/`               | Client-side state management                          |
-| `src/components/business/` | Stateful UI (uses hooks, no direct API)               |
-| `src/components/ui/`       | Stateless shadcn primitives                           |
-| `src/app/api/`             | API routes（工厂式）                                  |
-| `src/messages/`            | i18n：`<模块>/{en,ja,zh}.json` 三语并排，同改动三语齐 |
-
-命名：Component=PascalCase · Hook=`use`+camelCase · Service=`<name>.service.ts` · Constant=SCREAMING_SNAKE。Resilience 工具清单（logger/withRetry/breaker/prompt-guard/llm-output-validator）见 `docs/references/backend.md`。
+- `src/services/` 是唯一碰 DB / 外部 API 的层；`src/components/business/` 只经 hooks 取数；新常量、枚举、路由先查 `src/constants/`
+- i18n 在 `src/messages/<模块>/{en,ja,zh}.json`，同一改动三语齐
+- Resilience 工具（logger / withRetry / breaker / prompt-guard / llm-output-validator）见 `docs/references/backend.md`
 
 ## Change Safety — High-Risk Modules
 
@@ -54,8 +54,6 @@ Personal AI Gallery — multi-model AI 生成（图/视频/音频/3D）+ 永久�
 - `src/constants/models.ts`（see `src/constants/CLAUDE.md`）
 - `src/services/storage/r2.ts`
 
-Per-directory CLAUDE.md 存在于：`types/`、`contexts/`、`components/business/studio/`、`features/canvas/components/`、`hooks/`、`constants/`、`services/`、`app/api/`、`prisma/`（以 `find src prisma -name CLAUDE.md` 为准）。
-
 ## Security
 
 - `NEXT_PUBLIC_` 只用于 Clerk public key、CDN domain、App URL
@@ -64,24 +62,19 @@ Per-directory CLAUDE.md 存在于：`types/`、`contexts/`、`components/busines
 
 ## Dev Server
 
-- 端口 3000（`npm run dev`）；**不要 kill 已在跑的 dev server**，3000 被占 = 用户开的，直接复用
-- **owner 已开 dev 时绝不另起实例**（双实例毁 .next）；需要 dev server 日志直接向 owner 要
-- UI 实跑/目检使用当前会话可用且能访问该 URL/登录态的浏览器工具；不可用时报告缺口，不假定另一客户端工具可调用
-- dev 跑着时不并行 build
+dev server 规矩见 AGENTS.md「必要边界」（3000 被占就复用、不另起实例——双实例会毁 `.next`、dev 跑着不并行 build）。UI 实跑 / 目检用当前会话能访问该 URL 和登录态的浏览器工具，不可用时报告缺口。
 
 ## Design / Testing / Ship（指针）
 
 - **UI 任务（现行设计治理）**：**动任何 UI 先读 `docs/references/ui-defaults.md`（字体三槽 / 颜色脊柱 / 动效配方 / 移动端配方 / 8 项完成定义）和 `docs/references/ui-spec.md`（界面规范：骨架 / 颜色层次 / 组件长相，owner 2026-10-24 逐个确认；两者冲突以 ui-spec 为准）**；日常 UI 任务可用 `docs/templates/ui-request.md` 核对移动端与交互，已有上下文足够时不重复填卡。改版级再读 `docs/brand-dna.md`，按 `docs/scenes/ui-page.md`（或 ui-marketing.md）进入对应业务域，并过 `docs/checklists/ui.md`。改版必须先完成域定义 → 三方向 → 关键切片 → owner 确认，之后才实现。全局只统一薄品牌脊柱、行为与品质底线；旧方向、当前页面和共享组件皮肤均不能充当新设计答案。
 - **demo / 原型是例外**：探索阶段的原型**不受**上述任何设计文档约束——`brand-dna.md`、`forbidden.md`、`docs/references/pages/*`、现有 token 体系、现有页面皮肤全部不适用，可以换配色、换字体、换材质、换整个视觉世界。闸门只管**要合入 `src/` 的代码**。理由：沿用现有令牌的原型看不出新东西，约束会抵消探索的价值。同一轮宁可并排给几个视觉世界，也别只给一个安全版本。
 - **测试**：策略与闸门见 `docs/references/testing.md`；按 WORKFLOW 的影响面选择定向或全量检查并准确报告；视觉基线按 OS 分套；测试 key 一次性 dev 实例。
-- **Commit / Push**：规则见 `docs/WORKFLOW.md`——owner 点头才提交；push main 只跑 CI；**上线 = owner 说「上线」后 `git push origin main:release`**，先过 `docs/checklists/release.md`。
+- **Commit / Push / 上线**：见 AGENTS.md「必要边界」与 `docs/WORKFLOW.md`（上线 = 推 `release`，push main 只跑 CI）。
 - **CI/CD 与部署状态查询**：`docs/references/cicd.md`（gh CLI + Vercel MCP 操作手册）。
 
 ## Docs
 
 文档导航 [`docs/README.md`](docs/README.md)；常驻结论全在 `docs/references/`。
-
-仓库没有归档目录，也没有在飞任务包目录（不建 `docs/archive/`、`docs/plans/`）：历史证据从 git 历史取，在飞约束留在对话里，结论直接沉淀进 `references/` 对应文档。
 
 ## Skill Routing
 

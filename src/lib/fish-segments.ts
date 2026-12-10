@@ -89,31 +89,52 @@ function carryAcrossPieces(pieces: string[]): string[] {
   })
 }
 
-/** 按行分段；一行太长就在句末断开（语气提示带到后续段）；段数太多就把相邻的并起来。 */
+/**
+ * 按字数上限合并成尽量少且连贯的段（2026-12-02 方案 A）：
+ * - 短多行回复（合计 ≤ maxChars）打包进**单次** Fish 请求，避免按气泡换行拆成多次冷启动造成声线/情绪断层；
+ * - 真正超过 maxChars 才在换行或句末断开，且跨段全局继承情绪基调与 Drama 成对标签（防失控重试照旧生效）；
+ * - 段数超过 maxSegments 时把最短的相邻两段并起来。
+ */
 export function splitFishSegments(text: string): string[] {
-  const pieces: string[] = []
+  const rawPieces: string[] = []
+  let packed = ''
+  const flushPacked = () => {
+    if (packed) {
+      rawPieces.push(packed)
+      packed = ''
+    }
+  }
   for (const line of text.split(/\n+/)) {
     const trimmed = line.trim()
     if (!trimmed) continue
     if (trimmed.length <= FISH_SEGMENTS.maxChars) {
-      pieces.push(trimmed)
+      if (!packed) {
+        packed = trimmed
+      } else if (packed.length + 1 + trimmed.length <= FISH_SEGMENTS.maxChars) {
+        packed = `${packed}\n${trimmed}`
+      } else {
+        flushPacked()
+        packed = trimmed
+      }
       continue
     }
-    const linePieces: string[] = []
+    flushPacked()
     let current = ''
     for (const sentence of trimmed.split(SENTENCE_END)) {
       if (
         current &&
         current.length + sentence.length > FISH_SEGMENTS.maxChars
       ) {
-        linePieces.push(current.trim())
+        rawPieces.push(current.trim())
         current = ''
       }
       current += sentence
     }
-    if (current.trim()) linePieces.push(current.trim())
-    pieces.push(...carryAcrossPieces(linePieces))
+    if (current.trim()) rawPieces.push(current.trim())
   }
+  flushPacked()
+
+  const pieces = carryAcrossPieces(rawPieces)
   while (pieces.length > FISH_SEGMENTS.maxSegments) {
     // 把最短的相邻两段并起来，直到段数够少。
     let best = 0

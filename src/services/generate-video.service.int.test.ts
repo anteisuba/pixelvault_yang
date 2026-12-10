@@ -12,10 +12,12 @@ vi.mock('@/services/storage/r2', async (importOriginal) =>
 
 import sharp from 'sharp'
 
+import { AI_PROVIDER_ENDPOINTS } from '@/constants/config'
 import { EXECUTION_WORKFLOW_IDS } from '@/constants/execution'
 import { AI_MODELS } from '@/constants/models'
 import { AI_ADAPTER_TYPES } from '@/constants/providers'
 import { WORKFLOW_IDS } from '@/constants/workflows'
+import { encryptApiKey } from '@/lib/crypto'
 import { db } from '@/lib/db'
 import { submitVideoGeneration } from '@/services/generate-video.service'
 import { createTestUser, resetDatabase, seedAssistantKey } from '@/test/int/db'
@@ -206,6 +208,42 @@ describe('submitVideoGeneration · 派发', () => {
     )
     expect(dispatched().providerInput.videoUrls).toBeUndefined()
     expect(dispatched().providerInput.audioUrls).toBeUndefined()
+  })
+
+  it('Sand AI 国内站 key：派给 Worker 的 providerBaseUrl 跟用户 key 的站点走，而不是目录默认海外站', async () => {
+    const sandCnKey = await db.userApiKey.create({
+      data: {
+        userId: me.id,
+        adapterType: AI_ADAPTER_TYPES.SAND_AI,
+        modelId: AI_MODELS.MAGI_2,
+        providerConfig: {
+          label: 'Sand AI',
+          baseUrl: AI_PROVIDER_ENDPOINTS.SAND_AI_CN,
+        },
+        label: 'Sand AI CN',
+        encryptedKey: encryptApiKey('sand-cn-secret-key'),
+        maskedKey: '****',
+        isActive: true,
+      },
+    })
+
+    await submitVideoGeneration(
+      me.clerkId,
+      request({
+        modelId: AI_MODELS.MAGI_2,
+        apiKeyId: sandCnKey.id,
+        duration: 5,
+      }),
+    )
+
+    expect(dispatched()).toMatchObject({
+      providerId: AI_ADAPTER_TYPES.SAND_AI,
+      apiKeyId: sandCnKey.id,
+      providerInput: {
+        externalModelId: 'magi-2',
+        providerBaseUrl: AI_PROVIDER_ENDPOINTS.SAND_AI_CN,
+      },
+    })
   })
 
   it('助手起的名搭队列元数据走（切片 Y）；没人给名字就不带这一格', async () => {

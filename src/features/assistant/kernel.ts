@@ -16,6 +16,7 @@ import {
   resolveAssistantFastModelId,
 } from '@/constants/assistant'
 import {
+  ASSISTANT_AUTO_REVIEW_MARK,
   ASSISTANT_OPERATOR_CANVAS_LIMITS,
   ASSISTANT_OPERATOR_EVENTS,
   ASSISTANT_OPERATOR_INTERNAL_ERROR_CODE,
@@ -51,7 +52,7 @@ import { CHARACTER_REFLECTION } from '@/constants/cards'
 import { CHAT_LEARN_PHRASES } from '@/constants/chat-voice'
 import { logger } from '@/lib/logger'
 import { type AiFetchTrace, withAiFetchTrace } from '@/lib/ai-gateway'
-import { voiceCueRules } from '@/lib/chat-voice'
+import { voiceCallRules } from '@/lib/chat-voice'
 import { openCharacterImages } from '@/lib/assistant-v3-cards-board'
 import { carriedWebFinds } from '@/lib/assistant-web-finds'
 import {
@@ -105,16 +106,22 @@ import {
   renderOutingDigestsRecall,
 } from '@/features/cards/server'
 import { loadChatStickers, resolveStickerTokens } from '@/features/cards/server'
+import { timeContextFor } from '@/lib/memory-until'
 import {
   loadAssistantLastTime,
+  loadConversationLastMessageAt,
   renderAssistantLastTime,
 } from '@/features/assistant/services/assistant-last-time.service'
+import {
+  isHomeDraftActive,
+  runTurnTriage,
+  shouldProjectHomeDraft,
+} from '@/features/assistant/services/assistant-triage.service'
 import {
   bumpCharacterChatCounters,
   distillConversationEpisodeIfNeeded,
   hydrateCrossSessionCharacterMessages,
   learnCreatorPhrases,
-  planChatTurn,
   reflectOnChat,
 } from '@/features/cards/server'
 import { loadAssistantSkills } from '@/features/assistant/services/assistant-skill.service'
@@ -141,6 +148,7 @@ import { requestProjectId } from '@/features/assistant/services/assistant-operat
 import {
   operatorCacheKey,
   resolveResponseLanguage,
+  RESPONSE_LANGUAGE_LABELS,
 } from '@/features/assistant/services/assistant-operator-prompt.service'
 import { isFatalOperatorToolError } from '@/features/assistant/services/assistant-operator-run.service'
 import { loadPicture } from '@/features/assistant/services/assistant-v3-look.service'
@@ -186,9 +194,12 @@ import {
   FINDS_SHOWN,
   findsShownRefusal,
   isAllowedInAskOnlyTurn,
+  NO_BENCH_EDIT_REFUSAL,
+  NO_BENCH_EDIT_TURN_REMINDER,
   NO_GENERATE_REFUSAL,
   NO_GENERATE_TURN_REMINDER,
   wantsAskOnlyTurn,
+  wantsNoBenchEditTurn,
   wantsNoGenerateTurn,
 } from '@/features/assistant/ask-gate'
 import {
@@ -206,6 +217,7 @@ import { resolveNextModel, type NextModel } from '@/features/assistant/models'
 import {
   buildNextSystemPrompt,
   chatReminder,
+  detectMessageLanguage,
   playedCharacterOf,
   turnFactsSection,
   worldNotesSection,
@@ -892,33 +904,71 @@ async function* runNextTurn(
   const promptFace = homeDraft ? ASSISTANT_V3_FACE_IDS.home : face
 
   const token = relayTokenOf(request)
+  const { turns, latest } = splitAssistantV3History(request.messages)
+  /** 当轮明确检测到的回复语种（仅 `language === 'ui'` 时按用户刚发这句覆盖，供 L3 贴脸锚定与前哨同语种输出）。 */
+  const turnReplyLanguage =
+    persona.language === 'ui' ? detectMessageLanguage(latest) : language
+  // 新对话的第一句（第 3 批「人味」）：读一次上次停在哪，她跟你这句有关才提。
+  const firstMessage =
+    !token &&
+    request.incognito !== true &&
+    request.messages.filter((message) => message.role === 'user').length === 1
+  const draftActive = homeDraft && isHomeDraftActive(request.snapshot)
+  const hasAttachments =
+    (request.mentionedAssets?.length ?? 0) > 0 ||
+    (request.mediaAttachments?.length ?? 0) > 0 ||
+    (request.videoClips?.length ?? 0) > 0
+  const lastTimePromise = firstMessage
+    ? loadAssistantLastTime(user.id, request.conversationId, chat?.id ?? null)
+    : Promise.resolve(null)
+  const convLastAtPromise =
+    !token && !firstMessage && request.incognito !== true
+      ? loadConversationLastMessageAt(user.id, request.conversationId)
+      : Promise.resolve(null)
+  const lastMessageAtPromise: Promise<Date | string | null> = firstMessage
+    ? lastTimePromise.then((lt) => lt?.updatedAt ?? null)
+    : convLastAtPromise
+  lastMessageAtPromise.catch(() => undefined)
   /**
-   * 回之前先想一步（10-31 owner「聊天加入这三层」）：你这句让她什么心情、怎么对你、回不回。只在聊天、
-   * 只在新开的一轮想（接力那几跳照第一跳）；没想出来就照常回。
-   * ⭐ 新开的一轮**立刻起**，和下面两批读取并着跑（11-11：它是一次模型调用，原来排在两批读取后面
-   *   串着等）。带接力条的那一跳要先读回轮状态才知道还要不要想，照旧放后面。
+   * 轻认知前哨（System 1，方案 B 切片 4）：
+   * - 具体工作台与自动复核确定性直通 `craft`，零延迟；
+   * - 首页有角色：复用 `planChatTurn`，一次同厂商快档（2.5s 超时降级）产出 `intent + memoryQuery + 情绪潜台词`；
+   * - 首页无角色：轻量前哨判 `intent + memoryQuery`；
+   * - 新开一轮立刻起，和 Wave 1 数据库读取并发跑；Wave 2（语义记忆 / 见闻 / 话题小结）吃前哨重写后的 query 与意图态。
    */
   const promptCharacter = chat ? sanitizePromptCharacter(persona) : null
   const planStartedAt = Date.now()
-  const startPlan = () =>
-    chat && promptCharacter
-      ? planChatTurn({
-          userId: user.id,
-          cardId: chat.id,
-          name: persona.name ?? promptCharacter.name,
-          character: promptCharacter,
-          messages: request.messages,
-          assistant: { route, modelId: fastModelId },
-          cacheKey: operatorCacheKey(run, 'chatMood'),
-          signal,
-          save: request.incognito !== true,
-        }).finally(() => {
-          recording.timing.planMs = Date.now() - planStartedAt
-        })
-      : null
-  const earlyPlan = token ? null : startPlan()
+  const startTriage = () =>
+    runTurnTriage({
+      userId: user.id,
+      isHome,
+      latestUserText: latest,
+      messages: request.messages,
+      character:
+        chat && promptCharacter
+          ? {
+              cardId: chat.id,
+              name: persona.name ?? promptCharacter.name,
+              prompt: promptCharacter,
+            }
+          : null,
+      assistant: { route, modelId: fastModelId },
+      signal,
+      save: request.incognito !== true,
+      cacheKey: operatorCacheKey(run, 'chatMood'),
+      ...(request.timeZone ? { timeZone: request.timeZone } : {}),
+      ...(turnReplyLanguage
+        ? { outputLanguage: RESPONSE_LANGUAGE_LABELS[turnReplyLanguage] }
+        : {}),
+      lastMessageAt: lastMessageAtPromise,
+      hasActiveDraft: draftActive,
+      hasAttachments,
+    }).finally(() => {
+      recording.timing.planMs = Date.now() - planStartedAt
+    })
+  const earlyTriage = token ? null : startTriage()
   // 下面的读取先抛了的话这个 promise 没人等：接住，⛔ 冒成未处理的拒绝（真等它时照样抛）。
-  earlyPlan?.catch(() => undefined)
+  earlyTriage?.catch(() => undefined)
   const historyOwner = {
     userId: user.id,
     clerkId,
@@ -926,16 +976,9 @@ async function* runNextTurn(
     incognito: request.incognito === true,
   }
   /**
-   * 开跑前这几样互不依赖，一起读（10-27 实测串着读多等近 1 秒：开发机到 Neon 每次往返约 220 ms）。
-   * 之前几轮的摘要只有新开的一轮要（接力那几跳照第一跳定下的）；接力条丢了的那一跳下面再补读。
+   * Wave 1：不依赖前哨结果的读取全部并发（并与前哨并行），消除串行等待。
    */
-  // 新对话的第一句（第 3 批「人味」）：读一次上次停在哪，她跟你这句有关才提。
-  const firstMessage =
-    !token &&
-    request.incognito !== true &&
-    request.messages.filter((message) => message.role === 'user').length === 1
-  const { turns, latest } = splitAssistantV3History(request.messages)
-  const [saved, skills, aliases, memories, summaries, lastTime] =
+  const [saved, skills, aliases, summaries, lastTime, stickers, lastMessageAt] =
     await Promise.all([
       token ? loadTurnState(user.id, token.id) : null,
       // 这个人眼前的技能（内置 + 改版 / 关掉 + 自己写的，第 7b 步）；读不出来就只有内置的。
@@ -948,23 +991,13 @@ async function* runNextTurn(
       }),
       // 台上的参考图 / 结果各自是哪一张（ref-N / result-N ↔ 图_N），每一跳现读。
       benchAliases(user.id, request.snapshot).catch(() => ''),
-      // 和她聊 = 她那份；有台时角色页开着的那位优先，其次是正在演的她（她记得你们之间的事）。
-      // 方案 B 切片 3：传入当轮原话做高阈值语义召回；纯角色聊天态过滤工作台审美/踩坑记忆。
-      nextMemories(
-        user.id,
-        clerkId,
-        request,
-        chat?.id ?? request.snapshot.cards?.open?.id ?? character?.id ?? null,
-        { query: latest, craft: !chat },
-      ),
       token ? null : loadAssistantV3HistorySummaries(historyOwner),
-      firstMessage
-        ? loadAssistantLastTime(
-            user.id,
-            request.conversationId,
-            chat?.id ?? null,
-          )
+      lastTimePromise,
+      // 4d：她手上能发的表情包（用着角色就带，有没有台都一样；一次库读，与前哨并着跑）。
+      character && request.incognito !== true
+        ? loadChatStickers(user.id, character.id).catch(() => null)
         : null,
+      lastMessageAtPromise,
     ])
   if (token && !saved)
     logger.warn('assistant next relay state missing, starting the turn again', {
@@ -985,29 +1018,70 @@ async function* runNextTurn(
   })
 
   const latestUserText = saved?.latestUserText ?? latest
-  // 三样互不依赖，一起读（11-10：原来串行三次往返）。
-  const [findings, digests, stickers] = await Promise.all([
-    // 和她聊天（4c）：拿你这句话想起她最近逛到的、对得上的几条见闻；隐身不读。
-    chat && !saved && request.incognito !== true
-      ? recallFindings({
-          userId: user.id,
-          cardId: chat.id,
-          text: latestUserText,
-        })
-      : [],
-    // 出门话题的小结（带出处，方案 B 切片 3）：按当轮发言语义召回，未命中才回落最近 1 份；隐身不读。
-    chat && !saved && request.incognito !== true
-      ? recallOutingDigests({
-          userId: user.id,
-          cardId: chat.id,
-          text: latestUserText,
-        })
-      : [],
-    // 4d：她手上能发的表情包（用着角色就带，有没有台都一样；一次库读，与上面并着跑）。
-    character && request.incognito !== true
-      ? loadChatStickers(user.id, character.id).catch(() => null)
-      : null,
-  ])
+  // 前哨收口（上面已经和 Wave 1 并行跑了）；接力条丢了的那一跳在这里补跑。
+  const triage = earlyTriage
+    ? await earlyTriage
+    : saved
+      ? null
+      : await startTriage()
+  const mood = triage?.mood ?? null
+  // 她决定不回（owner 10-31：界面上什么都不显示，你再发一句她连着前面一起看；纯 chat 态且真不高兴才作数）。
+  if (mood?.plan.reply === 'none') {
+    recording.ending = TURN_OUTCOME.quiet
+    yield { type: ASSISTANT_OPERATOR_EVENTS.done }
+    return
+  }
+  const turnIntent =
+    triage?.intent ?? (isHome ? (draftActive ? 'mixed' : 'chat') : 'craft')
+  const isAutoReview = latestUserText
+    .trim()
+    .startsWith(ASSISTANT_AUTO_REVIEW_MARK)
+  const projectDraft =
+    !homeDraft ||
+    shouldProjectHomeDraft({
+      intent: turnIntent,
+      draftActive,
+      isAutoReview,
+      fallbackWithAttachments: triage?.source === 'fallback' && hasAttachments,
+    })
+  const hideHomeDraft = homeDraft && !projectDraft
+  const craftMemories = !isHome || projectDraft
+  const recallQuery = triage?.memoryQuery || latestUserText
+  const includeChatRecalls =
+    Boolean(chat) &&
+    !saved &&
+    request.incognito !== true &&
+    turnIntent !== 'craft'
+
+  /**
+   * Wave 2（方案 B 切片 3 + 4）：吃到前哨的 `memoryQuery` 指代重写与 `intent` 后并发召回记忆 / 见闻 / 话题小结；
+   * 接力跳（`saved` 存在）直接复用首跳冻住的开场消息，不再重复查库与向量索引。
+   */
+  const [memories, findings, digests] = saved
+    ? [[], [], []]
+    : await Promise.all([
+        nextMemories(
+          user.id,
+          clerkId,
+          request,
+          chat?.id ?? request.snapshot.cards?.open?.id ?? character?.id ?? null,
+          { query: recallQuery, craft: craftMemories },
+        ),
+        includeChatRecalls && chat
+          ? recallFindings({
+              userId: user.id,
+              cardId: chat.id,
+              text: recallQuery,
+            })
+          : [],
+        includeChatRecalls && chat
+          ? recallOutingDigests({
+              userId: user.id,
+              cardId: chat.id,
+              text: recallQuery,
+            })
+          : [],
+      ])
   /**
    * 用着角色：按角色跨会话累计计数推进学说法 / 后台反思（响应发完后在 `after` 里跑，⛔ 拖慢这一轮）；
    * 新会话首句同时在后台懒收口上一段与该角色的对话为跨会话 Episode。
@@ -1037,17 +1111,10 @@ async function* runNextTurn(
       cacheKey: operatorCacheKey(run, 'episode'),
     })
   }
-  // 先想的那一步（上面已经起了）；接力条丢了的那一跳（带条却读不回状态）在这里补想。
-  const mood = earlyPlan ? await earlyPlan : saved ? null : await startPlan()
-  // 她决定不回（owner 10-31：界面上什么都不显示，你再发一句她连着前面一起看）。
-  if (mood?.plan.reply === 'none') {
-    recording.ending = TURN_OUTCOME.quiet
-    yield { type: ASSISTANT_OPERATOR_EVENTS.done }
-    return
-  }
-  // 没台和她聊的「我的想法」= 刚才想的那一步（`chatPlanThoughts` 头注），挂在她这一段回复上。
-  if (mood)
-    for (const line of chatPlanThoughts(mood.plan, language).slice(
+  // 没台和她聊的「我的想法」= 刚才想的那一步（`chatPlanThoughts` 头注），纯 craft/lookup 时不抢原生思考。
+  const chatThoughts = mood ? chatPlanThoughts(mood.plan, language) : []
+  if (chatThoughts.length > 0)
+    for (const line of chatThoughts.slice(
       0,
       ASSISTANT_OPERATOR_THOUGHT_LIMITS.maxLinesPerCall,
     ))
@@ -1130,7 +1197,9 @@ async function* runNextTurn(
       (saved.modelId !== undefined && saved.modelId !== modelId)
     messages = switched ? stripForFallback(saved.messages) : [...saved.messages]
   } else {
-    const bench = renderBench(context, attachedNames, latestUserText, aliases)
+    const bench = renderBench(context, attachedNames, latestUserText, aliases, {
+      hideHomeDraft,
+    })
     const pictures: AssistantV3PictureRef[] = context.seesImages
       ? [
           ...(face === ASSISTANT_V3_FACE_IDS.lora &&
@@ -1155,27 +1224,31 @@ async function* runNextTurn(
         ]
       : []
     /**
-     * 「别出戏」放在这一轮的消息里（⛔ 进系统提示：每轮都变会废掉缓存）；用着角色就带（有台时没有心情那半句）。
-     * 「我的想法」有台时取自原生思考摘要，⛔ 再让模型手写 `<thought>`（11-17）。
+     * 「别出戏」放在这一轮的消息里（⛔ 进系统提示：每轮都变会废掉缓存）；用着角色就带。
+     * 纯 `craft` / `lookup` 态不带情绪潜台词（保持角色口吻但不被「不想理人/只回几个字」干扰干活）。
      */
-    const reminder = character ? chatReminder(persona, mood) : null
-    // 会被念出来（聊天页开着声音）：方括号语气提示的写法，和薄管子同一段（⛔ 进系统提示：开关随时会变）。
-    const voice = request.chatVoice
-      ? `HOW YOUR VOICE SOUNDS\n${voiceCueRules(request.chatVoice.expressive)}\n- These cues are not stage directions: they are allowed, and they are how the voice gets its feeling.${
-          chat
-            ? ''
-            : '\n- While a bench is open a reply of three or more paragraphs is read aloud only at its first and last paragraph: put the cues there.'
-        }`
+    const reminderMood =
+      mood && (mood.plan.intent === 'chat' || mood.plan.intent === 'mixed')
+        ? mood
+        : null
+    const reminder = character
+      ? chatReminder(persona, reminderMood, turnReplyLanguage)
       : null
+    // 会被念出来（聊天页开着声音）：只收口语节奏，⛔ 塞 43 个英文配音标记（情绪统一由 TTS 侧声学导演处理，⛔ 进 L1 缓存）。
+    const voice = request.chatVoice ? voiceCallRules(Boolean(chat)) : null
     // 「/」点名的技能：全文直接进这一轮的消息，不等模型自己去读。
     const called = renderCalledSkills(latestUserText, skills)
     // 上一轮在网上找到的（`#n`）：冻进板子，「交给她」交回来的号才认得出（11-06）。
     const priorFinds = carriedWebFinds(request.priorFinds ?? [])
+    const timeContext = timeContextFor({
+      ...(request.timeZone ? { timeZone: request.timeZone } : {}),
+      lastMessageAt,
+    }).line
     /**
-     * 这一轮才有的几段（11-10 / 11-17 从系统提示挪过来）：今天几号、记得的事、滑出窗口那几轮的摘要
-     * （`turnFactsSection`）、新对话第一句「上次停在哪」、聊天时想起的见闻与话题小结、这几句碰到的世界书条目。
-     * ⛔ 放进系统提示：它们会变，一变就连带后面整段历史的缓存作废；接力那几跳还读不到见闻，连一轮之内的
-     * 缓存都接不上。开场消息存在接力条里（`saved.messages`），一轮之内逐字不变。
+     * 这一轮才有的几段（11-10 / 11-17 从系统提示挪过来 + 方案 B 切片 4 按态投影）：时间与间隔感知、
+     * 记得的事、滑出窗口那几轮的摘要（`turnFactsSection`）、新对话第一句「上次停在哪」、
+     * 聊天时想起的见闻与话题小结、这几句碰到的世界书条目。
+     * ⛔ 放进系统提示：它们会变，一变就连带后面整段历史的缓存作废。开场消息存在接力条里，一轮之内逐字不变。
      */
     const turnContext = [
       turnFactsSection({
@@ -1186,6 +1259,8 @@ async function* runNextTurn(
         historySummary: historyPlan.summary,
         bench: onBench,
         chat: Boolean(chat),
+        includeModelDialect: onBench && !hideHomeDraft,
+        timeContext,
         stickers: stickers?.section ?? '',
       }),
       renderAssistantLastTime(lastTime),
@@ -1203,7 +1278,11 @@ async function* runNextTurn(
           called,
           voice,
           reminder,
-          wantsAskOnlyTurn(latestUserText) ? ASK_ONLY_TURN_REMINDER : null,
+          wantsAskOnlyTurn(latestUserText)
+            ? ASK_ONLY_TURN_REMINDER
+            : wantsNoBenchEditTurn(latestUserText)
+              ? NO_BENCH_EDIT_TURN_REMINDER
+              : null,
           wantsNoGenerateTurn(latestUserText)
             ? NO_GENERATE_TURN_REMINDER
             : null,
@@ -1467,11 +1546,14 @@ async function* runNextTurn(
      * 没台和角色聊的那一轮，想法是回复前想的那一步（上面 `chatPlanThoughts`），⛔ 两份混在一起。没有原生思考的接法这里什么都不出。
      * `thinking` 帧照旧（摘要原文 + 想了几秒，另起一条消息的判断也靠它）。
      */
-    const reasoning = chat
-      ? null
-      : createReasoningLines({
-          maxLineChars: ASSISTANT_OPERATOR_THOUGHT_LIMITS.maxLineChars,
-        })
+    const reasoning =
+      chat && chatThoughts.length > 0
+        ? null
+        : chat && (turnIntent === 'chat' || turnIntent === 'mixed')
+          ? null
+          : createReasoningLines({
+              maxLineChars: ASSISTANT_OPERATOR_THOUGHT_LIMITS.maxLineChars,
+            })
     let thoughtLines = 0
     const thoughtsOut = function* (
       lines: readonly string[],
@@ -2252,18 +2334,18 @@ function searchStepEvent(
  * 改库 / 设置 / 记忆、开库、开台换台照旧。拒的那句回给模型，引她自己开对应的台、到了同一轮接着做
  * （开台走 `bench_open` 接力，浏览器换好台自动续跳），⛔ 让创作者「去那个台再说一遍」。
  */
+function changesBenchForm(call: ClientCall): boolean {
+  if (call.toolName === ASSISTANT_NEXT_TOOL_IDS.generate) return true
+  if (call.toolName !== ASSISTANT_NEXT_TOOL_IDS.edit) return false
+  const parsed = EditInputSchema.safeParse(call.input)
+  return (
+    parsed.success &&
+    parsed.data.changes.some((change) => !isLibraryOp(change.op))
+  )
+}
+
 function benchlessRefusal(call: ClientCall): BenchResult | null {
-  const changesForm = (input: unknown) => {
-    const parsed = EditInputSchema.safeParse(input)
-    return (
-      parsed.success &&
-      parsed.data.changes.some((change) => !isLibraryOp(change.op))
-    )
-  }
-  const refused =
-    call.toolName === ASSISTANT_NEXT_TOOL_IDS.generate ||
-    (call.toolName === ASSISTANT_NEXT_TOOL_IDS.edit && changesForm(call.input))
-  if (!refused) return null
+  if (!changesBenchForm(call)) return null
   return { output: BENCHLESS_REFUSAL, error: true }
 }
 
@@ -2292,6 +2374,12 @@ async function* runTool(
     !isAllowedInAskOnlyTurn(call.toolName)
   ) {
     return { output: ASK_ONLY_REFUSAL, error: true }
+  }
+  if (
+    wantsNoBenchEditTurn(latestUserText) &&
+    (changesBenchForm(call) || call.toolName === ASSISTANT_NEXT_TOOL_IDS.open)
+  ) {
+    return { output: NO_BENCH_EDIT_REFUSAL, error: true }
   }
   if (
     call.toolName === ASSISTANT_NEXT_TOOL_IDS.generate &&

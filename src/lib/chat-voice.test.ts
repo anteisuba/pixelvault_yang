@@ -12,38 +12,37 @@ import {
   spokenVoiceText,
   stickerUrlOf,
   voiceCueIdsIn,
-  voiceCueRules,
+  voiceCallRules,
   withoutPictureHandles,
   withoutThoughtMarkup,
 } from './chat-voice'
 
-describe('voiceCueRules', () => {
-  it('adds Drama 3 cues only for the expressive voice', () => {
-    expect(voiceCueRules(false)).toContain('[laughing]')
-    expect(voiceCueRules(false)).not.toContain('<whisper>')
-    expect(voiceCueRules(true)).toContain('<whisper>…</whisper>')
-  })
+describe('voiceCallRules (2026-12-02 Plan A)', () => {
+  it('guides natural spoken call brevity without dumping 43 bracket tags into the chat LLM', () => {
+    const chatRules = voiceCallRules(true)
+    expect(chatRules).toContain('VOICE CALL MODE')
+    expect(chatRules).toContain('single bubble')
+    expect(chatRules).toContain('no bracketed voice tags')
+    expect(chatRules).not.toContain('[laughing]')
+    expect(chatRules).not.toContain('<whisper>')
 
-  it('teaches only cues from the official table (10-30: [pause] / [softly] are not in it)', () => {
-    const rules = voiceCueRules(false)
-    expect(rules).toContain('[break]')
-    expect(rules).toContain('[soft tone]')
-    expect(rules).not.toContain('[pause]')
-    expect(rules).not.toContain('[softly]')
+    const benchRules = voiceCallRules(false)
+    expect(benchRules).toContain('VOICE MODE')
+    expect(benchRules).not.toContain('single bubble')
   })
 })
 
-describe('normalizeVoiceCues (10-30)', () => {
+describe('normalizeVoiceCues', () => {
   it('maps near-miss cues to the official words', () => {
     expect(
       normalizeVoiceCues('[softly] 诶……可爱又不能当饭吃……[pause] 要是', false),
     ).toBe('[soft tone] 诶……可爱又不能当饭吃……[break] 要是')
   })
 
-  it('drops cues and tags the cheaper voices do not understand', () => {
+  it('keeps open-domain natural-language bracket cues for S2 Pro while stripping Drama-only paired XML tags', () => {
     expect(
       normalizeVoiceCues('[压低声音]别说<whisper>嘘</whisper>', false),
-    ).toBe('别说嘘')
+    ).toBe('[压低声音]别说嘘')
     expect(normalizeVoiceCues('[压低声音]别说', true)).toBe('[压低声音]别说')
   })
 

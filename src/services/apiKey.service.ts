@@ -8,10 +8,12 @@ import {
   ADAPTER_CUSTOM_MODEL_EXAMPLES,
   AI_ADAPTER_TYPES,
   BYTEDANCE_ARK_ADAPTERS,
+  SAND_AI_STATION_ENDPOINTS,
   defaultKeyGroupOf,
   getDefaultProviderConfig,
   isAiAdapterType,
   isBytedanceArkAdapter,
+  isSandAiOfficialEndpoint,
   type ProviderConfig,
 } from '@/constants/providers'
 import {
@@ -210,6 +212,17 @@ export async function createApiKey(
       providerConfig = getDefaultProviderConfig(station)
       modelId = ADAPTER_CUSTOM_MODEL_EXAMPLES[station]
     }
+  } else if (
+    adapterType === AI_ADAPTER_TYPES.SAND_AI &&
+    isSandAiOfficialEndpoint(providerConfig.baseUrl)
+  ) {
+    const detectedBaseUrl = await detectSandAiBaseUrl(keyValue)
+    if (detectedBaseUrl && detectedBaseUrl !== providerConfig.baseUrl) {
+      providerConfig = {
+        ...providerConfig,
+        baseUrl: detectedBaseUrl,
+      }
+    }
   }
   const encryptedKey = encryptApiKey(keyValue)
   const maskedKeyValue = API_KEY_MASK
@@ -276,6 +289,22 @@ export async function updateApiKey(
   if (data.keyValue !== undefined) {
     updatePayload.encryptedKey = encryptApiKey(data.keyValue)
     updatePayload.maskedKey = API_KEY_MASK
+    const existingAdapter = normalizeAdapterType(existing.adapterType)
+    if (existingAdapter === AI_ADAPTER_TYPES.SAND_AI) {
+      const existingConfig = normalizeProviderConfig(
+        existingAdapter,
+        existing.providerConfig,
+      )
+      if (isSandAiOfficialEndpoint(existingConfig.baseUrl)) {
+        const detectedBaseUrl = await detectSandAiBaseUrl(data.keyValue)
+        if (detectedBaseUrl && detectedBaseUrl !== existingConfig.baseUrl) {
+          updatePayload.providerConfig = toProviderConfigJson({
+            ...existingConfig,
+            baseUrl: detectedBaseUrl,
+          })
+        }
+      }
+    }
   }
 
   if (data.isDefault) updatePayload.isDefault = true
@@ -343,6 +372,24 @@ async function detectBytedanceArkStation(
     if (result.ok) return station
   }
   return null
+}
+
+/**
+ * 一把 Sand AI key 属于哪一站：并发打海外站（api.sand.ai）与国内站（api.sandai.cn）
+ * 的任务探活端点，返回先匹配的站点 baseUrl；两站都不通返回 null，留给随后的验证报失败。
+ */
+async function detectSandAiBaseUrl(keyValue: string): Promise<string | null> {
+  const baseConfig = getDefaultProviderConfig(AI_ADAPTER_TYPES.SAND_AI)
+  const probes = await Promise.all(
+    SAND_AI_STATION_ENDPOINTS.map(async (baseUrl) => ({
+      baseUrl,
+      result: await verifyAdapterKey(AI_ADAPTER_TYPES.SAND_AI, keyValue, {
+        ...baseConfig,
+        baseUrl,
+      }),
+    })),
+  )
+  return probes.find((probe) => probe.result.ok)?.baseUrl ?? null
 }
 
 // ─── Lightweight auth verification per adapter ───────────────────
@@ -532,7 +579,8 @@ async function verifyAdapterKey(
       case AI_ADAPTER_TYPES.SAND_AI: {
         // Sand AI exposes no cheap "list models" route on its Ark-compatible
         // prefix, so probe task retrieval with an impossible id: 401/403 means
-        // the key is invalid, while a 404/400 means auth already succeeded.
+        // the key is invalid, 5xx means upstream failure (never treat as valid),
+        // while a 404/400 means auth already succeeded.
         const probeUrl = `${baseUrl.replace(/\/$/, '')}/contents/generations/tasks/healthcheck-probe`
         response = await safeFetch(probeUrl, {
           method: 'GET',
@@ -540,7 +588,11 @@ async function verifyAdapterKey(
           signal: AbortSignal.timeout(timeoutMs),
         })
         const latencyMs = Date.now() - start
-        if (response.status === 401 || response.status === 403) {
+        if (
+          response.status === 401 ||
+          response.status === 403 ||
+          response.status >= 500
+        ) {
           return { ok: false, latencyMs, error: `HTTP ${response.status}` }
         }
         return { ok: true, latencyMs }

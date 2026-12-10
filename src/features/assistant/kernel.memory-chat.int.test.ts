@@ -251,13 +251,12 @@ describe('记忆与之前几轮（第 6 步）', () => {
     ).toBe(true)
     const prompt = sentPrompt()
     expect(prompt).toContain('CREATOR SAID: 你好呀')
-    expect(prompt).toContain('you are them, talking the way they really talk')
+    expect(prompt).toContain('not an AI assistant wearing a persona')
     expect(prompt).not.toContain('STAY IN CHARACTER')
-    // 11-18：一个稳定前缀，按「有没有台」换段（⛔ 再有一整份聊天专用的系统提示）。
-    expect(prompt).toContain("You are ANTEI's creative assistant")
+    // 2026-12-03 方向 3：纯角色聊天走极简角色优先 L1 前缀（去 1500 词工单重力，保留极简工具索引与开台能力）。
+    expect(prompt).not.toContain("You are ANTEI's creative assistant")
+    expect(prompt).toContain('WHAT ELSE YOU CAN DO')
     expect(prompt).toContain('WHAT YOU CAN DO WITHOUT A BENCH')
-    // 11-18 晚：没台也带干活那一整套（改库 / 设置 / 记忆、开台），只是没有表单可改。
-    expect(prompt).toContain('HOW YOU WORK')
     expect(prompt.indexOf('THE CHARACTER — you are 马尔福')).toBeLessThan(
       prompt.indexOf("THIS CREATOR'S SETTINGS"),
     )
@@ -269,7 +268,7 @@ describe('记忆与之前几轮（第 6 步）', () => {
     // 示例对白不再跟着提醒走（10-26：英文示例把中文聊天带成英文、照着示例说）。
     expect(prompt).not.toContain('You sound like')
     expect(prompt).toContain(
-      'Answer what the creator just said, in the language they wrote it in — only the words you would send, no actions or narration.',
+      'Answer what they just said, in Simplified Chinese only (never mix untranslated words or catchphrases from another language) — only the words you would send, no actions or narration.',
     )
     expect(prompt).toContain(
       "What you won't do, and your flaws: 不会当着别人面道谢",
@@ -278,15 +277,15 @@ describe('记忆与之前几轮（第 6 步）', () => {
     expect(prompt).toContain(
       'Right now you feel 别扭 (他突然跑来打招呼) — let it show in how you answer, never say it. How you take this message: 嘴上嫌弃.',
     )
-    expect(prompt).toContain('you are not here to keep the creator happy')
+    expect(prompt).toContain('you are not here to please or counsel them')
     // F：学到的说法在卡上、像发消息一样一行一个气泡。
     expect(prompt).toContain(
       "Words you've picked up from the creator: 「摸鱼」 「绝了」",
     )
-    expect(prompt).toContain('one line is one message bubble')
-    // 开着声音：方括号语气提示的写法进这一轮（10-26 换内核后丢了，念出来没情绪）。
-    expect(prompt).toContain('HOW YOUR VOICE SOUNDS')
-    expect(prompt).toContain('[laughing]')
+    expect(prompt).toContain('Send a single bubble by default')
+    // 开着声音（2026-12-02 方案 A）：L3 切语音通话口语节奏，不再往主模型塞 43 个英文配音标签。
+    expect(prompt).toContain('VOICE CALL MODE')
+    expect(prompt).not.toContain('[laughing]')
     // 记忆读她那份，⛔ 别的角色那份。
     expect(prompt).toContain('他怕冷')
     expect(prompt).not.toContain('她喜欢猫')
@@ -465,8 +464,8 @@ describe('记忆与之前几轮（第 6 步）', () => {
     const firstPrompt = promptOf(fakeModels.main.doStreamCalls[0]!)
     expect(firstPrompt).toContain('THE PAGE: HOME')
     expect(firstPrompt).toContain('THE DRAFT — what is in it right now.')
-    expect(firstPrompt).toContain('you are not here to keep the creator happy')
-    expect(firstPrompt).toContain('one line is one message bubble')
+    expect(firstPrompt).toContain('you are not here to please or counsel them')
+    expect(firstPrompt).toContain('Send a single bubble by default')
     expect(firstPrompt).toContain('Right now you feel 别扭')
     expect(firstPrompt).toContain('CREATOR SAID: 刚忙完好冷啊')
     // 4) find memories 搜得到她自己的角色记忆
@@ -507,5 +506,80 @@ describe('记忆与之前几轮（第 6 步）', () => {
       'SKILLS THE CREATOR TURNED OFF — do not read these: 技能·参考图分工',
     )
     expect(prompt).not.toContain('- 技能·冬装三视图')
+  })
+
+  it('⭐ 方案 B 切片 4：首页空草稿按前哨 intent 懒投影 L3（chat 折叠 40 模型表单、craft 展开），L1 缓存前缀逐字不变', async () => {
+    const card = await malfoyCard()
+    await db.assistantPersona.create({
+      data: { userId: user.id, characterCardId: card.id },
+    })
+    const emptyHomeDraft = (text: string) =>
+      imageRequest(text, {
+        domain: 'home',
+        workspaceKey: 'home',
+        timeZone: 'Asia/Tokyo',
+        snapshot: {
+          prompt: '',
+          negativePrompt: '',
+          model: { id: 'nai-diffusion-4-5-full', label: 'NAI 4.5' },
+          availableModels: [{ id: 'nai-diffusion-4-5-full', label: 'NAI 4.5' }],
+          specs: {
+            aspectRatio: '1:1',
+            resolution: 'auto',
+            aspectRatioOptions: ['1:1', '16:9'],
+            resolutionOptions: ['1K', '2K'],
+          },
+          count: { value: 1, options: [1, 2, 4] },
+        },
+      })
+
+    // 1) 纯 chat 态 + 空草稿：折叠 THE DRAFT 与模型方言，保留时间感、人设、原话
+    sideModel.chatPlan = {
+      intent: 'chat',
+      memoryQuery: '',
+      mood: '平静',
+      intensity: 0,
+      why: '深夜闲聊',
+      stance: '随口接话',
+      reply: 'full',
+    }
+    fakeModels.main = scriptedModel([textTurn('怎么还不睡。')])
+    await run(emptyHomeDraft('今天好累啊'))
+    const chatCall = fakeModels.main.doStreamCalls[0]!
+    const chatPrompt = promptOf(chatCall)
+    expect(chatPrompt).toContain('THE PAGE: HOME')
+    expect(chatPrompt).toContain('HOME — conversing with the creator')
+    expect(chatPrompt).toContain('CREATOR SAID: 今天好累啊')
+    expect(chatPrompt).toMatch(
+      /TODAY: \d{4}-\d{2}-\d{2} \([^)]+\) · \d{2}:\d{2} \(/,
+    )
+    expect(chatPrompt).not.toContain('THE DRAFT — what is in it right now.')
+    expect(chatPrompt).not.toContain('THE MODEL ON THE BENCH NOW')
+
+    // 2) 切换到 craft 态：L3 懒展开 THE DRAFT 与模型方言，L1 system 段与上一轮逐字相同
+    resetFakeModels()
+    sideModel.chatPlan = {
+      intent: 'craft',
+      memoryQuery: '雨夜少女',
+      mood: '平静',
+      intensity: 0,
+      why: '要出图',
+      stance: '开工',
+      reply: 'none', // 即使前哨误返 none，craft 意图也强制改为 full，绝不吞请求
+    }
+    fakeModels.main = scriptedModel([textTurn('我先帮你把草稿摆好。')])
+    const craftEvents = await run(emptyHomeDraft('帮我画一张雨夜街景少女'))
+    expect(craftEvents.some((event) => event.type === 'message')).toBe(true)
+    const craftCall = fakeModels.main.doStreamCalls[0]!
+    const craftPrompt = promptOf(craftCall)
+    expect(craftPrompt).toContain('THE DRAFT — what is in it right now.')
+    expect(craftPrompt).toContain('THE MODEL ON THE BENCH NOW')
+    // L1 system 消息完全一致，保住 KV Cache
+    const systemTextOf = (call: typeof chatCall) =>
+      call.prompt
+        .filter((msg) => msg.role === 'system')
+        .map((msg) => msg.content)
+        .join('\n')
+    expect(systemTextOf(craftCall)).toBe(systemTextOf(chatCall))
   })
 })

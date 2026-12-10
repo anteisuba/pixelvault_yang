@@ -292,6 +292,9 @@ export async function submitVideoGenerationForUserId(
       modelConfig,
       externalModelId: executionRoute.externalModelId,
       h3RefineParent,
+      providerBaseUrl:
+        executionRoute.providerConfig.baseUrl ||
+        modelConfig.providerConfig.baseUrl,
       timer,
     })
   }
@@ -316,6 +319,7 @@ async function submitFalVideoWorkerRun(params: {
   modelConfig: NonNullable<ResolvedGenerationRoute['modelConfig']>
   externalModelId?: string
   h3RefineParent: ResolvedH3RefineParent | null
+  providerBaseUrl: string
   timer: GenerationStageTimer
 }): Promise<VideoSubmitResponseData> {
   const {
@@ -331,6 +335,7 @@ async function submitFalVideoWorkerRun(params: {
     modelConfig,
     externalModelId,
     h3RefineParent,
+    providerBaseUrl,
     timer,
   } = params
 
@@ -691,7 +696,7 @@ async function submitFalVideoWorkerRun(params: {
         resolution: input.resolution,
         i2vModelId: modelConfig.i2vModelId,
         videoDefaults: modelConfig.videoDefaults,
-        providerBaseUrl: modelConfig.providerConfig.baseUrl,
+        providerBaseUrl,
         outputStorageKey,
         ...(h3Runner ? { h3Runner } : {}),
         width,

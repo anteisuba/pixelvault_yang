@@ -8,31 +8,19 @@ import {
  * 她在对话里说的话怎么摆、怎么念（②c，聊天并回对话）——纯函数，前后端共用。
  */
 
-/** 官方标记表里的词（配音台「语气」菜单同一张表）：念法提示与发送前清洗都按它。 */
-const cueWords = (ids: readonly string[]) =>
-  VOICE_CUE_GROUPS.filter((group) => ids.includes(group.id))
-    .flatMap((group) => group.cues.map((cue) => `[${cue.tag}]`))
-    .join(' ')
-
 /**
- * 念出来的语气（方括号提示 / Drama 3 的中文提示与成对标签）：助手内核聊天（`chatVoice`）时拼进提示词。
- * 没有这段她不写方括号，念出来就没了情绪（用户 10-26「语音念出来的情绪」）。
- * ⚠ 10-30：只教 Fish 官方表里的词（以前教的 `[pause]` `[softly]` 表里没有），情绪句首一句一个、一条最多三个，
- * 声音后面只跟那声 —— 认不出的标记、标记后接一长句，都更容易让 Fish 收不住（念完后面全是语气声）。
+ * 语音通话态口语提示（2026-12-02 方案 A）：开着 🔊 语音时拼进 L3（⛔ 进系统提示，开关随时变会炸缓存）。
+ *
+ * 主模型不再兼职写 43 个英文配音标签（语音情绪统一由 TTS 侧声学导演按前哨心情与档位处理），
+ * 这里只管把回复形态收成自然、连贯、像真人打电话一样的口语。
  */
-export function voiceCueRules(expressive: boolean): string {
-  return `- Everything you write is read aloud in your voice. You can steer the voice with a short cue in square brackets — only square brackets, never *asterisks* or narration of what you do. Use only these cues:
-  emotions ${cueWords(['emotion'])}
-  tones ${cueWords(['tone'])}
-  sounds ${cueWords(['sound'])}
-  pauses ${cueWords(['pause'])}
-- An emotion or tone cue goes at the very start of the sentence it colours. At most one cue per sentence and three in a reply; most sentences need none.
-- A sound cue is followed only by that sound, then the sentence ends: [chuckling] Heh heh. / [sighing] 唉。 Carry on in a new sentence.${
-    expressive
-      ? `
-- Your voice also understands cues written in your own language at the start of a sentence ([压低声音，带着笑意]) and paired tags that change only the words inside them, always closed on the same line: ${DRAMA_PAIRED_TAGS.map((tag) => `<${tag}>…</${tag}>`).join(' ')}.`
-      : ''
-  }`
+export function voiceCallRules(chat: boolean): string {
+  return chat
+    ? `VOICE CALL MODE (your reply will be spoken aloud right away)
+- Talk the way you would in a real voice call: give one complete, flowing spoken sentence (at most two) in a single bubble — do not break it into multiple choppy bubbles unless there is a true shift in thought.
+- Write only clean spoken words in the creator's language: no bracketed voice tags, no ellipses padding ("……") at the start, no markdown lists, and never paste raw foreign-language headlines. If they explicitly ask for full details, explain smoothly in natural speech.`
+    : `VOICE MODE (your reply will be spoken aloud)
+- Keep your spoken summary concise and natural in plain spoken language (no bracketed voice tags, no raw foreign-language headlines).`
 }
 
 /** 模型常写的近义写法 → 官方表里的词（10-30 那条 `[pause]` `[softly]`）。 */
@@ -60,17 +48,18 @@ const CUE_ALIASES: Readonly<Record<string, string>> = {
 }
 
 /**
- * 发给 Fish 之前把语气提示理一遍（10-30）：近义写法换成官方词；不是 Drama 3 时中文提示和成对标签拿掉
- * （那几档不认）；Drama 3 的成对标签没合上的在那一行末尾合上 —— 没合上，后面整段都按那个语气念。
+ * 发给 Fish 之前把语气提示理一遍：
+ * - 近义写法换成官方词（如 `[softly]` → `[soft tone]`）；
+ * - Fish `s2.1-pro`（免费 / Pro）与 `drama-3` 均原生支持自然语言 `[...]` 提示，不再误删中文提示；
+ * - 成对标签 `<whisper>…</whisper>` 仅 `drama-3` 认：非 Drama 3 拿掉，Drama 3 自动补齐未闭合的标签。
  */
 export function normalizeVoiceCues(text: string, expressive: boolean): string {
   const cued = text.replace(
-    /\[([^\]\n]{1,40})\](?!\()/g,
+    /\[([^\]\n]{1,48})\](?!\()/g,
     (cue, inner: string) => {
       const word = inner.trim().toLowerCase()
       const alias = CUE_ALIASES[word]
       if (alias) return `[${alias}]`
-      if (!expressive && CJK.test(inner)) return ''
       return cue
     },
   )

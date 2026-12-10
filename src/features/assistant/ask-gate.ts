@@ -11,7 +11,7 @@ import { ASSISTANT_NEXT_TOOL_IDS } from '@/features/assistant/constants'
  * ⚠ 「别反问了」「不用问我」是相反的意思，先排除。
  */
 const ASK_REQUEST =
-  /反问|问我|先问|问清楚|问一下我|先别改|先别动|ask me|ask first|ask before|質問して|先に聞いて/i
+  /反问|问我|先问|问清楚|问一下我|ask me|ask first|ask before|質問して|先に聞いて/i
 
 const ASK_DECLINED =
   /(别|不用|不要|无需|不必|甭|别再)(再)?(反问|问我|问了|问)|don'?t ask|no (more )?questions|聞かないで|質問しないで/i
@@ -52,6 +52,23 @@ export const ASK_ONLY_REFUSAL =
 export function isAllowedInAskOnlyTurn(toolName: string): boolean {
   return ASK_ONLY_TOOLS.has(toolName)
 }
+
+/**
+ * **创作者明说「先别改 / 不要改台面」→ 不动台面表单、不出图，但照常评审与记记忆**（2026-12-02 实测修）：
+ * 此前 `先别改|先别动` 混在 `ASK_REQUEST` 里，导致「记住偏好 + 看一眼提示词先别改台面」被强行锁成弹反问卡并拒掉 `remember`。
+ */
+const NO_BENCH_EDIT_REQUEST =
+  /(?:先|暂时|暂且)?(?:别|不要|别去|不用)(?:改|动)(?:台面|工作台|提示词|草稿)?(?=$|[\s，。,.!！？?；;、~～]|了|哦|啊|呢|吧)|不动工作台|不要动工作台|\b(?:don'?t|do not)\s+(?:edit|change|touch)\s+(?:the\s+)?(?:bench|form|prompt|draft)\b|(?:台面|ワークベンチ|プロンプト)(?:は|を)?(?:変えないで|いじらないで)/i
+
+export function wantsNoBenchEditTurn(latestUserText: string): boolean {
+  return NO_BENCH_EDIT_REQUEST.test(ownWords(latestUserText))
+}
+
+export const NO_BENCH_EDIT_TURN_REMINDER =
+  'This turn the creator asked you NOT to edit the bench or generate. Answer, review, or advise directly in your reply (you may still find, look, or save a memory with remember if asked), and leave the bench form untouched.'
+
+export const NO_BENCH_EDIT_REFUSAL =
+  'Refused: the creator asked not to edit the bench or generate this turn. Leave the form untouched and give your review or answer directly (memory and library ops like remember are still allowed).'
 
 /**
  * **创作者明说「先别出图」→ 这一轮不许调 generate**（11-17 真机）。

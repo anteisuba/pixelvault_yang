@@ -294,4 +294,37 @@ describe('pollAndPersistRunnerImageJob (direct R2 upload)', () => {
     expect(wf['hires-scale'].class_type).toBe('ImageScaleToTotalPixels')
     expect(wf['face-detailer'].class_type).toBe('PixelVaultFaceDetailer')
   })
+
+  it('classifies Modal gateway 401 as model_unavailable rather than user invalid_api_key', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ detail: 'Unauthorized' }), {
+          status: 401,
+          headers: { 'content-type': 'application/json' },
+        }),
+      ),
+    )
+    const env = {
+      RUNNER_MODAL_URL: 'https://modal.test',
+      RUNNER_MODAL_TOKEN: 'wrong-token',
+      R2_PUBLIC_URL: 'https://cdn.test',
+      INTERNAL_CALLBACK_SECRET: 'sec',
+    } as unknown as ExecutionEnv
+    const context = {
+      runId: 'job-401',
+      callbackUrl: 'https://app.test/cb',
+      providerInput: {
+        prompt: '1girl',
+        modelId: 'anima-dit-runner',
+        externalModelId: 'animaBase_v10',
+        aspectRatio: '1:1',
+        advancedParams: {},
+      },
+    } as unknown as WorkerImageRunContext
+
+    await expect(submitRunnerImageJob(context, env)).rejects.toMatchObject({
+      errorCode: 'model_unavailable',
+    })
+  })
 })

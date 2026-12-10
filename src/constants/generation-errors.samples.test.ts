@@ -101,7 +101,7 @@ const SAMPLES: Array<[string, string, string]> = [
     C.REFERENCE_IMAGE_LIMIT_EXCEEDED,
     '(6)',
   ],
-  ['Civitai API token is invalid or expired.', C.INVALID_API_KEY, '(3)'],
+  ['Civitai API token is invalid or expired.', C.CIVITAI_TOKEN_INVALID, '(3)'],
   ['Fish Audio error: Invalid Token', C.INVALID_API_KEY, '(2)'],
   [
     'Replicate API key is invalid or expired. Please update it in the sidebar.',

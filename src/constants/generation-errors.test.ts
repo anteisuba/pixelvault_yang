@@ -220,6 +220,59 @@ describe('LORA_DOWNLOAD_DISABLED', () => {
   })
 })
 
+describe('LORA_EARLY_ACCESS & CIVITAI_TOKEN_INVALID', () => {
+  it('normalizes LORA_EARLY_ACCESS and resolves its own i18n key', () => {
+    expect(normalizeErrorCode('LORA_EARLY_ACCESS')).toBe(
+      GENERATION_ERROR_CODES.LORA_EARLY_ACCESS,
+    )
+    expect(
+      getGenerationErrorI18nKeyForCode(
+        GENERATION_ERROR_CODES.LORA_EARLY_ACCESS,
+        'This LoRA is in Early Access on Civitai.',
+      ),
+    ).toBe('errors.provider.loraEarlyAccess')
+    expect(
+      isGenerationRetryFutile(GENERATION_ERROR_CODES.LORA_EARLY_ACCESS),
+    ).toBe(true)
+  })
+
+  it('classifies Modal raw 403 Early Access text as LORA_EARLY_ACCESS, not INVALID_API_KEY', () => {
+    const raw =
+      'Runner image generation failed: RuntimeError: HTTP 403 downloading \'civitai-3497136.safetensors\' from https://civitai.com/api/download/models/3497136: {"error":"Early Access","deadline":"2026-12-09T09:21:56.490Z","message":"This asset is in Early Access."}'
+    expect(parseGenerationErrorCode(raw)).toBe(
+      GENERATION_ERROR_CODES.LORA_EARLY_ACCESS,
+    )
+  })
+
+  it('separates CIVITAI_TOKEN_INVALID from generic INVALID_API_KEY', () => {
+    expect(normalizeErrorCode('CIVITAI_TOKEN_INVALID')).toBe(
+      GENERATION_ERROR_CODES.CIVITAI_TOKEN_INVALID,
+    )
+    expect(
+      parseGenerationErrorCode('Civitai API token is invalid or expired.'),
+    ).toBe(GENERATION_ERROR_CODES.CIVITAI_TOKEN_INVALID)
+    expect(
+      getGenerationErrorI18nKeyForCode(
+        GENERATION_ERROR_CODES.CIVITAI_TOKEN_INVALID,
+        'Civitai API token is invalid or expired.',
+      ),
+    ).toBe('errors.provider.civitaiTokenInvalid')
+  })
+
+  it('classifies Modal 401/403 Civitai LoRA download errors as LORA_UNREACHABLE', () => {
+    expect(
+      parseGenerationErrorCode(
+        'Civitai rejected download for LoRA 3497136 (403 Forbidden).',
+      ),
+    ).toBe(GENERATION_ERROR_CODES.LORA_UNREACHABLE)
+    expect(
+      parseGenerationErrorCode(
+        "Runner image generation failed: RuntimeError: HTTP 403 downloading 'civitai-42.safetensors' from https://civitai.com/api/download/models/42: Forbidden",
+      ),
+    ).toBe(GENERATION_ERROR_CODES.LORA_UNREACHABLE)
+  })
+})
+
 // owner 2026-09-27：生成服务按型号 `maxPromptChars` 拦下的提示词要说人话 ——
 // 此前卡片模式 / 画布 / 视频链路把 prompt-guard 的英文原话直接摆给用户。
 describe('PROMPT_TOO_LONG', () => {

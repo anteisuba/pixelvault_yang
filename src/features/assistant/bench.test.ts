@@ -101,6 +101,23 @@ describe('首页那份小配方（第 9g 步）', () => {
     expect(board).toContain('CREATOR SAID: 今晚好累啊')
   })
 
+  it('首页纯聊折叠草稿（方案 B 切片 4）：hideHomeDraft=true 砍掉 THE DRAFT / 价格 / SPENDING 噪音，仍保住 CREATOR SAID 与附图名', () => {
+    const board = renderBench(
+      homeDraftContext(),
+      ['图_202·拉面'],
+      '你看我今天吃的拉面',
+      '',
+      { hideHomeDraft: true },
+    )
+    expect(board.startsWith('HOME — conversing with the creator')).toBe(true)
+    expect(board).toContain('call look to inspect the draft')
+    expect(board).toContain('"图_202·拉面"')
+    expect(board).toContain('CREATOR SAID: 你看我今天吃的拉面')
+    expect(board).not.toContain('THE DRAFT — what is in it right now.')
+    expect(board).not.toContain('SPENDING:')
+    expect(board).not.toContain('Nano Banana')
+  })
+
   it('配方里没有的那一格（负面词、模型参数）退回并列出这里有的', async () => {
     const result = await drain(
       runEdit(homeDraftContext(), [

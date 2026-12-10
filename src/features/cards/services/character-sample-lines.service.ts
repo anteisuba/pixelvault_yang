@@ -59,28 +59,28 @@ const DraftOpeningSchema = z.object({
   opening: z.string().trim().min(1).max(CHARACTER_PERSONA_LIMITS.opening),
 })
 
-const VOICE_RULES = `- Follow the profile's way of speaking, catchphrases and forms of address exactly; show personality through what they say, not by describing it.
-- Sound like a real person, not an assistant: no summing up, no stock phrases, not always agreeable.
+const VOICE_RULES = `- Follow the profile's way of speaking, catchphrases and forms of address naturally; show personality through what they notice and how they react, not by describing it.
+- Sound like a real person texting someone they know — never a therapist, service bot, or stage actor: no summing up, no moralizing reassurance, no stock clichés, no ellipses padding ("……") at the start, and not always agreeable.
 - Use the same language as the profile.
 - Only spoken words: no narration, no action or stage directions, no quotes around a line.`
 
 const SAMPLE_SYSTEM_PROMPT = `You write short lines of dialogue spoken by a fictional character, to let the author check whether the character profile reads right.
 Rules:
-- Write exactly ${SAMPLE_LINE_COUNT} different lines the character would say to the user in everyday situations.
+- Write exactly ${SAMPLE_LINE_COUNT} different short everyday lines (1–2 brief spoken sentences each) the character would text in ordinary situations.
 ${VOICE_RULES}
 - Each line at most ${SAMPLE_LINE_MAX_LENGTH} characters.
 - Output ONLY JSON: {"lines": ["...", "..."]}`
 
-const EXAMPLES_SYSTEM_PROMPT = `You write example exchanges for a character card: what the user says and how the character answers. A chat model imitates them to get the character's voice, so they matter more than the profile text.
+const EXAMPLES_SYSTEM_PROMPT = `You write everyday phone-text example exchanges for a character card: what the other person texts and how the character answers. A chat model uses these as its primary voice anchor, so natural everyday cadence matters more than heavy lore.
 Rules:
-- Write exactly ${DRAFT_EXAMPLE_COUNT} short exchanges, each a different kind of moment, in this order: a greeting; the user asking for help with something real; an emotional moment; the character refusing or pushing back; a joke or teasing.
-- "user" is one short line from the user; "reply" is the character's answer, one to three spoken sentences.
+- Write exactly ${DRAFT_EXAMPLE_COUNT} short exchanges, each a different kind of everyday moment, in this order: a casual check-in; reacting to everyday news or small talk; teasing or voicing a personal opinion/bias; brushing off or pushing back bluntly; a quiet emotional moment handled in character without therapist clichés.
+- "user" is one casual line; "reply" is the character's answer in 1–2 brief spoken sentences (~10–40 characters in CJK, crisp and natural like real texting).
 ${VOICE_RULES}
 - Output ONLY JSON: {"examples": [{"user": "...", "reply": "..."}]}`
 
-const OPENING_SYSTEM_PROMPT = `You write the opening line of a chat for a character card: the first thing the character says when the user opens a chat. Its length and tone set how the whole chat sounds.
+const OPENING_SYSTEM_PROMPT = `You write the opening text message for a character card: the first short thing the character sends when a new chat opens.
 Rules:
-- One to three spoken sentences, natural for this character meeting the user in their usual setting.
+- One brief, natural spoken sentence (two at most) — casual and in character, never a long narrative monologue.
 ${VOICE_RULES}
 - Output ONLY JSON: {"opening": "..."}`
 

@@ -13,9 +13,9 @@ import { cn } from '@/lib/utils'
 /** 表情包裸图的边长（与 `size-30` 同一个数）。 */
 const STICKER_SIZE_PX = 120
 
-/** 手机上采用暖石底上的纯白柔影气泡（左下小尾角 C 风格）；桌面保留白底细框。 */
+/** 桌面柔影气泡（单层发丝环，不叠双描边）；手机对标 ChatGPT / Claude 采用 16px 全宽无框舒展文本流。 */
 const BUBBLE_CLASS =
-  'w-fit max-w-full whitespace-pre-wrap rounded-2xl rounded-tl-sm border border-border/80 bg-card px-3.5 py-2.5 text-md leading-reading text-foreground shadow-ring max-md:max-w-5/6 max-md:rounded-bl-sm max-md:rounded-tl-2xl max-md:border-transparent max-md:bg-card max-md:shadow-soft dark:max-md:bg-muted'
+  'w-fit max-w-full whitespace-pre-wrap rounded-[20px] rounded-tl-md bg-card px-4 py-2.5 text-md leading-reading text-foreground shadow-ring max-md:w-full max-md:max-w-full max-md:rounded-none max-md:bg-transparent max-md:p-0 max-md:text-base max-md:leading-[1.75] max-md:tracking-[-0.005em] max-md:shadow-none dark:max-md:bg-transparent'
 
 /** 还在写的那段里**已经写完**的几行（最后一行换了行才算完）；写完了 = 全部。 */
 function finishedBubbles(text: string, streaming: boolean): string[] {
@@ -57,7 +57,7 @@ export function StudioOperatorChatBubbles({
   return (
     <div
       data-testid="operator-chat-bubbles"
-      className="flex min-w-0 flex-col items-start gap-1.5"
+      className="flex min-w-0 flex-col items-start gap-2 max-md:gap-3"
     >
       {visible.map((bubble, index) => {
         const sticker = stickerUrlOf(bubble)
@@ -90,7 +90,10 @@ export function StudioOperatorChatBubbles({
         <span
           aria-hidden
           data-testid="operator-chat-typing"
-          className={cn(BUBBLE_CLASS, 'operator-chat-typing flex gap-1 py-3')}
+          className={cn(
+            BUBBLE_CLASS,
+            'operator-chat-typing flex gap-1 py-3 max-md:w-fit max-md:py-2',
+          )}
         >
           <i className="size-1.5 rounded-full bg-muted-foreground" />
           <i className="size-1.5 rounded-full bg-muted-foreground" />

@@ -999,6 +999,8 @@
       "continueChat": "和她聊天",
       "regenerate": "重说",
       "rewrite": "改写",
+      "copy": "复制",
+      "copied": "已复制",
       "rewriteLabel": "改成她该说的样子",
       "rewriteSave": "就这样说",
       "rewriteCancel": "算了",
@@ -1033,6 +1035,9 @@
     },
     "voice": {
       "label": "语音",
+      "controls": "语音设置",
+      "enabled": "已开启",
+      "voiceLabel": "音色",
       "turnOn": "打开语音：她说的话念出来",
       "turnOff": "关掉语音",
       "speaking": "{name} 在用声音说话",
@@ -1043,6 +1048,11 @@
         "free": "免费",
         "pro": "Pro",
         "drama": "Drama 3"
+      },
+      "shortModels": {
+        "free": "免费",
+        "pro": "Pro",
+        "drama": "D3"
       },
       "pending": "正在念…",
       "replay": "重听",

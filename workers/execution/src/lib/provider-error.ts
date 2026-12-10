@@ -204,6 +204,7 @@ function classifyProviderFailure(params: {
   message: string
   errorType?: string
   httpStatus?: number
+  provider?: string
 }): WorkerGenerationErrorCode {
   const joined = `${params.errorType ?? ''} ${params.message}`.toLowerCase()
   const hasBalanceSignal =
@@ -215,6 +216,11 @@ function classifyProviderFailure(params: {
     return WORKER_GENERATION_ERROR_CODES.PROVIDER_INSUFFICIENT_BALANCE
   }
   if (params.httpStatus === 401 || params.httpStatus === 403) {
+    // Runner 是平台自托管网关（RUNNER_MODAL_TOKEN），用户设置里没有对应服务商 Key，
+    // 不能把网关鉴权异常误报成用户的 INVALID_API_KEY。
+    if (params.provider === 'runner') {
+      return WORKER_GENERATION_ERROR_CODES.MODEL_UNAVAILABLE
+    }
     return WORKER_GENERATION_ERROR_CODES.INVALID_API_KEY
   }
   if (params.httpStatus === 402) {
@@ -285,7 +291,11 @@ export function createProviderPayloadError(
 
   const errorType = extractErrorType(payload) ?? undefined
   const message = extractProviderMessage(payload) ?? input.fallbackMessage
-  const errorCode = classifyProviderFailure({ message, errorType })
+  const errorCode = classifyProviderFailure({
+    message,
+    errorType,
+    provider: input.provider,
+  })
 
   return new WorkerProviderError({
     message,
@@ -334,6 +344,7 @@ export async function createProviderResponseError(
             ? payloadError.providerMetadata.errorType
             : undefined,
         httpStatus: response.status,
+        provider: input.provider,
       }),
       httpStatus: response.status,
       errorType:
@@ -353,6 +364,7 @@ export async function createProviderResponseError(
     errorCode: classifyProviderFailure({
       message: input.fallbackMessage,
       httpStatus: response.status,
+      provider: input.provider,
     }),
     httpStatus: response.status,
     requestId: input.requestId,

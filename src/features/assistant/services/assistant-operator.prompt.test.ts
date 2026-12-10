@@ -24,10 +24,20 @@ describe('助手设置 → 新内核提示词', () => {
     ).not.toMatch(/Keep it short|in depth/)
   })
 
-  it('附一条下一步：开 = 要一条；关 = 明说别写（压过自看图那句）', () => {
-    expect(buildCreatorSection(persona, null, [], null)).toMatch(
-      /ONE concrete next step/,
+  it('附一条下一步：开 = 仅限改图/复核动作后给一条（角色聊天融入人设口吻、日常聊天不硬塞）；关 = 明说别写', () => {
+    const work = buildCreatorSection(persona, null, [], null)
+    expect(work).toMatch(/ONE concrete next step/)
+    expect(work).toMatch(/skip it in casual chat/)
+
+    const characterChat = buildCreatorSection(persona, null, [], null, {
+      characterChat: true,
+    })
+    expect(characterChat).toMatch(
+      /ONE concrete next step naturally in your own voice/,
     )
+    expect(characterChat).toMatch(/skip it in everyday conversation/)
+    expect(characterChat).not.toMatch(/on its own last line/)
+
     const off = buildCreatorSection(
       { ...persona, nextStepHint: false },
       null,

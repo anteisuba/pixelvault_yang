@@ -195,6 +195,52 @@ describe('speakAsPersona（真库，假 Worker）', () => {
     ).rejects.toMatchObject({ errorCode: 'VOICE_CARD_UNAVAILABLE' })
     expect(await db.generationJob.count()).toBe(0)
   })
+
+  it('对话念回复（方案 A）：Pro/免费按前哨心情自动附克制自然基调；plain 模式与配音台不注入', async () => {
+    const voice = await voiceCard(me.id)
+    const card = await bindPersona({ voiceCardId: voice.id })
+    await db.characterCard.update({
+      where: { id: card!.id },
+      data: {
+        extensions: {
+          'pv.chatMood': {
+            mood: '低落',
+            intensity: 2,
+            why: '聊到难过的事',
+            at: new Date().toISOString(),
+          },
+        },
+      },
+    })
+
+    // 1. 对话回复 + auto（默认）：附带自然口语基调 + temperature 0.78
+    await speakAsPersona(me.clerkId, {
+      text: '别太难过了，我在这儿。',
+      modelId: AI_MODELS.FISH_AUDIO_S2_PRO,
+      source: SPEAK_SOURCE.ASSISTANT_REPLY,
+    })
+    // 2. 对话回复 + plain：纯平实朗读，不贴情绪标记，temperature 0.7
+    await speakAsPersona(me.clerkId, {
+      text: '别太难过了，我在这儿。',
+      modelId: AI_MODELS.FISH_AUDIO_S2_PRO,
+      source: SPEAK_SOURCE.ASSISTANT_REPLY,
+      emotionMode: 'plain',
+    })
+    // 3. 配音台（voice_bench）：不自动注入角色心情基调
+    await speakAsPersona(me.clerkId, {
+      text: '别太难过了，我在这儿。',
+      modelId: AI_MODELS.FISH_AUDIO_S2_PRO,
+      source: SPEAK_SOURCE.VOICE_BENCH,
+    })
+
+    expect(JSON.stringify(worker.bodies[0])).toContain(
+      '[低落，自然口语]别太难过了，我在这儿。',
+    )
+    expect(JSON.stringify(worker.bodies[0])).toContain('"temperature":0.78')
+    expect(JSON.stringify(worker.bodies[1])).not.toContain('[低落')
+    expect(JSON.stringify(worker.bodies[1])).toContain('"temperature":0.7')
+    expect(JSON.stringify(worker.bodies[2])).not.toContain('[低落')
+  })
 })
 
 describe('listVoiceBenchLines（真库）', () => {

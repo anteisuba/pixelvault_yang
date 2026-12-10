@@ -29,7 +29,12 @@
       "configure": "設定する",
       "replaceKey": "差し替える",
       "toggleKeys": "{provider} のキーを表示",
-      "station": { "volcengine": "中国", "byteplus": "グローバル" },
+      "station": {
+        "volcengine": "中国",
+        "byteplus": "グローバル",
+        "sand_ai_cn": "中国",
+        "sand_ai_global": "グローバル"
+      },
       "defaultBadge": "デフォルト",
       "setDefault": "デフォルトにする",
       "setDefaultFailed": "デフォルトにできませんでした。もう一度お試しください。",

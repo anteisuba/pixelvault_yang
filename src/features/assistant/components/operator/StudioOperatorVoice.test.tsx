@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ASSISTANT_PERSONA_DEFAULTS } from '@/constants/assistant-persona'
@@ -48,7 +48,10 @@ vi.mock('@/lib/api-client', async (original) => ({
   }),
 }))
 
-import { StudioOperatorVoiceStrip } from './StudioOperatorVoice'
+import {
+  StudioOperatorVoiceKey,
+  StudioOperatorVoiceStrip,
+} from './StudioOperatorVoice'
 
 beforeEach(() => {
   server.voiceCardId = null
@@ -117,5 +120,40 @@ describe('StudioOperatorVoiceStrip · 那一句话', () => {
     } finally {
       style.remove()
     }
+  })
+})
+
+describe('StudioOperatorVoiceKey · mobilePopover', () => {
+  it('开着时点胶囊弹出浮层可看音色与关闭，关着时点一下重新打开', async () => {
+    server.voiceCardId = 'voice-1'
+
+    render(<StudioOperatorVoiceKey mobilePopover />)
+    const key = await screen.findByTestId('operator-voice-key')
+    expect(key).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.click(key)
+    const popover = await screen.findByTestId('operator-voice-popover')
+    expect(popover).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByTestId('operator-voice-pick')).toHaveTextContent(
+        '清亮少女',
+      ),
+    )
+
+    fireEvent.click(screen.getByTestId('operator-voice-turn-off'))
+    await waitFor(() =>
+      expect(screen.getByTestId('operator-voice-key')).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      ),
+    )
+
+    fireEvent.click(screen.getByTestId('operator-voice-key'))
+    await waitFor(() =>
+      expect(screen.getByTestId('operator-voice-key')).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      ),
+    )
   })
 })

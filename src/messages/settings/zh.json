@@ -29,7 +29,12 @@
       "configure": "配置",
       "replaceKey": "换一把",
       "toggleKeys": "展开 {provider} 的 key",
-      "station": { "volcengine": "国内站", "byteplus": "海外站" },
+      "station": {
+        "volcengine": "国内站",
+        "byteplus": "海外站",
+        "sand_ai_cn": "国内站",
+        "sand_ai_global": "海外站"
+      },
       "defaultBadge": "默认",
       "setDefault": "设为默认",
       "setDefaultFailed": "没设成默认，再试一次",

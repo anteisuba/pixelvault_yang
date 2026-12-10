@@ -273,7 +273,7 @@ export function StudioOperatorTimelineRow({
         data-align={ROW_ALIGNS.end}
         role="article"
         aria-label={rowLabel}
-        className="mt-5 flex justify-end first:mt-0"
+        className="mt-6 flex justify-end first:mt-0"
       >
         <div
           data-testid="operator-timeline-content"
@@ -323,11 +323,14 @@ export function StudioOperatorTurns({
   items,
   persona,
   mobileSideAvatar = false,
+  hideRoundHeader = false,
 }: {
   items: readonly StudioOperatorThreadItem[]
   persona?: AssistantPersona
   /** 手机 C 风格私聊：助手每轮左侧底对齐陪一颗圆头像，省掉顶置名字行。 */
   mobileSideAvatar?: boolean
+  /** 手机 ChatGPT / Claude 极简流：顶栏已展示角色身份，消息流内不再重复画首轮头像与名字。 */
+  hideRoundHeader?: boolean
 }) {
   const runs: {
     key: string
@@ -370,13 +373,13 @@ export function StudioOperatorTurns({
         </div>
       )
     }
-    const showName = !named
+    const showName = !hideRoundHeader && !named
     named = true
     return (
       <div
         key={run.key}
         data-testid="operator-turn"
-        className="mt-4 flex min-w-0 flex-col gap-1.5 first:mt-0"
+        className="mt-5 flex min-w-0 flex-col gap-1.5 first:mt-0"
       >
         {showName ? (
           <StudioOperatorRoundHeader {...(persona ? { persona } : {})} />

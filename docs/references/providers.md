@@ -105,12 +105,16 @@
 
 **Cloudflare AI Gateway（2026-10-07 接入，env 开关）**：配了 `CLOUDFLARE_AI_GATEWAY_URL`（`https://gateway.ai.cloudflare.com/v1/<account>/<gateway>`）后，`llm/llm-core.ts` 的 `fetchLlmText`（补全 / 流式 / 原生联网搜索的唯一出口）把官方默认地址改道网关（`AI_GATEWAY_PROVIDER_ROUTES`：Gemini → `google-ai-studio`、OpenAI → `openai`、Claude → `anthropic`、DeepSeek → `deepseek`、Grok → `grok`），用户 key 照常透传；用户自配的 baseUrl 不改道。网关开了鉴权时再配 `CLOUDFLARE_AI_GATEWAY_TOKEN`（`cf-aig-authorization`）。Worker 里的出图请求暂未改道。
 
-## Sand AI MAGI-2（verified 2026-12-01）
+## Sand AI MAGI-2（verified 2026-12-08）
 
 - 独立官方直连 BYOK adapter `AI_ADAPTER_TYPES.SAND_AI`（`'sand_ai'`），不并入字节双站折叠，也不复用 `volcengine` 请求构造器。
-- 官方 Ark 兼容根地址：`https://api.sand.ai/compatible/ark/api/v3`；鉴权头 `Authorization: Bearer <SAND_API_KEY>`（在 `https://api.sand.ai` 控制台签发）。
+- 官方 Ark 兼容双站（协议与外部模型 ID `magi-2` 完全一致，但账号与 Key 相互独立）：
+  - **国内站**：`https://api.sandai.cn/compatible/ark/api/v3`（控制台 `https://platform.sandai.cn/app/keys/`，¥0.5/秒）
+  - **海外站**：`https://api.sand.ai/compatible/ark/api/v3`（控制台 `https://platform.sand.ai/app/keys/`，$0.08/秒）
+  - 鉴权头均为 `Authorization: Bearer <SAND_API_KEY>`。
+- 保存/更新 Key 时并发探测两站任务探活端点，自动把命中的站点地址写入该 Key 的 `providerConfig.baseUrl`；视频提交（`generate-video.service`）把路由命中的 `executionRoute.providerConfig.baseUrl` 透传给 Execution Worker，设置页按 `baseUrl` 展示「国内站 / 海外站」。
 - 任务路径：`POST /contents/generations/tasks` → `{ id }`，`GET /contents/generations/tasks/{id}` → `{ status, content: { video_url }, seed?, error }`，`DELETE /contents/generations/tasks/{id}`（仅 `queued` 状态可取消，复用 `cancelArkTaskIfQueued`）。下载链接有效期 60 分钟，Worker 完成后立即落 R2。
-- Key 校验：无轻量 `list models` 路由，探活 `GET {baseUrl}/contents/generations/tasks/healthcheck-probe`（401/403 判无效，404/400 等非鉴权错误判有效，同 MiniMax 模式）。
+- Key 校验：无轻量 `list models` 路由，探活 `GET {baseUrl}/contents/generations/tasks/healthcheck-probe`（401/403 及 5xx 判无效，404/400 等非鉴权错误判有效，同 MiniMax 模式）。
 - 目录双条目合为一个型号 `magi-2`（系列 `MAGI`）：`MAGI_2`（文生 / 首帧 / 首尾帧 `keyframeSlots: 2`）与 `MAGI_2_REFERENCE`（全能参考：≤10 图、≤5 视频 2–30s 合计 ≤30s、≤5 音频 合计 ≤30s，总计 ≤20 项，支持纯音频参考 `audioRequiresVisual: false`），外部模型 ID 均为 `magi-2`。
 - 参数与差异硬约束：整数时长 `4–30s`（默认 5s）、固定 `1080p`、画幅 `16:9 / 9:16 / 1:1 / 4:3 / 3:4`、`maxPromptChars: 15_000`、`generate_audio` 可开关（默认 true，开关同价 `$0.08/s`）、`seed` `0..4294967295`；**必须省略 `watermark`（传任何布尔值均返回 HTTP 400）**，不发送 `return_last_frame`。
 - 限流保护：Sand AI 组织级 GET 轮询上限为 **20 次 / 60 秒**（最大 5 并发）。`generate-video.service` 下发 `pollIntervalMs: 10_000` / `maxAttempts: 90` / `timeoutMs: 900_000`，同时 `queue-drivers.ts` 对 `sand_ai` 强制 10 秒轮询间隔下限。

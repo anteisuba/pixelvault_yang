@@ -129,6 +129,7 @@ function personaRow(routeModel: string) {
     useMyWords: ASSISTANT_PERSONA_DEFAULTS.useMyWords,
     memoryCapture: ASSISTANT_PERSONA_DEFAULTS.memoryCapture,
     addressUserAs: null,
+    userProfile: null,
   }
 }
 

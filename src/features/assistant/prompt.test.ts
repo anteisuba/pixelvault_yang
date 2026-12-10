@@ -5,6 +5,7 @@ vi.mock('server-only', () => ({}))
 import {
   buildNextSystemPrompt,
   chatReminder,
+  detectMessageLanguage,
   turnFactsSection,
   worldNotesSection,
 } from './prompt'
@@ -27,7 +28,7 @@ describe('chatReminder（10-31 三层：心情跟着聊天走）', () => {
 
   it('没想出来就只有她是谁那一句，⛔ 随机口吻', () => {
     expect(chatReminder(persona)).toBe(
-      '(You are Denia — 说话慢. Answer what the creator just said, in the language they wrote it in — only the words you would send, no actions or narration.)',
+      '(You are Denia — 说话慢. Answer what they just said, in the language they wrote it in — only the words you would send, no actions or narration.)',
     )
   })
 
@@ -104,7 +105,7 @@ describe('每轮会变的几段不进系统提示（11-10：缓存）', () => {
       accountName: null,
       language: 'chinese',
     }).text
-    expect(text).toContain("Your card's opening line")
+    expect(text).toContain('Opening line (sets character flavor')
     expect(text).toContain('「你来啦。」')
     expect(text).toContain('A new chat opens with it (or one of its variants)')
     expect(text).not.toContain('the chat never showed it')
@@ -223,7 +224,7 @@ describe('有没有台 × 有没有角色（11-18：去掉「聊天 / 工作」�
     expect(text).not.toContain('WHAT YOU CAN DO WITHOUT A BENCH')
     expect(text).not.toContain('THE PAGE: NO BENCH OPEN')
     // 有台的「她」不发手机气泡（那是没台聊天的写法）。
-    expect(text).not.toContain('one line is one message bubble')
+    expect(text).not.toContain('Send a single bubble by default')
   })
 
   it('有台 + 默认助手：干活规矩照旧，⛔ 角色那几段', () => {
@@ -233,27 +234,31 @@ describe('有没有台 × 有没有角色（11-18：去掉「聊天 / 工作」�
     expect(text).not.toContain('WHO YOU ARE')
   })
 
-  it('⭐ 没台 + 角色：干活规矩照带（改库 / 设置 / 记忆、开台），只是没有表单可改 —— 要台就自己开台接着做', () => {
-    const { text } = build(denia, false)
+  it('⭐ 没台 + 角色（方向 3）：走极简角色优先 L1 前缀，卸掉 1500 词工单重力，仍保留全部工具索引与开台能力', () => {
+    const { stable, text } = build(denia, false)
+    expect(stable.startsWith('WHO YOU ARE')).toBe(true)
+    expect(stable).not.toContain("You are ANTEI's creative assistant")
+    expect(stable).not.toContain('HOW YOU WORK')
     expect(text).toContain('THE CHARACTER — you are Denia')
-    expect(text).toContain('HOW YOU WORK')
-    expect(text).toContain('The library ops work on every bench')
+    expect(text).toContain('WHAT ELSE YOU CAN DO')
     expect(text).toContain('WHAT YOU CAN DO WITHOUT A BENCH')
     expect(text).toContain('THE PAGE: NO BENCH OPEN')
     expect(text).toContain('open that bench yourself')
     expect(text).toContain('carry on there in the same turn')
     expect(text).toContain('ask once with an ask card')
-    expect(text).toContain('one line is one message bubble')
+    expect(text).toContain('Send a single bubble by default')
+    expect(text).toContain('never paste raw foreign-language headlines')
     expect(text).not.toContain('THE BENCH:')
     // ⛔ 再叫创作者「去那个台再问一遍」，⛔ 只看不改那一段。
     expect(text).not.toMatch(/ask (you|again) there|YOU DON'T CHANGE/i)
   })
 
-  it('没台 + 默认助手：能做的和选了角色时一样（角色只管口吻与设定段）', () => {
+  it('没台 + 默认助手：保留完整干活工单；选角色纯聊用极简工具索引且同样可开台', () => {
     const plainText = build(plain, false).text
     const deniaText = build(denia, false).text
+    expect(plainText).toContain('HOW YOU WORK')
+    expect(deniaText).toContain('WHAT ELSE YOU CAN DO')
     for (const marker of [
-      'HOW YOU WORK',
       'WHAT YOU CAN DO WITHOUT A BENCH',
       'open that bench yourself',
     ]) {
@@ -262,8 +267,8 @@ describe('有没有台 × 有没有角色（11-18：去掉「聊天 / 工作」�
     }
   })
 
-  it('⭐ 首页带小配方 + 角色（bench: true, chat: true）：保留首页画图规则，同时保持聊天人设、多气泡与故事向摘要', () => {
-    const { text } = buildNextSystemPrompt({
+  it('⭐ 首页带小配方 + 角色（bench: true, chat: true）：保留首页画图规则，同时走角色优先骨架、口语收口与故事向摘要', () => {
+    const { stable, text } = buildNextSystemPrompt({
       face: 'home',
       bench: true,
       chat: true,
@@ -272,9 +277,11 @@ describe('有没有台 × 有没有角色（11-18：去掉「聊天 / 工作」�
       accountName: null,
       language: 'chinese',
     })
+    expect(stable.startsWith('WHO YOU ARE')).toBe(true)
     expect(text).toContain('THE PAGE: HOME')
-    expect(text).toContain('you are not here to keep the creator happy')
-    expect(text).toContain('one line is one message bubble')
+    expect(text).toContain('you are not here to please or counsel them')
+    expect(text).toContain('Send a single bubble by default')
+    expect(text).toContain('never paste raw foreign-language headlines')
     const facts = turnFactsSection({
       request,
       persona: denia,
@@ -294,20 +301,22 @@ describe('有没有台 × 有没有角色（11-18：去掉「聊天 / 工作」�
     expect(facts).toContain('约好周末去图书馆')
   })
 
-  it('⭐ 四种拼法开头同一句（稳定前缀），只按「有没有台 / 有没有角色」换段；⛔ 再提「聊天 / 工作」开关', () => {
-    const texts = [
-      build(denia, true).text,
-      build(denia, false).text,
-      build(plain, true).text,
-      build(plain, false).text,
-    ]
-    const prefix = "You are ANTEI's creative assistant."
-    for (const text of texts) {
-      expect(text.startsWith(prefix)).toBe(true)
+  it('⭐ 四种拼法各自稳定前缀（方向 3：纯角色聊走角色优先骨架，其余三种走工作台前缀）；⛔ 再提「聊天 / 工作」开关', () => {
+    const deniaBench = build(denia, true).text
+    const deniaChat = build(denia, false).text
+    const plainBench = build(plain, true).text
+    const plainChat = build(plain, false).text
+    const studioPrefix = "You are ANTEI's creative assistant."
+    for (const text of [deniaBench, plainBench, plainChat]) {
+      expect(text.startsWith(studioPrefix)).toBe(true)
+    }
+    expect(deniaChat.startsWith('WHO YOU ARE')).toBe(true)
+    for (const text of [deniaBench, deniaChat, plainBench, plainChat]) {
       expect(text).not.toMatch(/work mode|chat mode|聊天 \/ 工作/i)
     }
     // 同一种拼法逐字不变（缓存）。
-    expect(build(denia, true).text).toBe(texts[0])
+    expect(build(denia, true).text).toBe(deniaBench)
+    expect(build(denia, false).text).toBe(deniaChat)
   })
 })
 
@@ -604,5 +613,168 @@ describe('方案 B 切片 2：p-user-profile 进 L1，跨会话 Episodes 进 L3 
     expect(facts).toContain('2026-11-30: 聊了新 OC 的配色方案')
     expect(facts).toContain('周末试画三视图')
     expect(facts).not.toContain('本段自己的摘要不应该重复出现')
+  })
+
+  it('⭐ L3 按态投影 + 时间间隔感知（方案 B 切片 4）：折叠首页草稿时省略模型方言、注入本地时刻与间隔，L1 逐字不变', () => {
+    const request = {
+      domain: 'image',
+      workspaceKey: 'home',
+      snapshot: {
+        prompt: '',
+        model: { id: 'nai-diffusion-4-5-full', label: 'NAI 4.5' },
+        availableModels: [],
+      },
+      messages: [{ role: 'user', content: '这么晚还没睡' }],
+      timeZone: 'Asia/Tokyo',
+    } as unknown as Parameters<typeof turnFactsSection>[0]['request']
+    const persona = {
+      name: null,
+      characterCardId: null,
+      promptCharacter: null,
+    } as unknown as Parameters<typeof turnFactsSection>[0]['persona']
+
+    const folded = turnFactsSection({
+      face: 'home',
+      request,
+      persona,
+      memories: [],
+      bench: true,
+      chat: true,
+      includeModelDialect: false,
+      timeContext:
+        'TODAY: 2026-12-01 (Tuesday) · 02:35 (late night) · Last message: 3 days ago',
+    })
+    expect(
+      folded.startsWith(
+        'TODAY: 2026-12-01 (Tuesday) · 02:35 (late night) · Last message: 3 days ago',
+      ),
+    ).toBe(true)
+    expect(folded).not.toContain('THE MODEL ON THE BENCH NOW')
+
+    const expanded = turnFactsSection({
+      face: 'home',
+      request,
+      persona,
+      memories: [],
+      bench: true,
+      chat: true,
+      includeModelDialect: true,
+      timeContext:
+        'TODAY: 2026-12-01 (Tuesday) · 02:35 (late night) · Last message: 3 days ago',
+    })
+    expect(expanded).toContain('THE MODEL ON THE BENCH NOW')
+  })
+
+  it('⭐ 方案 B 切片 5：characterRules 去否定堆叠与粉红大象触发词，角色聊天态 nextStepHint 融进人设口吻', () => {
+    const persona = {
+      name: 'Denia',
+      characterCardId: 'card-7',
+      nextStepHint: true,
+      useMyWords: true,
+      tone: 'custom',
+      verbosity: 'standard',
+      roleplay: {
+        scenario: '画室',
+        opening: '今天画什么？',
+        userRole: '',
+        examples: [],
+      },
+      promptCharacter: {
+        name: 'Denia',
+        identity: '独立画师',
+        behavior: '直接',
+        speech: '短句',
+        catchphrases: [],
+        backstory: '',
+        boundaries: '',
+      },
+    } as unknown as Parameters<typeof buildNextSystemPrompt>[0]['persona']
+    const sys = buildNextSystemPrompt({
+      face: 'home',
+      bench: true,
+      chat: true,
+      persona,
+      rules: [],
+      accountName: null,
+      language: 'chinese',
+    })
+    expect(sys.stable).toContain('Send pure spoken dialogue')
+    expect(sys.stable).not.toContain('*asterisks*')
+    expect(sys.stable).not.toContain('eyes or wings')
+    expect(sys.creator).toContain(
+      'weave ONE concrete next step naturally in your own voice',
+    )
+    expect(sys.creator).not.toContain('on its own last line')
+  })
+
+  it('⭐ 默认 language=ui 时跟用户当轮语言走，不与英文默认界面冲突；显式锁语言才强制（2026-12-02 实测修）', () => {
+    const base = {
+      name: null,
+      characterCardId: null,
+      nextStepHint: true,
+      useMyWords: false,
+      tone: 'friendly',
+      verbosity: 'standard',
+      promptCharacter: null,
+    } as unknown as Parameters<typeof buildNextSystemPrompt>[0]['persona']
+
+    const uiFollow = buildNextSystemPrompt({
+      face: 'home',
+      bench: true,
+      chat: false,
+      persona: { ...base, language: 'ui' },
+      rules: [],
+      accountName: null,
+      language: 'english',
+    })
+    expect(uiFollow.creator).toContain(
+      "Always reply strictly in the exact language of the creator's latest message",
+    )
+    expect(uiFollow.creator).toContain('default to English only when unclear')
+    expect(uiFollow.creator).not.toContain('Reply in English.')
+
+    const pinned = buildNextSystemPrompt({
+      face: 'home',
+      bench: true,
+      chat: false,
+      persona: { ...base, language: 'english' },
+      rules: [],
+      accountName: null,
+      language: 'english',
+    })
+    expect(pinned.creator).toContain('Reply in English.')
+  })
+
+  it('⭐ detectMessageLanguage + chatReminder L3 贴脸语种锚定（zh / en / ja，不破坏 L1 缓存）', () => {
+    expect(detectMessageLanguage('好久没冒泡了，手都冻僵了')).toBe('chinese')
+    expect(detectMessageLanguage('Been buried in work for four days.')).toBe(
+      'english',
+    )
+    expect(
+      detectMessageLanguage('4日ぶり！やっと線画終わったけど疲れすぎた'),
+    ).toBe('japanese')
+    expect(detectMessageLanguage('12345')).toBeNull()
+    expect(detectMessageLanguage('ok [attached: 照片.png]')).toBeNull()
+
+    const persona = {
+      name: '雾岛铃',
+      characterCardId: 'card-7',
+      roleplay: { scenario: '', opening: '', userRole: '', examples: [] },
+      promptCharacter: {
+        name: '雾岛铃',
+        identity: '',
+        behavior: '',
+        speech: '短句口语',
+        catchphrases: [],
+        backstory: '',
+        boundaries: '',
+      },
+    } as unknown as Parameters<typeof chatReminder>[0]
+    const enReminder = chatReminder(persona, null, 'english')
+    expect(enReminder).toContain(
+      'in English only (never mix untranslated words or catchphrases from another language)',
+    )
+    const jaReminder = chatReminder(persona, null, 'japanese')
+    expect(jaReminder).toContain('in Japanese only')
   })
 })

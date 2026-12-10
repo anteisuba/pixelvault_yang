@@ -279,10 +279,15 @@ describe('CharacterRoster（角色页 · 方向 A）', () => {
     window.history.replaceState(null, '', '/')
   })
 
-  it('设定里含酒馆字段：备选开场白弹框加一条；酒馆一组常开，世界书只读、不再写「只保存」', async () => {
+  it('设定里含酒馆字段（方向 3）：默认折叠进「背景故事与酒馆设定」，展开后可见系统提示词/世界书并可加备选开场白', async () => {
     await renderLoaded()
     openDenia('人物')
     const detail = screen.getByRole('region', { name: 'Denia' })
+    const moreToggle = screen.getByTestId('character-setting-more-toggle')
+    expect(moreToggle).toHaveAttribute('aria-expanded', 'false')
+    expect(detail).not.toHaveTextContent('系统提示词')
+    fireEvent.click(moreToggle)
+    expect(moreToggle).toHaveAttribute('aria-expanded', 'true')
     expect(detail).toHaveTextContent('雨停了。')
     expect(detail).toHaveTextContent('系统提示词')
     expect(detail).toHaveTextContent('2 条')

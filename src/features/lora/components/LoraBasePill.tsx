@@ -106,7 +106,7 @@ export function LoraBasePill({
           }`}
           className={cn(
             variant === 'ghost'
-              ? 'touch-target-y relative inline-flex h-7 min-w-0 max-w-56 items-center gap-1 whitespace-nowrap rounded-md px-1.5 text-xs font-medium text-foreground transition-colors duration-fast ease-standard hover:bg-muted focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45'
+              ? 'touch-target-y relative inline-flex h-8 min-w-0 max-w-56 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-2sm font-medium text-foreground transition-colors duration-fast ease-standard hover:bg-muted focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45'
               : cn(
                   studioOutlineChipClass,
                   'min-w-0 max-w-48 text-foreground group-data-compact/toolrow:max-w-32',

@@ -2410,7 +2410,7 @@ describe('StudioOperatorPanel · v2 §4.4 输入区两行', () => {
    * D12 T-A：裸图标 + 一个边框。两颗图标不带框（只有 hover 底），发送是**唯一**
    * 的实底 —— 圆形。⛔ 不许哪一颗又穿回一身白底细边。
    */
-  it('⭐ T-A：图标无框，发送是圆形实底', () => {
+  it('⭐ T-A：图标无框，发送是圆形实底（空态柔和 muted，有内容后切换高对比实底）', () => {
     renderPanel()
     const toolbar = within(screen.getByTestId('operator-toolbar'))
     for (const id of ['operator-add-toggle']) {
@@ -2419,9 +2419,13 @@ describe('StudioOperatorPanel · v2 §4.4 输入区两行', () => {
       expect(className).not.toContain('border')
       expect(className).not.toContain('bg-card')
     }
-    const send = toolbar.getByTestId('operator-send').className
-    expect(send).toContain('rounded-full')
-    expect(send).toContain('bg-foreground')
+    const emptySend = toolbar.getByTestId('operator-send').className
+    expect(emptySend).toContain('rounded-full')
+    expect(emptySend).toContain('bg-muted')
+    typeInto(screen.getByRole('combobox', { name: editorName }), 'hello')
+    const activeSend = toolbar.getByTestId('operator-send').className
+    expect(activeSend).toContain('rounded-full')
+    expect(activeSend).toContain('bg-foreground')
     expect(toolbar.getByTestId('operator-model-chip').className).not.toContain(
       'border',
     )

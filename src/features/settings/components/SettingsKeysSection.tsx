@@ -10,8 +10,9 @@ import { API_KEY_MASK } from '@/constants/api-keys'
 import { formatUnitPriceAmount } from '@/constants/models/unit-prices'
 import { DURATION, EASE_STANDARD, springTransition } from '@/constants/motion'
 import {
+  AI_ADAPTER_TYPES,
+  getSandAiStation,
   isBytedanceArkAdapter,
-  type AI_ADAPTER_TYPES,
 } from '@/constants/providers'
 import { KEY_SETUP_QUERY } from '@/constants/routes'
 import { useApiKeysContext } from '@/contexts/api-keys-context'
@@ -351,7 +352,17 @@ function ProviderRow({
                       station={
                         isBytedanceArkAdapter(key.adapterType)
                           ? t(`keys.station.${key.adapterType}`)
-                          : undefined
+                          : key.adapterType === AI_ADAPTER_TYPES.SAND_AI
+                            ? t(
+                                `keys.station.${
+                                  getSandAiStation(
+                                    key.providerConfig.baseUrl,
+                                  ) === 'cn'
+                                    ? 'sand_ai_cn'
+                                    : 'sand_ai_global'
+                                }`,
+                              )
+                            : undefined
                       }
                       isDefault={
                         defaultKeyId === undefined

@@ -161,9 +161,27 @@ export const CHAT_MOOD = {
   traitChars: 300,
   moodChars: 20,
   noteChars: 120,
+  queryChars: 160,
   promptChars: 12_000,
-  timeoutMs: 8_000,
+  /** 方案 B 切片 4：轻认知前哨硬超时 2.5s，超时优雅降级不卡主回复。 */
+  timeoutMs: 2_500,
 } as const
 
 /** 回不回：正常回 / 只回一两个字 / 不回。 */
 export const CHAT_REPLY_MODES = ['full', 'brief', 'none'] as const
+
+/**
+ * 方案 B 切片 4 轻认知前哨（System 1）判定的当轮意图态：
+ * - `chat`：日常闲聊 / 情绪倾诉 / 互动拌嘴（L3 零表单噪音）
+ * - `lookup`：查资料 / 翻作品 / 问事实或过往记录（不展开草稿表单）
+ * - `craft`：明确生图 / 改提示词 / 调规格 / 换模型 / 开台
+ * - `mixed`：边聊边带创作需求（保留角色情绪与对话感，同时展开草稿与审美记忆）
+ */
+export const ASSISTANT_TURN_INTENTS = [
+  'chat',
+  'lookup',
+  'craft',
+  'mixed',
+] as const
+
+export type AssistantTurnIntent = (typeof ASSISTANT_TURN_INTENTS)[number]

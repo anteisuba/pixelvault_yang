@@ -565,7 +565,9 @@ export function StudioWorkspaceUI() {
                   <StudioWorkbenchLayout
                     layout={isBottomComposer ? 'bottom' : 'columns'}
                     paramsWidthClass={
-                      isTagsWorkbench && !isEditing ? 'lg:w-105' : undefined
+                      isTagsWorkbench && !isEditing
+                        ? 'lg:w-100 xl:w-108'
+                        : undefined
                     }
                     params={
                       useMobileComposer || (isEditing && !editTarget) ? null : (

@@ -2,8 +2,10 @@ import { CHAT_MOOD } from '@/constants/chat-voice'
 import {
   ChatMoodStateSchema,
   ChatPlanSchema,
+  HomeTriageSchema,
   type ChatMoodState,
   type ChatPlan,
+  type HomeTriage,
 } from '@/types/chat-mood'
 
 /**
@@ -52,27 +54,44 @@ export function silentRunOf(
   return Math.max(0, mine - 1)
 }
 
-/** 那一步的回答 → 计划；读不出来 = `null`（照常回）。 */
-export function parseChatPlan(raw: string): ChatPlan | null {
+function extractJsonObject(raw: string): unknown | null {
   const cleaned = raw.replace(/```(?:json)?/g, '').trim()
   const start = cleaned.indexOf('{')
   const end = cleaned.lastIndexOf('}')
   if (start < 0 || end <= start) return null
   try {
-    const parsed = ChatPlanSchema.safeParse(
-      JSON.parse(cleaned.slice(start, end + 1)),
-    )
-    return parsed.success ? parsed.data : null
+    return JSON.parse(cleaned.slice(start, end + 1)) as unknown
   } catch {
     return null
   }
 }
 
+/** 那一步的回答 → 计划；读不出来 = `null`（照常回）。 */
+export function parseChatPlan(raw: string): ChatPlan | null {
+  const json = extractJsonObject(raw)
+  if (!json) return null
+  const parsed = ChatPlanSchema.safeParse(json)
+  return parsed.success ? parsed.data : null
+}
+
+/** 无角色首页轻量前哨的回答 → `{ intent, memoryQuery }`；读不出来 = `null`。 */
+export function parseHomeTriage(raw: string): HomeTriage | null {
+  const json = extractJsonObject(raw)
+  if (!json || typeof json !== 'object') return null
+  const record = json as Record<string, unknown>
+  if (typeof record.intent !== 'string') return null
+  const parsed = HomeTriageSchema.safeParse(record)
+  return parsed.success ? parsed.data : null
+}
+
 /**
- * 守规矩：「不回」只在真不高兴时作数，连着不回到上限就至少回一两个字（owner 10-31「最多连着不理两次」）。
+ * 守规矩：
+ * - 创作 / 检索 / 混合意图绝不「已读不回」（避免把用户的画图或查资料请求吞掉）；
+ * - 「不回」只在纯聊且真不高兴时作数，连着不回到上限就至少回一两个字（owner 10-31「最多连着不理两次」）。
  */
 export function settleChatPlan(plan: ChatPlan, silentRun: number): ChatPlan {
   if (plan.reply !== 'none') return plan
+  if (plan.intent && plan.intent !== 'chat') return { ...plan, reply: 'full' }
   if (plan.intensity < CHAT_MOOD.silentMinIntensity)
     return { ...plan, reply: 'brief' }
   if (silentRun >= CHAT_MOOD.maxSilentRun) return { ...plan, reply: 'brief' }

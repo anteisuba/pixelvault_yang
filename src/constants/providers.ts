@@ -317,6 +317,38 @@ export function defaultKeyGroupOf(
     : [adapterType]
 }
 
+/**
+ * Sand AI 两站端点：海外站（api.sand.ai）与国内站（api.sandai.cn）协议与模型 ID
+ * 完全一致（均为 `magi-2`），但账号与 key 相互独立。保存/换 key 时并发探测两站，
+ * 把命中的站点地址写进 key 的 `providerConfig.baseUrl`。
+ */
+export const SAND_AI_STATION_ENDPOINTS = [
+  AI_PROVIDER_ENDPOINTS.SAND_AI,
+  AI_PROVIDER_ENDPOINTS.SAND_AI_CN,
+] as const
+
+export type SandAiStation = 'cn' | 'global'
+
+export function isSandAiOfficialEndpoint(baseUrl?: string | null): boolean {
+  if (!baseUrl) return false
+  const normalized = baseUrl.replace(/\/$/, '')
+  return (SAND_AI_STATION_ENDPOINTS as readonly string[]).includes(normalized)
+}
+
+export function getSandAiStation(baseUrl?: string | null): SandAiStation {
+  if (baseUrl) {
+    try {
+      const host = new URL(baseUrl).hostname.toLowerCase()
+      if (host === 'api.sandai.cn' || host.endsWith('.sandai.cn')) {
+        return 'cn'
+      }
+    } catch {
+      // Malformed URL falls through to global default.
+    }
+  }
+  return 'global'
+}
+
 /** 字节两站合成一行时的名字（设置页 key 行；选择器渠道行见 `PROVIDER_CHANNEL_SHORT_LABELS`）。 */
 export const BYTEDANCE_CHANNEL_LABEL = 'ByteDance'
 
@@ -416,9 +448,9 @@ export const ADAPTER_API_GUIDES: Record<AI_ADAPTER_TYPES, ProviderGuide> = {
       'Sign in (国内站 minimaxi.com，域名多一个 i) → 用户中心 → 接口密钥 → 创建密钥. ⚠ 国内站密钥打国际站地址会被拒，反之亦然。',
   },
   [AI_ADAPTER_TYPES.SAND_AI]: {
-    url: 'https://api.sand.ai',
+    url: 'https://platform.sandai.cn/app/keys/',
     steps:
-      'Sign in to Sand AI Open Platform Console (api.sand.ai) → API Keys → Create API Key. Keys are billed per organization ($0.08/s at 1080p, audio included).',
+      'Sign in to Sand AI Open Platform (platform.sandai.cn for China · ¥0.5/s, or platform.sand.ai for Global · $0.08/s) → API Keys → Create API Key. Either station works — we detect which one it belongs to.',
   },
   [AI_ADAPTER_TYPES.ANTHROPIC]: {
     url: 'https://console.anthropic.com/settings/keys',

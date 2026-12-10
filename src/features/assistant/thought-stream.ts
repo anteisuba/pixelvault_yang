@@ -80,9 +80,11 @@ export function createReasoningLines(
  * （为什么 + 准备怎么接 / 只回几个字）。
  */
 export function chatPlanThoughts(
-  plan: ChatPlan,
+  plan: Pick<ChatPlan, 'why' | 'stance' | 'reply'> &
+    Partial<Pick<ChatPlan, 'intent' | 'mood' | 'intensity' | 'memoryQuery'>>,
   language: PromptAssistantResponseLanguage,
 ): string[] {
+  if (plan.intent === 'craft' || plan.intent === 'lookup') return []
   const text = CHAT_PLAN_THOUGHTS[language]
   const brief = plan.reply === 'brief'
   const lines = [

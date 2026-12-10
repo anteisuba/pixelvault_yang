@@ -120,7 +120,7 @@
      canvas.css 里另写一份作用域内的，不要把本配方扩到 .domain-canvas。 */
 @layer components {
   .message-md {
-    line-height: 1.6;
+    line-height: 1.72;
   }
 
   .message-md > :first-child {
@@ -145,8 +145,8 @@
   .message-md h5,
   .message-md h6 {
     margin-block: 1.2em 0.45em;
-    font-weight: 600;
-    line-height: 1.3;
+    font-weight: 550;
+    line-height: 1.38;
   }
 
   .message-md h1 {
@@ -588,16 +588,10 @@
    与角色聊天气泡、左下侧边头像保持同一套 IM 语言；桌面（>=48rem）维持裸排正文。 */
 @media (width < 48rem) {
   .operator-mobile-chat .operator-prose-bubble {
-    width: fit-content;
-    max-width: 88%;
-    border-radius: var(--radius-2xl);
-    border-end-start-radius: var(--radius-sm);
-    background-color: var(--card);
-    padding: 0.625rem 0.875rem;
-    box-shadow: var(--elevation-soft);
-  }
-
-  .dark .operator-mobile-chat .operator-prose-bubble {
-    background-color: var(--muted);
+    width: 100%;
+    max-width: 100%;
+    font-size: 1rem;
+    line-height: 1.75;
+    letter-spacing: -0.005em;
   }
 }

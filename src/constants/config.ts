@@ -576,10 +576,13 @@ export const AI_PROVIDER_ENDPOINTS = {
   // 因此两条线各占一个 adapterType，各存各的 key。
   MINIMAX: 'https://api.minimax.io/v2',
   MINIMAX_CN: 'https://api.minimaxi.com/v2',
-  // Sand AI (MAGI-2) — official Volcengine Ark-compatible endpoint.
+  // Sand AI (MAGI-2) — official Volcengine Ark-compatible endpoints.
+  // Global (`api.sand.ai`, $0.08/s) and China (`api.sandai.cn`, ¥0.5/s) use the
+  // same protocol and model ID (`magi-2`), but accounts & keys are separate.
   // Dedicated adapter & builder: must omit `watermark` (400 if present) and
   // poll at >=10s (20 req / 60s org-wide GET limit).
   SAND_AI: 'https://api.sand.ai/compatible/ark/api/v3',
+  SAND_AI_CN: 'https://api.sandai.cn/compatible/ark/api/v3',
   // Anthropic Messages API. `llmTextCompletion`'s anthropic branch appends
   // `/messages` — headers are `x-api-key` + `anthropic-version`, not Bearer.
   ANTHROPIC: 'https://api.anthropic.com/v1',

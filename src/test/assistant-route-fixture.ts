@@ -101,7 +101,11 @@ export function seedAssistantRoute(
   mocks.findMany.mockImplementation(async (query: KeyQuery) =>
     newestFirst(setup.keys)
       .filter((key) => matches(key, query))
-      .map((key) => ({ id: key.id, adapterType: key.adapterType })),
+      .map((key) => ({
+        id: key.id,
+        adapterType: key.adapterType,
+        encryptedKey: key.encryptedKey,
+      })),
   )
   mocks.personaFindUnique.mockResolvedValue(
     setup.routeModel === undefined ? null : { routeModel: setup.routeModel },

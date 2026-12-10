@@ -125,7 +125,7 @@
             "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop-check.mjs\"",
             "timeout": 600,
-            "statusMessage": "Stop 检查：tsc + eslint + 相关测试…"
+            "statusMessage": "Stop 检查：eslint + 相关测试…"
           }
         ]
       }

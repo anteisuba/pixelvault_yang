@@ -17,10 +17,10 @@ Personal AI Gallery — multi-model AI 生成（图/视频/音频/3D）+ 永久�
 
 改了 `src/`、`prisma/` 或配置，结束前必须通过：
 
-- 定向（默认）：`npx tsc --noEmit` · 对改动文件跑 `npx eslint <files>` · `npx vitest run --project node --project dom --changed origin/main --passWithNoTests`
+- 定向（默认）：对改动文件跑 `npx eslint <files>` · `npx vitest run --project node --project dom --changed origin/main --passWithNoTests`；改了类型、接口签名或跨模块调用时加跑 `npx tsc --noEmit`（全量约 4–5 分钟）
 - 全量（共享 / 高风险改动、发布前）：`npm run preflight`（= typecheck + lint + test:run）
 - `int` 项目本机跑不了（PGlite 起手即断），只在 CI 的 Integration Tests job 跑；本机报它失败不算回归
-- Stop hook（`.claude/hooks/stop-check.mjs`）会在结束前自动跑定向检查，不过会挡住结束；同一份改动挡过一次仍修不好时放行并提示 owner。报告里分清「定向通过」和「全量通过」
+- Stop hook（`.claude/hooks/stop-check.mjs`）会在结束前自动跑 eslint + 相关 vitest（不含 tsc，tsc 由 pre-push 与 CI 拦），不过会挡住结束；同一份改动挡过一次仍修不好时放行并提示 owner。报告里分清「定向通过」和「全量通过」
 
 ## 工程原则
 

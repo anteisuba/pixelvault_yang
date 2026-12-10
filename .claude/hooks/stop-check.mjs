@@ -2,7 +2,8 @@
 // Claude Code Stop hook：结束前跑定向检查，不过就挡住结束，把报错交回给 agent。
 //
 // - 范围与 .husky/pre-push 一致：相对 origin/main 的改动（含未提交、未跟踪）里有代码才跑，
-//   依次 tsc → 改动文件 eslint → 相关 vitest（node + dom；int 只在 CI 跑，本机 PGlite 起不来）。
+//   依次 改动文件 eslint → 相关 vitest（node + dom；int 只在 CI 跑，本机 PGlite 起不来）。
+// - 不跑 tsc：全量 tsc 实测 4–5 分钟且增量缓存不生效，交给 pre-push 与 CI（owner 2026-12-10 定）。
 // - 指纹缓存：代码改动和上次通过时一样就直接放行，纯问答的回合不花时间。
 // - 防死循环：同一份改动已挡过一次且 agent 没再改，就放行并提示用户，不反复挡。
 import { spawnSync } from 'node:child_process'
@@ -117,17 +118,13 @@ const bin = (rel) => {
   return join(dirname(require.resolve(`${pkg}/package.json`)), ...rest)
 }
 try {
-  bin('typescript/bin/tsc')
+  bin('eslint/bin/eslint.js')
+  bin('vitest/vitest.mjs')
 } catch {
   process.exit(0) // 找不到依赖（没装 node_modules）就不挡
 }
 
 const steps = [
-  {
-    name: 'tsc --noEmit',
-    exec: () =>
-      run(process.execPath, [bin('typescript/bin/tsc'), '--noEmit'], root),
-  },
   {
     name: 'eslint（改动文件）',
     exec: () => {

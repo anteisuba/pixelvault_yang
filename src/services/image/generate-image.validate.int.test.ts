@@ -181,12 +181,31 @@ describe('Seedream 图层拆分', () => {
     })
   })
 
-  // 文档没有写这两颗互斥，所以同时开也必须放行 —— ⛔ 不自造互斥规则。
-  it('和透明背景一起开：放行', async () => {
+  // 文档（2026-12-11 核实）：`background`「is not supported for layer
+  // decomposition. Passing it causes an error」—— 透明底与图层拆分互斥。
+  it.each([
+    AI_MODELS.SEEDREAM_50_PRO_VOLCENGINE,
+    AI_MODELS.SEEDREAM_55_VOLCENGINE,
+  ])('%s 和透明背景一起开：拒', async (modelId) => {
+    await expect(
+      validate({
+        modelId,
+        prompt: 'split this poster',
+        referenceImages: ['https://cdn.example.com/poster.png'],
+        advancedParams: { layerDecomposition: true, background: 'transparent' },
+      }),
+    ).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+      message:
+        'Layer decomposition cannot be combined with a transparent background.',
+    })
+  })
+
+  it('不透明背景（缺省值）和图层拆分一起：放行', async () => {
     await expect(
       pro({
         referenceImages: ['https://cdn.example.com/poster.png'],
-        advancedParams: { layerDecomposition: true, background: 'transparent' },
+        advancedParams: { layerDecomposition: true, background: 'opaque' },
       }),
     ).resolves.toMatchObject(routeOf(AI_MODELS.SEEDREAM_50_PRO_VOLCENGINE))
   })

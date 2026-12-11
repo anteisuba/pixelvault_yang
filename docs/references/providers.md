@@ -431,7 +431,14 @@ Owner 决定暂时移除 PixAI 接入。三个模型标记 unavailable 并加入
 - **Seedream 5.5（两站，BytePlus 教程 2026-11-13）**：同 5.0 Pro 的出图接口与参数，参考图 ≤10、像素上限 2048²×1.05²（只给 2K）。透明底**文生图也行**、图生图收 ≤10 张且不要 alpha，所以能力表里 `background` 不依赖参考图；`layer_decomposition` 最多 99 层，靠 `layer_decomposition_options.max_images`（[2,100]，默认 30）控总数——worker 钉 17，保持 ≤16 层（回调 schema 与画布上限）。另有图层富文本 OCR（`text_recognition`），未接。
 - 两颗真实参数已接（2026-09-18，进度表 62 · 63，owner 拍板）：能力表 override 只挂两条原生 5.0 Pro model id（火山 / BytePlus），校验层做前置，worker 不满足前置就不发字段。
   - `background: transparent`：仅图生图 · 只支持 1 张带透明通道的输入 · 输出默认 png 且**配 `output_format: jpeg` 会报错** → worker 把输出钉成 png。
-  - `layer_decomposition: true`：仅单张待拆分图（多张报错）· 开了以后 `image` 必选 · 任一图层失败整体报错。响应 `data[]` 每项 `url / size / output_format` + `z_index`（底图固定 0，图层从 1 递增）/ `name` / `description` / `bounding_box`；`bounding_box.normalized` 是 **0–1000 整数**，两个数组都是 `[left, top, right, bottom]`；`output_format` 只控制底图，图层恒 png；此场景 `size` 默认 `auto`（可选 1K / 1.5K / 2K / auto），底图尺寸必须读响应。文档未写两颗互斥，按各自前置独立判。
+  - `layer_decomposition: true`：仅单张待拆分图（多张报错）· 开了以后 `image` 必选 · 任一图层失败整体报错。响应 `data[]` 每项 `url / size / output_format` + `z_index`（底图固定 0，图层从 1 递增）/ `name` / `description` / `bounding_box`；`bounding_box.normalized` 是 **0–1000 整数**，两个数组都是 `[left, top, right, bottom]`；`output_format` 只控制底图，图层恒 png；此场景 `size` 默认 `auto`（可选 1K / 1.5K / 2K / auto），底图尺寸必须读响应。~~文档未写两颗互斥~~ **2026-12-11 更正：两颗互斥**——文档写明 `background` 在图层拆分里「Passing it causes an error」。生成服务拦 `layerDecomposition + background: transparent`（码 `layer_decomposition_excludes_transparent_background`，三语文案），worker 遇到这种组合只发图层拆分。
+- **Seedream 出图请求体（2026-12-11 对照 [BytePlus 图片接口参数表](https://docs.byteplus.com/docs/en/modelark/image-generation-api.md) 更正，真实付费请求未验证）**：
+  - 输入图字段是 **`image`**（`string | string[]`）。此前 worker 把参考图塞在 `content: [{type:'text'}, {type:'image_url'}]` 里——那是 **Seedance 视频任务**的格式，最早接入（`a1de9f96e`）时照视频接口推测、未核文档，合约测试还把它锁成了标准；后果是带参考图的 Seedream 请求里没有接口认得的输入图。现在一张发字符串、多张发数组（截到型号上限 10 / 14），无参考图不带该字段。
+  - `output_format`：5.x 全系可选 png / jpeg，**5.0 Pro / Flash / Lite 缺省 jpeg**、5.5 缺省 png；4.x 只有 jpeg、无此字段。worker 对 5.x 一律钉 `png`（与 GPT / Gemini 同为无损归档；R2 键本来就是 `.png`）。
+  - **不发** `n`（不是字段；5.x Pro / 5.5 只出单图）与 `guidance_scale`（4.x / 5.x 参数表里没有，是 3.0 的旋钮）。能力表随之删掉火山 / BytePlus 两站与 5.0 Pro / 5.5 override 上的 `guidanceScale` 滑杆（原默认 8.0）。旧草稿里残留的值服务端不拦、worker 不发。
+  - `seed` 参数表里同样**没有**，暂留（能力表与 worker 都没动），等一次付费实测确认 5.x 是否生效再定去留。
+  - `optimize_prompt_options.mode` 缺省 `standard`（质量档；5.0 Pro / 4.0 另有 `fast`），本仓不发 = 用 standard，⛔ 别改成 fast。
+  - 待核：参数表写 5.5 显式 `WxH` 总像素上限 **8,294,400**（16:9 最大 3840×2160），与上一条「5.5 只给 2K、≤ 2048²×1.05²」冲突；worker 仍按 4,624,220 钳。放开 4K 档涉及价目，需实测 + owner 定。
   - 落库形状：底图 = `Generation` 本身；图层 = `GenerationLayer`（z_index ≥ 1），与 Generation 同事务写入；worker 先把每个图层传 R2（Ark URL 24 小时失效）再回调，回调契约加可选 `layers[]`（≤16）；`outputImageCount` = 底图 + 图层数，计费 `requestCount` 不变。
 
 ## Gemini 先搜再画（Google 搜索落地，verified 2026-10-07）

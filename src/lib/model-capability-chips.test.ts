@@ -163,8 +163,8 @@ describe('getModelCapabilityChips', () => {
   ])('grows a reference-gated background chip on %s %s', (adapter, id) => {
     // seed / resolution / imageAnalysis 声明在能力表里但不进这条 chip 行
     // （seed 归规格 chip 的「更多」，后两者不是用户可配项）。
+    // 没有引导滑杆：Ark 4.x / 5.x 不收 `guidance_scale`。
     expect(capabilitiesOf(adapter, id)).toEqual([
-      'guidanceScale',
       'background',
       'layerDecomposition',
     ])

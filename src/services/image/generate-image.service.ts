@@ -831,14 +831,25 @@ export async function resolveImageRouteAndValidate(
     }
 
     // 图层拆分的前置是**另一条**：「仅支持输入单张待拆分图，传入多张报错」，
-    // 且开了它之后 `image` 是必选。⚠ 文档没有写这两颗能力互斥，所以这里各判
-    // 各的前置，⛔ 不自造一条「不能同时开」的规则。
-    // https://www.volcengine.com/docs/82379/1541523
+    // 且开了它之后 `image` 是必选。两颗还**互斥**：文档写 `background`「is not
+    // supported for layer decomposition. Passing it causes an error」（2026-12-11
+    // 核实）——worker 遇到这种组合只发图层拆分，这里提前报成能读懂的错。
+    // https://docs.byteplus.com/docs/en/modelark/image-generation-api.md
     const wantsLayers = input.advancedParams?.layerDecomposition === true
     if (wantsLayers && !config.capabilities.includes('layerDecomposition')) {
       throw new GenerateImageServiceError(
         'VALIDATION_ERROR',
         'Unsupported layerDecomposition for the selected model',
+        400,
+      )
+    }
+    if (
+      wantsLayers &&
+      input.advancedParams?.background === VOLCENGINE_TRANSPARENT_BACKGROUND
+    ) {
+      throw new GenerateImageServiceError(
+        'VALIDATION_ERROR',
+        'Layer decomposition cannot be combined with a transparent background.',
         400,
       )
     }

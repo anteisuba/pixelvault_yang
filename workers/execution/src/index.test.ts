@@ -3233,8 +3233,8 @@ describe('VolcEngine transparent background', () => {
       }),
       'volc-key',
     )
+    // output_format 照旧是 png —— 5.x 一律钉 png，与透明底无关。
     expect(volcBody(fetchMock)).not.toHaveProperty('background')
-    expect(volcBody(fetchMock)).not.toHaveProperty('output_format')
   })
 
   it('omits background on Seedream 5.0 Lite', async () => {

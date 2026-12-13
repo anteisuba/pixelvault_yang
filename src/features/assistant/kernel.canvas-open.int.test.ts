@@ -192,6 +192,176 @@ describe('画布（第 9a 步）', () => {
       'generate on the canvas needs cards',
     )
   })
+
+  it('画布对话把创作者刚发的消息（CREATOR SAID）与 @ 引用一起送给模型，不漏发成空消息', async () => {
+    const SUPERMARKET = 'text11111111-1111-4111-8111-111111111111'
+    const FITTING = 'text22222222-2222-4222-8222-222222222222'
+    fakeModels.main = scriptedModel([textTurn('我看过这两段了。')])
+    await run(
+      canvasRequest(
+        [
+          {
+            id: SUPERMARKET,
+            name: '超市丨',
+            kind: 'text',
+            subtype: 'script',
+            text: '第一段剧本',
+          },
+          {
+            id: FITTING,
+            name: '试衣间丨',
+            kind: 'text',
+            subtype: 'script',
+            text: '第二段剧本',
+          },
+        ] as unknown as ReturnType<typeof card>[],
+        {
+          messages: [
+            { role: 'user', content: '前面聊过一句' },
+            { role: 'assistant', content: '好的，收到。' },
+            {
+              role: 'user',
+              content:
+                '你看下 「超市丨」 和 「试衣间丨」 ，这两段的接续有点问题',
+            },
+          ],
+          mentions: [
+            {
+              kind: 'text',
+              id: SUPERMARKET,
+              label: '超市丨',
+              scope: 'canvas',
+              nodeId: SUPERMARKET,
+            },
+            {
+              kind: 'text',
+              id: FITTING,
+              label: '试衣间丨',
+              scope: 'canvas',
+              nodeId: FITTING,
+            },
+          ],
+        },
+      ),
+    )
+    const sent = promptOf(fakeModels.main.doStreamCalls[0]!)
+    expect(sent).toContain(
+      'CREATOR SAID: 你看下 「超市丨」 和 「试衣间丨」 ，这两段的接续有点问题',
+    )
+    expect(sent).toContain('「超市丨」')
+    expect(sent).toContain('「试衣间丨」')
+  })
+
+  it('画布已有产出的参考音频卡（空台词）：板子标明不要生成，generate 拦截不弹确认卡', async () => {
+    const AUDIO = 'audio33333333-3333-4333-8333-333333333333'
+    fakeModels.main = scriptedModel([
+      toolTurn({
+        id: 'g1',
+        name: 'generate',
+        input: { cards: ['aud-333333'] },
+      }),
+      textTurn(
+        '好的，这张音频卡已经有现成音频了，我直接连线用它，不重新生成。',
+      ),
+    ])
+    const events = await run(
+      canvasRequest([
+        {
+          id: AUDIO,
+          name: '露希尔参考音',
+          kind: 'audio',
+          subtype: 'voice',
+          model: 'fish-audio-s2-pro',
+          hasOutput: true,
+          text: '',
+        } as unknown as ReturnType<typeof card>,
+      ]),
+    )
+    expect(events.find((event) => event.type === 'confirm')).toBeUndefined()
+    expect(promptOf(fakeModels.main.doStreamCalls[0]!)).toContain(
+      'ready reference audio',
+    )
+    expect(promptOf(fakeModels.main.doStreamCalls[1]!)).toContain(
+      'do NOT call generate on it',
+    )
+  })
+
+  it('画布同一批 generate 同时传入已连作参考音频的音频卡与视频卡：拦掉音频卡重生成，只生成视频卡', async () => {
+    const AUDIO = 'audio44444444-4444-4444-8444-444444444444'
+    fakeModels.main = scriptedModel([
+      toolTurn({
+        id: 'g1',
+        name: 'generate',
+        input: { cards: ['aud-444444', 'vid-16f1cb'] },
+      }),
+    ])
+    const events = await run(
+      canvasRequest([
+        {
+          id: AUDIO,
+          name: '露希尔参考音',
+          kind: 'audio',
+          subtype: 'voice',
+          model: 'fish-audio-s2-pro',
+          hasOutput: true,
+          text: '参考台词原文',
+        } as unknown as ReturnType<typeof card>,
+        {
+          id: SHOT,
+          name: '露希尔丨',
+          kind: 'video',
+          subtype: 'shot',
+          model: 'seedance-2-0',
+          text: 'a girl in a store',
+          inputs: [{ slot: 'voice', from: AUDIO, edgeId: 'e-voice' }],
+        } as unknown as ReturnType<typeof card>,
+      ]),
+    )
+    const confirm = events.find((event) => event.type === 'confirm')
+    expect(confirm).toBeDefined()
+    expect(confirm).toMatchObject({
+      type: 'confirm',
+      confirm: {
+        kind: 'generate',
+        request: {
+          canvasNode: { id: SHOT, name: '露希尔丨' },
+        },
+      },
+    })
+    expect(
+      (confirm as { confirm?: { request?: { canvasNodes?: unknown } } }).confirm
+        ?.request?.canvasNodes,
+    ).toBeUndefined()
+  })
+
+  it('画布空音频卡没有台词时调 generate：在服务端拦下，不落成必失败的音频生成', async () => {
+    const AUDIO = 'audio55555555-5555-4555-8555-555555555555'
+    fakeModels.main = scriptedModel([
+      toolTurn({
+        id: 'g1',
+        name: 'generate',
+        input: { cards: ['aud-555555'] },
+      }),
+      textTurn('这张音频卡还没有台词，不能直接生成。'),
+    ])
+    const events = await run(
+      canvasRequest([
+        {
+          id: AUDIO,
+          name: '新建配音',
+          kind: 'audio',
+          subtype: 'voice',
+          model: 'fish-audio-s2-pro',
+          hasOutput: false,
+          text: '',
+        } as unknown as ReturnType<typeof card>,
+      ]),
+    )
+    expect(events.find((event) => event.type === 'confirm')).toBeUndefined()
+    expect(promptOf(fakeModels.main.doStreamCalls[1]!)).toContain(
+      'has no dialogue prompt',
+    )
+  })
 })
 
 describe('开台（第 9e 步）', () => {

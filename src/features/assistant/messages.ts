@@ -1,5 +1,6 @@
 import type {
   AssistantModelMessage,
+  FilePart,
   ImagePart,
   ModelMessage,
   TextPart,
@@ -7,9 +8,14 @@ import type {
   UserContent,
 } from 'ai'
 
+import { ASSISTANT_V3_CLIP_LIMITS } from '@/constants/assistant-v3'
 import { ASSISTANT_NEXT_LIMITS } from '@/features/assistant/constants'
 import { skillBlocksIn } from '@/features/assistant/skills'
-import type { AssistantV3PictureRef } from '@/types/assistant-v3'
+import type { V3ClipView } from '@/features/assistant/services/assistant-v3-watch.service'
+import type {
+  AssistantV3ClipRef,
+  AssistantV3PictureRef,
+} from '@/types/assistant-v3'
 import { withoutStageDirections, withoutThoughtMarkup } from '@/lib/chat-voice'
 
 /**
@@ -27,6 +33,11 @@ export interface PictureBytes {
 
 export type PictureLoader = (url: string) => Promise<PictureBytes | null>
 
+export type ClipLoader = (ref: AssistantV3ClipRef) => Promise<V3ClipView>
+
+/** 存进 `NextTurnState` 时的视频占位类型：只存地址，发给模型前再现水合成原生视频或抽帧。 */
+export const CLIP_PLACEHOLDER_MIME = 'application/x-antei-clip'
+
 /** 一张图在消息里的样子：先一行称呼，再图本身（存的时候 `image` 是地址）。 */
 export function pictureParts(
   pictures: readonly AssistantV3PictureRef[],
@@ -37,32 +48,72 @@ export function pictureParts(
   ])
 }
 
+/** 一段片子在消息里的样子：先一行称呼，再片子占位（存的时候 `data` 是地址，发前现水合）。 */
+export function clipParts(
+  clips: readonly AssistantV3ClipRef[],
+): (TextPart | FilePart)[] {
+  return clips.flatMap((clip) => [
+    { type: 'text' as const, text: `[clip: ${clip.label}]` },
+    {
+      type: 'file' as const,
+      data: clip.url,
+      mediaType: CLIP_PLACEHOLDER_MIME,
+    },
+  ])
+}
+
 export function openingUserMessage(
   bench: string,
   pictures: readonly AssistantV3PictureRef[],
+  clips: readonly AssistantV3ClipRef[] = [],
 ): ModelMessage {
-  if (pictures.length === 0) return { role: 'user', content: bench }
+  if (pictures.length === 0 && clips.length === 0)
+    return { role: 'user', content: bench }
   return {
     role: 'user',
     content: [
       { type: 'text', text: bench },
-      {
-        type: 'text',
-        text: 'PICTURES ATTACHED TO THIS MESSAGE (they stay in front of you all turn):',
-      },
-      ...pictureParts(pictures),
+      ...(pictures.length > 0
+        ? [
+            {
+              type: 'text' as const,
+              text: 'PICTURES ATTACHED TO THIS MESSAGE (they stay in front of you all turn):',
+            },
+            ...pictureParts(pictures),
+          ]
+        : []),
+      ...(clips.length > 0
+        ? [
+            {
+              type: 'text' as const,
+              text: 'CLIPS ATTACHED TO THIS MESSAGE (they stay in front of you all turn):',
+            },
+            ...clipParts(clips),
+          ]
+        : []),
     ],
   }
 }
 
 export function lookedPicturesMessage(
   pictures: readonly AssistantV3PictureRef[],
+  clips: readonly AssistantV3ClipRef[] = [],
 ): ModelMessage {
   return {
     role: 'user',
     content: [
-      { type: 'text', text: 'PICTURES FROM YOUR look:' },
-      ...pictureParts(pictures),
+      ...(pictures.length > 0
+        ? [
+            { type: 'text' as const, text: 'PICTURES FROM YOUR look:' },
+            ...pictureParts(pictures),
+          ]
+        : []),
+      ...(clips.length > 0
+        ? [
+            { type: 'text' as const, text: 'CLIPS FROM YOUR look:' },
+            ...clipParts(clips),
+          ]
+        : []),
     ],
   }
 }
@@ -74,6 +125,22 @@ function isStoredPicture(part: unknown): part is ImagePart & { image: string } {
     (part as { type?: unknown }).type === 'image' &&
     typeof (part as { image?: unknown }).image === 'string'
   )
+}
+
+function isStoredClip(part: unknown): part is FilePart & { data: string } {
+  return (
+    typeof part === 'object' &&
+    part !== null &&
+    (part as { type?: unknown }).type === 'file' &&
+    (part as { mediaType?: unknown }).mediaType === CLIP_PLACEHOLDER_MIME &&
+    typeof (part as { data?: unknown }).data === 'string'
+  )
+}
+
+export function unloadedClipText(label: string, note?: string): string {
+  const which = label ? `「${label}」` : 'this clip'
+  const reason = note ? ` (${note})` : ''
+  return `(${which} did NOT load${reason} — you have not seen or heard it. Do not describe its visuals, motion or audio from its name or prompt; tell the creator plainly it did not load on our side.)`
 }
 
 /**
@@ -98,6 +165,10 @@ export async function hydratePictures(
   load: PictureLoader,
   max: number = ASSISTANT_NEXT_LIMITS.maxPicturesInContext,
   chunk: number = ASSISTANT_NEXT_LIMITS.pictureClearChunk,
+  options?: {
+    readonly loadClip?: ClipLoader
+    readonly maxClips?: number
+  },
 ): Promise<ModelMessage[]> {
   const total = messages.reduce(
     (count, message) =>
@@ -107,10 +178,21 @@ export async function hydratePictures(
         : 0),
     0,
   )
+  const totalClips = messages.reduce(
+    (count, message) =>
+      count +
+      (message.role === 'user' && Array.isArray(message.content)
+        ? message.content.filter(isStoredClip).length
+        : 0),
+    0,
+  )
   const step = Math.max(1, Math.min(chunk, max))
   const dropped =
     total <= max ? 0 : (Math.floor((total - max - 1) / step) + 1) * step
+  const maxClips = options?.maxClips ?? ASSISTANT_V3_CLIP_LIMITS.maxClips
+  const droppedClips = Math.max(0, totalClips - maxClips)
   let seen = 0
+  let seenClips = 0
   const out: ModelMessage[] = []
   for (const message of messages) {
     if (message.role !== 'user' || !Array.isArray(message.content)) {
@@ -118,12 +200,65 @@ export async function hydratePictures(
       continue
     }
     const content: Exclude<UserContent, string> = []
-    /** 图前面那行称呼（`[picture: 图_1553·…]`）：没加载出来时点名是哪一张。 */
+    /** 图 / 片前面那行称呼（`[picture: …]` / `[clip: …]`）：没加载出来或抽帧标时间戳时用。 */
     let label = ''
+    let clipLabel = ''
     for (const part of message.content) {
+      if (isStoredClip(part)) {
+        const kept = seenClips >= droppedClips
+        seenClips += 1
+        if (!kept) {
+          content.push({
+            type: 'text',
+            text: '(an earlier clip — no longer in front of you; look again if you need it)',
+          })
+          continue
+        }
+        if (!options?.loadClip) {
+          content.push({
+            type: 'text',
+            text: unloadedClipText(clipLabel),
+          })
+          continue
+        }
+        const view = await options.loadClip({
+          url: part.data,
+          label: clipLabel || 'clip',
+        })
+        if (view.kind === 'video') {
+          content.push({
+            type: 'file',
+            data: new Uint8Array(view.clip.data),
+            mediaType: view.clip.mediaType,
+          })
+        } else if (view.kind === 'frames') {
+          for (const frame of view.frames) {
+            const stamp = `${Number(frame.timestampSeconds.toFixed(1))} s`
+            content.push(
+              {
+                type: 'text',
+                text: `[clip: ${clipLabel || 'clip'} · ${stamp}]`,
+              },
+              {
+                type: 'image',
+                image: new Uint8Array(frame.picture.data),
+                mediaType: frame.picture.mediaType,
+              },
+            )
+          }
+        } else {
+          content.push({
+            type: 'text',
+            text: unloadedClipText(clipLabel, view.note),
+          })
+        }
+        continue
+      }
       if (!isStoredPicture(part)) {
-        if (part.type === 'text')
+        if (part.type === 'text') {
           label = part.text.match(/^\[picture: (.+)\]$/)?.[1] ?? ''
+          clipLabel = part.text.match(/^\[clip: (.+)\]$/)?.[1] ?? ''
+        }
         content.push(part)
         continue
       }

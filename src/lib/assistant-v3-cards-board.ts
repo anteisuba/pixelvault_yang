@@ -76,7 +76,6 @@ export function renderAssistantV3CardsBoard(input: {
   snapshot: AssistantOperatorSnapshot
   handles: AssistantV3Handles
   attachedNames: readonly string[]
-  latestUserText: string
 }): string {
   const cards = input.snapshot.cards
   const open = cards?.open ?? null
@@ -96,8 +95,6 @@ export function renderAssistantV3CardsBoard(input: {
           `Pictures attached to this message (attached below; use these names with look): ${input.attachedNames.map((name) => `"${name}"`).join(', ')}`,
         ]
       : []),
-    '',
-    `CREATOR SAID: ${input.latestUserText}`,
   ].join('\n')
 }
 

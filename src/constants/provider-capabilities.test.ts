@@ -110,10 +110,9 @@ describe('provider-capabilities', () => {
     // opaque；排反了默认态就会变成「发 transparent」。
     expect(config.backgroundOptions).toEqual(['opaque', 'transparent'])
     expect(config.referenceDependentCapabilities).toContain('background')
-    // 声明 capabilities 是整体替换，原有四项不能在这次覆盖里掉队。
+    // 声明 capabilities 是整体替换，原有三项不能在这次覆盖里掉队。
     expect(config.capabilities).toEqual([
       'seed',
-      'guidanceScale',
       'resolution',
       'imageAnalysis',
       'background',
@@ -135,7 +134,8 @@ describe('provider-capabilities', () => {
 
   // `layer_decomposition` 与 `background` 同档：文档「模型支持」只列 5.0 pro。
   // 两颗都依赖参考图，但**依赖的理由不同**（透明底要带 alpha 的输入，图层拆分
-  // 要一张待拆分图），文档没说互斥，所以两者并列声明。
+  // 要一张待拆分图），所以两者并列声明。同时开会被生成服务拦下（文档：
+  // layer decomposition 不收 `background`）。
   it.each([
     [AI_ADAPTER_TYPES.VOLCENGINE, AI_MODELS.SEEDREAM_50_PRO_VOLCENGINE],
     [AI_ADAPTER_TYPES.BYTEPLUS, AI_MODELS.SEEDREAM_50_PRO_BYTEPLUS],
@@ -269,6 +269,22 @@ describe('provider-capabilities', () => {
     expect(hasCapability(AI_ADAPTER_TYPES.OPENAI, 'negativePrompt')).toBe(false)
     expect(hasCapability(AI_ADAPTER_TYPES.OPENAI, 'guidanceScale')).toBe(false)
     expect(hasCapability(AI_ADAPTER_TYPES.OPENAI, 'seed')).toBe(false)
+  })
+
+  // Ark 图片接口的参数表里 4.x / 5.x 都没有 `guidance_scale`（3.0 才有），
+  // 滑杆拖了也不起作用 —— 两站、每个 Seedream 型号都不该长出它。
+  it.each([
+    [AI_ADAPTER_TYPES.VOLCENGINE, undefined],
+    [AI_ADAPTER_TYPES.BYTEPLUS, undefined],
+    [AI_ADAPTER_TYPES.VOLCENGINE, AI_MODELS.SEEDREAM_50_PRO_VOLCENGINE],
+    [AI_ADAPTER_TYPES.BYTEPLUS, AI_MODELS.SEEDREAM_50_PRO_BYTEPLUS],
+    [AI_ADAPTER_TYPES.VOLCENGINE, AI_MODELS.SEEDREAM_55_VOLCENGINE],
+    [AI_ADAPTER_TYPES.BYTEPLUS, AI_MODELS.SEEDREAM_55_BYTEPLUS],
+    [AI_ADAPTER_TYPES.VOLCENGINE, AI_MODELS.SEEDREAM_50_LITE_VOLCENGINE],
+  ])('offers no guidance slider on %s %s', (adapterType, modelId) => {
+    const config = getCapabilityConfig(adapterType, modelId)
+    expect(config.capabilities).not.toContain('guidanceScale')
+    expect(config.guidanceScale).toBeUndefined()
   })
 
   it('numeric range configs have valid min < max and positive step', () => {

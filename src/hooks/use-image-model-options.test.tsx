@@ -132,8 +132,10 @@ describe('useImageModelOptions', () => {
   it.each([false, true])(
     'keeps both models values while both are picked (Seedream primary=%s), then prunes on deselection',
     (seedreamPrimary) => {
+      // Seedream 这一侧的专属值用 5.0 Pro 的图层拆分开关（Ark 4.x / 5.x
+      // 没有引导滑杆）；GPT 不认它，GPT 的 quality Seedream 也不认。
       const gpt = `workspace:${AI_MODELS.OPENAI_GPT_IMAGE_2}`
-      const seedream = `workspace:${AI_MODELS.SEEDREAM_50_VOLCENGINE}`
+      const seedream = `workspace:${AI_MODELS.SEEDREAM_50_PRO_VOLCENGINE}`
       const [primary, extra] = seedreamPrimary
         ? [seedream, gpt]
         : [gpt, seedream]
@@ -143,24 +145,24 @@ describe('useImageModelOptions', () => {
         dispatch(result)({ type: 'TOGGLE_EXTRA_MODEL', payload: extra })
         dispatch(result)({
           type: 'SET_ADVANCED_PARAMS',
-          payload: { quality: 'high', guidanceScale: 5, seed: 42 },
+          payload: { quality: 'high', layerDecomposition: true, seed: 42 },
         })
       })
       expect(result.current.form.state.advancedParams).toEqual({
         quality: 'high',
-        guidanceScale: 5,
+        layerDecomposition: true,
         seed: 42,
       })
 
       act(() =>
         dispatch(result)({
           type: 'SET_ADVANCED_PARAMS',
-          payload: { quality: 'low', guidanceScale: 7, seed: 42 },
+          payload: { quality: 'low', layerDecomposition: true, seed: 42 },
         }),
       )
       expect(result.current.form.state.advancedParams).toEqual({
         quality: 'low',
-        guidanceScale: 7,
+        layerDecomposition: true,
         seed: 42,
       })
 
@@ -169,7 +171,7 @@ describe('useImageModelOptions', () => {
       )
       expect(result.current.form.state.advancedParams).toEqual(
         seedreamPrimary
-          ? { guidanceScale: 7, seed: 42 }
+          ? { layerDecomposition: true, seed: 42 }
           : { quality: 'low', seed: 42 },
       )
     },

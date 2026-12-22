@@ -328,7 +328,8 @@ export function renderAssistantV3ImageBoard(input: {
   snapshot: AssistantOperatorSnapshot
   /** 这条消息带的图（上传、@ 的结果）的名字 —— `look` / `mount_reference` 按名字找。 */
   attachedNames: readonly string[]
-  latestUserText: string
+  /** 这条消息带的音频（上传、@ 的音频）的名字 —— 视频台 `add_audio` 按名字找。 */
+  attachedAudioNames?: readonly string[]
 }): string {
   const { snapshot } = input
   const video = Boolean(snapshot.videoSpecs)
@@ -359,8 +360,11 @@ export function renderAssistantV3ImageBoard(input: {
           `Pictures attached to this message (attached below; use these names with look and mount_reference): ${input.attachedNames.map((name) => `"${name}"`).join(', ')}`,
         ]
       : []),
-    '',
-    `CREATOR SAID: ${input.latestUserText}`,
+    ...(video && input.attachedAudioNames?.length
+      ? [
+          `Voice clips attached to this message (use these names with add_audio): ${input.attachedAudioNames.map((name) => `"${name}"`).join(', ')}`,
+        ]
+      : []),
   ].join('\n')
 }
 

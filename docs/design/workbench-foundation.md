@@ -12,7 +12,7 @@
   - **Claude 推断**：Claude 归纳或建议的，owner 没确认过。
   - **未定**：问过或该问，没有答案。
 - 只有「已定」里的内容能进 `src/`。「建议的施工顺序」里第 1、2 步的范围 owner 已点头，第 3 步起仍是 Claude 推断，owner 点头前不开工。
-- 每讨论一轮，在「讨论记录」加一行，再更新「待定」。owner 对某一项明确点头后移到「已定」，同时更新 [`roadmap.md`](../roadmap.md) 对应条目。⛔ 把「owner 说过」或「Claude 推断」直接当成「已定」。
+- 每讨论一轮，在「讨论记录」加一行，再更新「待定」。owner 对某一项明确点头后移到「已定」，同时更新[施工单 artifact](https://claude.ai/artifact/26GyGzhHfYtBR4S8NVZBU7)对应条目。⛔ 把「owner 说过」或「Claude 推断」直接当成「已定」。
 - 本文不新增设计规则。量出来和规范对不上的，记在「盘点结果」第 6 节，等 owner 定。
 
 ## 讨论记录
@@ -357,7 +357,7 @@ B 是什么：开着台时，台占满整块白板，唯一的输入框是台上
 
 - [`references/ui-spec.md`](../references/ui-spec.md)：目标。§3.3 token、§4 字、§5 尺寸圆角阴影、§9 组件、§11 施工。
 - [`references/ui-defaults.md`](../references/ui-defaults.md)：字体槽、动效、移动端、完成定义；§3.1 是画布节点卡例外（C2）。
-- [`roadmap.md`](../roadmap.md)：「下一个」第 3、5 条；「各台」表里「视频 / 3D、配音间、画布按样件 E 细修」；「UI 调查待改」的 `u-audit-*` 八组；「UI 地基与外壳」已完成的 `u-menu` `u-composer` `u-viewer` `u-css-split`。本文没有改施工单。
+- 施工单（当时是 `docs/roadmap.md`，现为 [artifact](https://claude.ai/artifact/26GyGzhHfYtBR4S8NVZBU7)）：「下一个」第 3、5 条；「各台」表里「视频 / 3D、配音间、画布按样件 E 细修」；「UI 调查待改」的 `u-audit-*` 八组；「UI 地基与外壳」已完成的 `u-menu` `u-composer` `u-viewer` `u-css-split`。本文没有改施工单。
 - 进度图 <https://claude.ai/artifact/7iw2LopV5okTTBYJgX1Wyn>：已做 / 在做 / 待做，等 owner 拍板的事写在页上「等你拍板」区（owner 的私有页）。
 - [`home-v6.md`](home-v6.md)：讨论记录第 11 行、待定 I 是本文的来历。
 - 规范页 <https://claude.ai/artifact/JwpTLS2kmP69GA5piJPwW1>、样件 E <https://claude.ai/artifact/9Y9G5i7XueWrKiiDGTo1Di>：owner 的私有页，逐屏对照时用。本次没有打开。

@@ -456,9 +456,12 @@ export const ADAPTER_CAPABILITIES: Record<AI_ADAPTER_TYPES, CapabilityConfig> =
       referenceImageMode: 'native',
     },
 
+    // ⛔ No `guidanceScale`: the Ark image API lists no `guidance_scale` for any
+    // 4.x / 5.x Seedream (it was a Seedream 3.0 knob), so the slider changed
+    // nothing. Re-check the parameter table before bringing it back.
+    // https://docs.byteplus.com/docs/en/modelark/image-generation-api.md
     [AI_ADAPTER_TYPES.VOLCENGINE]: {
-      capabilities: ['seed', 'guidanceScale', 'resolution', 'imageAnalysis'],
-      guidanceScale: { min: 1, max: 10, step: 0.5, default: 8.0 },
+      capabilities: ['seed', 'resolution', 'imageAnalysis'],
       resolutionOptions: ['2K', '4K'],
       maxReferenceImages: VOLCENGINE_SEEDREAM_MAX_REFERENCE_IMAGES,
       referenceImageMode: 'native',
@@ -467,12 +470,11 @@ export const ADAPTER_CAPABILITIES: Record<AI_ADAPTER_TYPES, CapabilityConfig> =
     // BytePlus ModelArk = 火山 Ark's international station serving the same
     // image API, so the image parameter surface must mirror VOLCENGINE above.
     // ⚠ Was `capabilities: []` while this route was video-only; leaving it
-    // empty once Seedream landed here would silently strip seed / guidance /
-    // resolution controls and drop maxReferenceImages to the conservative
-    // adapter floor for every BytePlus image model.
+    // empty once Seedream landed here would silently strip seed / resolution
+    // controls and drop maxReferenceImages to the conservative adapter floor
+    // for every BytePlus image model.
     [AI_ADAPTER_TYPES.BYTEPLUS]: {
-      capabilities: ['seed', 'guidanceScale', 'resolution', 'imageAnalysis'],
-      guidanceScale: { min: 1, max: 10, step: 0.5, default: 8.0 },
+      capabilities: ['seed', 'resolution', 'imageAnalysis'],
       resolutionOptions: ['2K', '4K'],
       maxReferenceImages: VOLCENGINE_SEEDREAM_MAX_REFERENCE_IMAGES,
       referenceImageMode: 'native',
@@ -550,7 +552,6 @@ const SEEDREAM_55_CAPABILITIES: Partial<CapabilityConfig> = {
   maxReferenceImages: 10,
   capabilities: [
     'seed',
-    'guidanceScale',
     'resolution',
     'imageAnalysis',
     'background',
@@ -845,12 +846,11 @@ export const MODEL_CAPABILITY_OVERRIDES: Partial<
   // Seedream 5.0 pro），所以它只能挂在这两条 override 上，⛔ 不能上移到
   // VOLCENGINE / BYTEPLUS 的 adapter 默认——那样 4.5 / 4.0 / 5.0 Lite 会一起
   // 长出一颗 provider 根本不收的 chip。声明 `capabilities` 会**整体替换**
-  // adapter 默认，所以这里把原有四项一并写出。
+  // adapter 默认，所以这里把原有三项一并写出。
   [AI_MODELS.SEEDREAM_50_PRO_VOLCENGINE]: {
     maxReferenceImages: 10,
     capabilities: [
       'seed',
-      'guidanceScale',
       'resolution',
       'imageAnalysis',
       'background',
@@ -866,7 +866,6 @@ export const MODEL_CAPABILITY_OVERRIDES: Partial<
     maxReferenceImages: 10,
     capabilities: [
       'seed',
-      'guidanceScale',
       'resolution',
       'imageAnalysis',
       'background',

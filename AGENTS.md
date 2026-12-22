@@ -29,7 +29,7 @@ Personal AI Gallery：多模型图像、视频、音频、3D 生成，永久归�
 
 ## owner 工作规矩（2026-10 定）
 
-进度与顺序看施工单 artifact（**唯一来源**，owner 2026-10-29 定；链接见 [docs/roadmap.md](docs/roadmap.md) 顶部）；待做模块的设计稿在 `docs/design/`。
+进度与顺序看施工单 artifact（**唯一来源**，owner 2026-10-29 定；[链接](https://claude.ai/artifact/26GyGzhHfYtBR4S8NVZBU7)）；待做模块的设计稿在 `docs/design/`。
 
 - **新模块开工先对齐**：先只读调查，讲清做什么、改什么、改完什么样、为什么（标出哪些是提议、哪些是 owner 已定），owner 点头再开分支。别把没讨论过的东西当成已定。
 - **不插队**：只做施工单「正在做」那一项；讨论里定下的改动记进对应条目，轮到再一次改完整个模块，不东一处西一处地改。

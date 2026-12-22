@@ -140,6 +140,19 @@ export function isVolcEngineSeedream55(externalModelId: string): boolean {
 }
 
 /**
+ * `output_format` is listed for the 5.x line only (5.5 defaults to png, 5.0
+ * pro / flash / lite default to jpeg); 4.x is jpeg-only and has no field.
+ * Pinning png on 5.x keeps fine detail and lettering free of jpeg artifacts —
+ * the GPT / Gemini lines already archive lossless output.
+ * https://docs.byteplus.com/docs/en/modelark/image-generation-api.md
+ */
+export function volcEngineSupportsOutputFormat(
+  externalModelId: string,
+): boolean {
+  return /seedream-5-/.test(externalModelId)
+}
+
+/**
  * 5.5 returns up to `max_images` artifacts (base + layers; default 30, range
  * [2, 100]). Pin it so the layer count stays within what the callback schema
  * and the canvas take (`VOLCENGINE_SEEDREAM_MAX_LAYERS`, the 5.0 pro cap).
@@ -202,59 +215,48 @@ export async function generateVolcEngineImage(
           context.providerInput.externalModelId,
         )
       : getVolcEngineImageSize(context.providerInput.aspectRatio)
+  const externalModelId = context.providerInput.externalModelId
+  const references = getImageReferenceInputs(context).slice(
+    0,
+    volcEngineMaxReferenceImages(externalModelId),
+  )
+  const referenceCount = references.length
+
+  // ⚠ The image API's input-image field is `image` (`string | string[]`).
+  // The `content: [{type:'text'}, {type:'image_url'}]` array belongs to the
+  // Seedance *video* task API; sending it here meant every Seedream
+  // image-to-image request went out with no image the provider recognised.
+  // A single image goes as a plain string, matching the doc's single-image
+  // examples and the layer mode's "only one image" rule without relying on a
+  // one-element array being read the same way.
+  // No `n` (not a field — 5.x pro / 5.5 are single-output) and no
+  // `guidance_scale` (not listed for any 4.x / 5.x model).
+  // https://docs.byteplus.com/docs/en/modelark/image-generation-api.md
   const body: Record<string, unknown> = {
-    model: context.providerInput.externalModelId,
+    model: externalModelId,
     prompt: context.providerInput.prompt,
-    content: [
-      { type: 'text', text: context.providerInput.prompt },
-      ...getImageReferenceInputs(context)
-        .slice(
-          0,
-          volcEngineMaxReferenceImages(context.providerInput.externalModelId),
-        )
-        .map((url) => ({ type: 'image_url', image_url: { url } })),
-    ],
     size: size.size,
     response_format: 'url',
     watermark: false,
-    n: 1,
+  }
+  if (referenceCount === 1) body.image = references[0]
+  else if (referenceCount > 1) body.image = references
+  if (volcEngineSupportsOutputFormat(externalModelId)) {
+    body.output_format = 'png'
   }
 
+  // ⚠ `seed` is not in the current Ark image API parameter table either; it is
+  // kept until a paid run shows whether 5.x honours or ignores it.
   const seed = readNumberField(advancedParams, 'seed')
   if (seed != null && seed >= 0) {
     body.seed = Math.min(Math.round(seed), 2_147_483_647)
   }
-  const guidanceScale = readNumberField(advancedParams, 'guidanceScale')
-  if (guidanceScale != null) body.guidance_scale = guidanceScale
 
-  // `background: "transparent"` on Seedream 5.0 pro has three preconditions:
-  // image-to-image only, exactly one input image, and an input that actually
-  // carries an alpha channel (5.5 drops all three). We can check the first two
-  // here; the third is the provider's to reject. Failing either of ours means
-  // the field is simply not sent (an opaque image beats a 400), while the app's
-  // validation layer turns the same situation into a readable error up front.
-  //
-  // Transparent output defaults to png AND the doc says pairing it with
-  // `output_format: "jpeg"` is an error, so pin png explicitly rather than
-  // relying on a default that a future body change could stomp.
-  // https://www.volcengine.com/docs/82379/1541523
-  const externalModelId = context.providerInput.externalModelId
-  const referenceCount = getImageReferenceInputs(context).length
-  const background = readStringField(advancedParams, 'background')
-  if (
-    background === 'transparent' &&
-    (isVolcEngineSeedream55(externalModelId) ||
-      (isVolcEngineSeedreamLayerModel(externalModelId) && referenceCount === 1))
-  ) {
-    body.background = 'transparent'
-    body.output_format = 'png'
-  }
-
-  // `layer_decomposition` has its own preconditions (5.0 pro, and "仅支持输入
-  // 单张待拆分图，传入多张报错"), checked the same way and for the same reason.
-  // ⚠ The doc does not make it exclusive with `background` — both may ride on
-  // the same request, so these two blocks stay independent.
-  // https://www.volcengine.com/docs/82379/1541523
+  // `layer_decomposition` preconditions (5.0 pro / 5.5, and "仅支持输入单张待
+  // 拆分图，传入多张报错"). Failing ours means the field is simply not sent
+  // (a plain image beats a 400), while the app's validation layer turns the
+  // same situation into a readable error up front.
+  // https://docs.byteplus.com/docs/en/modelark/image-generation-api.md
   const wantsLayers =
     readBooleanField(advancedParams, 'layerDecomposition') === true &&
     isVolcEngineSeedreamLayerModel(externalModelId) &&
@@ -266,6 +268,24 @@ export async function generateVolcEngineImage(
         max_images: VOLCENGINE_SEEDREAM_55_MAX_LAYER_IMAGES,
       }
     }
+  }
+
+  // `background: "transparent"` on Seedream 5.0 pro has three preconditions:
+  // image-to-image only, exactly one input image, and an input that actually
+  // carries an alpha channel (5.5 drops all three). We can check the first two
+  // here; the third is the provider's to reject. The doc also says `background`
+  // "is not supported for layer decomposition. Passing it causes an error", so
+  // layer mode never carries it. Transparent output needs png, which every
+  // model reaching this branch already pins above.
+  // https://docs.byteplus.com/docs/en/modelark/image-generation-api.md
+  const background = readStringField(advancedParams, 'background')
+  if (
+    background === 'transparent' &&
+    !wantsLayers &&
+    (isVolcEngineSeedream55(externalModelId) ||
+      (isVolcEngineSeedreamLayerModel(externalModelId) && referenceCount === 1))
+  ) {
+    body.background = 'transparent'
   }
 
   // 火山 Ark (cn-beijing) and BytePlus ModelArk (ap-southeast) expose the

@@ -1,6 +1,7 @@
 import 'server-only'
 
 import {
+  ASSISTANT_V3_CLIP_LIMITS,
   ASSISTANT_V3_EDIT_OP_IDS,
   ASSISTANT_V3_GUIDE_ITEM_PREFIX,
   ASSISTANT_V3_LANE_ITEM_PREFIX,
@@ -339,9 +340,14 @@ export function renderCanvasBoard(
     latestUserText,
     mentionedIds,
   })
+  const clipLabels = (request.videoClips ?? [])
+    .filter((clip) => !clip.mounted)
+    .slice(0, ASSISTANT_V3_CLIP_LIMITS.maxClips)
+    .map((clip) => clip.label)
   const table = renderAssistantV3MentionTable({
     mentions: request.mentions ?? [],
     attachedLabels: attachedNames,
+    clipLabels,
     pointedImageCount: mentioned.length,
     handleOf: (mention) =>
       mentionHandleOf(
@@ -352,7 +358,10 @@ export function renderCanvasBoard(
         request.snapshot,
       ),
   })
-  return inNextToolWords(table ? `${board}\n${table}` : board)
+  const attached = attachedNames.length
+    ? `Pictures attached to this message (attached below; use these names with look): ${attachedNames.map((name) => `"${name}"`).join(', ')}`
+    : ''
+  return inNextToolWords([board, table, attached].filter(Boolean).join('\n'))
 }
 
 /** look 的名字里哪些交给画布读卡（句柄、`lane:n`、`guide:型号`），哪些要看图 / 看片。 */

@@ -5,12 +5,15 @@ vi.mock('server-only', () => ({}))
 import type { V3Context } from '@/features/assistant/services/assistant-v3-steps.service'
 
 import {
+  benchContext,
+  boardEntry,
   isAttachedName,
   isHomeDraftSnapshot,
   renderBench,
   renderLibraryView,
   runEdit,
   runFind,
+  runLook,
   toV3Mutation,
 } from './bench'
 
@@ -82,7 +85,7 @@ describe('首页那份小配方（第 9g 步）', () => {
     expect(board).toContain('a cat at sunset')
   })
 
-  it('纯首页（没挂小配方）：照样带上附图名与创作者最新一句（CREATOR SAID）', () => {
+  it('纯首页（没挂小配方）：照样带上附图名（CREATOR SAID 由内核统一拼接，不散落在各台板子里）', () => {
     const plainHome = {
       face: 'home',
       request: {
@@ -98,10 +101,10 @@ describe('首页那份小配方（第 9g 步）', () => {
     const board = renderBench(plainHome, ['图_101·雨夜'], '今晚好累啊')
     expect(board.startsWith('HOME — no bench is open')).toBe(true)
     expect(board).toContain('"图_101·雨夜"')
-    expect(board).toContain('CREATOR SAID: 今晚好累啊')
+    expect(board).not.toContain('CREATOR SAID:')
   })
 
-  it('首页纯聊折叠草稿（方案 B 切片 4）：hideHomeDraft=true 砍掉 THE DRAFT / 价格 / SPENDING 噪音，仍保住 CREATOR SAID 与附图名', () => {
+  it('首页纯聊折叠草稿（方案 B 切片 4）：hideHomeDraft=true 砍掉 THE DRAFT / 价格 / SPENDING 噪音，仍保住附图名', () => {
     const board = renderBench(
       homeDraftContext(),
       ['图_202·拉面'],
@@ -112,7 +115,6 @@ describe('首页那份小配方（第 9g 步）', () => {
     expect(board.startsWith('HOME — conversing with the creator')).toBe(true)
     expect(board).toContain('call look to inspect the draft')
     expect(board).toContain('"图_202·拉面"')
-    expect(board).toContain('CREATOR SAID: 你看我今天吃的拉面')
     expect(board).not.toContain('THE DRAFT — what is in it right now.')
     expect(board).not.toContain('SPENDING:')
     expect(board).not.toContain('Nano Banana')
@@ -412,5 +414,172 @@ describe('附图认名字（只写编号也认）', () => {
     expect(isAttachedName('图_1553·masterpi', ' 图_1553 ')).toBe(true)
     expect(isAttachedName('图_1553·masterpi', '图_155')).toBe(false)
     expect(isAttachedName('图_1553·masterpi', '')).toBe(false)
+  })
+})
+
+describe('画布视频 look 透传 clips（不再被 outcomeOf / runLook 丢掉）', () => {
+  it('Gemini 档 look 画布视频卡：透传 clips 供内核水合原生视频（含画面与声音）', async () => {
+    const VIDEO_ID = 'video16f1cb3f-4164-4eb7-8d49-a429fa5fff0f'
+    const VIDEO_URL = 'https://cdn.test/luxier.mp4'
+    const request = {
+      domain: 'canvas',
+      workspaceKey: 'canvas:p1',
+      messages: [{ role: 'user', content: '看下露希尔这段视频' }],
+      snapshot: {
+        prompt: '',
+        availableModels: [],
+        canvas: {
+          currentShotNo: 1,
+          selectedNodeIds: [],
+          shots: [
+            {
+              expanded: true,
+              shotNo: 1,
+              title: 'S1',
+              nodes: [
+                {
+                  id: VIDEO_ID,
+                  name: '露希尔丨',
+                  kind: 'video',
+                  subtype: 'shot',
+                  model: 'seedance-2-0',
+                  hasOutput: true,
+                  videoUrl: VIDEO_URL,
+                  text: 'a girl in a store',
+                },
+              ],
+            },
+          ],
+        },
+      },
+    }
+    const prepared = {
+      user: { id: 'u1' },
+      route: { adapterType: 'gemini' },
+      persona: {},
+      run: {
+        userId: 'u1',
+        request,
+        searchIndex: new Map(),
+        observations: [],
+        assistantWrittenFields: new Set(),
+        executedStepKeys: new Set(),
+        stepSeq: 0,
+        roundLedger: { facts: [], decisions: [], todos: [], evidence: [] },
+        ledgerSteps: 0,
+        state: { prompt: '', referenceUrls: [] },
+      },
+    }
+    const context = benchContext({
+      face: 'canvas',
+      clerkId: 'clerk_1',
+      prepared: prepared as never,
+      request: request as never,
+      language: 'chinese',
+      stepPrefix: 'n1',
+      board: boardEntry('', []),
+      modelId: 'gemini-3.5-pro-preview',
+    })
+    // 预热片子缓存，验证 runLook 完整把 clips 透传给 kernel（不发真实网络请求）
+    context.clips.loads.set(
+      VIDEO_URL,
+      Promise.resolve({
+        ok: true,
+        clip: { data: Buffer.from([0, 0, 0, 24]), mediaType: 'video/mp4' },
+      }),
+    )
+    const result = await drain(
+      runLook(
+        context,
+        { names: ['vid-16f1cb'], question: '检查画面与音色' },
+        [],
+        '看下露希尔这段视频',
+      ),
+    )
+    expect(result.error).toBe(false)
+    expect(result.output).toContain('The clip itself comes with this result')
+    expect(result.clips).toEqual([
+      { url: VIDEO_URL, label: 'vid-16f1cb 露希尔丨' },
+    ])
+  })
+})
+
+describe('视频台参考音频挂载（add_audio 认消息附带的音频）', () => {
+  it('mediaAttachments 里的音频自动登记进准入名单、印在视频台板子上，add_audio 按名字直接挂上', async () => {
+    const searchIndex = new Map()
+    const request = {
+      domain: 'video',
+      workspaceKey: 'video',
+      messages: [{ role: 'user', content: '用这个音频当参考音' }],
+      mediaAttachments: [
+        {
+          kind: 'audio' as const,
+          url: 'https://cdn.test/ref-voice.mp3',
+          label: '露希尔音色.mp3',
+        },
+      ],
+      snapshot: {
+        prompt: 'a girl speaking',
+        availableModels: [{ id: 'seedance-2-0', label: 'Seedance 2.0' }],
+        model: { id: 'seedance-2-0', label: 'Seedance 2.0' },
+        videoSpecs: {
+          durationSeconds: 5,
+          durationOptions: [5, 10],
+          aspectRatio: '16:9',
+          aspectRatioOptions: ['16:9'],
+          resolution: '720p',
+          resolutionOptions: ['720p'],
+        },
+        audioReferences: { items: [], limit: 3, requiresVisual: false },
+      },
+    }
+    const prepared = {
+      user: { id: 'u1' },
+      route: { adapterType: 'anthropic' },
+      persona: {},
+      run: {
+        userId: 'u1',
+        request,
+        searchIndex,
+        observations: [],
+        assistantWrittenFields: new Set(),
+        executedStepKeys: new Set(),
+        stepSeq: 0,
+        roundLedger: { facts: [], decisions: [], todos: [], evidence: [] },
+        ledgerSteps: 0,
+        state: {
+          prompt: 'a girl speaking',
+          hasAudioReferenceControl: true,
+          audioReferenceCount: 0,
+          audioReferenceLimit: 3,
+          audioRequiresVisual: false,
+          referenceCount: 1,
+          referenceUrls: ['https://cdn.test/ref.png'],
+          hasReferenceControl: true,
+        },
+      },
+    }
+    const context = benchContext({
+      face: 'video',
+      clerkId: 'clerk_1',
+      prepared: prepared as never,
+      request: request as never,
+      language: 'chinese',
+      stepPrefix: 'n1',
+      board: boardEntry('', []),
+      modelId: 'claude-sonnet-4-6',
+    })
+    const board = renderBench(context, [], '用这个音频当参考音')
+    expect(board).toContain(
+      'Voice clips attached to this message (use these names with add_audio): "露希尔音色.mp3"',
+    )
+    const result = await drain(
+      runEdit(context, [
+        { op: 'add_audio', audio: '露希尔音色.mp3', owner: '露希尔' },
+      ]),
+    )
+    expect(result.error).toBe(false)
+    expect(result.output).toContain('Mounted attached-audio-1')
+    expect(result.output).toContain('for 露希尔')
   })
 })

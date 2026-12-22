@@ -590,24 +590,32 @@ describe('buildImageOperatorSnapshot', () => {
     expect(buildImage(option(PLAIN)).capabilities).toBeUndefined()
   })
 
-  /** 火山上的 Seedream 5.0 Pro：滑杆（引导）、下拉（背景）、开关（分层）各一颗，后两颗要参考图。 */
+  /**
+   * 火山上的 Seedream 5.0 Pro：下拉（背景）、开关（分层）各一颗，都要参考图。
+   * 它没有引导滑杆（Ark 4.x / 5.x 不收 `guidance_scale`），滑杆形态拿 FLUX.2
+   * Flash 那颗验。
+   */
   const PRO_VOLC = 'seedream-5.0-pro-volcengine'
   const LITE_VOLC = 'seedream-5.0-lite-volcengine'
 
   it('⭐ 三种形态各自带上值域，参考图依赖那颗标 available=false', () => {
+    const flash = buildImage(option(AI_MODELS.FLUX_2_FLASH))
+    expect(flash.capabilities).toEqual([
+      {
+        key: 'guidanceScale',
+        kind: 'slider',
+        value: null,
+        defaultValue: 2.5,
+        range: { min: 0, max: 20, step: 0.5 },
+        available: true,
+      },
+    ])
+
     const pro = option(PRO_VOLC)
     const snapshot = buildImage(pro, {
       form: { ...FORM, advancedParams: { background: 'transparent' } },
     })
     expect(snapshot.capabilities).toEqual([
-      {
-        key: 'guidanceScale',
-        kind: 'slider',
-        value: null,
-        defaultValue: 8,
-        range: { min: 1, max: 10, step: 0.5 },
-        available: true,
-      },
       {
         key: 'background',
         kind: 'select',
@@ -633,16 +641,16 @@ describe('buildImageOperatorSnapshot', () => {
         limit: 4,
       },
     })
-    expect(
-      mounted.capabilities
-        ?.filter((chip) => chip.key !== 'guidanceScale')
-        .map((chip) => chip.available),
-    ).toEqual([true, true])
+    expect(mounted.capabilities?.map((chip) => chip.available)).toEqual([
+      true,
+      true,
+    ])
   })
 
   /**
    * 一轮多个模型（owner 2026-09-26）—— 与界面那行 chip 同一份并集。
-   * 火山上的 Lite 只有引导，Pro 多出背景 / 分层。
+   * 火山上的 Lite 一颗专属项都没有，Pro 多出背景 / 分层；Pro 与 5.5 都认的项
+   * 不带 `models`。
    */
   it('⭐ 主模型是 Lite 也看得见 Pro 才有的项，并注明只对谁生效', () => {
     const lite = option(LITE_VOLC, { displayLabel: 'Seedream Lite' })
@@ -656,8 +664,6 @@ describe('buildImageOperatorSnapshot', () => {
     expect(
       snapshot.capabilities?.map(({ key, models }) => ({ key, models })),
     ).toEqual([
-      // 两个都认 = 不带 `models`。
-      { key: 'guidanceScale', models: undefined },
       { key: 'background', models: [PRO_VOLC] },
       { key: 'layerDecomposition', models: [PRO_VOLC] },
     ])
@@ -671,6 +677,19 @@ describe('buildImageOperatorSnapshot', () => {
     expect(AssistantOperatorSnapshotSchema.safeParse(snapshot).success).toBe(
       true,
     )
+
+    // 两个都认 = 不带 `models`。
+    const v55 = option(AI_MODELS.SEEDREAM_55_VOLCENGINE)
+    const shared = buildImage(pro, {
+      modelOptions: [pro, v55],
+      runModels: [pro, v55],
+    })
+    expect(
+      shared.capabilities?.map(({ key, models }) => ({ key, models })),
+    ).toEqual([
+      { key: 'background', models: undefined },
+      { key: 'layerDecomposition', models: undefined },
+    ])
   })
 
   it('⭐ 主线路没有专属项、另一个模型有 → 这一节照样给（⛔ 不整节缺席）', () => {
@@ -681,7 +700,6 @@ describe('buildImageOperatorSnapshot', () => {
       runModels: [onFal, pro],
     })
     expect(snapshot.capabilities?.map((chip) => chip.key)).toEqual([
-      'guidanceScale',
       'background',
       'layerDecomposition',
     ])
@@ -719,7 +737,9 @@ describe('buildImageOperatorSnapshot', () => {
     const natural = buildImage(option('seedream-5.0-volcengine'), {
       form: { ...FORM, advancedParams: { seed: 7 } },
     })
-    expect(natural.capabilities?.map((chip) => chip.key)).not.toContain('seed')
+    expect((natural.capabilities ?? []).map((chip) => chip.key)).not.toContain(
+      'seed',
+    )
   })
 
   it('只放用户真能跑的模型 —— 推荐一个跑不了的等于把人推去配置页', () => {

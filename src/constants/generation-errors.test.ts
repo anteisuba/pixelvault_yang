@@ -428,3 +428,19 @@ describe('我们自己的等待上限不再被说成服务商超时', () => {
     )
   })
 })
+
+// 图层拆分与透明底互斥（Ark 图片接口文档 2026-12-11）：生成服务抛的固定英文
+// 要落到自己的码和三语文案上，⛔ 不能被参考图规则或 unknown 吞掉。
+describe('layer decomposition vs transparent background', () => {
+  it('maps the validation message to its own code and i18n key', () => {
+    const message =
+      'Layer decomposition cannot be combined with a transparent background.'
+    const code = parseGenerationErrorCode(message)
+    expect(code).toBe(
+      GENERATION_ERROR_CODES.LAYER_DECOMPOSITION_EXCLUDES_TRANSPARENT_BACKGROUND,
+    )
+    expect(getGenerationErrorI18nKeyForCode(code, message)).toBe(
+      'errors.provider.layerDecompositionExcludesTransparentBackground',
+    )
+  })
+})

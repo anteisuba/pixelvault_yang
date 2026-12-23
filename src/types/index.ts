@@ -4394,10 +4394,9 @@ export const CivitaiLoraLibraryItemSchema = LoraAssetRecordSchema.extend({
   // P1-6：civitai 模型级 NSFW 标记（原样透传，供 UI 展示用）。
   // ⚠ 实测这个布尔值本身
   // 不可靠（双向误判：有 XXX-only 图片的模型仍标 false，也有全 SFW 图片
-  // 的模型标 true）——三态分级的实际过滤改用图片级 nsfwLevel（REST 浏览
-  // 路径用它 OR 这个布尔值兜底老 fixture；搜索路径下推到 meilisearch 的
-  // nsfwLevel filter，完全不依赖这个字段，见 civitai-lora.service.ts 的
-  // fetchCivitaiLoraPage / appendNsfwSearchFilter）。optional 是为了不破坏
+  // 的模型标 true）——三态分级的实际过滤只看图片级 nsfwLevel
+  // （索引里的 nsfw_level_min / max，见 workers/civitai-index/src/search.ts），
+  // 不依赖这个字段。optional 是为了不破坏
   // 其余构造该类型的旧调用点/测试 fixture。
   isNsfw: z.boolean().optional(),
   // 列表 row 用的 96px 缩略图（base `coverImageUrl` 已经在 service 层 rewrite
@@ -4442,8 +4441,8 @@ export const CivitaiLoraLibraryItemSchema = LoraAssetRecordSchema.extend({
   //
   // ⚠ 这个字段 2026-08-21 才接上：`CivitaiFileSchema` 从一开始就解析了
   // `sizeKB`，但从没映射进 library item —— 于是「这把 LoRA 多大」在整个前端
-  // 无处可取，推荐卡要显示的一项事实凭空缺失。null = 上游没给（meilisearch
-  // 搜索路径的版本对象不带文件大小）；optional 是为了不破坏其余构造该类型
+  // 无处可取，推荐卡要显示的一项事实凭空缺失。null = 没有（库的索引
+  // 不存文件大小）；optional 是为了不破坏其余构造该类型
   // 的调用点/测试 fixture。
   fileSizeBytes: z.number().int().nonnegative().nullable().optional(),
   // 主 LoRA 权重文件的 Civitai AutoV3 hash（lower-case，无前缀）。客户端

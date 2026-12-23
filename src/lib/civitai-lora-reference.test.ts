@@ -51,7 +51,7 @@ describe('civitai LoRA reference helpers', () => {
     )
     expect(queries[0]).toBe('illus01 style collection elpe v0.22')
     expect(queries).toContain('illus01 style collection elpe')
-    // Leading pack token dropped so meilisearch can hit "Style Collection [IL]"
+    // Leading pack token dropped so the search can hit "Style Collection [IL]"
     expect(queries).toContain('style collection elpe')
     expect(queries.length).toBeLessThanOrEqual(4)
   })

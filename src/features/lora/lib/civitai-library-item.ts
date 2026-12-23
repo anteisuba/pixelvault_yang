@@ -4,10 +4,8 @@ import type { LoraAssetType } from '@/types'
 /**
  * 从 Civitai 的数据造一条 CivitaiLoraLibraryItem 时的共享零件。
  *
- * 抽到 lib 是因为现在有两个消费者：走上游 meilisearch 的搜索路径，和 L3 的
- * 本地目录镜像。两边必须给出逐字段一致的结果——本地命中和上游命中长得不
- * 一样的话，用户会在上游降级时看到界面"变了个样"，那比慢更让人不安。
- * 放在 lib 而不是让镜像去 import 服务，也避开了两个服务互相 import 的环。
+ * 两个消费者：库的列表 / 搜索（读我们自己的索引，`civitai-lora-library.service`）
+ * 和按名字 / 哈希反查单个 LoRA（官方 REST，`civitai-lora.service`）。
  */
 
 // 大图（1–5 MB）改写成对应尺寸的 transform。Retina 屏 ×2 在大多数列表场景
@@ -69,8 +67,8 @@ export function buildCivitaiVersionDownloadUrl(versionId: number): string {
 }
 
 /**
- * meilisearch 图片对象没有拼好的完整 URL，只有 CDN 路径的两段（id 对应文
- * 件名、url 对应 uuid 目录）——真实 URL 由固定 bucket 拼出来。
+ * 索引只存 CDN 路径里会变的两段（id 对应文件名、url 对应 uuid 目录）——真实
+ * URL 由固定 bucket 拼出来。
  */
 export function buildCivitaiSearchImageOriginalUrl(image: {
   id: number
@@ -125,14 +123,6 @@ export function inferLoraType(tags: string[], name: string): LoraAssetType {
   return 'style'
 }
 
-/** 版本对象的 hashData 里挑 AutoV3——挂载栈的哈希匹配靠它。 */
-export function pickAutoV3Hash(
-  hashData: readonly { hash: string; type: string }[] | undefined | null,
-): string | null {
-  const match = hashData?.find((entry) => entry.type.toUpperCase() === 'AUTOV3')
-  return match?.hash ?? null
-}
-
 export interface CivitaiItemImageUrls {
   coverImageUrlOriginal: string | null
   coverImageUrl: string | null
@@ -145,8 +135,7 @@ export interface CivitaiItemImageUrls {
 }
 
 /**
- * 一组 CDN 图片对象 → item 需要的全套尺寸档。上游路径和镜像路径共用这一
- * 份，保证两边的图片档位逐字段一致。
+ * 一组 CDN 图片对象 → item 需要的全套尺寸档。
  */
 export function buildCivitaiItemImageUrls(
   images: readonly CivitaiCdnImage[],

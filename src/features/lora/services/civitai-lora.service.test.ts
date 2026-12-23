@@ -1264,12 +1264,10 @@ describe('mineCivitaiUserPrompts', () => {
     )
   })
 
-  // Search hits carry no file hash: meilisearch
-  // search-hit LoRAs never carry a fileHashAutoV3 (hitToLibraryItem writes
-  // null — the search index doesn't expose files[].hashes). Recipes must
-  // still come back from the model-version source images using only
-  // modelId+modelVersionId; the hash is not a gate.
-  it('mines source recipes from model-version images when fileHashAutoV3 is null (search-hit LoRAs)', async () => {
+  // Some versions have no file hash. Recipes must still come back from the
+  // model-version source images using only modelId+modelVersionId; the hash is
+  // not a gate.
+  it('mines source recipes from model-version images when fileHashAutoV3 is null', async () => {
     mockFetch.mockResolvedValueOnce(
       jsonResponse({
         id: 2050454,
@@ -1891,12 +1889,6 @@ describe('resolveCivitaiLoraByReference — name search guards', () => {
     })
     // 歧义要单独报出来（前端说「同名的有好几个」），不能和「Civitai 上没有」混。
     expect(resolution).toEqual({ kind: 'ambiguous', modelIds: [1, 2] })
-    // 歧义不往网页搜索兜：那边搜出来的是同一批同名 LoRA。
-    expect(
-      mockFetch.mock.calls.some((call) =>
-        String(call[0]).includes('search-new.civitai.com'),
-      ),
-    ).toBe(false)
   })
 
   it('still returns a sole matching model with no compatible version (UI reports 不兼容)', async () => {
@@ -2195,16 +2187,18 @@ describe('resolveCivitaiLoraByReference', () => {
     },
   )
 
-  it('searches LoCon / DoRA alongside LORA when resolving by name', async () => {
+  // 官方接口默认把带成人标记的模型悄悄藏掉；要找的那个也常排在第十名以后。
+  it('searches every LoRA type, adult ones included, and looks past the first ten', async () => {
     mockFetch.mockResolvedValue(jsonResponse({ items: [] }))
     await resolveLoraItem({ name: 'ssa-000034' })
     const restCall = mockFetch.mock.calls.find((call) =>
       String(call[0]).includes('/api/v1/models?'),
     )
     expect(restCall).toBeDefined()
-    expect(new URL(String(restCall?.[0])).searchParams.getAll('types')).toEqual(
-      ['LORA', 'LoCon', 'DoRA'],
-    )
+    const params = new URL(String(restCall?.[0])).searchParams
+    expect(params.getAll('types')).toEqual(['LORA', 'LoCon', 'DoRA'])
+    expect(params.get('nsfw')).toBe('true')
+    expect(params.get('limit')).toBe('50')
   })
 
   it('returns null for non-LoRA references and missing input', async () => {
@@ -2337,13 +2331,9 @@ describe('resolveCivitaiLoraByReference', () => {
   })
 
   it('does not fuzzy-accept name search results without a stem match', async () => {
-    mockFetch.mockImplementation(async (input) => {
-      const url = String(input)
-      if (url.includes('search-new.civitai.com')) {
-        return jsonResponse({ results: [{ hits: [] }] })
-      }
-      // REST name search: near-miss files only — never an exact stem match.
-      return jsonResponse({
+    mockFetch.mockImplementation(async () =>
+      // Near-miss files only — never an exact stem match.
+      jsonResponse({
         items: [
           {
             id: 1,
@@ -2364,126 +2354,14 @@ describe('resolveCivitaiLoraByReference', () => {
             ],
           },
         ],
-      })
-    })
+      }),
+    )
 
     expect(
       await resolveLoraItem({
         name: 'detailed hand focus style illustriousXL v1.1',
       }),
     ).toBeNull()
-  })
-
-  it('falls back to Civitai web search when the public models API misses an exact version file stem', async () => {
-    // URL-routed mock: progressive REST always empty; multi-search returns
-    // candidates; version fetch confirms the Illustrious file stem.
-    mockFetch.mockImplementation(async (input) => {
-      const url = String(input)
-      if (url.includes('search-new.civitai.com')) {
-        return jsonResponse({
-          results: [
-            {
-              hits: [
-                {
-                  id: 421162,
-                  name: 'Detailed style XL + F1D + SD1.5 + zib',
-                  type: 'LORA',
-                  versions: [
-                    {
-                      id: 469308,
-                      name: 'Detailed XL v1.0',
-                      baseModel: 'SDXL 1.0',
-                      files: [
-                        {
-                          name: 'detailed hand focus style XL v1.0.safetensors',
-                        },
-                      ],
-                    },
-                  ],
-                },
-                {
-                  id: 200255,
-                  name: 'Hands XL + SD 1.5 + F1D + Pony + Illustrious + zit + ZIB',
-                  type: 'LORA',
-                  versions: [
-                    {
-                      id: 2212079,
-                      name: 'Hands Illu v1.1',
-                      baseModel: 'Illustrious',
-                    },
-                  ],
-                },
-              ],
-            },
-          ],
-        })
-      }
-      if (url.includes('/api/v1/model-versions/2212079')) {
-        return jsonResponse({
-          id: 2212079,
-          modelId: 200255,
-          name: 'Hands Illu v1.1',
-          baseModel: 'Illustrious',
-          trainedWords: [],
-          downloadUrl: 'https://civitai.com/api/download/models/2212079',
-          model: {
-            name: 'Hands XL + SD 1.5 + F1D + Pony + Illustrious + zit + ZIB',
-            type: 'LORA',
-          },
-          files: [
-            {
-              type: 'Model',
-              primary: true,
-              name: 'detailed hand focus style illustriousXL v1.1.safetensors',
-              downloadUrl: 'https://civitai.com/api/download/models/2212079',
-              hashes: { AutoV3: '6D97C71F80C8' },
-            },
-          ],
-        })
-      }
-      // Progressive REST name queries
-      return jsonResponse({ items: [] })
-    })
-
-    const item = await resolveLoraItem({
-      name: 'detailed hand focus style illustriousXL v1.1',
-      baseModelFamily: 'Illustrious',
-    })
-
-    const webSearchCall = mockFetch.mock.calls.find((call) =>
-      String(call[0]).includes('search-new.civitai.com'),
-    )
-    expect(webSearchCall).toBeDefined()
-    const searchInit = webSearchCall?.[1] as RequestInit | undefined
-    const searchBody = JSON.parse(String(searchInit?.body)) as {
-      queries: Array<{
-        indexUid: string
-        q: string
-        limit: number
-        filter: string[]
-      }>
-    }
-    const versionCall = mockFetch.mock.calls.find((call) =>
-      String(call[0]).includes('/api/v1/model-versions/2212079'),
-    )
-
-    expect(searchBody.queries.length).toBeGreaterThanOrEqual(1)
-    expect(searchBody.queries[0]).toMatchObject({
-      indexUid: 'models_v9',
-      q: 'detailed hand focus style illustrious XL v1.1',
-      limit: 50,
-      filter: [
-        'type IN [LORA, LoCon, DoRA]',
-        'versions.baseModel IN ["Illustrious", "NoobAI", "SDXL 1.0", "SDXL 0.9", "SDXL Turbo", "SDXL Lightning", "SDXL Hyper", "SDXL 1.0 LCM"]',
-      ],
-    })
-    expect(versionCall).toBeDefined()
-    expect(item).toMatchObject({
-      id: 'civitai:200255:2212079',
-      name: 'Hands XL + SD 1.5 + F1D + Pony + Illustrious + zit + ZIB',
-      baseModelFamily: 'Illustrious',
-      fileHashAutoV3: '6d97c71f80c8',
-    })
   })
 
   it('resolves local file stems via progressive name search (REST)', async () => {
@@ -2522,10 +2400,7 @@ describe('resolveCivitaiLoraByReference', () => {
           ],
         })
       }
-      if (url.pathname.startsWith('/api/v1/models')) {
-        return jsonResponse({ items: [] })
-      }
-      return jsonResponse({ results: [{ hits: [] }] })
+      return jsonResponse({ items: [] })
     })
 
     const item = await resolveLoraItem({
@@ -2540,53 +2415,7 @@ describe('resolveCivitaiLoraByReference', () => {
     })
   })
 
-  it('does not accept web search matches from a different base model family', async () => {
-    mockFetch.mockImplementation(async (input) => {
-      const url = String(input)
-      if (url.includes('search-new.civitai.com')) {
-        return jsonResponse({
-          results: [
-            {
-              hits: [
-                {
-                  id: 421162,
-                  name: 'Detailed style XL + F1D + SD1.5 + zib',
-                  type: 'LORA',
-                  versions: [
-                    {
-                      id: 469308,
-                      name: 'Detailed XL v1.0',
-                      baseModel: 'SDXL 1.0',
-                      files: [
-                        {
-                          name: 'detailed hand focus style illustriousXL v1.1.safetensors',
-                        },
-                      ],
-                    },
-                  ],
-                },
-              ],
-            },
-          ],
-        })
-      }
-      return jsonResponse({ items: [] })
-    })
-
-    expect(
-      await resolveLoraItem({
-        name: 'detailed hand focus style illustriousXL v1.1',
-        baseModelFamily: 'Illustrious',
-      }),
-    ).toBeNull()
-    expect(
-      mockFetch.mock.calls.some((call) =>
-        String(call[0]).includes('search-new.civitai.com'),
-      ),
-    ).toBe(true)
-  })
-
-  it('accepts compatible SDXL 1.0 LoRAs when resolving extras for Illustrious recipes, preferring exact Illustrious and rejecting Flux', async () => {
+  it('accepts compatible SDXL 1.0 LoRAs when resolving extras for Illustrious recipes, preferring exact Illustrious', async () => {
     mockFetch.mockImplementation(async (input) => {
       const url = new URL(String(input))
       const q = url.searchParams.get('query') ?? ''
@@ -2667,22 +2496,6 @@ describe('resolveCivitaiLoraByReference', () => {
       if (url.pathname === '/api/v1/models') {
         return jsonResponse({ items: [] })
       }
-      if (String(input).includes('search-new.civitai.com')) {
-        return jsonResponse({
-          results: [
-            {
-              hits: [
-                {
-                  id: 300,
-                  name: 'Flux Only Style',
-                  type: 'LORA',
-                  versions: [{ id: 301, baseModel: 'Flux.1 D' }],
-                },
-              ],
-            },
-          ],
-        })
-      }
       return jsonResponse({})
     })
 
@@ -2703,12 +2516,6 @@ describe('resolveCivitaiLoraByReference', () => {
       id: 'civitai:200:202',
       baseModelFamily: 'Illustrious',
     })
-
-    const rejectedFlux = await resolveLoraItem({
-      name: 'flux_only_style',
-      baseModelFamily: 'Illustrious',
-    })
-    expect(rejectedFlux).toBeNull()
   })
 })
 
@@ -2740,10 +2547,6 @@ describe('getCivitaiModelDescription', () => {
   })
 })
 
-// S2（docs/references/pages/lora-workbench.md §3.2）：内容类型筛选路由到
-// listCivitaiLorasByContentType，走 meilisearch 的 L1(tag)+L2(关键词) 两
-// query 合并 + L3 exclude/override 纠错。这条路径不消费 REST，也没有
-// REST 回落——失败直接向上抛。
 // ── Creator Controls：作者关掉下载的 LoRA ────────────────────────────────
 //
 // 2026-08-29 真机根因。`usageControl` 只在 version 详情端点上有，且

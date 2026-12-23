@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 import { findLorasByMeaning, type SemanticIndexBinding } from './meaning'
 import type { IndexImage, IndexPermissions, IndexVersion } from './rows'
-import { writeLiveHits } from './sync'
+import { writeLiveModels } from './sync'
 import { correctQuery } from './words'
 
 /**
@@ -831,8 +831,8 @@ async function readLiveIds(
   live: LiveSearch,
 ): Promise<number[]> {
   try {
-    const hits = await live(input.q, LIVE_LIMIT)
-    const ids = await writeLiveHits(db, hits, Date.now())
+    const models = await live(input.q, LIVE_LIMIT)
+    const ids = await writeLiveModels(db, models, Date.now())
     if (ids.length === 0) return []
     const { results } = await idsMatching(db, ids, filterCondition(input)).all<{
       id: number

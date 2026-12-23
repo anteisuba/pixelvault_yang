@@ -239,7 +239,7 @@ interface CivitaiMinedPromptsResponse {
 export async function mineCivitaiLoraPromptsAPI(params: {
   modelId: number
   modelVersionId?: number
-  // Optional — search-hit LoRAs (meilisearch path) never carry a file hash.
+  // Optional — some versions have none.
   fileHash?: string
 }): Promise<CivitaiMinedPromptsResponse> {
   try {

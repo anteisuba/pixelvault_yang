@@ -282,17 +282,23 @@ describe('readCivitaiIndexHeartbeat', () => {
     })
   })
 
-  it('reports a failed run with its error', async () => {
+  // 失败的那一轮不更新 last_completed_at，所以报错时它总是超过一天：不许因此
+  // 报成「漏跑了」，那样记下来的原因就没人看得到。
+  it('reports a failed run with its reason, not as a missed run', async () => {
+    const reason =
+      'Civitai refused the newest LoRA list (HTTP 403: invalid_api_key)'
     mockFetch.mockResolvedValue(
       jsonResponse({
-        last_completed_at: now - 60 * 60 * 1000,
-        last_error: 'Civitai search responded 503',
+        last_completed_at: now - 3 * 24 * 60 * 60 * 1000,
+        last_error: reason,
       }),
     )
 
-    const heartbeat = await readCivitaiIndexHeartbeat(now)
-    expect(heartbeat.healthy).toBe(false)
-    expect(heartbeat.lastRun?.detail).toBe('Civitai search responded 503')
+    expect(await readCivitaiIndexHeartbeat(now)).toMatchObject({
+      stale: false,
+      healthy: false,
+      lastRun: { ok: false, detail: reason },
+    })
   })
 
   it('goes stale when the last sync is older than the heartbeat window', async () => {

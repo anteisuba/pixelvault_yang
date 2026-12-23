@@ -1,42 +1,81 @@
-import { mapFullHit, mapLightHit, type IndexRow, type LightRow } from './rows'
-import { FULL_BATCH_SIZE, LIGHT_PAGE_SIZE, type Upstream } from './upstream'
+import { contentKey, mapModel, type IndexRow, type IndexVersion } from './rows'
+import {
+  CivitaiBusyError,
+  PAGE_SIZE,
+  type PopularPeriod,
+  type Upstream,
+} from './upstream'
 
 /**
- * 每日同步：按 id 升序把整个目录扫一遍（轻量字段），逐页与本地对账——
+ * 每日同步，三段都走官方 REST，每段逐页写、写完才往下翻：
  *
- * - 本地没有、或指纹变了（名字 / 分级 / 标签 / 出了新版本）→ 拉完整数据写入；
- * - 只是下载量 / 点赞变了 → 只更新这两列（不碰全文索引）；
- * - 本地有、上游这一段里没有 → 上游删了或下架了，删掉。
+ * 1. `syncNewest`：「最新」列表从头翻到上次同步完的时刻——新模型、出了新版本的
+ *    老模型都在里面。隔了多久没同步就多翻多少页，不用另外补。
+ * 2. `syncPopular`：下载榜前一千，刷新大家真的会看到的那些下载量。
+ * 3. `recheckSlice`：本地的行分成 28 份，每天按 id 核对一份——改名、改标签、改分级
+ *    这类不出新版本的变化，和被删掉的模型，都靠它，四周轮完一遍。
  *
- * 没变的行一行都不写，D1 的写入量只跟「当天变了多少」有关，跟目录总量无关。
- * 首次运行时本地是空的，整个目录都会走「拉完整数据」那一支，就是首灌。
+ * 内容没变的行只更新计数（不碰全文索引与向量），D1 的写入量跟目录总量无关。
  */
 
-/** 一个 workflow step 处理几页（每页一千条）。首灌时一页要拉四批完整数据。 */
-export const PAGES_PER_STEP = 5
-
+/** 一个 workflow step 处理几页。 */
+const PAGES_PER_STEP = 5
+const DAY_MS = 24 * 60 * 60 * 1000
 /**
- * 删除的护栏：一页里「本地有、上游没有」的行超过这个数且超过这个比例，多半是
- * 上游这一页不完整，而不是真的一下删了这么多——这一段先不删，下次同步再对。
+ * 「最新」列表往回多翻两天：同步开始后才发布的、上次还没发布好（没有版本）的，
+ * 这一轮补上。
  */
-const PAGE_DELETE_GUARD_MIN = 50
-const PAGE_DELETE_GUARD_RATIO = 0.2
-/** 扫到头时比上游最后一个 id 还大的本地行（尾部删除）的护栏。 */
-const TAIL_DELETE_GUARD = 1000
-/** 一页里读不懂的 hit 超过这个比例 = 上游改了字段形状，停下而不是静默跳过。 */
+const NEWEST_OVERLAP_MS = 2 * DAY_MS
+/** 下载榜翻几页（每页 50 个）。 */
+const POPULAR_PAGES = 20
+/** 全部本地行多少天按 id 核对完一遍。 */
+export const RECHECK_DAYS = 28
+/**
+ * 一轮最多单独问多少个「按 id 查不到」的模型（一份约 2.5 万行）。真被删的远没有这么
+ * 多，超过它就是按 id 查的接口漏得厉害，⛔ 一个个问下去。
+ */
+export const MAX_LOOKUPS = 4000
+/** 一页里读不懂的模型超过这个比例 = 上游改了字段形状，停下而不是静默跳过。 */
 const UNREADABLE_ABORT_RATIO = 0.5
+/**
+ * 正常一页里总有三成以上带成人内容；这么多个模型一个都没有，就是上游按地区只给了
+ * 安全内容（官方文档写明会这样，且不报错）。
+ */
+const MIXED_PAGE_MIN = 40
+const SAFE_LEVEL_MAX = 2
 /** 每条写入 SQL 带多少行（整批作为一个 JSON 参数，压在 D1 单值 2 MB 之下）。 */
 const WRITE_CHUNK_SIZE = 200
 
-export interface SyncProgress {
-  cursor: number
-  done: boolean
-  scanned: number
-  refreshed: number
-  metricsUpdated: number
+export interface SyncTotals {
+  pages: number
+  /** 上游给了多少个模型 */
+  models: number
+  /** 新的或内容变了的：整行重写 */
+  written: number
+  /** 只有下载量 / 点赞 / 作者头像变了 */
+  countsUpdated: number
+  /** 按 id 查不到、单独问过的 */
+  lookups: number
   deleted: number
-  deletesSkipped: number
   unreadable: number
+}
+
+export interface SyncProgress extends SyncTotals {
+  /** 下一步从哪儿接着；null = 从头 */
+  cursor: string | null
+  done: boolean
+  /** 上游让等多久再来（毫秒）；0 = 不用等 */
+  waitMs: number
+}
+
+export const EMPTY_TOTALS: SyncTotals = {
+  pages: 0,
+  models: 0,
+  written: 0,
+  countsUpdated: 0,
+  lookups: 0,
+  deleted: 0,
+  unreadable: 0,
 }
 
 const UPSERT_SQL = `
@@ -96,14 +135,26 @@ ON CONFLICT (model_id) DO UPDATE SET
   light_fp = excluded.light_fp,
   refreshed_at = excluded.refreshed_at`
 
-const METRICS_SQL = `
+const COUNTS_SQL = `
 UPDATE lora SET
   download_count = json_extract(j.value, '$.downloadCount'),
-  thumbs_up_count = json_extract(j.value, '$.thumbsUpCount')
+  thumbs_up_count = json_extract(j.value, '$.thumbsUpCount'),
+  creator_image = json_extract(j.value, '$.creatorImage')
 FROM json_each(?1) AS j
 WHERE lora.model_id = json_extract(j.value, '$.modelId')`
 
 const DELETE_SQL = `DELETE FROM lora WHERE model_id IN (SELECT value FROM json_each(?1))`
+
+const LOCAL_SQL = `
+SELECT model_id, name, creator_image, nsfw, nsfw_level_min, nsfw_level_max,
+  tags, versions, download_count, thumbs_up_count, created_at
+FROM lora WHERE model_id IN (SELECT value FROM json_each(?1))`
+
+// 只要 id，走只含筛选列的覆盖索引（迁移 0006），不把 1.3 KB 的大行读进来。
+const SLICE_SQL = `
+SELECT model_id FROM lora INDEXED BY lora_filter
+WHERE model_id > ?1 AND model_id % ${RECHECK_DAYS} = ?2
+ORDER BY model_id LIMIT ${PAGE_SIZE}`
 
 // 精确词表跟着完整数据一起重写：先删掉这批模型的旧词，再写新的。
 const TERM_DELETE_SQL = `DELETE FROM lora_term WHERE model_id IN (SELECT value FROM json_each(?1))`
@@ -158,188 +209,292 @@ function fullRowStatements(
   ]
 }
 
-/**
- * 搜索时现查上游拿到的完整 hit 写回索引（下次就不用再查），返回能用的模型 id，
- * 顺序照上游。读不懂的、没有可用版本的跳过。
- */
-export async function writeLiveHits(
-  db: D1Database,
-  hits: readonly unknown[],
-  now: number,
-): Promise<number[]> {
-  const rows = hits
-    .map((hit) => mapFullHit(hit, now))
-    .filter((row): row is IndexRow => row !== null)
-  const statements = fullRowStatements(db, rows)
-  if (statements.length > 0) await db.batch(statements)
-  return rows.map((row) => row.modelId)
-}
-
-function hitId(hit: unknown): number | null {
-  const id = (hit as { id?: unknown } | null)?.id
-  return typeof id === 'number' && Number.isInteger(id) ? id : null
-}
-
 interface LocalRow {
   model_id: number
-  light_fp: string
+  name: string
+  creator_image: string | null
+  nsfw: number
+  nsfw_level_min: number
+  nsfw_level_max: number
+  tags: string
+  versions: string
   download_count: number
   thumbs_up_count: number
+  created_at: number
 }
 
-async function syncOnePage(
-  db: D1Database,
-  upstream: Upstream,
-  afterId: number,
+function sameContent(local: LocalRow, row: IndexRow): boolean {
+  return (
+    contentKey(row) ===
+    contentKey({
+      name: local.name,
+      nsfw: local.nsfw === 1,
+      nsfwLevelMin: local.nsfw_level_min,
+      nsfwLevelMax: local.nsfw_level_max,
+      tags: JSON.parse(local.tags) as string[],
+      versions: JSON.parse(local.versions) as IndexVersion[],
+    })
+  )
+}
+
+/** 上游给的模型 → 索引行；没有公开版本的跳过，多半读不懂就抛错。 */
+function readModels(
+  models: readonly unknown[],
   now: number,
-  progress: SyncProgress,
-): Promise<{ lastId: number; exhausted: boolean }> {
-  const hits = await upstream.lightPage(afterId)
-  if (hits.length === 0) return { lastId: afterId, exhausted: true }
-
-  const seenIds = new Set<number>()
-  const lightRows: LightRow[] = []
-  let unreadable = 0
-  for (const hit of hits) {
-    const id = hitId(hit)
-    if (id !== null) seenIds.add(id)
-    const light = mapLightHit(hit)
-    if (light) lightRows.push(light)
-    else unreadable += 1
-  }
-  if (unreadable > hits.length * UNREADABLE_ABORT_RATIO || seenIds.size === 0) {
+): { rows: IndexRow[]; unreadable: number } {
+  const mapped = models.map((model) => mapModel(model, now))
+  const unreadable = mapped.filter((row) => row === 'unreadable').length
+  if (unreadable > models.length * UNREADABLE_ABORT_RATIO) {
     throw new Error(
-      `Civitai light page after ${afterId} is mostly unreadable (${unreadable}/${hits.length})`,
+      `Civitai changed its format: ${unreadable} of ${models.length} models on one page could not be read`,
     )
   }
-  progress.scanned += hits.length
-  progress.unreadable += unreadable
+  return {
+    rows: mapped.filter((row): row is IndexRow => typeof row === 'object'),
+    unreadable,
+  }
+}
 
-  const lastId = Math.max(...seenIds)
-  const { results: localRows } = await db
-    .prepare(
-      `SELECT model_id, light_fp, download_count, thumbs_up_count
-       FROM lora WHERE model_id > ?1 AND model_id <= ?2`,
-    )
-    .bind(afterId, lastId)
+/** 与本地逐行比对着写：没有的、内容变了的写整行，其余只更新变了的计数。 */
+async function writeRows(
+  db: D1Database,
+  rows: readonly IndexRow[],
+): Promise<Pick<SyncTotals, 'written' | 'countsUpdated'>> {
+  if (rows.length === 0) return { written: 0, countsUpdated: 0 }
+  const { results } = await db
+    .prepare(LOCAL_SQL)
+    .bind(JSON.stringify(rows.map((row) => row.modelId)))
     .all<LocalRow>()
-  const local = new Map(localRows.map((row) => [row.model_id, row]))
+  const local = new Map(results.map((row) => [row.model_id, row]))
 
-  const needFull: number[] = []
-  const metrics: LightRow[] = []
-  for (const row of lightRows) {
+  const full: IndexRow[] = []
+  const counts: Pick<
+    IndexRow,
+    'modelId' | 'downloadCount' | 'thumbsUpCount' | 'creatorImage'
+  >[] = []
+  for (const row of rows) {
     const existing = local.get(row.modelId)
-    if (!existing || existing.light_fp !== row.lightFp) {
-      needFull.push(row.modelId)
+    if (!existing) full.push(row)
+    else if (!sameContent(existing, row)) {
+      // 上架时间第一次记下就不改：删掉旧版本会让「最早一版」的时刻往后跳。
+      full.push({ ...row, createdAt: existing.created_at })
     } else if (
       existing.download_count !== row.downloadCount ||
-      existing.thumbs_up_count !== row.thumbsUpCount
+      existing.thumbs_up_count !== row.thumbsUpCount ||
+      existing.creator_image !== row.creatorImage
     ) {
-      metrics.push(row)
+      const { modelId, downloadCount, thumbsUpCount, creatorImage } = row
+      counts.push({ modelId, downloadCount, thumbsUpCount, creatorImage })
     }
   }
 
-  const fullRows: IndexRow[] = []
-  const unusable: number[] = []
-  for (const ids of chunk(needFull, FULL_BATCH_SIZE)) {
-    const fetched = new Map<number, IndexRow | null>()
-    for (const hit of await upstream.fullHits(ids)) {
-      const id = hitId(hit)
-      if (id !== null) fetched.set(id, mapFullHit(hit, now))
-    }
-    for (const id of ids) {
-      const row = fetched.get(id)
-      if (row) fullRows.push(row)
-      // 上游给了、但没有可用版本：挂不上，本地有就当下架删掉。
-      else if (row === null && local.has(id)) unusable.push(id)
-      // 两次请求之间上游删了它：留给明天的扫描去对，不在这里猜。
-    }
-  }
-
-  let toDelete = localRows
-    .map((row) => row.model_id)
-    .filter((id) => !seenIds.has(id))
-  if (
-    toDelete.length > PAGE_DELETE_GUARD_MIN &&
-    toDelete.length > localRows.length * PAGE_DELETE_GUARD_RATIO
-  ) {
-    progress.deletesSkipped += toDelete.length
-    toDelete = []
-  }
-  toDelete.push(...unusable)
-
-  const statements: D1PreparedStatement[] = [
-    ...fullRowStatements(db, fullRows),
-    ...chunk(metrics, WRITE_CHUNK_SIZE).map((rows) =>
-      db.prepare(METRICS_SQL).bind(JSON.stringify(rows)),
-    ),
-    ...chunk(toDelete, WRITE_CHUNK_SIZE).map((ids) =>
-      db.prepare(DELETE_SQL).bind(JSON.stringify(ids)),
+  const statements = [
+    ...fullRowStatements(db, full),
+    ...chunk(counts, WRITE_CHUNK_SIZE).map((part) =>
+      db.prepare(COUNTS_SQL).bind(JSON.stringify(part)),
     ),
   ]
   if (statements.length > 0) await db.batch(statements)
-
-  progress.refreshed += fullRows.length
-  progress.metricsUpdated += metrics.length
-  progress.deleted += toDelete.length
-
-  return { lastId, exhausted: hits.length < LIGHT_PAGE_SIZE }
+  return { written: full.length, countsUpdated: counts.length }
 }
 
-/** 扫到头之后：比上游最后一个 id 还大的本地行 = 上游已经没有了。 */
-async function deleteTail(
+/**
+ * 搜索时现查上游拿到的模型写回索引（下次就不用再查），返回能用的模型 id，顺序
+ * 照上游。
+ */
+export async function writeLiveModels(
   db: D1Database,
-  lastId: number,
-  progress: SyncProgress,
-): Promise<void> {
-  const tail = await db
-    .prepare('SELECT count(*) AS count FROM lora WHERE model_id > ?1')
-    .bind(lastId)
-    .first<{ count: number }>()
-  const count = tail?.count ?? 0
-  if (count === 0) return
-  if (count > TAIL_DELETE_GUARD) {
-    progress.deletesSkipped += count
-    return
-  }
-  await db.prepare('DELETE FROM lora WHERE model_id > ?1').bind(lastId).run()
-  progress.deleted += count
-}
-
-/** 从 `cursor`（上一段最后一个 id）往后推进最多 `pages` 页。 */
-export async function syncPages(
-  db: D1Database,
-  upstream: Upstream,
-  cursor: number,
-  pages: number,
+  models: readonly unknown[],
   now: number,
+): Promise<number[]> {
+  const { rows } = readModels(models, now)
+  await writeRows(db, rows)
+  return rows.map((row) => row.modelId)
+}
+
+/**
+ * 从 `cursor` 往后最多走 `PAGES_PER_STEP` 页。上游让等一会儿时，带着已经走到的
+ * 位置返回，由 workflow 睡够了再接着走。
+ */
+async function walk(
+  cursor: string | null,
+  readPage: (progress: SyncProgress) => Promise<void>,
 ): Promise<SyncProgress> {
   const progress: SyncProgress = {
+    ...EMPTY_TOTALS,
     cursor,
     done: false,
-    scanned: 0,
-    refreshed: 0,
-    metricsUpdated: 0,
-    deleted: 0,
-    deletesSkipped: 0,
-    unreadable: 0,
+    waitMs: 0,
   }
-  for (let page = 0; page < pages; page += 1) {
-    const { lastId, exhausted } = await syncOnePage(
-      db,
-      upstream,
-      progress.cursor,
-      now,
-      progress,
-    )
-    progress.cursor = lastId
-    if (exhausted) {
-      await deleteTail(db, lastId, progress)
-      progress.done = true
-      break
+  while (!progress.done && progress.pages < PAGES_PER_STEP) {
+    try {
+      await readPage(progress)
+    } catch (error) {
+      if (!(error instanceof CivitaiBusyError)) throw error
+      progress.waitMs = error.waitMs
+      return progress
     }
+    progress.pages += 1
   }
   return progress
+}
+
+/** 读进来的一页列表：先确认它是完整的，再写库。 */
+async function applyListPage(
+  db: D1Database,
+  models: readonly unknown[],
+  now: number,
+  progress: SyncProgress,
+): Promise<IndexRow[]> {
+  const { rows, unreadable } = readModels(models, now)
+  if (rows.length === 0) {
+    throw new Error('Civitai sent a list page without a single usable LoRA')
+  }
+  if (
+    rows.length >= MIXED_PAGE_MIN &&
+    rows.every((row) => row.nsfwLevelMax <= SAFE_LEVEL_MAX)
+  ) {
+    throw new Error(
+      'Civitai only sent safe-for-work LoRAs (it does this for some regions), so the list is incomplete',
+    )
+  }
+  const { written, countsUpdated } = await writeRows(db, rows)
+  progress.models += models.length
+  progress.unreadable += unreadable
+  progress.written += written
+  progress.countsUpdated += countsUpdated
+  return rows
+}
+
+/** 翻到下一页；游标原地不动就是列表坏了，⛔ 一直转圈。 */
+function advance(progress: SyncProgress, nextCursor: string): void {
+  if (nextCursor === progress.cursor) {
+    throw new Error('Civitai kept sending the same list page')
+  }
+  progress.cursor = nextCursor
+}
+
+/**
+ * 「最新」列表：翻到整页都早于上次同步完的时刻（再往回两天）为止。
+ * `lastCompletedAt` 是 null（空库）时翻到列表结束。
+ */
+export function syncNewest(
+  db: D1Database,
+  upstream: Upstream,
+  cursor: string | null,
+  options: { lastCompletedAt: number | null; now: number },
+): Promise<SyncProgress> {
+  const { lastCompletedAt, now } = options
+  return walk(cursor, async (progress) => {
+    const page = await upstream.newestPage(progress.cursor)
+    const rows = await applyListPage(db, page.models, now, progress)
+    // 列表偶尔有几个先后颠倒，看整页最新的那个，不看最后一个。
+    const newestAt = Math.max(...rows.map((row) => row.lastVersionAt))
+    if (
+      lastCompletedAt !== null &&
+      newestAt < lastCompletedAt - NEWEST_OVERLAP_MS
+    ) {
+      progress.done = true
+    } else if (page.nextCursor !== null) {
+      advance(progress, page.nextCursor)
+    } else if (lastCompletedAt === null) {
+      progress.done = true
+    } else {
+      throw new Error(
+        `Civitai's newest list broke off at ${new Date(newestAt).toISOString()}, before the last good sync (${new Date(lastCompletedAt).toISOString()})`,
+      )
+    }
+  })
+}
+
+/** 下载榜的前 `POPULAR_PAGES` 页。`pagesRead` = 前几步已经翻过的页数。 */
+export function syncPopular(
+  db: D1Database,
+  upstream: Upstream,
+  cursor: string | null,
+  options: { period: PopularPeriod; pagesRead: number; now: number },
+): Promise<SyncProgress> {
+  const { period, pagesRead, now } = options
+  return walk(cursor, async (progress) => {
+    const page = await upstream.popularPage(period, progress.cursor)
+    await applyListPage(db, page.models, now, progress)
+    const read = pagesRead + progress.pages + 1
+    if (read >= POPULAR_PAGES) {
+      progress.done = true
+    } else if (page.nextCursor !== null) {
+      advance(progress, page.nextCursor)
+    } else {
+      throw new Error(
+        `Civitai's most downloaded list broke off after ${read} of ${POPULAR_PAGES} pages`,
+      )
+    }
+  })
+}
+
+/**
+ * 核对今天轮到的那一份本地行。按 id 查不到的逐个单独问，上游明说没有了才删；还在的
+ * （只是不进列表）留着。`lookups` = 前几步已经单独问过的个数。
+ */
+export function recheckSlice(
+  db: D1Database,
+  upstream: Upstream,
+  cursor: string | null,
+  options: { lookups: number; now: number },
+): Promise<SyncProgress> {
+  const { lookups, now } = options
+  const slice = Math.floor(now / DAY_MS) % RECHECK_DAYS
+  return walk(cursor, async (progress) => {
+    const { results } = await db
+      .prepare(SLICE_SQL)
+      .bind(Number(progress.cursor ?? 0), slice)
+      .all<{ model_id: number }>()
+    const ids = results.map((row) => row.model_id)
+    if (ids.length === 0) {
+      progress.done = true
+      return
+    }
+
+    const models = await upstream.modelsByIds(ids)
+    if (models.length === 0 && ids.length === PAGE_SIZE) {
+      throw new Error(
+        `Civitai knew none of ${ids.length} LoRAs we asked for by id, so nothing was removed`,
+      )
+    }
+    const found = new Set(
+      models.map((model) => (model as { id?: unknown } | null)?.id),
+    )
+    const missing = ids.filter((id) => !found.has(id))
+    const gone: number[] = []
+    if (lookups + progress.lookups + missing.length > MAX_LOOKUPS) {
+      throw new Error(
+        `Civitai left out more than ${MAX_LOOKUPS} LoRAs we asked for by id, so its answers look incomplete`,
+      )
+    }
+    for (const id of missing) if (await upstream.isGone(id)) gone.push(id)
+
+    const { rows, unreadable } = readModels(models, now)
+    const { written, countsUpdated } = await writeRows(db, rows)
+    if (gone.length > 0) {
+      await db.prepare(DELETE_SQL).bind(JSON.stringify(gone)).run()
+    }
+    progress.models += models.length
+    progress.unreadable += unreadable
+    progress.written += written
+    progress.countsUpdated += countsUpdated
+    progress.lookups += missing.length
+    progress.deleted += gone.length
+    progress.cursor = String(ids.at(-1))
+    progress.done = ids.length < PAGE_SIZE
+  })
+}
+
+export async function readLastCompletedAt(
+  db: D1Database,
+): Promise<number | null> {
+  const state = await db
+    .prepare('SELECT last_completed_at FROM sync_state WHERE id = 1')
+    .first<{ last_completed_at: number | null }>()
+  return state?.last_completed_at ?? null
 }
 
 export async function recordSyncCompleted(

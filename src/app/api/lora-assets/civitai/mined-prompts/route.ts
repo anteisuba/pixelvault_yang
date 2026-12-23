@@ -15,11 +15,9 @@ const CACHE_CONTROL = 'public, s-maxage=3600, stale-while-revalidate=86400'
 // modelVersionId is required — it's the only reliable way to locate a
 // version's source-image recipes (fetchModelVersionSourceRecipes). fileHash
 // is the Civitai AutoV3 hash, 12-char hex (lowercased server-side before
-// matching) — OPTIONAL: search-hit LoRAs (meilisearch path) never carry a
-// file hash (Civitai's search index doesn't expose files[].hashes), but the
-// recipe miner only needs modelId+modelVersionId to find source images; the
-// hash (when present) just attributes a matched image's real per-LoRA
-// weight — search-hit LoRAs carry no file hash at all. We
+// matching) — OPTIONAL: some versions have none, and the recipe miner only
+// needs modelId+modelVersionId to find source images; the hash (when present)
+// just attributes a matched image's real per-LoRA weight. We
 // accept any non-empty hex-ish string so a future change in Civitai's hash
 // length doesn't break us.
 const QuerySchema = z.object({

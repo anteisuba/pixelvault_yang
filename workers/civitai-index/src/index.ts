@@ -14,11 +14,15 @@ import {
   type SearchTimings,
 } from './search'
 import {
-  PAGES_PER_STEP,
+  EMPTY_TOTALS,
+  readLastCompletedAt,
+  recheckSlice,
   recordSyncCompleted,
   recordSyncError,
-  syncPages,
+  syncNewest,
+  syncPopular,
   type SyncProgress,
+  type SyncTotals,
 } from './sync'
 import { civitaiUpstream, searchCivitaiLive } from './upstream'
 import {
@@ -44,8 +48,14 @@ interface SyncParams {
   wordsOnly?: boolean
 }
 
-/** 一轮最多走多少个 step（每步 5 千条）——两百万条的余量，防死循环。 */
-const MAX_SYNC_STEPS = 400
+/** 同步的一段最多走多少个 step（每步 500 个模型）——一百万个的余量，防死循环。 */
+const MAX_PHASE_STEPS = 2000
+/**
+ * 上游让等的时候：每次至少等 30 秒（它说 0 秒也不立刻回去），一轮总共最多等 6 小时，
+ * 再多就算这一轮失败——明天从同一个地方补，不丢。
+ */
+const MIN_WAIT_MS = 30_000
+const MAX_TOTAL_WAIT_MS = 6 * 60 * 60 * 1000
 /** 算向量最多走多少个 step（每步 5 千行）：首灌 68 万行约 140 步。 */
 const MAX_EMBED_STEPS = 300
 
@@ -200,41 +210,41 @@ export class CivitaiIndexSyncWorkflow extends WorkflowEntrypoint<
     if (event.payload.wordsOnly) return { words: await this.buildWords(step) }
 
     // 用实例创建时刻当这一轮写入的 refreshed_at：重放时值不变。
-    const startedAt = event.timestamp.getTime()
-    const totals: Omit<SyncProgress, 'cursor' | 'done'> = {
-      scanned: 0,
-      refreshed: 0,
-      metricsUpdated: 0,
-      deleted: 0,
-      deletesSkipped: 0,
-      unreadable: 0,
-    }
-    let cursor = 0
-    let done = false
+    const now = event.timestamp.getTime()
+    const { DB: db } = this.env
+    const wait = { totalMs: 0 }
+    const synced: Record<string, SyncTotals> = {}
 
     try {
-      for (let index = 0; !done; index += 1) {
-        if (index >= MAX_SYNC_STEPS) {
-          throw new Error(`Sync did not finish within ${MAX_SYNC_STEPS} steps`)
-        }
-        const progress = await step.do(`pages-${index}`, SYNC_STEP_CONFIG, () =>
-          syncPages(
-            this.env.DB,
-            civitaiUpstream,
-            cursor,
-            PAGES_PER_STEP,
-            startedAt,
-          ),
+      const lastCompletedAt = await step.do('last-completed', () =>
+        readLastCompletedAt(db),
+      )
+      synced.newest = await this.runPhase(step, wait, 'newest', (cursor) =>
+        syncNewest(db, civitaiUpstream, cursor, { lastCompletedAt, now }),
+      )
+      for (const period of ['AllTime', 'Month'] as const) {
+        const name = `popular-${period}`
+        synced[name] = await this.runPhase(step, wait, name, (cursor, sofar) =>
+          syncPopular(db, civitaiUpstream, cursor, {
+            period,
+            pagesRead: sofar.pages,
+            now,
+          }),
         )
-        cursor = progress.cursor
-        done = progress.done
-        for (const key of Object.keys(totals) as (keyof typeof totals)[]) {
-          totals[key] += progress[key]
-        }
       }
+      synced.recheck = await this.runPhase(
+        step,
+        wait,
+        'recheck',
+        (cursor, sofar) =>
+          recheckSlice(db, civitaiUpstream, cursor, {
+            lookups: sofar.lookups,
+            now,
+          }),
+      )
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown'
-      await step.do('record-error', () => recordSyncError(this.env.DB, message))
+      await step.do('record-error', () => recordSyncError(db, message))
       throw error
     }
 
@@ -249,7 +259,44 @@ export class CivitaiIndexSyncWorkflow extends WorkflowEntrypoint<
     const embedded = await this.embedAll(step).catch(() => -1)
     // 同上：失败就照用昨天的词表，只是今天新出现的词纠不到。
     const words = await this.buildWords(step).catch(() => -1)
-    return { ...totals, rowCount, warmedCounts, embedded, words }
+    return { ...synced, rowCount, warmedCounts, embedded, words }
+  }
+
+  /** 一段同步：一步接一步走到底，上游让等就睡够了再接着。返回这一段的合计。 */
+  private async runPhase(
+    step: WorkflowStep,
+    wait: { totalMs: number },
+    name: string,
+    advance: (
+      cursor: string | null,
+      sofar: SyncTotals,
+    ) => Promise<SyncProgress>,
+  ): Promise<SyncTotals> {
+    const totals = { ...EMPTY_TOTALS }
+    let cursor: string | null = null
+    for (let index = 0; index < MAX_PHASE_STEPS; index += 1) {
+      const progress: SyncProgress = await step.do(
+        `${name}-${index}`,
+        SYNC_STEP_CONFIG,
+        () => advance(cursor, totals),
+      )
+      cursor = progress.cursor
+      for (const key of Object.keys(totals) as (keyof SyncTotals)[]) {
+        totals[key] += progress[key]
+      }
+      if (progress.done) return totals
+      if (progress.waitMs > 0) {
+        const waitMs = Math.max(progress.waitMs, MIN_WAIT_MS)
+        wait.totalMs += waitMs
+        if (wait.totalMs > MAX_TOTAL_WAIT_MS) {
+          throw new Error(
+            'Civitai kept asking us to slow down for more than 6 hours, so this run stopped',
+          )
+        }
+        await step.sleep(`${name}-wait-${index}`, waitMs)
+      }
+    }
+    throw new Error(`${name} did not finish within ${MAX_PHASE_STEPS} steps`)
   }
 
   /** 按首字分段重建纠错词表（见 src/words.ts），返回词表里有几个词。 */

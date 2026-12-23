@@ -57,6 +57,7 @@ declare module 'cloudflare:workers' {
       config: WorkflowStepConfig,
       callback: () => Promise<T> | T,
     ): Promise<T>
+    sleep(name: string, duration: string | number): Promise<void>
   }
 
   export interface WorkflowEvent<TParams = unknown> {

@@ -147,7 +147,7 @@ all · illustrious · flux · sdxl · pony · sd15 · anima · qwen · z-image �
 | `concept`    | 概念     | `concept`                       | concept 45368                                 | concept 279                                      | `concept`                                | `concept`          |
 | `scene`      | 场景     | `background`, `scenery`         | background 6830 · scenery 1851                | background 83 · scenery 13 · landscape 46        | `background`, `scenery`, `landscape`     | `background`       |
 
-**实测方法**（2026-07-17，S2 开工第一步）：civitai 侧对每个候选 tag 单独打
+**实测方法**（2026-07-17，S2 开工第一步；civitai 侧这个端点 2026-12 起已不能用，要重数就查我们自己的索引）：civitai 侧对每个候选 tag 单独打
 `POST search-new.civitai.com/multi-search`，`filter: ["type = LoRA", "tags.name IN [\"<tag>\"]"]`、`limit: 0`，读
 `estimatedTotalHits`（用已知参照值 `Chroma`→1108、`Qwen`→1666 与
 `constants/lora.ts` 里 2026-07-07 记录的家族供给数字核对，确认 filter 语法/口径一致后再跑候选 tag）。HF 侧无对等的
@@ -168,7 +168,7 @@ tag-level 计数 API，改用 `GET huggingface.co/api/models?filter=lora&search=
 
 civitai 社区 tag 质量参差（官方 discussion #499：大量模型不打 tag），单靠标签会漏。一个模型属于某类型 = **命中任一 `civitaiTags`（整个标签精确相等）或名字含任一 `nameKeywords`**，两者取并集，在 Civitai 索引里一条查询完成（2026-10-07 起，见 [`../backend.md`](../backend.md#civitai-lora-库全量索引2026-10-07-起)）：总数数到 1 万为止、按页码翻页，两个字的关键词（如「oc」）按整词匹配。旧的 meilisearch 两个子查询合并 + 自建 override / exclude 表随索引一起删掉（两张表从来是空的）。
 
-- HF 侧（`src/features/lora/services/huggingface-lora.service.ts`）走既有的「抓 Hub 页 + 服务端过滤」架构（不是 meilisearch）：`isPotentialLoraCandidate` 新增 `modelMatchesContentType` 判据，同一套 L1(`hfTags`)/L2(`nameKeywords` 对 repoId/模型名/tags/文件名子串匹配，复用 `matchesRepositorySearch` 的 haystack 构造)/L3(`LORA_CONTENT_TYPE_OVERRIDES_HF`/`_EXCLUDES_HF`，repoId 键) 语义，不新开 over-fetch 路径。
+- HF 侧（`src/features/lora/services/huggingface-lora.service.ts`）走既有的「抓 Hub 页 + 服务端过滤」架构（不是查索引）：`isPotentialLoraCandidate` 新增 `modelMatchesContentType` 判据，同一套 L1(`hfTags`)/L2(`nameKeywords` 对 repoId/模型名/tags/文件名子串匹配，复用 `matchesRepositorySearch` 的 haystack 构造)/L3(`LORA_CONTENT_TYPE_OVERRIDES_HF`/`_EXCLUDES_HF`，repoId 键) 语义，不新开 over-fetch 路径。
 
 UI **不逐卡暴露匹配层**（噪音）；只在稀疏/空态整体说明（3.3）。排序在合并集上生效。
 

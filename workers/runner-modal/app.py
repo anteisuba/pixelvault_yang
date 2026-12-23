@@ -21,6 +21,7 @@ HTTP（全部要 `Authorization: Bearer $RUNNER_MODAL_TOKEN`）：
 部署：modal deploy workers/runner-modal/app.py
 """
 
+import hmac
 import os
 from pathlib import Path
 import subprocess
@@ -440,10 +441,10 @@ def api():
     from fastapi import FastAPI, Header, HTTPException
 
     web = FastAPI()
-    token = os.environ["RUNNER_MODAL_TOKEN"]
+    expected = f"Bearer {os.environ['RUNNER_MODAL_TOKEN']}".encode()
 
     def check(authorization: str | None) -> None:
-        if authorization != f"Bearer {token}":
+        if not hmac.compare_digest((authorization or "").encode(), expected):
             raise HTTPException(status_code=401, detail="Unauthorized")
 
     @web.get("/health")

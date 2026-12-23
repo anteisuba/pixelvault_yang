@@ -3,6 +3,7 @@ import 'server-only'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 
+import { RATE_LIMIT_CONFIGS } from '@/constants/config'
 import {
   CIVITAI_LORA_BASE_MODEL_VALUES,
   CIVITAI_LORA_PAGE_SIZE,
@@ -12,6 +13,7 @@ import {
   LORA_CONTENT_TYPE_VALUES,
   isLoraNsfwFilter,
 } from '@/constants/lora'
+import { guardUserRoute } from '@/lib/api-route-guard'
 import { logger } from '@/lib/logger'
 import { listCivitaiLoras } from '@/features/lora/server'
 import type { CivitaiLoraLibraryResult } from '@/types'
@@ -61,6 +63,12 @@ interface ErrorBody {
 export async function GET(
   request: NextRequest,
 ): Promise<NextResponse<SuccessBody | ErrorBody>> {
+  const gate = await guardUserRoute(request, {
+    routeName: 'GET /api/lora-assets/civitai',
+    rateLimit: RATE_LIMIT_CONFIGS.authedRead,
+  })
+  if (gate.response) return gate.response
+
   try {
     const { searchParams } = new URL(request.url)
     const parsed = ListCivitaiLoraQuerySchema.safeParse({

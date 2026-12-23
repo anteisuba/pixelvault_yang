@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { auth } from '@clerk/nextjs/server'
 
 import type { ProjectHistoryResponse } from '@/types'
 import { getProjectHistory } from '@/services/project.service'
 import { PROJECT } from '@/constants/config'
+import { guardUserRoute } from '@/lib/api-route-guard'
 import { logger } from '@/lib/logger'
 import { isDatabaseQuotaExceededError } from '@/lib/database-utils'
 
@@ -17,13 +17,11 @@ export async function GET(
   request: NextRequest,
   { params }: RouteContext,
 ): Promise<NextResponse<ProjectHistoryResponse>> {
-  const { userId: clerkId } = await auth()
-  if (!clerkId) {
-    return NextResponse.json(
-      { success: false, error: 'Unauthorized' },
-      { status: 401 },
-    )
-  }
+  const gate = await guardUserRoute(request, {
+    routeName: 'GET /api/projects/[id]/history',
+  })
+  if (gate.response) return gate.response
+  const { clerkId } = gate
 
   const { id } = await params
   const { searchParams } = new URL(request.url)

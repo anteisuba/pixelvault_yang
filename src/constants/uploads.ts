@@ -45,6 +45,17 @@ export const CLIENT_VIDEO_UPLOAD_MAX_BYTES = USER_VIDEO_UPLOAD_MAX_BYTES
 export const USER_AUDIO_UPLOAD_MAX_BYTES = 5 * 1024 * 1024 * 1024
 export const CLIENT_AUDIO_UPLOAD_MAX_BYTES = USER_AUDIO_UPLOAD_MAX_BYTES
 
+/**
+ * 服务端把**生成结果**收进内存时的上限，比取参考图的默认值（50 MB / 30 秒）宽：结果是
+ * 花过钱的，不能因为大被丢掉。
+ * - 图：放大 4 倍的结果可以到 8K 以上，一张 PNG 能过 100 MB。
+ * - 音频：WAV 约 10 MB 一分钟，200 MB 约 20 分钟。
+ */
+export const GENERATED_RESULT_DOWNLOAD = {
+  maxBytes: 200 * 1024 * 1024,
+  timeoutMs: 60_000,
+} as const
+
 /** Bytes needed to identify the supported video containers safely. */
 export const USER_VIDEO_UPLOAD_SIGNATURE_BYTES = 4096
 

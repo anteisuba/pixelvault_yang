@@ -1,9 +1,9 @@
 import 'server-only'
 
 import { NextResponse } from 'next/server'
-import { auth } from '@clerk/nextjs/server'
 import { z } from 'zod'
 
+import { guardUserRoute } from '@/lib/api-route-guard'
 import { logger } from '@/lib/logger'
 import {
   deleteOwnedLoraAsset,
@@ -50,13 +50,11 @@ export async function PATCH(
   const startedAt = Date.now()
   try {
     const { id } = await context.params
-    const { userId: clerkId } = await auth()
-    if (!clerkId) {
-      return NextResponse.json<ErrorBody>(
-        { success: false, error: 'Unauthorized', errorCode: 'UNAUTHORIZED' },
-        { status: 401 },
-      )
-    }
+    const gate = await guardUserRoute(request, {
+      routeName: 'PATCH /api/lora-assets/[id]',
+    })
+    if (gate.response) return gate.response
+    const { clerkId } = gate
 
     const body = (await request.json().catch(() => null)) as unknown
     const parsed = PatchSchema.safeParse(body)
@@ -142,19 +140,17 @@ interface DeleteSuccessBody {
  * platform LoRAs have no delete path by design.
  */
 export async function DELETE(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ): Promise<NextResponse<DeleteSuccessBody | ErrorBody>> {
   const startedAt = Date.now()
   try {
     const { id } = await context.params
-    const { userId: clerkId } = await auth()
-    if (!clerkId) {
-      return NextResponse.json<ErrorBody>(
-        { success: false, error: 'Unauthorized', errorCode: 'UNAUTHORIZED' },
-        { status: 401 },
-      )
-    }
+    const gate = await guardUserRoute(request, {
+      routeName: 'DELETE /api/lora-assets/[id]',
+    })
+    if (gate.response) return gate.response
+    const { clerkId } = gate
 
     const deleted = await deleteOwnedLoraAsset(clerkId, id)
     if (!deleted) {

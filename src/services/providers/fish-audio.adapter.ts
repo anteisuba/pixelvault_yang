@@ -2,6 +2,7 @@ import 'server-only'
 
 import { EXPRESSIVENESS_TO_FISH_TEMPERATURE } from '@/constants/audio-options'
 import { AI_ADAPTER_TYPES } from '@/constants/providers'
+import { safeFetch } from '@/lib/url-guard'
 
 import {
   ProviderError,
@@ -218,15 +219,18 @@ export const fishAudioAdapter: ProviderAdapter = {
       ? '/v1/tts/stream/with-timestamp'
       : '/v1/tts'
 
-    const response = await fetch(`${providerConfig.baseUrl}${endpointPath}`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-        model: modelId,
+    const response = await safeFetch(
+      `${providerConfig.baseUrl}${endpointPath}`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+          model: modelId,
+        },
+        body: JSON.stringify(body),
       },
-      body: JSON.stringify(body),
-    })
+    )
 
     if (!response.ok) {
       const detail = await response.text().catch(() => 'Unknown error')

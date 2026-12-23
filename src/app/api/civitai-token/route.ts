@@ -1,9 +1,7 @@
 import 'server-only'
 
-import { z } from 'zod'
-
-import { auth } from '@clerk/nextjs/server'
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
 
 import { CivitaiTokenSchema } from '@/types'
 import { RATE_LIMIT_CONFIGS } from '@/constants/config'
@@ -13,6 +11,7 @@ import {
   deleteCivitaiToken,
 } from '@/features/lora/server'
 import { createApiGetRoute, createApiRoute } from '@/lib/api-route-factory'
+import { guardUserRoute } from '@/lib/api-route-guard'
 
 export const GET = createApiGetRoute({
   schema: z.object({}),
@@ -36,14 +35,13 @@ export const PUT = createApiRoute({
 })
 
 // DELETE is intentionally manual: no path param and no body — factory gap
-export async function DELETE() {
-  const { userId: clerkId } = await auth()
-  if (!clerkId) {
-    return NextResponse.json(
-      { success: false, error: 'Unauthorized' },
-      { status: 401 },
-    )
-  }
+export async function DELETE(request: Request) {
+  const gate = await guardUserRoute(request, {
+    routeName: 'DELETE /api/civitai-token',
+    rateLimit: RATE_LIMIT_CONFIGS.sensitiveWrite,
+  })
+  if (gate.response) return gate.response
+  const { clerkId } = gate
   await deleteCivitaiToken(clerkId)
   return NextResponse.json({ success: true })
 }

@@ -60,6 +60,33 @@ describe('logger sensitive-data boundary', () => {
     expect(serialized).toContain('provider failed')
   })
 
+  it.each([
+    ['Google', `AIza${'Sy0'.repeat(11)}ab`],
+    ['Replicate', `r8_${'a1B2'.repeat(9)}`],
+    ['Hugging Face', `hf_${'a1B2'.repeat(9)}`],
+    ['xAI', `xai-${'a1B2'.repeat(9)}`],
+  ])('redacts a %s key inside a sentence', async (_provider, key) => {
+    const output = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { logger } = await import('./logger')
+
+    logger.warn('provider refused', { detail: `Key ${key}, not accepted` })
+
+    expect(String(output.mock.calls[0]?.[0])).toContain(
+      'Key [REDACTED], not accepted',
+    )
+  })
+
+  it('leaves ordinary words that merely look similar alone', async () => {
+    const output = vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    const { logger } = await import('./logger')
+
+    logger.info('model', { detail: 'hf_repo_name xai-grok-4-fast-reasoning' })
+
+    expect(String(output.mock.calls[0]?.[0])).toContain(
+      'hf_repo_name xai-grok-4-fast-reasoning',
+    )
+  })
+
   it('applies the same redaction to child logger defaults', async () => {
     const output = vi.spyOn(console, 'log').mockImplementation(() => undefined)
     const { logger } = await import('./logger')

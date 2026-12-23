@@ -3,6 +3,8 @@ import 'server-only'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 
+import { RATE_LIMIT_CONFIGS } from '@/constants/config'
+import { guardUserRoute } from '@/lib/api-route-guard'
 import { logger } from '@/lib/logger'
 import { mineCivitaiUserPrompts } from '@/features/lora/server'
 import type { CivitaiMinedPromptsResult } from '@/types'
@@ -44,6 +46,12 @@ interface ErrorBody {
 export async function GET(
   request: NextRequest,
 ): Promise<NextResponse<SuccessBody | ErrorBody>> {
+  const gate = await guardUserRoute(request, {
+    routeName: 'GET /api/lora-assets/civitai/mined-prompts',
+    rateLimit: RATE_LIMIT_CONFIGS.authedRead,
+  })
+  if (gate.response) return gate.response
+
   const { searchParams } = new URL(request.url)
   const parsed = QuerySchema.safeParse({
     modelId: searchParams.get('modelId') ?? undefined,

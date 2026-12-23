@@ -26,10 +26,11 @@ app/api routes（156 个 route.ts，以 glob 为准）  ← 只做三件事，�
 | `createApiGetByIdRoute` / `createApiPutRoute` / `createApiDeleteRoute` / `createApiPostByIdRoute` / `createApiPatchByIdRoute` | by-id CRUD 族                                                                                                  |
 | `createApiInternalRoute`                                                                                                      | 内部回调：**无 Clerk**，先 `verifySignature(rawBody)` 再 JSON→Zod→handler                                      |
 
-工厂统一承担：Clerk `auth()` · 用户维度 `rateLimit` · JSON 解析 · Zod 校验 · 标准错误响应 · Sentry 捕获 · `GenerationError`/`i18nKey` 映射（`constants/generation-errors`）。
+工厂统一承担：Clerk `auth()` · 限流 · 写请求只收 JSON、带了 `Origin` 就必须是本站（没带照收：手机 App 与服务端调用不带）· Zod 校验 · 标准错误响应 · Sentry 捕获 · `GenerationError`/`i18nKey` 映射（`constants/generation-errors`）。
 
 - 响应格式恒定：`{ success: true, data }` / `{ success: false, error, errorCode?, i18nKey? }`。
-- **现状混合**：工厂路由与直接 `auth()` 路由并存（现状事实；统一风格属架构决定，改前问 owner）。
+- **现状混合**：工厂路由与手写路由并存（现状事实；统一风格属架构决定，改前问 owner）。手写的登录 + 限流走 `src/lib/api-route-guard.ts` 的 `guardUserRoute`，没登录也能读的走 `limitViewer`。
+- **限流**（`RATE_LIMIT_CONFIGS`，2026-12-23）：路由没写就用默认值 —— 登录每人每条路由 300 次 / 分（`signedInDefault`），没登录按 IP 300 次 / 分（`anonymousRead`）。这两个只在实例内存里数，不问 Redis；写明了上限的和 `failClosed` 的才走 Redis，Upstash 的 `analytics` 关着（没人读，每次检查还多写几条）。Redis 800 毫秒不回就退回内存桶；花平台自己钱的（`platformGeneration`、`PLATFORM_WEB_QUOTA` 的每人份额）改成拒绝。
 - 新增 route 全链：`route.ts` → endpoint 常量进 `constants/config.ts` → 客户端包装进 `lib/api-client.ts`（组件不 fetch）→ 同目录 `.test.ts` 五段（401→400→mock→success→500）。
 
 ### 本月用量按模型（2026-09-18）
@@ -45,9 +46,9 @@ app/api routes（156 个 route.ts，以 glob 为准）  ← 只做三件事，�
 - Provider：`ClerkProvider` 按 locale 配置（localization / sign-in URL / redirect origins）。
 - Middleware = `src/proxy.ts`（Clerk + next-intl 合体）：API 路由跳过 i18n；非公开 API 没有会话回 401 JSON（`errors.auth.unauthorized`，不用 `auth.protect()`——它对 API 回空的 404），非公开页面执行 `auth.protect()`。前台调 `/api` 一律走 `src/lib/api-client/api-fetch.ts` 的 `apiFetch`（401 时让 Clerk 续一次会话再重发；eslint 拦裸 `fetch`）。仅 development 且显式设置 `AUTH_BYPASS_FOR_E2E=true` 时允许 E2E 绕过；普通本地开发与生产使用同一认证边界。
 - 公开路由（2026-09-03 口径）：首页 / gallery(+详情) / sign-in / sign-up / creator profile；公开 API：`/api/images`、`/api/og`（og:image，社交爬虫无 Clerk 会话，路由内部按 `isPublic` 判断）、公共声音库**只读**（`GET /api/voices`、`GET /api/voices/<音色 id>`，`isPublicVoiceLibraryApi` 按方法 + 单段 id 判；2026-11-01 前是 `/api/voices/(.*)` 前缀放行，sample / transcribe / upload-reference 在门口也是公开的）、`/api/webhooks/clerk`、`/api/health(/providers)`、`/api/internal/*`（走签名不走 Clerk）。`/api/users/:username` 公开、`/api/users/me/*` 要登录。
-- 内部签名：`src/lib/signature-verifiers/`（`internal-execution`、`fal-webhook`）；Clerk webhook 走 svix 三头验签（`CLERK_WEBHOOK_SECRET`）。Execution v1 签名绑定 timestamp、nonce、HTTP method、pathname 与 body SHA-256；应用侧通过 Upstash Redis 原子消费 nonce，拒绝过期、重放和跨路由请求，生产缺 Redis 时 fail closed。
-- 出站 URL 边界（SSRF）：`src/lib/url-guard.ts`。`assertSafeUrl` 只看 URL 字面量（协议白名单 + 主机名黑名单 + IP 字面量私网段）；**取外部资源一律走 `safeFetch`**——它手动跟重定向（默认 ≤3 跳），每一跳都先 `assertSafeUrl`、再 `dns.lookup(host, { all: true })` 把**全部**解析结果过同一份私网/环回/link-local/metadata 判据（挡 DNS rebinding），并在跨源跳转时摘掉 `Authorization` / `Cookie` / `Proxy-Authorization`。⚠ 残余风险：校验用的解析结果与 `fetch` 自己的解析是两次，TOCTOU 窗口仍在——钉死地址需要 undici `Agent({ connect: { lookup } })` 作 dispatcher，本仓无此依赖故未做。
-- 公开桶只收名单里的类型（2026-12-23）：`src/lib/storable-mime.ts`，app 与 execution worker 共用。桶挂在 `cdn.` 子域、和本站同一个站点，⛔ 存进浏览器会当网页执行的东西（html / xml / svg）。直传链接把 `Content-Type` 签进去，上传方换类型 R2 回 403。模型画的 SVG 只走 worker 清洗那条路。
+- 内部签名：`src/lib/signature-verifiers/`（`internal-execution`）；Clerk webhook 走 svix 三头验签（`CLERK_WEBHOOK_SECRET`）。Execution v1 签名绑定 timestamp、nonce、HTTP method、pathname 与 body SHA-256；应用侧通过 Upstash Redis 原子消费 nonce，拒绝过期、重放和跨路由请求，生产缺 Redis 时 fail closed。
+- 出站 URL 边界（SSRF）：`src/lib/url-guard.ts`。`assertSafeUrl` 只看 URL 字面量（协议白名单 + 主机名黑名单 + IP 字面量私网段）；**取外部资源一律走 `safeFetch`**——它手动跟重定向（默认 ≤3 跳），每一跳都先 `assertSafeUrl`、再 `dns.lookup(host, { all: true })` 把**全部**解析结果过同一份私网/环回/link-local/metadata 判据（挡 DNS rebinding），并在跨源跳转时摘掉 `Authorization` / `Cookie` / `Proxy-Authorization`。用户填的服务商地址（`providerConfig.baseUrl`）每次请求也走它：adapter、`llm-core`、助手的 `aiGatewayFetch`。下载用 `fetchAsBuffer`：边读边数，默认最多 50 MB、30 秒，要更多的调用方自己写（生成结果 `GENERATED_RESULT_DOWNLOAD` 200 MB / 60 秒）。⚠ 残余风险：校验用的解析结果与 `fetch` 自己的解析是两次，TOCTOU 窗口仍在——钉死地址需要 undici `Agent({ connect: { lookup } })` 作 dispatcher，本仓无此依赖故未做。
+- 公开桶只收名单里的类型（2026-12-23）：`src/lib/storable-mime.ts`，app 与 execution worker 共用。桶挂在 `cdn.` 子域、和本站同一个站点，⛔ 存进浏览器会当网页执行的东西（html / xml / svg）。直传链接把 `Content-Type` 和报过的大小签进去，换类型或换大小 R2 回 403。模型画的 SVG 只走 worker 清洗那条路。
 - 用户名是公开的：没有 Clerk 用户名就给 `user-xxxxxxxx`，⛔ 用邮箱前缀凑。作者没公开提示词的作品，对外一律经 `redactHiddenPrompt`（提示词、负面词、参考图都不给），列表、详情、作者页、助手看画廊都一样。
 - 注销账号（设置 › 账号，`DELETE /api/account` → `account.service.closeOwnAccount`）：核对照着输的登录邮箱 → 先删 Clerk 的登录 → `closeUserAccount` 当场下架作品、LoRA 与分享出去的对话，清空 key / MCP 连接 / 公开资料 / 邮箱。Clerk 的 `user.deleted` 通知会再调一次 `closeUserAccount`，重复调没事。
 - 注销后的清理（`account.service.purgeClosedAccounts`，每日任务调）：注销满一天才动，先删桶里的文件再删行，断在哪里下一次接着来；一次最多 30 秒。只留空壳 `User` 行和 `ApiUsageLedger` 账目，邮箱前缀 `closed-` 改成 `purged-` = 清完了。⚠ 新加一种按人存的文件，要在 `personFolders` 登记；新加一张带 `userId` 的表漏了，`account.service.int.test.ts` 会红。
@@ -164,7 +165,7 @@ grep 的目的是**把所有调用方收进同一个 diff**——不留旧签名
 
 ## 安全红线
 
-`NEXT_PUBLIC_` 只准 Clerk public key / CDN domain / App URL · credit 只在服务端 · ownership（userId）服务端校验 · rate-limit 用户维度（匿名可达又花平台 key 的读口按 IP 限：`lib/client-ip.ts` + `RATE_LIMIT_CONFIGS.anonymousPlatformRead`）· 从客户端来、要拼进上游 URL 路径的 id 先过形状校验（例：`FISH_AUDIO_VOICE_ID_PATTERN`）· 公开图的提示词只在 `isPromptPublic` 或本人时给（列表 / 详情 / 「用这张」replay 同一条规则）· MCP 每个工具在 `MCP_TOOL_ACCESS` 显式登记权限档（完整 Record，漏登记类型检查拦）· 测试 key 一次性 dev 实例 · 日志一律经过 `lib/logger` 递归脱敏，不记录 prompt/LLM 原文、Authorization/Cookie、密钥或签名 URL 查询参数。
+`NEXT_PUBLIC_` 只准 Clerk public key / CDN domain / App URL · credit 只在服务端 · ownership（userId）服务端校验 · rate-limit 登录按人、没登录按 IP（`lib/client-ip.ts`；没登录又花平台 key 的读口用 `RATE_LIMIT_CONFIGS.anonymousPlatformRead`）· 平台那把搜索 / 读页 key 每人每天有份额（`services/web-search-quota.service.ts`）· 存库的 key 密文带版本号前缀（`v1:`，没前缀的旧密文照读）· 从客户端来、要拼进上游 URL 路径的 id 先过形状校验（例：`FISH_AUDIO_VOICE_ID_PATTERN`）· 公开图的提示词只在 `isPromptPublic` 或本人时给（列表 / 详情 / 「用这张」replay 同一条规则）· MCP 每个工具在 `MCP_TOOL_ACCESS` 显式登记权限档（完整 Record，漏登记类型检查拦）· 测试 key 一次性 dev 实例 · 日志一律经过 `lib/logger` 递归脱敏，不记录 prompt/LLM 原文、Authorization/Cookie、密钥或签名 URL 查询参数。
 
 ## Source of Truth
 

@@ -66,7 +66,6 @@ const isPublicRoute = createRouteMatcher([
   // the route; it has no Clerk session and must reach that verifier first.
   '/api/internal/execution/sweep',
   '/api/internal/characters/outing',
-  '/api/internal/fal/webhook',
 ])
 
 function isDevelopmentEnvironment() {

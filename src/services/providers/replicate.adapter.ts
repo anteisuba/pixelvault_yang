@@ -12,6 +12,7 @@ import {
 } from '@/services/providers/types'
 
 import { logger } from '@/lib/logger'
+import { safeFetch } from '@/lib/url-guard'
 
 // ─── Adapter ────────────────────────────────────────────────────
 
@@ -30,7 +31,7 @@ export const replicateAdapter: ProviderAdapter = {
         }
       }
       const endpoint = `${baseUrl}/models/${owner}/${name}`
-      const response = await fetch(endpoint, {
+      const response = await safeFetch(endpoint, {
         method: 'GET',
         headers: { Authorization: `Bearer ${apiKey}` },
         signal: AbortSignal.timeout(timeoutMs),

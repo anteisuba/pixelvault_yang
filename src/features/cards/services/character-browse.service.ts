@@ -41,6 +41,7 @@ import {
 } from '@/features/cards/services/character-sticker.service'
 import { listCivitaiLoras } from '@/features/lora/server'
 import { webImageSearch } from '@/services/web-research.service'
+import { takePlatformWebQuota } from '@/services/web-search-quota.service'
 import {
   deleteFromR2,
   fetchAsBuffer,
@@ -713,7 +714,11 @@ export function nextInterests(
  * 4d：专门搜表情包（Serper 图片搜索 —— ⚠ 花的是平台额度，一次出门只搜这一次）。
  * 回来的只是候选，细看时她把关：一眼看得出是表情包的才收。
  */
-async function findStickerCandidates(query: string): Promise<Candidate[]> {
+async function findStickerCandidates(
+  userId: string,
+  query: string,
+): Promise<Candidate[]> {
+  if (!(await takePlatformWebQuota(userId, 'search'))) return []
   const q = /表情包|sticker|meme/i.test(query) ? query : `${query} 表情包`
   const found = await webImageSearch(q, {
     num: CHARACTER_STICKERS.searchResults,
@@ -865,6 +870,7 @@ function tagVideoLink(item: Candidate): Candidate {
 }
 
 async function findCandidates(
+  userId: string,
   route: BrowseRoute,
   source: string,
   query: string,
@@ -887,7 +893,7 @@ async function findCandidates(
     case CHARACTER_BROWSE_SOURCE_IDS.bilibili:
       return fromEvidence(
         source,
-        (await fetchBilibiliEvidence({ query })).items,
+        (await fetchBilibiliEvidence({ query, userId })).items,
       )
         .filter((item) => CHARACTER_BROWSE.bilibiliVideoUrl.test(item.url))
         .map((item) => {
@@ -1656,6 +1662,7 @@ export async function browseRound(input: {
   for (const query of queries) {
     await input.onNow(query.source, query.query)
     const found = await findCandidates(
+      input.userId,
       route,
       query.source,
       query.query,
@@ -1700,7 +1707,9 @@ export async function browseRound(input: {
   // ② 文字初筛，③ 带图（和弹幕 / 评论）细看，最多记 `keepMax` 条；专门搜的表情包候选一起看。
   const profile = { name: card.name, persona }
   const stickerCandidates = sticker
-    ? await findStickerCandidates(sticker).catch(() => [] as Candidate[])
+    ? await findStickerCandidates(input.userId, sticker).catch(
+        () => [] as Candidate[],
+      )
     : []
   const screened = await Promise.all(
     (await screenCandidates(route, profile, pool)).map(withChatter),

@@ -126,30 +126,27 @@ export async function detectTrustedImageMime(
 
 // ─── Fetch as Buffer ──────────────────────────────────────────────
 
+/** 没写 `maxBytes` 时最多收多少：装得下任何一张供应商收的参考图。 */
+const FETCH_DEFAULT_MAX_BYTES = 50 * 1024 * 1024
+/** 没写 `timeoutMs` 时整次下载最多多久。 */
+const FETCH_DEFAULT_TIMEOUT_MS = 30_000
+
 export interface FetchAsBufferOptions {
   headers?: Record<string, string>
   signal?: AbortSignal
   /**
    * Hard cap on the resolved buffer size, in bytes. Applied for both
-   * `data:` URLs (counted before decode-bound expansion) and remote
-   * URLs (checked against `Content-Length`, then against the actual
-   * downloaded size). Throws when exceeded so callers don't have to
-   * defensively re-validate.
-   *
-   * Use this on any path where the URL comes from end-user input —
-   * provider-controlled URLs (e.g. fal.ai output) can leave it unset.
+   * `data:` URLs and remote URLs (checked against `Content-Length`, then
+   * counted while reading: the download stops at the cap). Callers that
+   * expect larger files must say so.
    */
   maxBytes?: number
+  /** Whole-download deadline, on top of `signal`. */
+  timeoutMs?: number
 }
 
 const DATA_URL_PREFIX = 'data:'
 const DATA_URL_BASE64_MARKER = 'base64'
-
-function isFetchAsBufferOptions(
-  value: Record<string, string> | FetchAsBufferOptions,
-): value is FetchAsBufferOptions {
-  return 'headers' in value || 'maxBytes' in value || 'signal' in value
-}
 
 function parseBase64DataUrl(url: string): {
   mimeType: string
@@ -173,34 +170,53 @@ function parseBase64DataUrl(url: string): {
   return { mimeType, base64Data }
 }
 
+/** 边读边数，超过 `maxBytes` 就断开，不把整个响应体收进内存再比。 */
+async function readBodyWithin(
+  response: Response,
+  maxBytes: number,
+): Promise<Buffer> {
+  const reader = response.body?.getReader()
+  if (!reader) return Buffer.alloc(0)
+  const chunks: Uint8Array[] = []
+  let received = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) return Buffer.concat(chunks, received)
+    received += value.byteLength
+    if (received > maxBytes) {
+      await reader.cancel().catch(() => undefined)
+      throw new Error(
+        `Image exceeds maximum size of ${maxBytes} bytes (stopped at ${received}).`,
+      )
+    }
+    chunks.push(value)
+  }
+}
+
 /**
  * Normalize an image URL to a Buffer + mimeType pair.
  * Handles both base64 data URLs and plain http(s) URLs.
- *
- * Accepts the legacy `headers` shorthand for backward compatibility, or
- * the richer options object including `maxBytes`.
  */
 export async function fetchAsBuffer(
   url: string,
-  headersOrOptions?: Record<string, string> | FetchAsBufferOptions,
+  options: FetchAsBufferOptions = {},
 ): Promise<{ buffer: Buffer; mimeType: string }> {
-  const options: FetchAsBufferOptions =
-    headersOrOptions && isFetchAsBufferOptions(headersOrOptions)
-      ? headersOrOptions
-      : headersOrOptions
-        ? { headers: headersOrOptions }
-        : {}
-  const { headers, maxBytes, signal } = options
+  const {
+    headers,
+    signal,
+    maxBytes = FETCH_DEFAULT_MAX_BYTES,
+    timeoutMs = FETCH_DEFAULT_TIMEOUT_MS,
+  } = options
   signal?.throwIfAborted()
 
-  if (maxBytes !== undefined && (!Number.isFinite(maxBytes) || maxBytes < 0)) {
+  if (!Number.isFinite(maxBytes) || maxBytes < 0) {
     throw new Error('Invalid maxBytes option.')
   }
 
   if (url.startsWith(DATA_URL_PREFIX)) {
     const { mimeType, base64Data } = parseBase64DataUrl(url)
     const buffer = Buffer.from(base64Data, 'base64')
-    if (maxBytes !== undefined && buffer.byteLength > maxBytes) {
+    if (buffer.byteLength > maxBytes) {
       throw new Error(
         `Image exceeds maximum size of ${maxBytes} bytes (got ${buffer.byteLength}).`,
       )
@@ -208,35 +224,29 @@ export async function fetchAsBuffer(
     return { buffer, mimeType }
   }
 
+  const deadline = AbortSignal.timeout(timeoutMs)
   const response = await safeFetch(url, {
     allowedProtocols: ['http:', 'https:'],
     ...(headers && { headers }),
-    signal,
+    signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
   })
   if (!response.ok) {
     throw new Error(`Failed to fetch image (${response.status}): ${url}`)
   }
 
-  if (maxBytes !== undefined) {
-    const declared = Number.parseInt(
-      response.headers.get('content-length') ?? '',
-      10,
+  const declared = Number.parseInt(
+    response.headers.get('content-length') ?? '',
+    10,
+  )
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await response.body?.cancel().catch(() => undefined)
+    throw new Error(
+      `Image exceeds maximum size of ${maxBytes} bytes (declared ${declared}).`,
     )
-    if (Number.isFinite(declared) && declared > maxBytes) {
-      throw new Error(
-        `Image exceeds maximum size of ${maxBytes} bytes (declared ${declared}).`,
-      )
-    }
   }
 
-  const arrayBuffer = await response.arrayBuffer()
+  const buffer = await readBodyWithin(response, maxBytes)
   signal?.throwIfAborted()
-  const buffer = Buffer.from(arrayBuffer)
-  if (maxBytes !== undefined && buffer.byteLength > maxBytes) {
-    throw new Error(
-      `Image exceeds maximum size of ${maxBytes} bytes (got ${buffer.byteLength}).`,
-    )
-  }
   const mimeType = response.headers.get('content-type') ?? 'image/png'
 
   return { buffer, mimeType }
@@ -281,14 +291,17 @@ export function getR2PublicUrl(key: string): string {
 }
 
 /**
- * 直传链接。`Content-Type` 签进链接里：上传的一方必须原样发 `mimeType`，换一个类型 R2 回 403。
- * ⚠ SDK 默认不签这个头（`ContentType` 只写在命令里拦不住任何人），所以要点名。
+ * 直传链接。类型和大小都签进链接里：上传的一方发的跟说好的不一样，R2 回 403。
+ * ⚠ SDK 默认不签 `Content-Type`（`ContentType` 只写在命令里拦不住任何人），所以要点名；
+ *   `Content-Length` 给了就会签。
  */
 export async function createPresignedR2PutUrl(params: {
   key: string
   mimeType: string
   expiresInSeconds: number
   cacheControl?: string
+  /** 正好多少字节。⚠ 给用户用的链接必须传；只有自家 Worker 传产物、事先不知道大小时才省。 */
+  contentLength?: number
 }): Promise<string> {
   return await getSignedUrl(
     r2,
@@ -296,6 +309,7 @@ export async function createPresignedR2PutUrl(params: {
       Bucket: process.env.R2_BUCKET_NAME!,
       Key: params.key,
       ContentType: storableMimeType(params.mimeType),
+      ContentLength: params.contentLength,
       ...(params.cacheControl ? { CacheControl: params.cacheControl } : {}),
       IfNoneMatch: '*',
     }),

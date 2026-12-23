@@ -858,6 +858,7 @@ export async function createLocalLoraDirectUpload(
   const uploadUrl = await createPresignedR2PutUrl({
     key: storageKey,
     mimeType: 'application/octet-stream',
+    contentLength: input.sizeBytes,
     expiresInSeconds: LORA_WEIGHT_UPLOAD_DIRECT_URL_EXPIRES_SECONDS,
   })
 

@@ -2,6 +2,7 @@ import { ImageResponse } from 'next/og'
 import { NextRequest } from 'next/server'
 
 import { SITE_NAME } from '@/constants/config'
+import { limitViewer } from '@/lib/api-route-guard'
 import { getPublicGenerationById } from '@/services/generation.service'
 import { getCreatorProfile } from '@/services/user.service'
 
@@ -30,6 +31,9 @@ const BORDER = BRAND_BORDER
  *   /api/og?type=profile&username=<username>
  */
 export async function GET(request: NextRequest) {
+  const { response } = await limitViewer(request, 'GET /api/og', null)
+  if (response) return response
+
   const { searchParams } = request.nextUrl
   const type = searchParams.get('type')
 

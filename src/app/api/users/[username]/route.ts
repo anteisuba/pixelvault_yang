@@ -1,42 +1,54 @@
-import { logger } from '@/lib/logger'
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
+import { z } from 'zod'
 
-import type { CreatorProfilePageResponse } from '@/types'
-import { getCreatorProfile, getUserByClerkId } from '@/services/user.service'
 import { PROFILE } from '@/constants/config'
+import type { CreatorProfilePageResponse } from '@/types'
+import { limitViewer } from '@/lib/api-route-guard'
+import { logger } from '@/lib/logger'
+import { getCreatorProfile, getUserByClerkId } from '@/services/user.service'
+
+const QuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(50)
+    .default(PROFILE.POLAROID_PAGE_SIZE),
+  cursor: z.string().max(256).optional(),
+})
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ username: string }> },
 ) {
   try {
-    const { username } = await params
-    const searchParams = _request.nextUrl.searchParams
-    const page = Math.max(1, parseInt(searchParams.get('page') ?? '1', 10))
-    const cursor = searchParams.get('cursor') ?? undefined
-    const limit = Math.min(
-      50,
-      Math.max(
-        1,
-        parseInt(
-          searchParams.get('limit') ?? String(PROFILE.POLAROID_PAGE_SIZE),
-          10,
-        ),
-      ),
-    )
-
-    // Get viewer's DB user ID if authenticated
-    let viewerUserId: string | null = null
     const { userId: clerkId } = await auth()
-    if (clerkId) {
-      const viewer = await getUserByClerkId(clerkId)
-      viewerUserId = viewer?.id ?? null
+    const { response } = await limitViewer(
+      request,
+      'GET /api/users/[username]',
+      clerkId,
+    )
+    if (response) return response
+
+    const query = QuerySchema.safeParse(
+      Object.fromEntries(request.nextUrl.searchParams),
+    )
+    if (!query.success) {
+      return NextResponse.json<CreatorProfilePageResponse>(
+        { success: false, error: 'Invalid query parameters' },
+        { status: 400 },
+      )
     }
+
+    const { username } = await params
+    const { page, limit, cursor } = query.data
+    const viewer = clerkId ? await getUserByClerkId(clerkId) : null
 
     const profile = await getCreatorProfile(
       username,
-      viewerUserId,
+      viewer?.id ?? null,
       page,
       limit,
       cursor,
@@ -72,10 +84,8 @@ export async function GET(
     logger.error('[API /api/users/[username] GET] Error', {
       error: error instanceof Error ? error.message : String(error),
     })
-    const message =
-      error instanceof Error ? error.message : 'An unexpected error occurred'
     return NextResponse.json<CreatorProfilePageResponse>(
-      { success: false, error: message },
+      { success: false, error: 'Failed to load profile' },
       { status: 500 },
     )
   }

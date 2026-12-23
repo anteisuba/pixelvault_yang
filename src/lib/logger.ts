@@ -92,13 +92,20 @@ function redactUrl(value: string): string {
 }
 
 function sanitizeString(value: string): string {
-  return value
-    .replace(/https?:\/\/[^\s"'<>]+/gi, (url) => redactUrl(url))
-    .replace(/\b(Bearer|Basic)\s+[^\s,;]+/gi, `$1 ${REDACTED}`)
-    .replace(
-      /\b(?:sk-(?:proj-)?|sk_live_|sk_test_|rk_live_)[a-z0-9_-]{8,}\b/gi,
-      REDACTED,
-    )
+  return (
+    value
+      .replace(/https?:\/\/[^\s"'<>]+/gi, (url) => redactUrl(url))
+      .replace(/\b(Bearer|Basic)\s+[^\s,;]+/gi, `$1 ${REDACTED}`)
+      .replace(
+        /\b(?:sk-(?:proj-)?|sk_live_|sk_test_|rk_live_)[a-z0-9_-]{8,}\b/gi,
+        REDACTED,
+      )
+      // Google / Replicate / Hugging Face / xAI。后三家要够长才算，免得把型号名也盖掉。
+      .replace(
+        /\b(?:AIza[\w-]{30,}|(?:r8_|hf_|xai-)[A-Za-z0-9]{20,})/g,
+        REDACTED,
+      )
+  )
 }
 
 function sanitizeLogValue(value: unknown, seen: WeakSet<object>): unknown {

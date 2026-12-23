@@ -1,8 +1,8 @@
-import { logger } from '@/lib/logger'
 import { NextRequest, NextResponse } from 'next/server'
-import { auth } from '@clerk/nextjs/server'
 import { z } from 'zod'
 
+import { guardUserRoute } from '@/lib/api-route-guard'
+import { logger } from '@/lib/logger'
 import { ensureUser } from '@/services/user.service'
 import { getGenerationsByCharacterCard } from '@/services/generation.service'
 
@@ -19,13 +19,11 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const { userId: clerkId } = await auth()
-    if (!clerkId) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized' },
-        { status: 401 },
-      )
-    }
+    const gate = await guardUserRoute(request, {
+      routeName: 'GET /api/character-cards/[id]/generations',
+    })
+    if (gate.response) return gate.response
+    const { clerkId } = gate
 
     const { id: cardId } = await params
     const searchParams = Object.fromEntries(request.nextUrl.searchParams)

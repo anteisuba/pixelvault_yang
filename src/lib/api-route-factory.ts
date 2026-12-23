@@ -1,20 +1,23 @@
 import 'server-only'
 
 import { NextRequest, NextResponse } from 'next/server'
-import { auth } from '@clerk/nextjs/server'
 import * as Sentry from '@sentry/nextjs'
 import type { z } from 'zod'
 
 import { getGenerationErrorI18nKey } from '@/constants/generation-errors'
+import {
+  assertSameOrigin,
+  buildJsonErrorResponse,
+  getClerkId,
+  limitViewer,
+  type ErrorResponse,
+} from '@/lib/api-route-guard'
 import { logger } from '@/lib/logger'
 import { isDatabaseQuotaExceededError } from '@/lib/database-utils'
-import { rateLimit } from '@/lib/rate-limit'
+import type { RateLimitOptions } from '@/lib/rate-limit'
 import { runWithRequestDeadline } from '@/lib/request-deadline'
 import {
-  AuthError,
   ApiRequestError,
-  GenerationError,
-  RateLimitError,
   GenerationValidationError,
   ProviderTransientError,
   isGenerationError,
@@ -44,8 +47,8 @@ function withRouteDeadline<TArgs extends unknown[], TResult>(
 interface RouteConfig<TSchema extends z.ZodType, TResult> extends RouteTiming {
   /** Zod schema for request body validation */
   schema: TSchema
-  /** Optional rate limit config */
-  rateLimit?: { limit: number; windowSeconds: number }
+  /** 每人上限；不写就是 `RATE_LIMIT_CONFIGS.signedInDefault`。 */
+  rateLimit?: RateLimitOptions
   /** Route name for logging (e.g. 'POST /api/generate') */
   routeName: string
   /** The service function: receives (clerkId, validatedData) */
@@ -64,8 +67,11 @@ interface GetRouteConfig<
   requireAuth?: boolean
   /** Skip Clerk auth entirely for cacheable public routes that never use viewer identity */
   skipAuth?: boolean
-  /** Optional rate limit config (auth-bound routes only) */
-  rateLimit?: { limit: number; windowSeconds: number }
+  /**
+   * 每人上限；不写就是 `RATE_LIMIT_CONFIGS.signedInDefault`。没登录的请求（含
+   * `skipAuth`）一律按 IP 走 `anonymousRead`。
+   */
+  rateLimit?: RateLimitOptions
   /**
    * Optional Cache-Control header value attached to successful responses.
    * Accepts a string (single value used for every request) or a function
@@ -109,43 +115,11 @@ interface InternalRouteConfig<
   }) => Promise<TResult>
 }
 
-// ─── Consistent Error Response ───────────────────────────────────
-
-export interface ErrorResponse {
-  success: false
-  error: string
-  errorCode?: string
-  i18nKey?: string
-}
+// ─── Consistent Responses ────────────────────────────────────────
 
 export interface SuccessResponse<T> {
   success: true
   data: T
-}
-
-function buildRateLimitHeaders(
-  limit: number,
-  remaining: number,
-  windowSeconds?: number,
-): Record<string, string> {
-  const headers: Record<string, string> = {
-    'X-RateLimit-Limit': String(limit),
-    'X-RateLimit-Remaining': String(remaining),
-  }
-
-  if (windowSeconds !== undefined) {
-    headers['Retry-After'] = String(windowSeconds)
-  }
-
-  return headers
-}
-
-function buildJsonErrorResponse(
-  error: GenerationError,
-): NextResponse<ErrorResponse> {
-  return NextResponse.json<ErrorResponse>(error.toJSON(), {
-    status: error.httpStatus,
-  })
 }
 
 function toJsonSafe<T>(value: T): T {
@@ -159,47 +133,6 @@ function toJsonSafe<T>(value: T): T {
   })
 
   return serialized === undefined ? value : (JSON.parse(serialized) as T)
-}
-
-async function getClerkId(required: boolean): Promise<string | null> {
-  const authResult = (await auth()) ?? { userId: null }
-  const clerkId = authResult.userId ?? null
-
-  if (required && !clerkId) {
-    throw new AuthError()
-  }
-
-  return clerkId
-}
-
-async function applyUserRateLimit(
-  routeName: string,
-  clerkId: string,
-  config: { limit: number; windowSeconds: number },
-): Promise<{
-  errorResponse: NextResponse<ErrorResponse> | null
-  remaining: number
-}> {
-  const rateLimitKey = `${routeName}:${clerkId}`
-  const { success: allowed, remaining } = await rateLimit(rateLimitKey, config)
-
-  if (!allowed) {
-    return {
-      errorResponse: NextResponse.json<ErrorResponse>(
-        new RateLimitError(config.limit, config.windowSeconds).toJSON(),
-        {
-          status: 429,
-          headers: buildRateLimitHeaders(config.limit, 0, config.windowSeconds),
-        },
-      ),
-      remaining: 0,
-    }
-  }
-
-  return {
-    errorResponse: null,
-    remaining,
-  }
 }
 
 function handleRouteError(
@@ -310,17 +243,32 @@ function handleRouteError(
   )
 }
 
+function invalidJsonError(): ApiRequestError {
+  return new ApiRequestError(
+    'INVALID_JSON',
+    400,
+    'errors.validation.invalidJson',
+    'Invalid JSON body',
+  )
+}
+
 function parseRawJsonBody(rawBody: string): unknown {
   try {
     return JSON.parse(rawBody)
   } catch {
-    throw new ApiRequestError(
-      'INVALID_JSON',
-      400,
-      'errors.validation.invalidJson',
-      'Invalid JSON body',
-    )
+    throw invalidJsonError()
   }
+}
+
+/** 写路由的正文必须声明成 JSON；别的类型和读不出来一样处理。 */
+async function readJsonBody(request: NextRequest): Promise<unknown> {
+  const contentType = request.headers.get('content-type')?.split(';')[0]
+  const body =
+    contentType?.trim().toLowerCase() === 'application/json'
+      ? await request.json().catch(() => null)
+      : null
+  if (!body) throw invalidJsonError()
+  return body
 }
 
 // ─── Factory ─────────────────────────────────────────────────────
@@ -329,9 +277,9 @@ function parseRawJsonBody(rawBody: string): unknown {
  * Creates a standardized POST route handler.
  *
  * Handles in order:
- * 1. Clerk auth
+ * 1. Same-origin check, then Clerk auth
  * 2. Rate limiting (with consistent X-RateLimit-* headers)
- * 3. JSON body parsing
+ * 3. JSON body parsing (declared as JSON)
  * 4. Zod validation (ALL field errors, not just first)
  * 5. Handler invocation
  * 6. Unified error handling (GenerationError + legacy + unknown)
@@ -346,40 +294,22 @@ export function createApiRoute<TSchema extends z.ZodType, TResult>(
     let routeClerkId: string | null = null
 
     try {
-      // 1. Auth
+      // 1. Origin + auth
+      assertSameOrigin(request)
       const clerkId = await getClerkId(true)
-      if (!clerkId) throw new AuthError()
       routeClerkId = clerkId
 
       // 2. Rate limit
-      let remaining = 0
-
-      if (config.rateLimit) {
-        const rateLimitResult = await applyUserRateLimit(
-          config.routeName,
-          clerkId,
-          config.rateLimit,
-        )
-
-        remaining = rateLimitResult.remaining
-
-        if (rateLimitResult.errorResponse) {
-          return rateLimitResult.errorResponse
-        }
-      }
+      const limited = await limitViewer(
+        request,
+        config.routeName,
+        clerkId,
+        config.rateLimit,
+      )
+      if (limited.response) return limited.response
 
       // 3. Parse JSON body
-      const body = await request.json().catch(() => null)
-      if (!body) {
-        return buildJsonErrorResponse(
-          new ApiRequestError(
-            'INVALID_JSON',
-            400,
-            'errors.validation.invalidJson',
-            'Invalid JSON body',
-          ),
-        )
-      }
+      const body = await readJsonBody(request)
 
       // 4. Zod validation (all field errors, consistent format)
       const parseResult = config.schema.safeParse(body)
@@ -400,18 +330,9 @@ export function createApiRoute<TSchema extends z.ZodType, TResult>(
         durationMs: Date.now() - startedAt,
       })
 
-      if (!config.rateLimit) {
-        return NextResponse.json<SuccessResponse<TResult>>({
-          success: true,
-          data: toJsonSafe(result),
-        })
-      }
-
       return NextResponse.json<SuccessResponse<TResult>>(
         { success: true, data: toJsonSafe(result) },
-        {
-          headers: buildRateLimitHeaders(config.rateLimit.limit, remaining),
-        },
+        { headers: limited.headers },
       )
     } catch (error) {
       return handleRouteError(config.routeName, startedAt, error, {
@@ -437,21 +358,23 @@ interface DownloadRouteConfig extends RouteTiming {
  * 浏览器那边算下载失败。
  */
 export function createApiDownloadRoute(config: DownloadRouteConfig) {
-  const handler = async function handler(): Promise<NextResponse> {
+  const handler = async function handler(
+    request: NextRequest,
+  ): Promise<NextResponse> {
     const startedAt = Date.now()
     let routeClerkId: string | null = null
 
     try {
       const clerkId = await getClerkId(true)
-      if (!clerkId) throw new AuthError()
       routeClerkId = clerkId
 
-      const { errorResponse } = await applyUserRateLimit(
+      const limited = await limitViewer(
+        request,
         config.routeName,
         clerkId,
         config.rateLimit,
       )
-      if (errorResponse) return errorResponse
+      if (limited.response) return limited.response
 
       const { body, contentType, fileName } = await config.handler(clerkId)
       logger.info(config.routeName, {
@@ -481,6 +404,7 @@ type IdContext = { params: Promise<Record<string, string>> }
 interface GetByIdConfig<TResult> extends RouteTiming {
   routeName: string
   notFoundMessage?: string
+  rateLimit?: RateLimitOptions
   handler: (clerkId: string, id: string) => Promise<TResult | null | undefined>
 }
 
@@ -491,7 +415,7 @@ interface PutByIdConfig<
   schema: TSchema
   routeName: string
   notFoundMessage?: string
-  rateLimit?: { limit: number; windowSeconds: number }
+  rateLimit?: RateLimitOptions
   handler: (
     clerkId: string,
     id: string,
@@ -502,14 +426,14 @@ interface PutByIdConfig<
 interface DeleteByIdConfig extends RouteTiming {
   routeName: string
   notFoundMessage?: string
-  rateLimit?: { limit: number; windowSeconds: number }
+  rateLimit?: RateLimitOptions
   /** Return false to produce a 404. Return void/true for success (→ 200 { success: true }). */
   handler: (clerkId: string, id: string) => Promise<boolean | void>
 }
 
 export function createApiGetByIdRoute<TResult>(config: GetByIdConfig<TResult>) {
   const handler = async function handler(
-    _request: NextRequest,
+    request: NextRequest,
     context: IdContext,
   ): Promise<NextResponse<SuccessResponse<TResult> | ErrorResponse>> {
     const startedAt = Date.now()
@@ -517,8 +441,17 @@ export function createApiGetByIdRoute<TResult>(config: GetByIdConfig<TResult>) {
     try {
       const clerkId = await getClerkId(true)
       routeClerkId = clerkId
+
+      const limited = await limitViewer(
+        request,
+        config.routeName,
+        clerkId,
+        config.rateLimit,
+      )
+      if (limited.response) return limited.response
+
       const { id } = await context.params
-      const result = await config.handler(clerkId!, id)
+      const result = await config.handler(clerkId, id)
       if (result == null) {
         return NextResponse.json<ErrorResponse>(
           {
@@ -556,31 +489,21 @@ export function createApiPutRoute<TSchema extends z.ZodType, TResult>(
     const startedAt = Date.now()
     let routeClerkId: string | null = null
     try {
+      assertSameOrigin(request)
       const clerkId = await getClerkId(true)
       routeClerkId = clerkId
 
-      if (config.rateLimit) {
-        const { errorResponse } = await applyUserRateLimit(
-          config.routeName,
-          clerkId!,
-          config.rateLimit,
-        )
-        if (errorResponse) return errorResponse
-      }
+      const limited = await limitViewer(
+        request,
+        config.routeName,
+        clerkId,
+        config.rateLimit,
+      )
+      if (limited.response) return limited.response
 
       const { id } = await context.params
 
-      const body = await request.json().catch(() => null)
-      if (!body) {
-        return buildJsonErrorResponse(
-          new ApiRequestError(
-            'INVALID_JSON',
-            400,
-            'errors.validation.invalidJson',
-            'Invalid JSON body',
-          ),
-        )
-      }
+      const body = await readJsonBody(request)
 
       const parseResult = config.schema.safeParse(body)
       if (!parseResult.success) {
@@ -591,7 +514,7 @@ export function createApiPutRoute<TSchema extends z.ZodType, TResult>(
         throw new GenerationValidationError(fieldErrors)
       }
 
-      const result = await config.handler(clerkId!, id, parseResult.data)
+      const result = await config.handler(clerkId, id, parseResult.data)
       if (result == null) {
         return NextResponse.json<ErrorResponse>(
           {
@@ -622,26 +545,26 @@ export function createApiPutRoute<TSchema extends z.ZodType, TResult>(
 
 export function createApiDeleteRoute(config: DeleteByIdConfig) {
   const handler = async function handler(
-    _request: NextRequest,
+    request: NextRequest,
     context: IdContext,
   ): Promise<NextResponse<SuccessResponse<null> | ErrorResponse>> {
     const startedAt = Date.now()
     let routeClerkId: string | null = null
     try {
+      assertSameOrigin(request)
       const clerkId = await getClerkId(true)
       routeClerkId = clerkId
 
-      if (config.rateLimit) {
-        const { errorResponse } = await applyUserRateLimit(
-          config.routeName,
-          clerkId!,
-          config.rateLimit,
-        )
-        if (errorResponse) return errorResponse
-      }
+      const limited = await limitViewer(
+        request,
+        config.routeName,
+        clerkId,
+        config.rateLimit,
+      )
+      if (limited.response) return limited.response
 
       const { id } = await context.params
-      const result = await config.handler(clerkId!, id)
+      const result = await config.handler(clerkId, id)
       if (result === false) {
         return NextResponse.json<ErrorResponse>(
           {
@@ -753,17 +676,13 @@ export function createApiGetRoute<TSchema extends z.ZodType, TResult>(
         : null
       routeClerkId = clerkId
 
-      if (config.rateLimit && clerkId) {
-        const { errorResponse: rateLimitedResponse } = await applyUserRateLimit(
-          config.routeName,
-          clerkId,
-          config.rateLimit,
-        )
-
-        if (rateLimitedResponse) {
-          return rateLimitedResponse
-        }
-      }
+      const limited = await limitViewer(
+        request,
+        config.routeName,
+        clerkId,
+        config.rateLimit,
+      )
+      if (limited.response) return limited.response
 
       const searchParams = Object.fromEntries(new URL(request.url).searchParams)
       const parseResult = config.schema.safeParse(searchParams)

@@ -10,6 +10,7 @@ import {
 } from '@/constants/research'
 import { logger } from '@/lib/logger'
 import { webSearch } from '@/services/web-research.service'
+import { takePlatformWebQuota } from '@/services/web-search-quota.service'
 import type { EvidenceItem } from '@/types/research'
 import {
   evidenceId,
@@ -296,6 +297,8 @@ async function searchViaSerper(keyword: string): Promise<EvidenceItem[]> {
 
 export async function fetchBilibiliEvidence(params: {
   query: string
+  /** 退到平台那把搜索 key 时记在谁头上。 */
+  userId: string
 }): Promise<ConnectorResult> {
   const bvid = params.query.match(BVID_PATTERN)?.[0]
   if (bvid) {
@@ -322,6 +325,9 @@ export async function fetchBilibiliEvidence(params: {
             ? secondError.message
             : String(secondError),
       })
+      // ⛔ 份额用完不抛错：这里抛出去的会算进所有人共用的熔断器。
+      if (!(await takePlatformWebQuota(params.userId, 'search')))
+        return { items: [] }
       const items = await searchViaSerper(params.query)
       return { items, via: RESEARCH_RECEIPT_VIAS.serperFallback }
     }

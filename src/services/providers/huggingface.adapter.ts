@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { AI_ADAPTER_TYPES } from '@/constants/providers'
+import { safeFetch } from '@/lib/url-guard'
 
 import type {
   HealthCheckInput,
@@ -14,7 +15,7 @@ export const huggingFaceAdapter: ProviderAdapter = {
     const start = Date.now()
     try {
       const endpoint = `${baseUrl}/${modelId}`
-      const response = await fetch(endpoint, {
+      const response = await safeFetch(endpoint, {
         method: 'HEAD',
         headers: { Authorization: `Bearer ${apiKey}` },
         signal: AbortSignal.timeout(timeoutMs),

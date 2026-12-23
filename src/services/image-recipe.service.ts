@@ -52,6 +52,7 @@ export async function prepareImageRecipeUpload(
   const uploadUrl = await createPresignedR2PutUrl({
     key: storageKey,
     mimeType: input.mimeType,
+    contentLength: input.sizeBytes,
     expiresInSeconds: IMAGE_RECIPE.UPLOAD_URL_EXPIRES_SECONDS,
   })
   return {

@@ -1,8 +1,8 @@
 import 'server-only'
 
 import { NextResponse } from 'next/server'
-import { auth } from '@clerk/nextjs/server'
 
+import { guardUserRoute } from '@/lib/api-route-guard'
 import { logger } from '@/lib/logger'
 import { favoriteExternalLora, unfavoriteLora } from '@/features/lora/server'
 import { FavoriteLoraRequestSchema } from '@/types'
@@ -33,13 +33,11 @@ export async function POST(
   request: Request,
 ): Promise<NextResponse<PostSuccessBody | ErrorBody>> {
   try {
-    const { userId: clerkId } = await auth()
-    if (!clerkId) {
-      return NextResponse.json<ErrorBody>(
-        { success: false, error: 'Unauthorized', errorCode: 'UNAUTHORIZED' },
-        { status: 401 },
-      )
-    }
+    const gate = await guardUserRoute(request, {
+      routeName: 'POST /api/lora-assets/favorite',
+    })
+    if (gate.response) return gate.response
+    const { clerkId } = gate
 
     const body = (await request.json().catch(() => null)) as unknown
     const parsed = FavoriteLoraRequestSchema.safeParse(body)
@@ -78,13 +76,11 @@ export async function DELETE(
   request: Request,
 ): Promise<NextResponse<DeleteSuccessBody | ErrorBody>> {
   try {
-    const { userId: clerkId } = await auth()
-    if (!clerkId) {
-      return NextResponse.json<ErrorBody>(
-        { success: false, error: 'Unauthorized', errorCode: 'UNAUTHORIZED' },
-        { status: 401 },
-      )
-    }
+    const gate = await guardUserRoute(request, {
+      routeName: 'DELETE /api/lora-assets/favorite',
+    })
+    if (gate.response) return gate.response
+    const { clerkId } = gate
 
     const url = new URL(request.url)
     const assetId = url.searchParams.get('assetId')?.trim()

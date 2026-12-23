@@ -72,8 +72,6 @@ export const URL_READER = {
   jinaEndpoint: 'https://r.jina.ai/',
   timeoutMs: 15_000,
   maxContentLength: 6000,
-  /** Cap URLs read per research turn so one message can't fan out unbounded. */
-  maxUrlsPerTurn: 3,
   /**
    * 退路 (b)：服务端自己直连那一页（Jina 被挡 / 读不出、又不是 MediaWiki 站时）。
    * ⚠ 一次、不重试、超时短：它是退路，⛔ 不该比主路还慢。

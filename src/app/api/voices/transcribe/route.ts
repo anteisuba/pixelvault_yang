@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { auth } from '@clerk/nextjs/server'
 
+import { RATE_LIMIT_CONFIGS } from '@/constants/config'
 import { AI_ADAPTER_TYPES } from '@/constants/providers'
 import { VOICE_API_ERROR_CODES } from '@/constants/voice-cards'
 import { findActiveKeyForAdapter } from '@/services/apiKey.service'
@@ -10,6 +10,7 @@ import {
   validateReferenceAudio,
 } from '@/services/audio-reference.service'
 import { ensureUser } from '@/services/user.service'
+import { guardUserRoute } from '@/lib/api-route-guard'
 import { logger } from '@/lib/logger'
 
 export const maxDuration = 60
@@ -42,13 +43,12 @@ function getUploadedAudioFileName(audio: File) {
 
 export async function POST(request: NextRequest) {
   try {
-    const { userId: clerkId } = await auth()
-    if (!clerkId) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized' },
-        { status: 401 },
-      )
-    }
+    const gate = await guardUserRoute(request, {
+      routeName: 'POST /api/voices/transcribe',
+      rateLimit: RATE_LIMIT_CONFIGS.authedWrite,
+    })
+    if (gate.response) return gate.response
+    const { clerkId } = gate
 
     const dbUser = await ensureUser(clerkId)
     const apiKey = await findActiveKeyForAdapter(

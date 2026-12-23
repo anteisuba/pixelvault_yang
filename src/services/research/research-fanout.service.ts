@@ -50,6 +50,7 @@ import {
   nativeSearchEvidence,
 } from '@/services/research/web-search.connector'
 import { isWebSearchConfigured } from '@/services/web-research.service'
+import { takePlatformWebQuota } from '@/services/web-search-quota.service'
 
 /**
  * **助手工具环用的检索扇出**（2026-09-06）。
@@ -132,6 +133,8 @@ export interface AssistantResearchOutcome {
 }
 
 export interface RunAssistantResearchParams {
+  /** 花平台那把搜索 key 时记在谁头上。 */
+  userId: string
   goal: string
   entities?: readonly string[]
   sources?: readonly AssistantResearchSource[]
@@ -299,6 +302,7 @@ export function buildResearchQueryPlan(
 async function fetchOne(
   sourceId: ResearchSourceId,
   plan: ResearchQueryPlan,
+  userId: string,
   nativeWebSearch?: () => Promise<NativeWebSearchFound>,
 ): Promise<{ items: EvidenceItem[]; receipt: ResearchSourceReceipt }> {
   if (sourceId === RESEARCH_SOURCE_IDS.webSearch && nativeWebSearch) {
@@ -314,7 +318,7 @@ async function fetchOne(
     if (!failed || native.items.length > 0 || !isWebSearchConfigured()) {
       return native
     }
-    const fallback = await fetchOne(sourceId, plan)
+    const fallback = await fetchOne(sourceId, plan, userId)
     return {
       items: fallback.items,
       receipt: {
@@ -350,6 +354,13 @@ async function fetchOne(
         receipt: skippedReceipt(sourceId, 'missing SERPER_API_KEY'),
       }
     }
+    // ⚠ 在连接器外面领：那里面抛错会算进所有人共用的熔断器。
+    if (!(await takePlatformWebQuota(userId, 'search', queries.length))) {
+      return {
+        items: [],
+        receipt: skippedReceipt(sourceId, 'daily web search limit reached'),
+      }
+    }
     return runConnector(sourceId, () =>
       fetchWebSearchEvidence({
         queries,
@@ -379,7 +390,7 @@ async function fetchOne(
 
   if (sourceId === RESEARCH_SOURCE_IDS.bilibili) {
     return runConnector(sourceId, () =>
-      fetchBilibiliEvidence({ query: primary }),
+      fetchBilibiliEvidence({ query: primary, userId }),
     )
   }
 
@@ -838,7 +849,7 @@ export async function runAssistantResearch(
     sourceIds.map((sourceId) =>
       withDeadline(
         sourceId,
-        fetchOne(sourceId, plan, params.nativeWebSearch),
+        fetchOne(sourceId, plan, params.userId, params.nativeWebSearch),
         sourceId === RESEARCH_SOURCE_IDS.webSearch && params.nativeWebSearch
           ? RESEARCH_LIMITS.nativeSearchTimeoutMs
           : RESEARCH_LIMITS.totalTimeoutMs,

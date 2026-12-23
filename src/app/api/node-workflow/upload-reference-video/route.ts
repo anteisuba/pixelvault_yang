@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { auth } from '@clerk/nextjs/server'
 
+import { RATE_LIMIT_CONFIGS } from '@/constants/config'
 import {
   REFERENCE_VIDEO_MAX_BYTES,
   uploadReferenceVideo,
   validateReferenceVideo,
 } from '@/services/video-reference.service'
 import { ensureUser } from '@/services/user.service'
+import { guardUserRoute } from '@/lib/api-route-guard'
 import { logger } from '@/lib/logger'
 
 export const maxDuration = 60
@@ -31,13 +32,12 @@ function isUploadedFile(value: FormDataEntryValue | null): value is File {
 
 export async function POST(request: NextRequest) {
   try {
-    const { userId: clerkId } = await auth()
-    if (!clerkId) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized' },
-        { status: 401 },
-      )
-    }
+    const gate = await guardUserRoute(request, {
+      routeName: 'POST /api/node-workflow/upload-reference-video',
+      rateLimit: RATE_LIMIT_CONFIGS.assetUpload,
+    })
+    if (gate.response) return gate.response
+    const { clerkId } = gate
 
     // Reject obviously oversized payloads before draining the body.
     const contentLength = Number(request.headers.get('content-length') ?? 0)

@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { API_USAGE, AI_PROVIDER_ENDPOINTS } from '@/constants/config'
 import { getExecutionModelId } from '@/constants/models'
 import { AI_ADAPTER_TYPES } from '@/constants/providers'
+import { safeFetch } from '@/lib/url-guard'
 import {
   GENERATION_ERROR_CODES,
   parseGenerationErrorCode,
@@ -409,7 +410,7 @@ export const falAdapter: ProviderAdapter = {
     const start = Date.now()
     try {
       const endpoint = `${baseUrl}/${modelId}`
-      const response = await fetch(endpoint, {
+      const response = await safeFetch(endpoint, {
         method: 'HEAD',
         headers: { Authorization: `Key ${apiKey}` },
         signal: AbortSignal.timeout(timeoutMs),

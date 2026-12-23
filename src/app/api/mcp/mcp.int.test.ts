@@ -17,6 +17,10 @@ vi.mock('@clerk/nextjs/server', async (importOriginal) => ({
   }),
 }))
 const limiter = vi.hoisted(() => ({ allowed: true }))
+// 没配地址时限流不会去问 Redis。
+vi.hoisted(() => {
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example.test'
+})
 vi.mock('@upstash/redis', () => ({ Redis: class {} }))
 vi.mock('@upstash/ratelimit', () => ({
   Ratelimit: class {

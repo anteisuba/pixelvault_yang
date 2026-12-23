@@ -24,6 +24,7 @@ import {
 import type { AppLocale } from '@/i18n/routing'
 import { ApiRequestError } from '@/lib/errors'
 import { logger } from '@/lib/logger'
+import { safeFetch } from '@/lib/url-guard'
 import { getVideoFrameUrl } from '@/lib/video-poster'
 import {
   fetchEdgeFrame,
@@ -165,7 +166,7 @@ const MEBIBYTE = 1024 * 1024
 async function assertVideoFits(videoUrl: string): Promise<void> {
   let bytes: number | undefined
   try {
-    const response = await fetch(videoUrl, {
+    const response = await safeFetch(videoUrl, {
       method: 'HEAD',
       signal: AbortSignal.timeout(LOOK_FRAME_FETCH_TIMEOUT_MS),
     })

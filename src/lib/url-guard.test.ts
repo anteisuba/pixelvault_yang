@@ -344,10 +344,18 @@ describe('url-guard', () => {
     })
 
     it('rejects when DNS resolution fails or returns nothing', async () => {
-      lookupMock.mockRejectedValueOnce(new Error('ENOTFOUND'))
-      await expect(safeFetch('https://nope.example.com/x')).rejects.toThrow(
-        /DNS resolution failed/,
-      )
+      // 解析不出来 = 没连上对方，长相与 fetch 自己连不上时一致。
+      const cause = Object.assign(new Error('getaddrinfo ENOTFOUND'), {
+        code: 'ENOTFOUND',
+      })
+      lookupMock.mockRejectedValueOnce(cause)
+      await expect(
+        safeFetch('https://nope.example.com/x'),
+      ).rejects.toMatchObject({
+        name: 'TypeError',
+        message: 'fetch failed',
+        cause,
+      })
 
       lookupMock.mockResolvedValueOnce([])
       await expect(safeFetch('https://empty.example.com/x')).rejects.toThrow(

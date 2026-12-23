@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createTestUser, resetDatabase } from '@/test/int/db'
 import { seedGeneration } from '@/test/int/seed-generation'
-import { mockAuthenticated } from '@/test/api-helpers'
+import { createGET, mockAuthenticated } from '@/test/api-helpers'
 
 import { GET } from './route'
 
@@ -18,7 +18,7 @@ describe('GET /api/account/export', () => {
     await seedGeneration((await createTestUser()).id)
     mockAuthenticated(me.clerkId)
 
-    const response = await GET()
+    const response = await GET(createGET('/api/account/export'))
 
     expect(response.status).toBe(200)
     expect(response.headers.get('content-type')).toContain('application/json')

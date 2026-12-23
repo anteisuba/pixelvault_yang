@@ -149,6 +149,7 @@ import {
   isWebVideoSearchConfigured,
   searchWebVideos,
 } from '@/services/web-video-search.service'
+import { takePlatformWebQuota } from '@/services/web-search-quota.service'
 import {
   runAssistantResearch,
   summarizeResearchConclusion,
@@ -462,7 +463,19 @@ export function buildWebImageQueries(args: {
     .slice(0, RESEARCH_LIMITS.maxImageQueryVariants)
 }
 
-export function planSearchWebImages(
+/** 平台那把搜索 key 每人每天有份额，用完了照实说，⛔ 不当成「没搜到」。 */
+async function claimPlatformSearch(
+  userId: string,
+  cost = 1,
+): Promise<ToolPlan | null> {
+  if (await takePlatformWebQuota(userId, 'search', cost)) return null
+  return reject(
+    REJECT.searchUnavailable,
+    'This account has used up its web searches for the day; they come back over the next 24 hours. Say so plainly and work without web results. Do not invent any.',
+  )
+}
+
+export async function planSearchWebImages(
   run: OperatorRun,
   args: {
     query: string
@@ -471,7 +484,7 @@ export function planSearchWebImages(
     limit?: number
   },
   userId: string,
-): ToolPlan {
+): Promise<ToolPlan> {
   if (!isWebImageSearchConfigured()) {
     return reject(
       REJECT.searchUnavailable,
@@ -484,6 +497,8 @@ export function planSearchWebImages(
     LIMITS.maxWebImageResults,
   )
   const queries = buildWebImageQueries(args)
+  const spent = await claimPlatformSearch(userId, queries.length)
+  if (spent) return spent
 
   return {
     kind: 'read',
@@ -696,10 +711,11 @@ export function modelCanImportWebImages(run: OperatorRun): boolean {
  *   被名单挡掉的组**压根不打**（省一个 credit），打回来的再按域名滤一遍。
  * ⛔ 结果不进任何准入名单（`searchIndex` / `webImageIndex`）：没有一条工具吃播放页。
  */
-export function planSearchWebVideos(
+export async function planSearchWebVideos(
   run: OperatorRun,
   args: { query: string; limit?: number },
-): ToolPlan {
+  userId: string,
+): Promise<ToolPlan> {
   const limit = Math.min(
     args.limit ?? LIMITS.maxWebVideoResults,
     LIMITS.maxWebVideoResults,
@@ -721,7 +737,7 @@ export function planSearchWebVideos(
   const useBilibili = gate.sources.includes(
     ASSISTANT_RESEARCH_SOURCE_IDS.bilibili,
   )
-  const useSerper =
+  const serperReady =
     gate.sources.includes(ASSISTANT_RESEARCH_SOURCE_IDS.web) &&
     isWebVideoSearchConfigured()
 
@@ -735,20 +751,24 @@ export function planSearchWebVideos(
         observation: `Web video search "${args.query}" searched NOTHING: this creator's source list rules out ${gate.dropped.join(', ')}.${ruleLine}\nSay this plainly and offer to look again if they widen the list. Do not invent videos.`,
       }),
     }
-  if (!useSerper && !useBilibili)
+  if (!serperReady && !useBilibili)
     return reject(
       REJECT.searchUnavailable,
       'Web video search is not wired up on this deployment. Say so plainly; do not invent videos or links.',
     )
+  // 份额用完了还有 B站可问，就只问 B站。
+  const spent = serperReady ? await claimPlatformSearch(userId) : null
+  if (spent && !useBilibili) return spent
 
   return {
     kind: 'read',
     payload: { query: args.query, limit, bilibili: useBilibili },
     run: async () => {
       const { hits, blocked } = await searchWebVideos({
+        userId,
         query: args.query,
         limit,
-        serper: useSerper,
+        serper: serperReady && !spent,
         bilibili: useBilibili,
         bilibiliFirst: WEB_VIDEO_SEARCH.bilibiliIntent.test(
           `${args.query} ${latest}`,
@@ -805,10 +825,11 @@ export function planSearchWebVideos(
  * ⚠ 与搜图同一条 best-effort 契约：上游失败返回 `[]`，这一步照样成功、只是零条 ——
  * 抛出去的表现是整轮跑到一半消失。
  */
-export function planSearchWeb(
+export async function planSearchWeb(
   run: OperatorRun,
   args: { query: string; limit?: number },
-): ToolPlan {
+  userId: string,
+): Promise<ToolPlan> {
   if (!isWebSearchConfigured()) {
     return reject(
       REJECT.searchUnavailable,
@@ -820,6 +841,8 @@ export function planSearchWeb(
     args.limit ?? LIMITS.maxWebSearchResults,
     LIMITS.maxWebSearchResults,
   )
+  const spent = await claimPlatformSearch(userId)
+  if (spent) return spent
 
   return {
     kind: 'read',
@@ -1183,6 +1206,7 @@ export async function planResearch(
   } = {}
   /** ③ 并发印证 —— 扇出、去重、印证多的排前、单源打标（都在 fanout 里）。 */
   const outcome = await runAssistantResearch({
+    userId,
     goal: args.goal,
     entities,
     sources,
@@ -1286,7 +1310,7 @@ export async function planResearch(
     const pages = await Promise.all(
       targets.map(async (entry) => ({
         index: entry.index,
-        page: await readUrl(entry.url).catch(() => null),
+        page: await readUrl(entry.url, userId).catch(() => null),
       })),
     )
     for (const { index, page } of pages) {
@@ -1706,6 +1730,7 @@ export async function synthesizeResearchConclusion(
 export async function planReadUrl(
   run: OperatorRun,
   args: { url: string; focus?: string },
+  userId: string,
 ): Promise<ToolPlan> {
   let target: URL
   try {
@@ -1733,7 +1758,7 @@ export async function planReadUrl(
     url: args.url,
     focus: focus ? clamp(focus, RESEARCH_LIMITS.maxFocusChars) : null,
   }
-  const outcome = await readUrlDetailed(args.url)
+  const outcome = await readUrlDetailed(args.url, userId)
   if (outcome.status !== 'read') {
     /**
      * ⭐ 读不到（站点挡了 / 读不出）的最后一条退路：本轮搜到过这一页，就交那段搜索摘要，

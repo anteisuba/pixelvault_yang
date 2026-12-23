@@ -47,8 +47,15 @@ export function fakeR2Module<T extends object>(actual: T) {
       }
       return { buffer: object.data, contentType: object.mimeType }
     },
-    createPresignedR2PutUrl: async ({ key }: { key: string }) =>
-      `https://r2.test/put/${encodeURIComponent(key)}`,
+    /** 签进去的大小写在网址上，用例照着核。 */
+    createPresignedR2PutUrl: async ({
+      key,
+      contentLength,
+    }: {
+      key: string
+      contentLength?: number
+    }) =>
+      `https://r2.test/put/${encodeURIComponent(key)}?size=${contentLength}`,
     /** 桶里那张（`${R2_PUBLIC_BASE}/<key>`）直接读；别的地址照真实现走。 */
     fetchAsBuffer: async (url: string, ...rest: unknown[]) => {
       if (url.startsWith(`${R2_PUBLIC_BASE}/`)) {

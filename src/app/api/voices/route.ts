@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { auth } from '@clerk/nextjs/server'
 import { z } from 'zod'
 
 import { RATE_LIMIT_CONFIGS } from '@/constants/config'
@@ -16,6 +15,7 @@ import { listVoices, createVoice } from '@/services/fish-audio-voice.service'
 import { createClonedVoiceCard } from '@/features/cards/server'
 import { isSupportedAudioMime } from '@/services/audio-reference.service'
 import { getFishAudioVoiceLibraryApiKey } from '@/lib/platform-keys'
+import { guardUserRoute } from '@/lib/api-route-guard'
 import { getClientIp } from '@/lib/client-ip'
 import { logger } from '@/lib/logger'
 import { rateLimit } from '@/lib/rate-limit'
@@ -125,13 +125,12 @@ export async function GET(request: NextRequest) {
       return response
     }
 
-    const { userId: clerkId } = await auth()
-    if (!clerkId) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized' },
-        { status: 401 },
-      )
-    }
+    const gate = await guardUserRoute(request, {
+      routeName: 'GET /api/voices?self=true',
+      rateLimit: RATE_LIMIT_CONFIGS.authedRead,
+    })
+    if (gate.response) return gate.response
+    const { clerkId } = gate
 
     const dbUser = await ensureUser(clerkId)
     const apiKey = await findActiveKeyForAdapter(
@@ -168,13 +167,12 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const { userId: clerkId } = await auth()
-    if (!clerkId) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized' },
-        { status: 401 },
-      )
-    }
+    const gate = await guardUserRoute(request, {
+      routeName: 'POST /api/voices',
+      rateLimit: RATE_LIMIT_CONFIGS.sensitiveWrite,
+    })
+    if (gate.response) return gate.response
+    const { clerkId } = gate
 
     const dbUser = await ensureUser(clerkId)
     const apiKey = await findActiveKeyForAdapter(

@@ -2,6 +2,7 @@ import 'server-only'
 
 import { AI_PROVIDER_ENDPOINTS } from '@/constants/config'
 import { AI_ADAPTER_TYPES } from '@/constants/providers'
+import { safeFetch } from '@/lib/url-guard'
 
 import type {
   ProviderAdapter,
@@ -26,7 +27,7 @@ export const volcengineAdapter: ProviderAdapter = {
     const url = `${(baseUrl || AI_PROVIDER_ENDPOINTS.VOLCENGINE).replace(/\/$/, '')}/models`
 
     try {
-      const response = await fetch(url, {
+      const response = await safeFetch(url, {
         method: 'GET',
         headers: { Authorization: `Bearer ${apiKey}` },
         signal: AbortSignal.timeout(timeoutMs),

@@ -21,12 +21,12 @@ import {
   readHostBlockOf,
   readHostOf,
 } from '@/lib/read-url-blocks'
-import { extractUrlsFromText, stripUrls } from '@/lib/research-intent'
 import { withRetry } from '@/lib/with-retry'
 import {
   readMediaWikiPage,
   resolveMediaWikiReadTarget,
 } from '@/services/research/mediawiki.connector'
+import { takePlatformWebQuota } from '@/services/web-search-quota.service'
 
 // ─── Types ───────────────────────────────────────────────────────
 
@@ -47,11 +47,6 @@ export interface FetchedPage {
   content: string
   /** 页面标题（Jina 头里的 `Title:`、wiki 页名、HTML 的 `<title>`）；取不到就缺席。 */
   title?: string
-}
-
-export interface WebContext {
-  results: WebSearchResult[]
-  pages: FetchedPage[]
 }
 
 // ─── External response schema ────────────────────────────────────
@@ -571,8 +566,13 @@ function toPage(
  *    直接回 `blocked`（`cached: true`）；wiki 站照旧先试 API（那是另一扇门）。
  *  · 只有 Jina 被挡、退路读到了 → 记「只挡 Jina」：下次直接走退路，⛔ 不算这个站被挡。
  *  · Jina 只是失败（超时 / 5xx）不记：那是读者的事，不是站点的。
+ *
+ * ⚠ Jina 用平台的 key，每人每天有份额（`web-search-quota.service`）；用完就从退路开始读。
  */
-export async function readUrlDetailed(rawUrl: string): Promise<ReadUrlOutcome> {
+export async function readUrlDetailed(
+  rawUrl: string,
+  userId: string,
+): Promise<ReadUrlOutcome> {
   let target: string
   try {
     target = assertSafeUrl(rawUrl, {
@@ -586,7 +586,7 @@ export async function readUrlDetailed(rawUrl: string): Promise<ReadUrlOutcome> {
   const blockedSite = remembered !== null && !remembered.readerOnly
 
   let block: Extract<ReadAttempt, { status: 'blocked' }> | null = null
-  if (!remembered) {
+  if (!remembered && (await takePlatformWebQuota(userId, 'read'))) {
     const jina = await readViaJina(target)
     if (jina.status === 'read')
       return {
@@ -663,37 +663,12 @@ export async function readUrlDetailed(rawUrl: string): Promise<ReadUrlOutcome> {
  * 读一页正文，读不到就 `null`（被挡 / 失败一个样）。要分清「被挡了」用 `readUrlDetailed`。
  * ⛔ 挑战页的字永远不当正文交出去（判据在 `lib/read-url-blocks`）。
  */
-export async function readUrl(rawUrl: string): Promise<FetchedPage | null> {
-  const outcome = await readUrlDetailed(rawUrl)
+export async function readUrl(
+  rawUrl: string,
+  userId: string,
+): Promise<FetchedPage | null> {
+  const outcome = await readUrlDetailed(rawUrl, userId)
   return outcome.status === 'read' ? outcome.page : null
-}
-
-// ─── Orchestrator ────────────────────────────────────────────────
-
-/**
- * Gather web evidence for a research turn: read any URLs in the message (Jina)
- * and search the remaining text (Serper), in parallel. Both steps are
- * best-effort, so the result may be empty — the caller then falls back to
- * provider-native grounding or the model's own knowledge.
- */
-export async function gatherWebContext(query: string): Promise<WebContext> {
-  const urls = extractUrlsFromText(query, URL_READER.maxUrlsPerTurn)
-  const searchQuery = stripUrls(query)
-
-  const [pages, results] = await Promise.all([
-    Promise.all(urls.map(readUrl)).then((list) =>
-      list.filter((page): page is FetchedPage => page !== null),
-    ),
-    searchQuery
-      ? webSearch(searchQuery)
-      : Promise.resolve<WebSearchResult[]>([]),
-  ])
-
-  return { results, pages }
-}
-
-export function hasWebContext(context: WebContext): boolean {
-  return context.results.length > 0 || context.pages.length > 0
 }
 
 // ─── Focused excerpt ─────────────────────────────────────────────

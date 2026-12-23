@@ -153,6 +153,7 @@ describe('training image direct upload', () => {
       expect.objectContaining({
         key: prepare.storageKey,
         mimeType: 'image/jpeg',
+        contentLength: 1024,
       }),
     )
   })

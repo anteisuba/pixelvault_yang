@@ -276,7 +276,8 @@ async function toGeminiVideoPart(
 
   const { buffer, mimeType } = await fetchAsBuffer(videoUrl, {
     maxBytes: ASSISTANT_MEDIA_LIMITS.maxVideoBytes,
-    signal: mediaRequestSignal(signal),
+    timeoutMs: LLM_TEXT_TIMEOUTS_MS.COMPLETION,
+    signal,
   })
   if (!mimeType.startsWith('video/')) {
     throw new Error('Assistant video reference did not resolve to a video.')

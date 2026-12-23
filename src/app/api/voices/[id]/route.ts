@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { auth } from '@clerk/nextjs/server'
 
 import { RATE_LIMIT_CONFIGS } from '@/constants/config'
 import { AI_ADAPTER_TYPES } from '@/constants/providers'
@@ -11,6 +10,7 @@ import { ensureUser } from '@/services/user.service'
 import { findActiveKeyForAdapter } from '@/services/apiKey.service'
 import { getVoice, deleteVoice } from '@/services/fish-audio-voice.service'
 import { getFishAudioVoiceLibraryApiKey } from '@/lib/platform-keys'
+import { guardUserRoute } from '@/lib/api-route-guard'
 import { getClientIp } from '@/lib/client-ip'
 import { logger } from '@/lib/logger'
 import { rateLimit } from '@/lib/rate-limit'
@@ -82,17 +82,16 @@ export async function GET(
 // ─── DELETE /api/voices/[id] — delete voice ──────────────────────
 
 export async function DELETE(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const { userId: clerkId } = await auth()
-    if (!clerkId) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized' },
-        { status: 401 },
-      )
-    }
+    const gate = await guardUserRoute(request, {
+      routeName: 'DELETE /api/voices/[id]',
+      rateLimit: RATE_LIMIT_CONFIGS.authedWrite,
+    })
+    if (gate.response) return gate.response
+    const { clerkId } = gate
 
     const { id } = await params
     if (!FISH_AUDIO_VOICE_ID_PATTERN.test(id)) {

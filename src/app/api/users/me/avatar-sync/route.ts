@@ -1,18 +1,18 @@
-import { logger } from '@/lib/logger'
-import { NextResponse } from 'next/server'
-import { auth } from '@clerk/nextjs/server'
+import { NextRequest, NextResponse } from 'next/server'
 
+import { RATE_LIMIT_CONFIGS } from '@/constants/config'
+import { guardUserRoute } from '@/lib/api-route-guard'
+import { logger } from '@/lib/logger'
 import { refreshAvatarFromClerk } from '@/services/user.service'
 
-export async function POST() {
+export async function POST(request: NextRequest) {
   try {
-    const { userId: clerkId } = await auth()
-    if (!clerkId) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized' },
-        { status: 401 },
-      )
-    }
+    const gate = await guardUserRoute(request, {
+      routeName: 'POST /api/users/me/avatar-sync',
+      rateLimit: RATE_LIMIT_CONFIGS.outboundProbe,
+    })
+    if (gate.response) return gate.response
+    const { clerkId } = gate
 
     const user = await refreshAvatarFromClerk(clerkId)
     return NextResponse.json({

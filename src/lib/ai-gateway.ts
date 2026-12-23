@@ -5,6 +5,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { Agent } from 'undici'
 
 import { AI_GATEWAY_PROVIDER_ROUTES } from '@/constants/config'
+import { safeFetch } from '@/lib/url-guard'
 
 /**
  * 把一条 LLM 请求改道 Cloudflare AI Gateway（`CLOUDFLARE_AI_GATEWAY_URL` 配了才生效）。
@@ -115,5 +116,5 @@ export const aiGatewayFetch: typeof fetch = (input, init) => {
     headers: routed.headers,
     dispatcher: NO_SILENCE_TIMEOUT_DISPATCHER,
   }
-  return traced(fetch(routed.endpoint, routedInit))
+  return traced(safeFetch(routed.endpoint, routedInit))
 }

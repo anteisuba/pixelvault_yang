@@ -80,7 +80,6 @@ export const EXECUTION_INTERNAL = {
   CALLBACK_PATH: '/api/internal/execution/callback',
   RESOLVE_KEY_PATH: '/api/internal/execution/resolve-key',
   SLOT_PATH: '/api/internal/execution/slot',
-  FAL_WEBHOOK_PATH: '/api/internal/fal/webhook',
 } as const
 
 /**
@@ -97,14 +96,6 @@ export const LOOPBACK_HOSTNAMES: readonly string[] = [
   '::1',
   '[::1]',
 ]
-
-export const FAL_WEBHOOK = {
-  SIGNATURE_HEADER: 'x-fal-signature-ed25519',
-  JWKS_URL: 'https://rest.fal.ai/.well-known/jwks.json',
-  /** Cached keys are refreshed after this interval */
-  JWKS_CACHE_TTL_MS: 5 * 60 * 1000,
-  RUN_ID_PARAM: 'runId',
-} as const
 
 export const EXECUTION_WORKER = {
   CINEMATIC_SHORT_VIDEO_PATH: '/workflows/cinematic-short-video',

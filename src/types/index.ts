@@ -772,6 +772,13 @@ const VIDEO_EDIT_MODEL_IDS: ReadonlySet<string> = new Set<string>([
  */
 export const GenerationConversationIdSchema = z.string().trim().min(1).max(64)
 
+/** 视频请求里交给服务商或 Runner 去取的地址：只收 https。 */
+const HttpsUrlSchema = z
+  .string()
+  .trim()
+  .url()
+  .refine((value) => /^https:\/\//i.test(value), 'Expected an https URL')
+
 /**
  * ⚠ 只是为了让下面的 `.check()` 不把整个对象字面量重新缩进一层 —— 语义上它就是
  * `GenerateVideoRequestSchema` 的对象部分，不要在别处 import。
@@ -815,7 +822,7 @@ const GenerateVideoRequestObjectSchema = z.object({
    * the Seedance 2.0 reference-to-video endpoints). Other models ignore.
    */
   audioUrls: z
-    .array(z.string().trim().min(1))
+    .array(HttpsUrlSchema)
     .max(VIDEO_REFERENCE_LIMITS.AUDIO)
     .optional(),
   /**
@@ -829,7 +836,7 @@ const GenerateVideoRequestObjectSchema = z.object({
   audioBindings: z
     .array(
       z.object({
-        url: z.string().trim().min(1),
+        url: HttpsUrlSchema,
         characterName: z.string().trim().min(1).max(160).optional(),
       }),
     )
@@ -841,7 +848,7 @@ const GenerateVideoRequestObjectSchema = z.object({
    * endpoints; other models ignore. Passing a video reference also unlocks
    * a 40% price discount on Seedance Reference.
    */
-  videoUrls: z.array(z.string().trim().min(1)).max(3).optional(),
+  videoUrls: z.array(HttpsUrlSchema).max(3).optional(),
   negativePrompt: z.string().trim().max(PROMPT_TEXT_GUARD_MAX_CHARS).optional(),
   generateAudio: z.boolean().optional(),
   seed: z.number().int().min(0).max(2147483647).optional(),
@@ -873,7 +880,7 @@ const GenerateVideoRequestObjectSchema = z.object({
   loras: z
     .array(
       z.object({
-        url: z.string().trim().min(1).max(2000),
+        url: HttpsUrlSchema.max(2000),
         scale: z.number().min(0).max(2).optional(),
       }),
     )

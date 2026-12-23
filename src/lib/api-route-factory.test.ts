@@ -21,10 +21,14 @@ vi.mock('@/lib/logger', () => ({
 
 vi.mock('server-only', () => ({}))
 
+import { RATE_LIMIT_CONFIGS } from '@/constants/config'
 import {
+  createApiDeleteRoute,
   createApiDownloadRoute,
+  createApiGetByIdRoute,
   createApiGetRoute,
   createApiInternalRoute,
+  createApiPutRoute,
   createApiRoute,
 } from '@/lib/api-route-factory'
 import {
@@ -122,6 +126,12 @@ function createRawPOST(
     body: rawBody,
   })
 }
+
+const FOREIGN = {
+  origin: 'https://example.org',
+  'Content-Type': 'application/json',
+}
+const TEXT = { 'Content-Type': 'text/plain' }
 
 // ─── Tests ───────────────────────────────────────────────────────
 
@@ -530,7 +540,7 @@ describe('createApiDownloadRoute', () => {
   })
 
   it('streams the file as an attachment nobody else may cache', async () => {
-    const response = await DOWNLOAD()
+    const response = await DOWNLOAD(createGET('/api/test/download'))
 
     expect(response.status).toBe(200)
     expect(response.headers.get('content-type')).toBe('application/json')
@@ -543,21 +553,138 @@ describe('createApiDownloadRoute', () => {
 
   it('answers in JSON when it cannot start: signed out, too often, broken', async () => {
     mockUnauthenticated()
-    expect((await DOWNLOAD()).status).toBe(401)
+    expect((await DOWNLOAD(createGET('/api/test/download'))).status).toBe(401)
 
     mockAuthenticated()
     mockRateLimitExceeded()
-    expect((await DOWNLOAD()).status).toBe(429)
+    expect((await DOWNLOAD(createGET('/api/test/download'))).status).toBe(429)
     expect(handler).not.toHaveBeenCalled()
 
     mockRateLimitAllowed()
     handler.mockRejectedValue(new Error('database is down'))
-    const response = await DOWNLOAD()
+    const response = await DOWNLOAD(createGET('/api/test/download'))
     expect(response.status).toBe(500)
     expect(await parseJSON(response)).toMatchObject({
       success: false,
       errorCode: 'INTERNAL_ERROR',
     })
+  })
+})
+
+describe('路由没写上限时', () => {
+  const byId = { params: Promise.resolve({ id: 'x1' }) }
+  const read = createApiGetByIdRoute({
+    routeName: 'GET /api/test/[id]',
+    handler: async (_clerkId, id) => ({ id }),
+  })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockAuthenticated()
+    mockRateLimitAllowed()
+  })
+
+  it('POST 用默认上限', async () => {
+    const route = createApiRoute<typeof testSchema, { ok: true }>({
+      schema: testSchema,
+      routeName: 'POST /api/test-default',
+      handler: async () => ({ ok: true }),
+    })
+    const res = await route(createPOST('/api/test', { name: 'a', count: 1 }))
+    expect(res.status).toBe(200)
+    expect(res.headers.get('X-RateLimit-Limit')).toBe(
+      String(RATE_LIMIT_CONFIGS.signedInDefault.limit),
+    )
+  })
+
+  it('按 id 读也限：没超给数据，超了 429', async () => {
+    expect((await read(createGET('/api/test/x1'), byId)).status).toBe(200)
+    mockRateLimitExceeded()
+    const res = await read(createGET('/api/test/x1'), byId)
+    expect(res.status).toBe(429)
+    expect(res.headers.get('X-RateLimit-Limit')).toBe(
+      String(RATE_LIMIT_CONFIGS.signedInDefault.limit),
+    )
+  })
+
+  it('没登录也能读的 GET 按 IP 的上限算', async () => {
+    mockRateLimitExceeded()
+    const res = await PUBLIC_GET(
+      createGET('/api/public-test', { taskType: 'image' }),
+    )
+    expect(res.status).toBe(429)
+    expect(res.headers.get('X-RateLimit-Limit')).toBe(
+      String(RATE_LIMIT_CONFIGS.anonymousRead.limit),
+    )
+    expect(mockGetHandler).not.toHaveBeenCalled()
+  })
+})
+
+describe('写请求', () => {
+  const byId = { params: Promise.resolve({ id: 'x1' }) }
+  const handlers = { put: vi.fn(), remove: vi.fn() }
+  const PUT = createApiPutRoute<typeof testSchema, { ok: true }>({
+    schema: testSchema,
+    routeName: 'PUT /api/test/[id]',
+    handler: handlers.put,
+  })
+  const DELETE = createApiDeleteRoute({
+    routeName: 'DELETE /api/test/[id]',
+    handler: handlers.remove,
+  })
+
+  function write(method: string, headers: Record<string, string>) {
+    return new NextRequest(new URL('/api/test/x1', 'http://localhost:3000'), {
+      method,
+      headers,
+      body:
+        method === 'DELETE'
+          ? undefined
+          : JSON.stringify({ name: 'a', count: 1 }),
+    })
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockAuthenticated()
+    mockRateLimitAllowed()
+    mockHandler.mockResolvedValue({ id: '1', name: 'test' })
+    handlers.put.mockResolvedValue({ ok: true })
+    handlers.remove.mockResolvedValue(true)
+  })
+
+  it.each([
+    ['POST', () => POST(write('POST', FOREIGN)), mockHandler],
+    ['PUT', () => PUT(write('PUT', FOREIGN), byId), handlers.put],
+    ['DELETE', () => DELETE(write('DELETE', FOREIGN), byId), handlers.remove],
+  ])('%s 来自别的站：403，不执行', async (_method, send, handler) => {
+    const res = await send()
+    expect(res.status).toBe(403)
+    expect(handler).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['POST', () => POST(write('POST', TEXT)), mockHandler],
+    ['PUT', () => PUT(write('PUT', TEXT), byId), handlers.put],
+  ])('%s 的正文没声明成 JSON：400，不执行', async (_method, send, handler) => {
+    const res = await send()
+    expect(res.status).toBe(400)
+    const json = await parseJSON<{ errorCode: string }>(res)
+    expect(json.errorCode).toBe('INVALID_JSON')
+    expect(handler).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['本站的页面', { origin: 'http://localhost:3000' }],
+    ['不带 Origin 的客户端（手机 App、脚本）', {}],
+  ])('%s 发来的 JSON 照常执行（带 charset 也算）', async (_name, origin) => {
+    const headers = {
+      ...origin,
+      'Content-Type': 'application/json; charset=utf-8',
+    }
+    expect((await POST(write('POST', headers))).status).toBe(200)
+    expect((await PUT(write('PUT', headers), byId)).status).toBe(200)
+    expect((await DELETE(write('DELETE', headers), byId)).status).toBe(200)
   })
 })
 

@@ -13,6 +13,7 @@ import {
   MCP_FIND_KINDS,
   MCP_LOOK_MAX_PICTURES,
 } from '@/constants/mcp'
+import { signText } from '@/lib/crypto'
 import { db } from '@/lib/db'
 import { buildGenerationTag } from '@/lib/generation-name'
 import { editForMcp, undoForMcp } from '@/services/mcp/mcp-edit.service'
@@ -174,10 +175,38 @@ describe('MCP edit', () => {
     ).toEqual(['a'])
   })
 
-  it('不是它发的撤销码：拒', async () => {
-    expect(await undoForMcp(owner, { undo: 'not-a-code' })).toMatch(
-      /not an undo code/,
-    )
+  it('只收它发的、没动过的、发给她本人的撤销码；别的拒，库里不动', async () => {
+    const { row, tag } = await seedPicture(owner.userId, 4)
+    const [result] = await editForMcp(owner, {
+      changes: [{ op: 'tag_pictures', pictures: [tag], tags: ['rain'] }],
+    })
+    const [body, signature] = result!.undo!.split('.')
+    const changed = Buffer.from(
+      Buffer.from(body!, 'base64url').toString('utf8').replace('rain', 'snow'),
+    ).toString('base64url')
+    const stranger = await createTestUser()
+
+    for (const [who, undo] of [
+      [owner, 'not-a-code'],
+      [owner, body!],
+      [owner, `${changed}.${signature}`],
+      [{ ...owner, userId: stranger.id }, result!.undo!],
+    ] as const) {
+      expect(await undoForMcp(who, { undo })).toMatch(/not an undo code/)
+    }
+    expect(await tagsOf(row.id)).toEqual(['rain'])
+  })
+
+  it('edit 做不出来的那几种（记忆、设置），签过名也不收', async () => {
+    const body = Buffer.from(
+      JSON.stringify({
+        tool: 'library_write',
+        inverse: { kind: 'new_memory', memoryId: 'mem_1' },
+      }),
+    ).toString('base64url')
+    const undo = `${body}.${signText('mcp-undo', `${owner.userId}.${body}`)}`
+
+    expect(await undoForMcp(owner, { undo })).toMatch(/not an undo code/)
   })
 })
 

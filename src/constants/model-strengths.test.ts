@@ -301,8 +301,17 @@ describe('负向提示的能力档位', () => {
     expect(MODEL_STRENGTHS[modelId]?.negativePrompt).toBe('undesired-content')
   })
 
-  it.each(SEEDREAM_MODEL_IDS)('%s 有常规 negative 字段', (modelId) => {
-    expect(MODEL_STRENGTHS[modelId]?.negativePrompt).toBe('supported')
+  /**
+   * 火山方舟 / BytePlus 直连的出图接口没有负向字段，驱动也不发：说「有」等于让要
+   * 排除的东西写进一个不存在的格子。经 fal 的那几条驱动会带 `negative_prompt`，照旧。
+   */
+  it.each(SEEDREAM_MODEL_IDS)('%s 的负向档位跟着渠道走', (modelId) => {
+    const direct = /volcengine|byteplus/.test(modelId)
+    const strength = MODEL_STRENGTHS[modelId]
+    expect(strength?.negativePrompt).toBe(direct ? 'unsupported' : 'supported')
+    expect(strength?.enhanceHint.includes('no negative prompt field')).toBe(
+      direct,
+    )
   })
 
   it.each([

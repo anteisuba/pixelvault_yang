@@ -234,7 +234,7 @@ describe('resolveGenerationRoute · Comfy Runner', () => {
     })
   })
 
-  it('平台出钱：按人限频；线上 Redis 不可用就拒绝（429），用自己 key 的照常', async () => {
+  it('平台出钱：按人限频；线上 Redis 不可用就拒绝，说「暂时用不了」而不是「请求太多」，用自己 key 的照常', async () => {
     vi.stubEnv('NODE_ENV', 'production')
     vi.stubEnv('PLATFORM_GENERATION_ENABLED', 'true')
     const runner = { modelId: AI_MODELS.ILLUSTRIOUS_RECIPE_CLONE }
@@ -244,8 +244,9 @@ describe('resolveGenerationRoute · Comfy Runner', () => {
 
     redis.available = false
     await expect(resolveGenerationRoute(me.id, runner)).rejects.toMatchObject({
-      errorCode: 'RATE_LIMIT_EXCEEDED',
-      httpStatus: 429,
+      errorCode: 'PROVIDER_ERROR',
+      httpStatus: 503,
+      i18nKey: 'errors.provider.temporarilyUnavailable',
     })
 
     const key = await seedAssistantKey(me.id, AI_ADAPTER_TYPES.GEMINI)

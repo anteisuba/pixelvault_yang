@@ -64,7 +64,7 @@ import {
 } from '@/lib/image-pixels'
 import { isAdmin, isH3QuotaExempt } from '@/lib/admin'
 import { db } from '@/lib/db'
-import { RateLimitError } from '@/lib/errors'
+import { ProviderError, RateLimitError } from '@/lib/errors'
 import { logger } from '@/lib/logger'
 import { rateLimit } from '@/lib/rate-limit'
 import { isGifImageUrl } from '@/lib/gif-image'
@@ -268,10 +268,18 @@ export async function resolveGenerationRoute(
 
     // 平台出钱的只有这一支：上面几道额度之外再限一次频率，Redis 不可用时拒绝。
     const { limit, windowSeconds } = RATE_LIMIT_CONFIGS.platformGeneration
-    const { success } = await rateLimit(
+    const { success, unavailable } = await rateLimit(
       `platform-generation:${userId}`,
       RATE_LIMIT_CONFIGS.platformGeneration,
     )
+    // 数不了（不是超了）：照实说这个模型暂时用不了，⛔ 说成「请求太多」。
+    if (unavailable) {
+      throw new ProviderError(
+        AI_ADAPTER_TYPES.RUNNER,
+        'Platform generation is temporarily unavailable',
+        { status: 503, i18nKey: 'errors.provider.temporarilyUnavailable' },
+      )
+    }
     if (!success) throw new RateLimitError(limit, windowSeconds)
 
     return {

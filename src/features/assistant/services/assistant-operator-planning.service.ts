@@ -149,7 +149,7 @@ import {
   isWebVideoSearchConfigured,
   searchWebVideos,
 } from '@/services/web-video-search.service'
-import { takePlatformWebQuota } from '@/services/web-search-quota.service'
+import { claimPlatformWebQuota } from '@/services/web-search-quota.service'
 import {
   runAssistantResearch,
   summarizeResearchConclusion,
@@ -468,10 +468,13 @@ async function claimPlatformSearch(
   userId: string,
   cost = 1,
 ): Promise<ToolPlan | null> {
-  if (await takePlatformWebQuota(userId, 'search', cost)) return null
+  const claim = await claimPlatformWebQuota(userId, 'search', cost)
+  if (claim === 'granted') return null
   return reject(
     REJECT.searchUnavailable,
-    'This account has used up its web searches for the day; they come back over the next 24 hours. Say so plainly and work without web results. Do not invent any.',
+    claim === 'unavailable'
+      ? 'Web search is temporarily unavailable on our side; the account has not run out of anything. Say so plainly and work without web results. Do not invent any.'
+      : 'This account has used up its web searches for the day; they come back over the next 24 hours. Say so plainly and work without web results. Do not invent any.',
   )
 }
 

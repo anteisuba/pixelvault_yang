@@ -7,7 +7,10 @@ vi.mock('@/lib/logger', () => ({
 
 import { PLATFORM_WEB_QUOTA } from '@/constants/config'
 import { logger } from '@/lib/logger'
-import { takePlatformWebQuota } from '@/services/web-search-quota.service'
+import {
+  claimPlatformWebQuota,
+  takePlatformWebQuota,
+} from '@/services/web-search-quota.service'
 
 const { search, read } = PLATFORM_WEB_QUOTA
 
@@ -41,9 +44,15 @@ describe('takePlatformWebQuota', () => {
     expect(await takePlatformWebQuota('cat', 'read', 1)).toBe(true)
   })
 
-  it('线上 Redis 不可用：领不到', async () => {
+  it('线上 Redis 不可用：领不到，原因是「数不了」而不是「用完了」', async () => {
     vi.stubEnv('NODE_ENV', 'production')
     expect(await takePlatformWebQuota('dan', 'search')).toBe(false)
+    expect(await claimPlatformWebQuota('dan', 'search')).toBe('unavailable')
+  })
+
+  it('份额用完：原因是「用完了」', async () => {
+    await claimPlatformWebQuota('eve', 'search', search.perUser)
+    expect(await claimPlatformWebQuota('eve', 'search')).toBe('used-up')
   })
 
   it('全站用到八成：写一条告警，不拦人，也不刷屏', async () => {

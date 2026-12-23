@@ -3270,7 +3270,7 @@ export const ASSISTANT_OPERATOR_TOOL_HINTS: Record<
     "take ONE web address, fetch that picture into the creator's library, and mount it as a reference — all in one step. Two addresses are allowed and no others: one the creator typed VERBATIM in this conversation (use it the moment they hand you a link; that is them saying yes), or one of the candidates your own find_images actually put on screen this turn — and that second kind ONLY when they have already told you to attach them, one call per picture. A candidate marked view only is refused either way. Plain image links work, and so does a normal web page — the picture on it is taken. Never tell the creator to download, upload, or click anything for a link they already gave you: that is what this tool is for.",
   /**
    * ⚠ 「短英文查询」那句与 `search_web_images` 同源，理由也一样：两个上游
-   * （Civitai 的 meilisearch / HF 的仓库搜索）吃的都是名字与短标签，一整句描述
+   * （我们的 Civitai 索引 / HF 的仓库搜索）吃的都是名字与短标签，一整句描述
    * 会让召回崩掉。
    */
   [ASSISTANT_OPERATOR_TOOL_IDS.searchLoras]:

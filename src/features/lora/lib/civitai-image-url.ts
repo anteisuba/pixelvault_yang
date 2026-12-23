@@ -162,7 +162,7 @@ export function proxyCivitaiImageUrl(url: string): string {
  * 宽度档，再走自家代理。
  *
  * ⚠ 别单独调 {@link proxyCivitaiImageUrl} 渲染 `<img>`。Civitai REST /
- * meilisearch 给我们的 `images[].url` 一律是 `original=true`（实测
+ * 与我们的索引给的 `images[].url` 一律是 `original=true`（实测
  * `/api/v1/model-versions/<id>` 与 `/api/v1/images` 都是），那是 1–8 MB 的
  * 原始 PNG，塞进 96–256 px 的缩略格是 100× 级的流量浪费；而且 `original=true`
  * 是唯一会被 image.civitai.com 301 到 `blobs-b2.civitai.com` 原始 blob 的形态，

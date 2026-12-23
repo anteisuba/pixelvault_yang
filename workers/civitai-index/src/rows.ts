@@ -6,132 +6,92 @@ import { z } from 'zod'
  */
 const MAX_IMAGES_PER_TIER = 6
 
-/**
- * 行格式版本，进指纹。索引里多存了一样东西（新列、新的派生索引）时加一：
- * 下一次同步所有指纹都对不上，整个目录按「拉完整数据」重写一遍，不用另写回填。
- */
-const INDEX_ROW_VERSION = 3
-
 /** 中日韩：汉字、假名、谚文。 */
 const CJK_RUN =
   /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]+/g
 const SAFE_IMAGE_MAX_LEVEL = 2
-/** 每个模型最多存几个版本（上游按新到旧给）。 */
+/** 每个模型最多存几个版本（照上游顺序，作者排的，多半新到旧）。 */
 const MAX_VERSIONS = 40
 /** 每个模型最多写几个精确词——防超长名字把词表撑大。 */
 const MAX_TERMS = 64
 
-// 上游对「没有值」写 null 而不是省略字段，所以每一层都要放行 null。
-const NsfwLevelSchema = z
-  .union([z.array(z.number()), z.number()])
-  .nullable()
-  .optional()
+/** 图片地址里的 uuid 目录段——索引只存它，完整地址由应用侧拼。 */
+const IMAGE_UUID = /^https:\/\/image\.civitai\.com\/[^/]+\/([0-9a-f-]{36})\//i
 
-const TagsSchema = z
-  .array(z.object({ name: z.string() }).loose())
-  .nullable()
-  .optional()
-
-const MetricsSchema = z
-  .object({
-    downloadCount: z.number().nullable().optional(),
-    thumbsUpCount: z.number().nullable().optional(),
-  })
-  .loose()
-  .nullable()
-  .optional()
-
-/** 每日全量扫描取的轻量字段：一千条约 0.4 MB（带图片的完整字段约 7 MB）。 */
-export const LIGHT_ATTRIBUTES = [
-  'id',
-  'name',
-  'nsfw',
-  'nsfwLevel',
-  'tags',
-  'metrics',
-  'lastVersionAtUnix',
-] as const
-
-export const FULL_ATTRIBUTES = [
-  ...LIGHT_ATTRIBUTES,
-  'type',
-  'user',
-  'permissions',
-  'createdAt',
-  'version',
-  'versions',
-  'images',
-] as const
-
+// 上游对「没有值」可能写 null 而不是省略字段，所以可有可无的都放行 null。
 const VersionSchema = z
   .object({
     id: z.number().int(),
     name: z.string().nullable().optional(),
     baseModel: z.string().nullable().optional(),
+    publishedAt: z.string().nullable().optional(),
     trainedWords: z.array(z.string()).nullable().optional(),
-    hashData: z
-      .array(z.object({ hash: z.string(), type: z.string() }).loose())
+    files: z
+      .array(
+        z
+          .object({
+            type: z.string().nullable().optional(),
+            primary: z.boolean().nullable().optional(),
+            hashes: z
+              .object({ AutoV3: z.string().nullable().optional() })
+              .loose()
+              .nullable()
+              .optional(),
+          })
+          .loose(),
+      )
+      .nullable()
+      .optional(),
+    images: z
+      .array(
+        z
+          .object({
+            id: z.number(),
+            url: z.string(),
+            type: z.string().nullable().optional(),
+            nsfwLevel: z.number().nullable().optional(),
+            hash: z.string().nullable().optional(),
+          })
+          .loose(),
+      )
       .nullable()
       .optional(),
   })
   .loose()
 
-const LightHitSchema = z
+const ModelSchema = z
   .object({
     id: z.number().int(),
     name: z.string(),
-    nsfw: z.boolean().nullable().optional(),
-    nsfwLevel: NsfwLevelSchema,
-    tags: TagsSchema,
-    metrics: MetricsSchema,
-    lastVersionAtUnix: z.number().nullable().optional(),
+    type: z.string(),
+    nsfw: z.boolean(),
+    // 位掩码：1 PG、2 PG-13、4 R、8 X、16 XXX、32 封禁，几档都有就相加。
+    nsfwLevel: z.number().int(),
+    tags: z.array(z.string()),
+    allowCommercialUse: z.array(z.string()).nullable().optional(),
+    allowDerivatives: z.boolean().nullable().optional(),
+    allowNoCredit: z.boolean().nullable().optional(),
+    creator: z
+      .object({
+        username: z.string().nullable().optional(),
+        image: z.string().nullable().optional(),
+      })
+      .loose()
+      .nullable()
+      .optional(),
+    stats: z
+      .object({
+        downloadCount: z.number().nullable().optional(),
+        thumbsUpCount: z.number().nullable().optional(),
+      })
+      .loose()
+      .nullable()
+      .optional(),
+    modelVersions: z.array(VersionSchema),
   })
   .loose()
 
-const FullHitSchema = LightHitSchema.extend({
-  type: z.string().nullable().optional(),
-  user: z
-    .object({
-      username: z.string().nullable().optional(),
-      image: z.string().nullable().optional(),
-    })
-    .loose()
-    .nullable()
-    .optional(),
-  permissions: z
-    .object({
-      allowCommercialUse: z.array(z.string()).nullable().optional(),
-      allowDerivatives: z.boolean().nullable().optional(),
-      allowNoCredit: z.boolean().nullable().optional(),
-    })
-    .loose()
-    .nullable()
-    .optional(),
-  createdAt: z.string().nullable().optional(),
-  version: VersionSchema.nullable().optional(),
-  versions: z.array(VersionSchema).nullable().optional(),
-  images: z
-    .array(
-      z
-        .object({
-          id: z.number(),
-          url: z.string(),
-          type: z.string().nullable().optional(),
-          nsfwLevel: z.number().nullable().optional(),
-          hash: z.string().nullable().optional(),
-        })
-        .loose(),
-    )
-    .nullable()
-    .optional(),
-})
-
-export interface LightRow {
-  modelId: number
-  lightFp: string
-  downloadCount: number
-  thumbsUpCount: number
-}
+type RestVersion = z.infer<typeof VersionSchema>
 
 export interface IndexImage {
   id: number
@@ -155,7 +115,12 @@ export interface IndexVersion {
   hashAutoV3: string | null
 }
 
-export interface IndexRow extends LightRow {
+export interface IndexRow {
+  modelId: number
+  /** 内容指纹（见 `contentKey`）：变了 = 向量要重算（src/meaning.ts）。 */
+  lightFp: string
+  downloadCount: number
+  thumbsUpCount: number
   versionId: number
   versionName: string | null
   name: string
@@ -171,7 +136,7 @@ export interface IndexRow extends LightRow {
   /** 所有版本的触发词（去重）——进全文索引；展示用的是 `versions` 里各版自己的。 */
   trainedWords: string[]
   hashAutoV3: string | null
-  /** 全部版本，上游顺序（新到旧），默认展示那一版一定在里面。 */
+  /** 全部版本，上游顺序，第一个就是默认展示那一版。 */
   versions: IndexVersion[]
   images: IndexImage[]
   permissions: IndexPermissions
@@ -219,21 +184,45 @@ export function indexTerms(
   return [...terms].slice(0, MAX_TERMS)
 }
 
-function toIndexVersion(version: z.infer<typeof VersionSchema>): IndexVersion {
+function toIndexVersion(version: RestVersion): IndexVersion {
+  const file =
+    version.files?.find((entry) => entry.primary) ??
+    version.files?.find((entry) => entry.type === 'Model')
   return {
     id: version.id,
     name: version.name ?? null,
     baseModel: version.baseModel?.trim() || null,
     trainedWords: version.trainedWords ?? [],
-    hashAutoV3:
-      version.hashData?.find((entry) => entry.type.toUpperCase() === 'AUTOV3')
-        ?.hash ?? null,
+    hashAutoV3: file?.hashes?.AutoV3?.toLowerCase() ?? null,
   }
 }
 
+/**
+ * 一个模型「变没变」看什么：名字、分级、标签、每一版的底模与触发词。下载量与点赞
+ * 天天在变，不算在内；标签和版本的先后也不算（两次请求的顺序不保证一样）。
+ */
+export function contentKey(content: {
+  name: string
+  nsfw: boolean
+  nsfwLevelMin: number
+  nsfwLevelMax: number
+  tags: readonly string[]
+  versions: readonly IndexVersion[]
+}): string {
+  return JSON.stringify([
+    content.name,
+    content.nsfw,
+    content.nsfwLevelMin,
+    content.nsfwLevelMax,
+    [...content.tags].sort(),
+    [...content.versions]
+      .sort((a, b) => a.id - b.id)
+      .map((version) => [version.id, version.baseModel, version.trainedWords]),
+  ])
+}
+
 /** FNV-1a 32 位，十六进制。只用来判「变没变」，不做安全用途。 */
-function fingerprint(value: unknown): string {
-  const text = JSON.stringify(value)
+function fingerprint(text: string): string {
   let hash = 0x811c9dc5
   for (let index = 0; index < text.length; index += 1) {
     hash ^= text.charCodeAt(index)
@@ -242,83 +231,65 @@ function fingerprint(value: unknown): string {
   return (hash >>> 0).toString(16).padStart(8, '0')
 }
 
-function nsfwLevelRange(value: z.infer<typeof NsfwLevelSchema>) {
-  const levels = Array.isArray(value)
-    ? value
-    : typeof value === 'number'
-      ? [value]
-      : []
-  return levels.length > 0
-    ? { min: Math.min(...levels), max: Math.max(...levels) }
+/** 位掩码里最低与最高的那一档。 */
+function nsfwLevelRange(mask: number): { min: number; max: number } {
+  return mask > 0
+    ? { min: mask & -mask, max: 2 ** (31 - Math.clz32(mask)) }
     : { min: 0, max: 0 }
 }
 
-function lightFields(hit: z.infer<typeof LightHitSchema>) {
-  const tags = (hit.tags ?? []).map((tag) => tag.name)
-  const levels = nsfwLevelRange(hit.nsfwLevel)
-  return {
-    tags,
-    levels,
-    light: {
-      modelId: hit.id,
-      // 名字 / 分级 / 标签 / 最新版本时刻任何一样变了，完整数据就可能变了。
-      // 下载量与点赞不进指纹——它们每天都在变，单独走指标更新。
-      lightFp: fingerprint([
-        INDEX_ROW_VERSION,
-        hit.name,
-        hit.nsfw ?? false,
-        levels.min,
-        levels.max,
-        tags,
-        hit.lastVersionAtUnix ?? null,
-      ]),
-      downloadCount: hit.metrics?.downloadCount ?? 0,
-      thumbsUpCount: hit.metrics?.thumbsUpCount ?? 0,
-    } satisfies LightRow,
+/** 默认版的图在前（第一张是作者选的封面），两档各留前几张。 */
+function pickImages(versions: readonly RestVersion[]): IndexImage[] {
+  const images = new Map<number, IndexImage>()
+  for (const image of versions.flatMap((version) => version.images ?? [])) {
+    const url = IMAGE_UUID.exec(image.url)?.[1]
+    // 还没评级的图不收：存进来会被安全档当成安全图。
+    if (!url || !image.nsfwLevel || images.has(image.id)) continue
+    images.set(image.id, {
+      id: image.id,
+      url,
+      ...(image.type ? { type: image.type } : {}),
+      nsfwLevel: image.nsfwLevel,
+      ...(image.hash ? { hash: image.hash } : {}),
+    })
   }
-}
-
-/** 轻量 hit → 指纹与指标。返回 null = 形状读不懂（上游改了字段）。 */
-export function mapLightHit(hit: unknown): LightRow | null {
-  const parsed = LightHitSchema.safeParse(hit)
-  return parsed.success ? lightFields(parsed.data).light : null
+  const left = { safe: MAX_IMAGES_PER_TIER, other: MAX_IMAGES_PER_TIER }
+  return [...images.values()].filter((image) => {
+    const tier =
+      (image.nsfwLevel ?? 0) <= SAFE_IMAGE_MAX_LEVEL ? 'safe' : 'other'
+    left[tier] -= 1
+    return left[tier] >= 0
+  })
 }
 
 /**
- * 完整 hit → 索引行。返回 null = 这条不该入库（读不懂，或没有可用版本——
- * 没有版本就拿不到下载地址，挂不上）。
+ * REST 的一个模型 → 索引行。`unreadable` = 形状对不上（上游改了字段）；
+ * `no-version` = 模型在、但没有公开的版本（刚建好还没发布），没有东西可挂。
  */
-export function mapFullHit(hit: unknown, refreshedAt: number): IndexRow | null {
-  const parsed = FullHitSchema.safeParse(hit)
-  if (!parsed.success) return null
+export function mapModel(
+  model: unknown,
+  refreshedAt: number,
+): IndexRow | 'unreadable' | 'no-version' {
+  const parsed = ModelSchema.safeParse(model)
+  if (!parsed.success) return 'unreadable'
   const data = parsed.data
-  const version = data.version
-  if (!version) return null
+  const versions = data.modelVersions.slice(0, MAX_VERSIONS).map(toIndexVersion)
+  const [current] = versions
+  if (!current) return 'no-version'
+  // 模型本身没有时间，只有每一版的发布时刻：最早的当上架时间，最晚的当更新时间。
+  const publishedAt = data.modelVersions
+    .map((version) => Date.parse(version.publishedAt ?? ''))
+    .filter(Number.isFinite)
+  if (publishedAt.length === 0) return 'unreadable'
 
-  const { tags, levels, light } = lightFields(data)
-  const images = data.images ?? []
-  const keptImages = new Set([
-    ...images
-      .filter((image) => (image.nsfwLevel ?? 0) <= SAFE_IMAGE_MAX_LEVEL)
-      .slice(0, MAX_IMAGES_PER_TIER),
-    ...images
-      .filter((image) => (image.nsfwLevel ?? 0) > SAFE_IMAGE_MAX_LEVEL)
-      .slice(0, MAX_IMAGES_PER_TIER),
-  ])
-  const parsedCreatedAt = data.createdAt ? Date.parse(data.createdAt) : NaN
-  const lastVersionAt =
-    data.lastVersionAtUnix ??
-    (Number.isFinite(parsedCreatedAt) ? parsedCreatedAt : 0)
-  const createdAt = Number.isFinite(parsedCreatedAt)
-    ? parsedCreatedAt
-    : lastVersionAt
-
-  const current = toIndexVersion(version)
-  const versions = (data.versions ?? [])
-    .slice(0, MAX_VERSIONS)
-    .map(toIndexVersion)
-  if (!versions.some((entry) => entry.id === current.id)) {
-    versions.unshift(current)
+  const levels = nsfwLevelRange(data.nsfwLevel)
+  const content = {
+    name: data.name,
+    nsfw: data.nsfw,
+    nsfwLevelMin: levels.min,
+    nsfwLevelMax: levels.max,
+    tags: data.tags,
+    versions,
   }
   const extraBaseModels = [
     ...new Set(
@@ -332,47 +303,29 @@ export function mapFullHit(hit: unknown, refreshedAt: number): IndexRow | null {
   ]
 
   return {
-    ...light,
+    ...content,
+    modelId: data.id,
+    lightFp: fingerprint(contentKey(content)),
+    downloadCount: data.stats?.downloadCount ?? 0,
+    thumbsUpCount: data.stats?.thumbsUpCount ?? 0,
     versionId: current.id,
     versionName: current.name,
-    name: data.name,
-    creator: data.user?.username ?? null,
-    creatorImage: data.user?.image ?? null,
-    modelType: data.type ?? 'LORA',
-    nsfw: data.nsfw ?? false,
-    nsfwLevelMin: levels.min,
-    nsfwLevelMax: levels.max,
+    creator: data.creator?.username ?? null,
+    creatorImage: data.creator?.image ?? null,
+    modelType: data.type,
     baseModel: current.baseModel,
-    tags,
-    trainedWords: [
-      ...new Set([
-        ...current.trainedWords,
-        ...versions.flatMap((entry) => entry.trainedWords),
-      ]),
-    ],
+    trainedWords: [...new Set(versions.flatMap((entry) => entry.trainedWords))],
     hashAutoV3: current.hashAutoV3,
-    versions,
-    // 保持上游原顺序（第一张是作者选的封面）。
-    images: images
-      .filter((image) => keptImages.has(image))
-      .map((image) => ({
-        id: image.id,
-        url: image.url,
-        ...(image.type ? { type: image.type } : {}),
-        ...(typeof image.nsfwLevel === 'number'
-          ? { nsfwLevel: image.nsfwLevel }
-          : {}),
-        ...(image.hash ? { hash: image.hash } : {}),
-      })),
-    // 与旧的搜索路径同一套缺省：没写就当「不许商用 / 不许二创 / 可免署名」。
+    images: pickImages(data.modelVersions),
+    // 没写就当「不许商用 / 不许二创 / 可免署名」。
     permissions: {
-      allowCommercialUse: data.permissions?.allowCommercialUse ?? [],
-      allowDerivatives: data.permissions?.allowDerivatives ?? false,
-      allowNoCredit: data.permissions?.allowNoCredit ?? true,
+      allowCommercialUse: data.allowCommercialUse ?? [],
+      allowDerivatives: data.allowDerivatives ?? false,
+      allowNoCredit: data.allowNoCredit ?? true,
     },
-    createdAt,
-    lastVersionAt,
+    createdAt: Math.min(...publishedAt),
+    lastVersionAt: Math.max(...publishedAt),
     refreshedAt,
-    terms: indexTerms(data.name, tags, extraBaseModels),
+    terms: indexTerms(data.name, data.tags, extraBaseModels),
   }
 }

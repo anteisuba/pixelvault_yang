@@ -37,9 +37,8 @@ import {
  * Civitai LoRA 库的列表与搜索：只查我们自己的全量索引（Cloudflare D1，
  * `workers/civitai-index`，每天与 Civitai 对账一次）。
  *
- * 上游 meilisearch 把翻页与总数都封顶在 1000（2026-10-07），再在它前面叠
- * 快照 / 镜像 / REST 回落也只是在缺口上打补丁——所以列表不再碰上游，条目、
- * 总数、翻页都以索引为准。新上架的模型最迟一天后出现。
+ * 上游的搜索把翻页与总数都封顶在 1000（2026-10-07），列表也给不出总数——所以
+ * 列表不碰上游，条目、总数、翻页都以索引为准。新上架的模型最迟一天后出现。
  */
 
 // 热查询几十到几百毫秒；索引闲了十几分钟后 D1 要先醒过来，第一批请求一起卡
@@ -210,7 +209,7 @@ function indexRowToLibraryItem(
     recommendedPromptAlternates: triggerInfo.recommendedPromptAlternates,
     triggerSource: triggerInfo.source,
     fileHashAutoV3: row.hashAutoV3,
-    // 搜索索引里没有文件清单（上游搜索本来就不给），推荐卡上这栏是「未知」。
+    // 索引里没存文件大小，推荐卡上这栏是「未知」。
     fileSizeBytes: null,
     loraUrl: buildCivitaiVersionDownloadUrl(row.versionId),
     coverImageUrl: imageUrls.coverImageUrl,
@@ -311,8 +310,10 @@ export async function readCivitaiIndexHeartbeat(
     const status = IndexStatusSchema.parse(await callIndex('/status'))
     const finishedAt = status.last_completed_at
     const ageMs = finishedAt === null ? null : nowMs - finishedAt
-    const stale = ageMs === null || ageMs > CRON_HEARTBEAT.MAX_AGE_MS
     const ok = status.last_error === null
+    // 报了错 = 它跑过、没跑成，不算「没跑」：报警对 stale 的只写「漏跑了」，会把
+    // 记下来的原因盖掉（失败时上次跑完必然已超过一天）。
+    const stale = ok && (ageMs === null || ageMs > CRON_HEARTBEAT.MAX_AGE_MS)
     return {
       name,
       lastRun:

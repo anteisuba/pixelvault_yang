@@ -69,11 +69,9 @@ describe('useCivitaiMinedPrompts', () => {
     expect(mockMineCivitaiLoraPromptsAPI).not.toHaveBeenCalled()
   })
 
-  // Issue A core fix: meilisearch search-hit LoRAs carry modelId +
-  // modelVersionId but fileHashAutoV3 is always null (hitToLibraryItem
-  // writes null — the search index has no files[].hashes). The hook must
-  // still fetch, and must not forward a falsy fileHash to the API client.
-  it('fetches using modelId+modelVersionId when fileHashAutoV3 is null (search-hit LoRAs)', async () => {
+  // Some versions have no file hash. The hook must still fetch, and must not
+  // forward a falsy fileHash to the API client.
+  it('fetches using modelId+modelVersionId when fileHashAutoV3 is null', async () => {
     mockMineCivitaiLoraPromptsAPI.mockResolvedValueOnce({
       success: true,
       data: makeResult('phrolova, purple hair'),

@@ -74,7 +74,7 @@ export function toCivitaiModelSearchQuery(name: string): string {
  * Build ordered Civitai search queries for a local LoRA file/tag name.
  *
  * Full local stems (e.g. `illus01_style_collection_elpe_v0.22`) often miss
- * the public / meilisearch index; progressive stripping of version tokens and
+ * Civitai's search; progressive stripping of version tokens and
  * pack prefixes recovers models whose published title is broader
  * ("Style Collection [IL]") while still starting from the most specific form.
  */

@@ -126,7 +126,7 @@ export const CIVITAI_MODEL_SEARCH_URL = 'https://civitai.com/search/models'
 // ⚠ 三个实测坑（2026-08-29 逐一 curl 验过）：
 //   1. **不可下载的版本照样带 `downloadUrl` 字段**——它只是个链接，不是许可，
 //      所以"有 downloadUrl"永远不能当作可下载的判据；
-//   2. **meilisearch 搜索索引（models_v9）不带 `usageControl`**，
+//   2. **库的索引不带 `usageControl`**（上游列表里就没有），
 //      `availability`/`canGenerate`/`permissions` 对可下和不可下的两把 LoRA
 //      完全一样，浏览列表拿不到这个判据 —— 只有 version 详情端点有；
 //   3. `/api/v1/models/:id` 的 `modelVersions[]` 里也**没有**这个字段，
@@ -136,8 +136,8 @@ export const CIVITAI_USAGE_CONTROL_DOWNLOAD = 'Download'
 // Civitai 上「能当 LoRA 挂」的模型类型。LoCon / DoRA 是 LoRA 的变体，ComfyUI
 // 的 LoraLoader 和 fal 的 loras 参数一样吃；只认 `LORA` 会让「做同款」把它们
 // 判成「Civitai 上没有」（2026-11-15 owner 真机：StarSigilArt 是 LoCon，库里
-// 搜得到、补挂却报没有）。值是 Civitai REST `types=` 的写法；meilisearch 与
-// 图 meta 里的 type 比对一律按小写。
+// 搜得到、补挂却报没有）。值是 Civitai REST `types=` 的写法；与图 meta
+// 里的 type 比对一律按小写。
 export const CIVITAI_LORA_MODEL_TYPES = ['LORA', 'LoCon', 'DoRA'] as const
 export const CIVITAI_LORA_MODEL_TYPE_KEYS: ReadonlySet<string> = new Set([
   ...CIVITAI_LORA_MODEL_TYPES.map((type) => type.toLowerCase()),
@@ -719,14 +719,13 @@ export const LORA_LIBRARY_FAMILY_VALUES_BY_SOURCE: Record<
 
 // ── 库 · 内容类型筛选（S2，docs/references/pages/lora-workbench.md §3）───
 // 7 类：人物/服装/表情/姿势/风格/概念/场景。civitaiTags 是三重兜底的 L1
-// tag 下推候选；2026-07-17 S2 开工用 meilisearch estimatedTotalHits 实测
-// （POST search-new.civitai.com/multi-search，filter `tags.name IN [...]` +
-// `type = LoRA`，回写 lora-workbench.md §3.1）：
+// tag 下推候选；2026-07-17 S2 开工用当时的上游搜索计数实测（那个
+// 端点已不能用，要重数就查我们自己的索引；口径见 lora-workbench.md §3.1）：
 //   character 100000(封顶) · clothing 25838 · outfit 1220 · costume 1100 ·
 //   expressions 46 · emotion 37 · poses 5059 · pose 1847 · style 100000(封顶)
 //   · concept 45368 · background 6830 · scenery 1851
 // 供给 <500 的 tag（expressions/emotion）从 civitaiTags 剔除，只靠
-// nameKeywords（L2）+ override（L3）兜底——L2 用 meilisearch q= 全文近似
+// nameKeywords（L2）+ override（L3）兜底——L2 用当时的上游全文搜索近似
 // 测得 expression/smile/face/emotion 分别 1388/6626/11004/164，合计供给
 // 健康，未触发"三层合计供给仍稀薄"的首发隐藏门槛，故「表情」保留渲染
 // （不并入「概念」，与文档草稿的默认假设不同——供给实测推翻了它）。

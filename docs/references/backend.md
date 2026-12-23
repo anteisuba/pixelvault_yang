@@ -172,17 +172,18 @@ grep 的目的是**把所有调用方收进同一个 diff**——不留旧签名
 
 ## Civitai LoRA 库：全量索引（2026-10-07 起）
 
-**列表与搜索只查我们自己的索引**：Cloudflare D1 上的 `civitai-index`（`workers/civitai-index`），应用侧入口 `src/features/lora/services/civitai-lora-library.service.ts`（`CIVITAI_INDEX_URL` / `CIVITAI_INDEX_TOKEN`）。条目、总数、翻页都以索引为准；上游 meilisearch 只在同步时碰，按名字 / 哈希反查单个 LoRA 的路径（`civitai-lora.service.ts`）不变。
+**列表与搜索只查我们自己的索引**：Cloudflare D1 上的 `civitai-index`（`workers/civitai-index`），应用侧入口 `src/features/lora/services/civitai-lora-library.service.ts`（`CIVITAI_INDEX_URL` / `CIVITAI_INDEX_TOKEN`）。条目、总数、翻页都以索引为准。上游只用 Civitai **官方公开 REST**（`GET /api/v1/models`，不带 key）：每日同步、本地一条都搜不到时的现查、按名字 / 哈希反查单个 LoRA（`civitai-lora.service.ts`）。2026-12-23 前同步借的是 civitai.com 网页自己的搜索端点和它写在页面里的 key，那把 key 12-03 起开始轮换，索引停在 12-02 三周——⛔ 别再接回去。
 
-**为什么重做，而不是在旧链上再打补丁**：2026-10-07 实测上游 meilisearch 把 offset 翻页**和总数**都封顶在 1000（9-27 还能拿到 1065）。旧的「上游 → L2 快照 → L3 镜像（Neon 里只装得下下载量前 5 万）→ REST 回落」四层，每一层都在补上一层的缺口：总数不准、深页翻不到、镜像同步按下载量 offset 扫，扫到 1000 就「完成」，于是把 4.9 万行判成过期、被比例闸挡住。owner 要「条目全、搜得快、准」——只能把目录整份搬到自己手里。
+**为什么重做，而不是在旧链上再打补丁**：2026-10-07 实测上游搜索把 offset 翻页**和总数**都封顶在 1000（9-27 还能拿到 1065）。旧的「上游 → L2 快照 → L3 镜像（Neon 里只装得下下载量前 5 万）→ REST 回落」四层，每一层都在补上一层的缺口：总数不准、深页翻不到、镜像同步按下载量 offset 扫，扫到 1000 就「完成」，于是把 4.9 万行判成过期、被比例闸挡住。owner 要「条目全、搜得快、准」——只能把目录整份搬到自己手里。
 
 **同步**（Worker 定时任务 `0 19 * * *` = 日本凌晨 4 点，owner 定每天一次；手动 `POST /sync`）：
 
-- 上游 `id` 可过滤可排序：按 `id > 上一页最后一个` 续翻，每页都是 offset 0，1000 的封顶碰不到。类型取 `LoRA / LoCon / DoRA`。
-- 每页先取**轻量字段**（id、名字、分级、标签、指标、最新版本时刻，一千条约 0.4 MB；带图片的完整字段约 7 MB），与本地按指纹对账：新出现或指纹变了 → 只对这些 id 拉完整字段写入；只是下载量 / 点赞变了 → 只改这两列（不碰全文索引）；本地有、上游这一段没有 → 删（一段里要删的超过 50 行且超过 20% 就先不删，多半是上游这一页不完整）。没变的行一行都不写。
-- 跑在 Cloudflare Workflow 里，一步 5 页、失败按步重试；读不懂的响应抛错，不当成「扫到头」。结果写进 `sync_state`，`/api/health/crons` 里那条 `civitai-index-sync` 读它（26 小时没完整跑完或报了错就不健康）。
-- 首灌约 70 万条，每步约 20 秒（大半是解析上游 JSON）——免费版 Workers 每次 10 ms CPU 跑不动，**要 Workers 付费版**。
-- 索引多存一样东西（新列、新的派生索引）时把 `src/rows.ts` 的 `INDEX_ROW_VERSION` 加一：所有指纹对不上，下一轮同步整个目录重写一遍，不另写回填。
+- **三段，逐页写完才往下翻**（`src/sync.ts`）：① 「最新」列表从头翻到上次跑完的时刻再往回两天——新模型和出了新版本的老模型都在里面，停了多久就多翻多少页，自己补齐；② 下载榜（总榜 + 近一月）各前一千，刷新下载量；③ 按 id 核对本地 1/28 的行（`model_id % 28`），改名、改标签、改分级和被删的模型都靠它，四周轮完一遍。
+- 与库里存的内容比（`rows.ts` 的 `contentKey`）：新的或内容变了 → 整行重写；只是下载量 / 点赞 / 头像变了 → 只改这几列（不碰全文索引与向量）；没变的不写。
+- **删行只认明说**：按 id 查不到的再单独问一次，回「No model with id」或标着 `TakenDown` 才删；查不到的太多（一轮超过 4000 个，或整批 100 个全没有）就停。
+- 读不懂、没翻到该到的日期就断了、整页只有安全内容（上游按地区过滤、不报错）都抛错，不当成「扫到头」。429 / 503 按 `Retry-After` 睡够再接着，一轮最多等 6 小时。
+- 跑在 Cloudflare Workflow 里，一步 5 页、失败按步重试。结果写进 `sync_state`，`/api/health/crons` 里那条 `civitai-index-sync` 读它：报了错就把原因原样给出来（例：`Civitai refused the newest LoRA list (HTTP 403: …)`），没报错但 26 小时没跑完才算漏跑。没跑成的那一轮不更新「上次跑完」，第二天自动从那里补。
+- 索引多存一样东西（新列、新的派生索引）**不会自动重写旧行**：要另写回填，或等四周核对轮到且内容有变。空库首灌约 7000 页，超过一个 Workflow 默认的 1 万次子请求，要先在 `wrangler.jsonc` 调高 `limits.subrequests`；**要 Workers 付费版**。
 
 **查询**（`POST /search`，结构化条件由应用侧算好，Worker 只按白名单拼 SQL）：
 
@@ -195,18 +196,19 @@ grep 的目的是**把所有调用方收进同一个 diff**——不留旧签名
 - **按意思搜**（2026-10-25）：有搜索词时同时问 semantic-index（service binding `SEMANTIC`）意思接近的前 50 条，过同样的筛选、去掉字面已命中的，**接在字面结果后面**（owner 定：字面在前，意思接后）；向量每日同步后补算。自己的图 / 提示词 / 角色 / LoRA 则是把搜索词翻成标签再整词字面搜（`expandSearchQuery`）。细节见 [`semantic-search.md`](semantic-search.md)。
 - 一次搜索连查 D1 两三次，Worker 开了 Smart Placement（跑在 D1 旁边）。响应带 `Server-Timing: index;dur=…, count;dur=…, page;dur=…, meaning;dur=…`；超过 2 s 的搜索在 Workers Logs 里留一行 `slow_search`（条件 + 各段耗时），应用侧超时断开后照样跑完再记（`waitUntil`）。路由边缘缓存 1 小时（索引一天才变一次）。**D1 冷启动**（2026-10-27 查明）：库闲十几分钟 D1 就要重新醒，醒之前到的请求一起卡 8–35 s（`slow_search` 里 `countMs` 大、`pageMs` 几十毫秒；D1 查询分析里同时段 SQL 只要几毫秒），24～26 日每天好几次「库加载失败」都是它，不是计数慢。对策三层：① 应用侧**不带搜索词的浏览页**进 `unstable_cache`（`cacheableFn`，1 小时，过期先给旧的、后台再要新的），默认那页与换底模 / 分级 / 类型 / 排序都不等 D1；有搜索词照常现查；② Worker 每 3 分钟一条保温 cron（`KEEP_WARM_CRON`，读 `sync_state` 一行）；③ 应用侧一次等 30 s，**超时不重试**（重试只会在没醒的库后面多排一个），5xx 才再试一次。
 
-**容量与费用**（2026-10-07 实测，首灌 681,517 条、51 分钟）：一行连索引约 2.2 KB，约 1.6 GB（10-15 加词表前 2.07 GB，词表每模型约 11 个词）；Workers 付费版包含 D1 存储 5 GB、每月写 5000 万行、读 250 亿行，日常同步只写当天变了的行，全在额度内。
+**容量与费用**（2026-10-07 实测，首灌 681,517 条、51 分钟）：一行连索引约 2.2 KB，约 1.6 GB（10-15 加词表前 2.07 GB，词表每模型约 11 个词）；Workers 付费版包含 D1 存储 5 GB、每月写 5000 万行、读 250 亿行，日常同步约 320 个上游请求；写入按本机 D1 实测的单行成本（新行 30、整行重写 43、只改计数 3）估每天约 13 万行、一月约 400 万行，全在额度内。
 
 ### 上游实测事实（改同步前先看，别重新踩）
 
 - **下载地址可直接构造**：`https://civitai.com/api/download/models/{versionId}`，32/32 与 REST 返回值一致。
-- **AutoV3 在 `version.hashData` 里**（带 type 标注），不在 `files[].hashes` 上。
-- **`versions` 顶层字段带全部版本**（每版 `baseModel` / `trainedWords` / `hashData`），`version` 只是 Civitai 默认展示的那一版；多拉 `versions` 一批 250 条约多 23%（1.8 → 2.25 MB）。
-- **部署后马上 `POST /sync` 可能落在旧版本上**（10-15 实测：部署 11 秒后触发，整轮跑的旧代码，`refreshed` 只有当天变化量）——等一两分钟再触发，看第一步 `refreshed` 是否等于 `scanned`。
-- **`attributesToRetrieve` 不认嵌套路径**（`images.url` 这类会被整个丢掉），只能按顶层字段取；图片占完整字段的大头。
-- **`user.image` 在搜索索引里恒为 null**（头像在 `profilePicture`），卡片上作者头像因此一直是空的。
-- **`metrics.downloadCount` 可排序但不可过滤**；`id`、`lastVersionAtUnix` 可过滤可排序。
-- REST `query=` 与 meilisearch（`search-new.civitai.com`）是同一个搜索子系统，过载时一起死。
+- **AutoV3 在 `modelVersions[].files[].hashes.AutoV3`**，取 `primary` 那个文件，存小写；少数版本没有。
+- **`nsfw=true` 必带**（列表、`query=`、`ids=` 都是）：不带时带成人标记的模型悄悄不出现，不报错。
+- **每页最多 100 个**（约 1.1 MB；下载榜前排的模型版本多，100 个有 4.7–6.5 MB，所以那段每页 50）。几个 `types` 可以一起给。游标指向下一个条目，边翻边有新模型也不重不漏；坏游标回 400。
+- **`sort=Newest` 按最新版本的发布时刻排**，每天约 900–1200 个；没有「最近改过」这种排序，`period` 也只按最新版本的日期筛。
+- **`ids=` 一次给 100 个**，查不到的只是不出现；单个 `/models/{id}` 没了回 404 `No model with id N`。
+- **`query=` 对文件名不准**：文件名和模型标题常对不上，要找的那个能排到第 35，所以按名字反查一次取 50 个。
+- `nsfwLevel` 是按位的分级；一张图的 uuid 和 id 都从图片 URL 里拆。列表不给总数。
+- **部署后马上 `POST /sync` 可能落在旧版本上**（10-15 实测：部署 11 秒后触发，整轮跑的旧代码）——等一两分钟再触发。
 
 ## Last Verified
 

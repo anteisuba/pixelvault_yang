@@ -184,7 +184,7 @@ describe('proxyCivitaiImageUrl', () => {
 })
 
 describe('civitaiDisplayImageUrl', () => {
-  // Civitai REST / meilisearch 给的 images[].url 恒为这个形态 —— 详情抽屉
+  // Civitai REST 与我们的索引给的 images[].url 恒为这个形态 —— 详情抽屉
   // 「样例」带、来源配方 strip/modal 直接拿它渲染过 <img>，那正是 2026-09-12
   // 生产上 9 张样例全坏（naturalWidth=0）的那批 URL。
   const ORIGINAL =

@@ -7,7 +7,6 @@ import {
   CIVITAI_LORA_MODEL_TYPE_KEYS,
   CIVITAI_LORA_MODEL_TYPES,
   CIVITAI_MODEL_VERSION_IMAGE_MAX_NSFW_LEVEL,
-  CIVITAI_NAMED_BASE_MODEL_MEMBER_SET,
   CIVITAI_USAGE_CONTROL_DOWNLOAD,
   type LoraNsfwFilter,
 } from '@/constants/lora'
@@ -63,20 +62,7 @@ import type {
 
 const CIVITAI_MODELS_API = 'https://civitai.com/api/v1/models'
 const CIVITAI_MODEL_VERSIONS_API = 'https://civitai.com/api/v1/model-versions'
-const CIVITAI_MODEL_SEARCH_API = 'https://search-new.civitai.com/multi-search'
-const CIVITAI_MODEL_SEARCH_INDEX = 'models_v9'
-// Public browser key shipped by civitai.com for its own search UI. This is not
-// a private secret; keep it scoped to read-only model lookups.
-const CIVITAI_MODEL_SEARCH_PUBLIC_KEY =
-  '8c46eb2508e21db1e9828a97968d91ab1ca1caa5f70a00e88a2ba1e286603b61'
 const CIVITAI_REQUEST_TIMEOUT_MS = 8000
-
-// 搜索路径的两级超时。meilisearch 健康时实测 0.55–1.1s（2026-08-19 curl 对
-// 照），所以 5s 已经是"上游明显不健康"的信号。但同一天的过载事故里它返回
-// 在 7.99s——只是慢，不是死；单一 8s 闸会把这种"慢但会成功"直接判死。所以
-// 第一发快速失败，再给一发更长预算，只有两发都不回来才认定上游搜索不可用。
-const CIVITAI_SEARCH_TIMEOUT_FAST_MS = 5000
-const CIVITAI_SEARCH_TIMEOUT_PATIENT_MS = 10_000
 
 // Civitai 上游把「没有值」写成 null，而不是省略字段。z.number()/z.string()
 // 拒 null，而 .passthrough() 只放行未声明的字段、不放宽已声明字段的类型
@@ -260,147 +246,6 @@ const CivitaiModelsResponseSchema = z
   })
   .passthrough()
 
-const CivitaiSearchVersionFileSchema = z
-  .object({
-    name: z.string().optional(),
-  })
-  .passthrough()
-
-const CivitaiSearchVersionSchema = z
-  .object({
-    id: z.number(),
-    name: z.string().optional(),
-    baseModel: z.string().nullable().optional(),
-    files: z.array(CivitaiSearchVersionFileSchema).optional(),
-    // B11：meilisearch 版本对象带 trainedWords / metrics，但从不带
-    // files[].downloadUrl——下载链接改为直接构造，见
-    // buildCivitaiVersionDownloadUrl。
-    trainedWords: z.array(z.string()).optional(),
-    metrics: CivitaiStatsSchema.optional(),
-    createdAt: z.string().optional(),
-    // 2026-08-19 实测（50/50 命中）：AutoV3 就在版本对象的 hashData 里，
-    // 带 type 标注。此前这里判定"meilisearch 拿不到 AutoV3"是找错了地方
-    // ——它不在 files[].hashes 上。挂载栈靠这个哈希做匹配，拿得到就不该
-    // 让搜索结果里的条目退化成 no-op。
-    hashData: z
-      .array(z.object({ hash: z.string(), type: z.string() }).passthrough())
-      .optional(),
-  })
-  .passthrough()
-
-// B11：meilisearch 图片对象没有拼好的完整 URL，只有 CDN 路径的两段
-// （id 对应文件名、url 对应 uuid 目录）——真实 URL 由
-// buildCivitaiSearchImageOriginalUrl 用固定 bucket 拼出来，实测同一
-// bucket 在不同模型/作者间一致（Cloudflare Images 账号级路径，非按图分配）。
-const CivitaiSearchImageSchema = z
-  .object({
-    id: z.number(),
-    url: z.string(),
-    // meilisearch 索引同样带 'image' | 'video'（网页版靠它渲染视频角标）。
-    type: z.string().optional(),
-    nsfwLevel: z.number().optional(),
-    // 每张图的 blurhash（2026-09-27 实测都带）——封面先铺它的平均色。
-    hash: nullableOptional(z.string()),
-  })
-  .passthrough()
-
-const CivitaiSearchUserSchema = z
-  .object({
-    // 作者注销后 username 是 null（不是省略）——见 nullableOptional 注释。
-    username: nullableOptional(z.string()),
-    image: z.string().nullable().optional(),
-  })
-  .passthrough()
-
-const CivitaiSearchPermissionsSchema = z
-  .object({
-    allowCommercialUse: z.array(z.string()).optional(),
-    allowDerivatives: z.boolean().optional(),
-    allowNoCredit: z.boolean().optional(),
-  })
-  .passthrough()
-
-const CivitaiSearchTagSchema = z
-  .object({
-    name: z.string(),
-  })
-  .passthrough()
-
-const CivitaiSearchHitSchema = z
-  .object({
-    id: z.number(),
-    name: z.string(),
-    type: z.string().optional(),
-    // hit.version = civitai 挑的"这次命中要展示的版本"（其余版本在
-    // versions[] 里，B11 只用这一个，与 versions[0] 保持一致但不假设顺序）。
-    version: CivitaiSearchVersionSchema.optional(),
-    versions: z.array(CivitaiSearchVersionSchema).optional(),
-    createdAt: z.string().optional(),
-    nsfw: z.boolean().optional(),
-    metrics: CivitaiStatsSchema.optional(),
-    user: CivitaiSearchUserSchema.nullable().optional(),
-    permissions: CivitaiSearchPermissionsSchema.optional(),
-    tags: z.array(CivitaiSearchTagSchema).optional(),
-    images: z.array(CivitaiSearchImageSchema).optional(),
-    // 只在请求带 showRankingScore 时出现（推荐档混热度要用），0–1。
-    _rankingScore: z.number().optional(),
-  })
-  .passthrough()
-
-// 单条命中的形状漂移只损失那一条。上面两个 null 字段是实测抓到的，但
-// search-new.civitai.com 是 civitai 自家搜索 UI 用的非正式端点、没有公开
-// 契约——下一个字段哪天开始回 null，逐字段补类型是追不上的。整份响应因为
-// 一条命中的一个字段而 parse 抛错，整次查找就失败了。这里按条校验：解析不过的条
-// 目丢掉并 warn 出来（漂移在日志里大声，而不是在用户面前把整个库打黑），
-// 响应外层（results 数组本身）仍然硬校验——外层坏了才是「端点坏了」。
-function parseSearchHits(
-  entries: readonly unknown[],
-): z.infer<typeof CivitaiSearchHitSchema>[] {
-  const hits: z.infer<typeof CivitaiSearchHitSchema>[] = []
-  const droppedIssues: string[] = []
-  for (const entry of entries) {
-    const parsed = CivitaiSearchHitSchema.safeParse(entry)
-    if (parsed.success) {
-      hits.push(parsed.data)
-      continue
-    }
-    droppedIssues.push(
-      parsed.error.issues
-        .slice(0, 2)
-        .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
-        .join('; '),
-    )
-  }
-  if (droppedIssues.length > 0) {
-    logger.warn('Civitai search hits dropped by shape validation', {
-      dropped: droppedIssues.length,
-      total: entries.length,
-      issues: droppedIssues.slice(0, 3),
-    })
-  }
-  return hits
-}
-
-const CivitaiModelSearchResponseSchema = z
-  .object({
-    results: z.array(
-      z
-        .object({
-          hits: z
-            .array(z.unknown())
-            .optional()
-            .transform((entries) =>
-              entries === undefined ? undefined : parseSearchHits(entries),
-            ),
-          estimatedTotalHits: z.number().optional(),
-          // 用 page/hitsPerPage 发的 query 回的是精确总数（hitsPerPage 0 只要数）。
-          totalHits: z.number().optional(),
-        })
-        .passthrough(),
-    ),
-  })
-  .passthrough()
-
 const CivitaiModelVersionDetailSchema = z
   .object({
     id: z.number(),
@@ -464,26 +309,13 @@ export interface ResolveCivitaiLoraReference {
   baseModelFamily?: string | null
 }
 
-const CIVITAI_RESOLVE_SEARCH_LIMIT = 10
-const CIVITAI_WEB_RESOLVE_SEARCH_LIMIT = 50
-// Civitai Meilisearch (models_v9) 不再返回 files[]（2026-11-28 实测 12/12 次 hasFiles=false）；
-// 48 次盲拉版本详情会让单把未命中名搜拖 15–30s，收敛到 18（3 批 × 6）。
-const CIVITAI_WEB_RESOLVE_VERSION_FETCH_LIMIT = 18
-const CIVITAI_WEB_RESOLVE_VERSION_FETCH_BATCH_SIZE = 6
-
-interface ResolveCivitaiLoraLocatorOptions {
-  exactNameKey?: string
-  baseModelFamily?: string | null
-}
-
-interface CivitaiSearchVersionCandidate {
-  versionId: number
-}
+// 文件名和模型标题常常对不上，要找的那个不一定排在前面：2026-12-23 实测
+// `detailed hand focus style illustriousXL v1.1` 的那把排第 35。
+const CIVITAI_RESOLVE_SEARCH_LIMIT = 50
 
 async function resolveCivitaiLoraByLocator(
   hash: string | null | undefined,
   modelVersionId: number | null | undefined,
-  options: ResolveCivitaiLoraLocatorOptions = {},
 ): Promise<CivitaiLoraLibraryItem | null> {
   const url = modelVersionId
     ? new URL(`${CIVITAI_MODEL_VERSIONS_API}/${modelVersionId}`)
@@ -521,22 +353,6 @@ async function resolveCivitaiLoraByLocator(
   }
 
   const { modelId, model, ...version } = parsed.data
-  if (
-    options.baseModelFamily &&
-    !baseModelMatchesResolveCandidate(
-      version.baseModel,
-      options.baseModelFamily,
-    )
-  ) {
-    return null
-  }
-  if (
-    options.exactNameKey &&
-    !searchVersionHasMatchingFileStem(version, options.exactNameKey)
-  ) {
-    return null
-  }
-
   return toLibraryItem({
     id: modelId ?? 0,
     name: model?.name ?? version.name,
@@ -781,25 +597,6 @@ function resolvableBaseModelKeys(
   return names ? new Set(names.map(normalizeLoraNameKey)) : null
 }
 
-function buildCivitaiResolveSearchFilters(
-  baseModelFamily: string | null | undefined,
-): string[] {
-  const filters = [`type IN [${CIVITAI_LORA_MODEL_TYPES.join(', ')}]`]
-  if (baseModelFamily === 'other') {
-    const quoted = [...CIVITAI_NAMED_BASE_MODEL_MEMBER_SET]
-      .map((name) => JSON.stringify(name))
-      .join(', ')
-    filters.push(`versions.baseModel NOT IN [${quoted}]`)
-    return filters
-  }
-  const baseModelNames = resolvableBaseModelNames(baseModelFamily)
-  if (baseModelNames && baseModelNames.length > 0) {
-    const quoted = baseModelNames.map((name) => JSON.stringify(name)).join(', ')
-    filters.push(`versions.baseModel IN [${quoted}]`)
-  }
-  return filters
-}
-
 function baseModelMatchesCandidate(
   candidateBaseModel: string | null | undefined,
   requestedBaseModelFamily: string | null | undefined,
@@ -820,10 +617,7 @@ function baseModelMatchesResolveCandidate(
   return candidateKey !== null && acceptedKeys.has(candidateKey)
 }
 
-// 只按文件名比对，跟调用方是 REST 版本对象还是 meilisearch 版本对象无关——
-// 参数类型故意收窄到实际用到的形状，别绑死某一份 schema（两处调用方各用
-// 各的 schema，字段集合并不完全相同）。
-function searchVersionHasMatchingFileStem(
+function versionHasMatchingFileStem(
   version: { files?: { name?: string }[] },
   targetNameKey: string,
 ): boolean {
@@ -833,39 +627,6 @@ function searchVersionHasMatchingFileStem(
         file.name && loraNameKeysMatch(fileNameStem(file.name), targetNameKey),
     ) ?? false
   )
-}
-
-async function resolveFirstExactCivitaiVersionCandidate(
-  candidates: readonly CivitaiSearchVersionCandidate[],
-  targetNameKey: string,
-  baseModelFamily: string | null | undefined,
-): Promise<CivitaiLoraLibraryItem | null> {
-  const capped = candidates.slice(0, CIVITAI_WEB_RESOLVE_VERSION_FETCH_LIMIT)
-  for (
-    let start = 0;
-    start < capped.length;
-    start += CIVITAI_WEB_RESOLVE_VERSION_FETCH_BATCH_SIZE
-  ) {
-    const batch = capped.slice(
-      start,
-      start + CIVITAI_WEB_RESOLVE_VERSION_FETCH_BATCH_SIZE,
-    )
-    const resolved = await Promise.all(
-      batch.map((candidate) =>
-        resolveCivitaiLoraByLocator(undefined, candidate.versionId, {
-          // Soft match is applied after fetch via searchVersionHasMatchingFileStem
-          // on the live files list (exactNameKey still uses soft match below).
-          exactNameKey: targetNameKey,
-          baseModelFamily,
-        }),
-      ),
-    )
-    const match = resolved.find(
-      (item): item is CivitaiLoraLibraryItem => item !== null,
-    )
-    if (match) return match
-  }
-  return null
 }
 
 /**
@@ -897,7 +658,7 @@ function matchLibraryItemByFileStem(
   }[] = []
   for (const model of items) {
     const versions = (model.modelVersions ?? []).filter((version) =>
-      searchVersionHasMatchingFileStem(version, targetNameKey),
+      versionHasMatchingFileStem(version, targetNameKey),
     )
     if (versions.length > 0) matches.push({ model, versions })
   }
@@ -956,6 +717,8 @@ async function resolveCivitaiLoraByNameStem(
     }
     url.searchParams.set('limit', String(CIVITAI_RESOLVE_SEARCH_LIMIT))
     url.searchParams.set('query', query)
+    // 不带它时带成人标记的 LoRA 悄悄不在结果里，会被报成「Civitai 上没有」。
+    url.searchParams.set('nsfw', 'true')
 
     let payload: unknown
     try {
@@ -986,88 +749,6 @@ async function resolveCivitaiLoraByNameStem(
     if (resolution.kind !== 'miss') return resolution
   }
   return { kind: 'miss' }
-}
-
-async function resolveCivitaiLoraByWebSearchNameStem(
-  name: string,
-  baseModelFamily: string | null | undefined,
-): Promise<CivitaiLoraReferenceResolution> {
-  const trimmed = name.trim()
-  if (!trimmed) return { kind: 'miss' }
-
-  const queries = buildCivitaiLoraNameSearchQueries(trimmed)
-  const filter = buildCivitaiResolveSearchFilters(baseModelFamily)
-
-  let payload: unknown
-  try {
-    payload = await fetchCivitaiSearchPayload(
-      queries.map((q) => ({
-        indexUid: CIVITAI_MODEL_SEARCH_INDEX,
-        q,
-        limit: CIVITAI_WEB_RESOLVE_SEARCH_LIMIT,
-        offset: 0,
-        filter,
-      })),
-      'civitai.resolveLoraByWebSearchName',
-    )
-  } catch (error) {
-    logger.warn('Civitai LoRA web search fallback failed', {
-      name: trimmed,
-      baseModelFamily: baseModelFamily ?? null,
-      error: error instanceof Error ? error.message : 'Unknown',
-    })
-    return { kind: 'miss' }
-  }
-
-  const parsed = CivitaiModelSearchResponseSchema.safeParse(payload)
-  if (!parsed.success) return { kind: 'miss' }
-
-  const target = normalizeLoraNameKey(trimmed)
-  const exactFamilyCandidates: CivitaiSearchVersionCandidate[] = []
-  const crossFamilyCandidates: CivitaiSearchVersionCandidate[] = []
-  const seenVersionIds = new Set<number>()
-  // 搜索结果自带文件名、已经对上词干的 model——两个以上就是歧义，同 REST 那路不猜。
-  // 没带文件名的候选要逐个拉版本才知道，照旧按排序取第一个对上的（本家族优先于同架构跨家族）。
-  const confirmedModelIds = new Set<number>()
-  for (const result of parsed.data.results) {
-    for (const hit of result.hits ?? []) {
-      if (hit.type && !isCivitaiLoraModelType(hit.type)) continue
-      for (const version of hit.versions ?? []) {
-        if (
-          !baseModelMatchesResolveCandidate(version.baseModel, baseModelFamily)
-        ) {
-          continue
-        }
-        const hasSearchFileNames = (version.files?.length ?? 0) > 0
-        if (hasSearchFileNames) {
-          if (!searchVersionHasMatchingFileStem(version, target)) continue
-          confirmedModelIds.add(hit.id)
-        }
-        if (seenVersionIds.has(version.id)) continue
-        seenVersionIds.add(version.id)
-        if (baseModelMatchesCandidate(version.baseModel, baseModelFamily)) {
-          exactFamilyCandidates.push({ versionId: version.id })
-        } else {
-          crossFamilyCandidates.push({ versionId: version.id })
-        }
-      }
-    }
-  }
-  const candidates = [...exactFamilyCandidates, ...crossFamilyCandidates]
-  if (confirmedModelIds.size > 1) {
-    logger.info('Civitai LoRA name resolve ambiguous (web search)', {
-      name: trimmed,
-      modelIds: [...confirmedModelIds],
-    })
-    return { kind: 'ambiguous', modelIds: [...confirmedModelIds] }
-  }
-
-  const item = await resolveFirstExactCivitaiVersionCandidate(
-    candidates,
-    target,
-    baseModelFamily,
-  )
-  return item ? { kind: 'hit', item } : { kind: 'miss' }
 }
 
 export interface CivitaiCheckpointResolution {
@@ -1188,16 +869,14 @@ export async function resolveCivitaiLoraByReference({
     if (direct) return { kind: 'hit', item: direct }
   }
   if (name) {
-    const official = await resolveCivitaiLoraByNameStem(name, baseModelFamily)
-    // 歧义就是歧义：换网页搜索只会搜出同一批同名 LoRA，不往下兜。
-    if (official.kind === 'ambiguous') {
+    const byName = await resolveCivitaiLoraByNameStem(name, baseModelFamily)
+    if (byName.kind === 'ambiguous') {
       logger.info('Civitai LoRA name resolve ambiguous', {
         name,
-        modelIds: official.modelIds,
+        modelIds: byName.modelIds,
       })
     }
-    if (official.kind !== 'miss') return official
-    return resolveCivitaiLoraByWebSearchNameStem(name, baseModelFamily)
+    return byName
   }
   return { kind: 'miss' }
 }
@@ -1573,60 +1252,6 @@ function toLibraryItem(
   }
 }
 
-// ── B11：搜索路径切 civitai 自家 meilisearch（真排序）────────────────────
-//
-// REST `/api/v1/models` 带 `query` 时忽略 `sort`（官方 issue civitai/civitai
-// #1848，我们自己 curl 对照实验也证实）。civitai 网页版自己的搜索走这个
-// meilisearch 端点，排序字段实测（2026-07-04）全部生效。
-
-/**
- * 所有 meilisearch 请求的唯一入口（三个调用点原本是逐字复制的同一段）。
- *
- * 两级超时：先用 fast 预算打一发，只有「超时」这一种失败才用 patient 预算
- * 再打一发。理由见 CIVITAI_SEARCH_TIMEOUT_FAST_MS 的注释——慢和死要分开
- * 处理，2026-08-19 那次上游只是慢（7.99s），却被单一 8s 闸判成了死。
- *
- * 非超时的失败（503 卸载、4xx、公钥失效）不在这里重试：那些要么是上游明
- * 确拒绝、要么是端点变了，重试都没有意义，交给调用方分流。
- */
-export async function fetchCivitaiSearchPayload(
-  queries: unknown[],
-  label: string,
-  /**
-   * 覆盖两级超时预算。默认那套（5s → 10s）是按"用户在等"定的；后台同步拉
-   * limit=500 的整页，没人在等，慢一点远好过失败重来。
-   */
-  budgets?: { fastMs: number; patientMs: number },
-): Promise<unknown> {
-  const fastMs = budgets?.fastMs ?? CIVITAI_SEARCH_TIMEOUT_FAST_MS
-  const patientMs = budgets?.patientMs ?? CIVITAI_SEARCH_TIMEOUT_PATIENT_MS
-  const url = new URL(CIVITAI_MODEL_SEARCH_API)
-  const request = (timeoutMs: number) =>
-    fetchCivitaiPayload(url, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${CIVITAI_MODEL_SEARCH_PUBLIC_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ queries }),
-      timeoutMs,
-    })
-
-  try {
-    return await request(fastMs)
-  } catch (error) {
-    const timedOut =
-      error instanceof CivitaiFetchError && error.status === undefined
-    if (!timedOut) throw error
-    logger.warn('Civitai meilisearch slow — retrying with a longer budget', {
-      label,
-      fastBudgetMs: fastMs,
-      patientBudgetMs: patientMs,
-    })
-    return request(patientMs)
-  }
-}
-
 /**
  * Error wrapper that carries the HTTP status (when applicable) so
  * `withRetry`'s default retryability check can distinguish retryable
@@ -1677,21 +1302,12 @@ function isCivitaiRetryable(error: unknown): boolean {
   return false
 }
 
-interface CivitaiFetchOptions {
-  method?: 'GET' | 'POST'
-  headers?: HeadersInit
-  body?: BodyInit | null
-  /** 覆盖默认超时预算，搜索路径用它做两级超时。 */
-  timeoutMs?: number
-}
-
 async function fetchCivitaiPayload(
   url: URL,
-  options: CivitaiFetchOptions = {},
+  { timeoutMs = CIVITAI_REQUEST_TIMEOUT_MS }: { timeoutMs?: number } = {},
 ): Promise<unknown> {
   const controller = new AbortController()
   let timeoutId: ReturnType<typeof setTimeout> | null = null
-  const timeoutMs = options.timeoutMs ?? CIVITAI_REQUEST_TIMEOUT_MS
 
   const timeoutPromise = new Promise<never>((_, reject) => {
     timeoutId = setTimeout(() => {
@@ -1709,13 +1325,8 @@ async function fetchCivitaiPayload(
   // the late reject so it doesn't pollute logs / test runners.
   timeoutPromise.catch(() => {})
 
-  const headers = new Headers(options.headers)
-  if (!headers.has('Accept')) headers.set('Accept', 'application/json')
-
   const requestPromise = fetch(url, {
-    method: options.method ?? 'GET',
-    headers,
-    body: options.body,
+    headers: { Accept: 'application/json' },
     next: { revalidate: 300 },
     signal: controller.signal,
   }).then(async (response) => {
@@ -2559,13 +2170,12 @@ export interface MineCivitaiUserPromptsInput {
   modelId: number
   modelVersionId?: number
   /**
-   * Lower-case AutoV3 hash of the primary LoRA file. Optional — search-hit
-   * LoRAs (meilisearch path) never carry a file hash (the search index
-   * doesn't expose files[].hashes). `fetchModelVersionSourceRecipes` only
-   * needs modelId+modelVersionId to locate source images; the hash (when
-   * present) is only used to attribute a matched image's real per-LoRA
-   * weight via `resolveRecipeLoraSignals`, which already accepts a null
-   * `targetHashLower` — search-hit LoRAs carry no file hash at all.
+   * Lower-case AutoV3 hash of the primary LoRA file. Optional — some
+   * versions have none. `fetchModelVersionSourceRecipes` only needs
+   * modelId+modelVersionId to locate source images; the hash (when present)
+   * is only used to attribute a matched image's real per-LoRA weight via
+   * `resolveRecipeLoraSignals`, which already accepts a null
+   * `targetHashLower`.
    */
   fileHashAutoV3?: string | null
 }

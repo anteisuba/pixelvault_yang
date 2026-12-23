@@ -779,7 +779,7 @@ function hasExplicitLoraTag(
 
 // S2 内容类型筛选（lora-workbench.md §3）L1+L2：hfTags 命中（HF Hub 标签，
 // 供给普遍稀薄，允许空数组）或 nameKeywords 对 repoId/模型名/tags/文件名
-// 的子串匹配——不像 civitai 走 meilisearch 下推，HF 这条本来就是"抓一批
+// 的子串匹配——不像 civitai 查自己的索引，HF 这条本来就是"抓一批
 // Hub 页 + 服务端过滤"的既有架构（isPotentialLoraCandidate 的其余判据同一
 // 模式），复用同一个 haystack 构造方式（matchesRepositorySearch 用的那套）
 // 保持风格一致，不新开一条 over-fetch 路径。

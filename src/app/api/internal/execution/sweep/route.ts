@@ -4,6 +4,7 @@ import { CRON_JOBS } from '@/constants/cron'
 import { createCronRoute } from '@/lib/cron-route'
 import { logger } from '@/lib/logger'
 import { pruneExpiredAssistantTurnRecords } from '@/features/assistant/server'
+import { purgeClosedAccounts } from '@/services/account.service'
 import {
   clearUndeliveredSearchGrounding,
   markActivityWhileWorkRemains,
@@ -30,9 +31,19 @@ export const GET = createCronRoute({
         })
         return null
       })
+    // 注销满一天的账号在这里删文件和记录。它失败也不拖垮这一趟，下一天接着删。
+    const closedAccounts = await purgeClosedAccounts().catch(
+      (error: unknown) => {
+        logger.warn('closed account purge failed', {
+          error: error instanceof Error ? error.message : String(error),
+        })
+        return null
+      },
+    )
     return {
       executionWorkRemains,
       assistantTurnRecordsPruned,
+      closedAccounts,
       undeliveredSearchGroundingCleared:
         await clearUndeliveredSearchGrounding(),
     }

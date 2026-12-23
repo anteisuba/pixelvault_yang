@@ -311,7 +311,7 @@ describe('GET /api/internal/execution/sweep（真库）', () => {
       startedAt: new Date(Date.now() - 2 * 60 * 60 * 1000),
     })
 
-    const res = await read<Record<string, number>>(
+    const res = await read<Record<string, unknown>>(
       await SWEEP(cronRequest('/api/internal/execution/sweep', CRON)),
     )
 
@@ -319,6 +319,8 @@ describe('GET /api/internal/execution/sweep（真库）', () => {
     expect(res.body.data).toEqual({
       executionWorkRemains: true,
       assistantTurnRecordsPruned: 0,
+      // 没有注销过的账号：清理照跑，一个都不动。
+      closedAccounts: { purged: 0, failed: 0, remaining: 0 },
       undeliveredSearchGroundingCleared: 1,
     })
     const jobOf = (id: string) =>

@@ -2,6 +2,7 @@ import 'server-only'
 
 import { z } from 'zod'
 
+import { VERCEL_FUNCTION } from '@/constants/config'
 import {
   EXECUTION_INTERNAL,
   EXECUTION_OUTBOX_KINDS,
@@ -44,7 +45,10 @@ import type {
 } from '@/types'
 import { AudioVoiceMetaSchema } from '@/lib/audio-voice-meta'
 import { getProviderAdapter } from '@/services/providers/registry'
-import { ProviderError } from '@/services/providers/types'
+import {
+  ProviderError,
+  type ProviderAudioResult,
+} from '@/services/providers/types'
 import {
   fetchAsBuffer,
   generateStorageKey,
@@ -88,6 +92,7 @@ import { ensureUser } from '@/services/user.service'
 import { reconcileActiveGenerationJob } from '@/services/execution-sweeper.service'
 import { db } from '@/lib/db'
 import { logger } from '@/lib/logger'
+import { getRequestTimeLeftMs } from '@/lib/request-deadline'
 import { withRetry } from '@/lib/with-retry'
 import { getCircuitBreaker } from '@/lib/circuit-breaker'
 import { getSystemApiKey } from '@/lib/platform-keys'
@@ -153,6 +158,8 @@ export interface AudioGenerationOptions {
    * 只用 Fish 语音档，走不到 fal 的 outbox 队列路。
    */
   speakSource?: SpeakSource
+  /** 提交去重给的任务 id（`submitOnce`）。 */
+  jobId?: string
 }
 
 const AudioSubmitOutboxPayloadSchema = z.object({
@@ -493,6 +500,42 @@ function assertFishAudioVoiceInput(request: GenerateAudioRequest): void {
   )
 }
 
+/** 音频出好之后，存 R2 和写库要留的时间。 */
+const SYNC_AUDIO_FINALIZE_MARGIN_MS = 20_000
+
+/**
+ * 当场等音频出完的那几条路共用（语音 / 音效 / 配乐）：
+ * - 总时限按函数还剩多少时间算，到点我们先停、任务如实判失败，⛔ 等平台把函数杀掉
+ *   （那样任务一直停在 RUNNING）。
+ * - 只重试 429 / 503（对方明说没接，和 Worker 同一条规矩）。断线、超时的那次可能已经在出、
+ *   已经计费，再投就是再付一次钱。
+ */
+async function requestSyncAudio(
+  provider: string,
+  label: string,
+  request: (signal: AbortSignal) => Promise<ProviderAudioResult>,
+): Promise<ProviderAudioResult> {
+  const timeLeftMs =
+    getRequestTimeLeftMs() ?? VERCEL_FUNCTION.DEFAULT_MAX_DURATION_S * 1000
+  const signal = AbortSignal.timeout(
+    Math.max(timeLeftMs - SYNC_AUDIO_FINALIZE_MARGIN_MS, 0),
+  )
+  try {
+    return await withRetry(() => request(signal), {
+      label: `${provider}/${label}`,
+      isRetryable: (error) =>
+        error instanceof ProviderError &&
+        (error.status === 429 || error.status === 503),
+    })
+  } catch (error) {
+    if (!(error instanceof Error && error.name === 'TimeoutError')) throw error
+    // 固定英文：`generation-errors.ts` 靠它认成「我们先停止等待」，⛔ 说成服务商超时。
+    throw new ProviderError(provider, 504, error.message, {
+      message: `Generation wait limit reached: ANTEI stopped waiting for ${provider}; the provider may still be processing this job.`,
+    })
+  }
+}
+
 /**
  * Generate speech synchronously (ElevenLabs v3, or Fish Audio without a
  * worker-resolvable key — returns audio bytes immediately) and persist it as an
@@ -549,6 +592,7 @@ export async function generateAudioForUser(
 
   const job = await timer.measure(GENERATION_STAGE.JOB_CREATE, () =>
     createGenerationJob({
+      id: options.jobId,
       userId,
       adapterType: route.adapterType,
       provider: providerLabel,
@@ -566,36 +610,35 @@ export async function generateAudioForUser(
     const breaker = getCircuitBreaker(route.adapterType)
     const result = await timer.measure(GENERATION_STAGE.PROVIDER_SUBMIT, () =>
       breaker.call(() =>
-        withRetry(
-          () =>
-            adapter.generateAudio!({
-              prompt: providerPrompt,
-              // Fish (and others) need the provider execution id (e.g. s2.1-pro),
-              // not the stable catalog key (fish-audio-s2-pro).
-              modelId: getExecutionModelId(route.modelId),
-              providerConfig: route.providerConfig,
-              apiKey: route.apiKey,
-              voiceId: request.voiceId,
-              speakerVoiceIds: request.speakerVoiceIds,
-              referenceAudioUrl: request.referenceAudioUrl,
-              referenceText: request.referenceText,
-              speed,
-              volume: request.volume,
-              normalizeLoudness: request.normalizeLoudness,
-              normalizeText: request.normalizeText,
-              withTimestamps: request.withTimestamps,
-              format: request.format,
-              sampleRate: request.sampleRate,
-              mp3Bitrate: request.mp3Bitrate,
-              opusBitrate: request.opusBitrate,
-              latency: request.latency,
-              temperature: request.temperature,
-              topP: request.topP,
-              chunkLength: request.chunkLength,
-              repetitionPenalty: request.repetitionPenalty,
-              expressiveness: resolveExpressivenessTier(request),
-            }),
-          { maxAttempts: 3, label: `${providerLabel}/audio` },
+        requestSyncAudio(providerLabel, 'audio', (signal) =>
+          adapter.generateAudio!({
+            prompt: providerPrompt,
+            // Fish (and others) need the provider execution id (e.g. s2.1-pro),
+            // not the stable catalog key (fish-audio-s2-pro).
+            modelId: getExecutionModelId(route.modelId),
+            providerConfig: route.providerConfig,
+            apiKey: route.apiKey,
+            voiceId: request.voiceId,
+            speakerVoiceIds: request.speakerVoiceIds,
+            referenceAudioUrl: request.referenceAudioUrl,
+            referenceText: request.referenceText,
+            speed,
+            volume: request.volume,
+            normalizeLoudness: request.normalizeLoudness,
+            normalizeText: request.normalizeText,
+            withTimestamps: request.withTimestamps,
+            format: request.format,
+            sampleRate: request.sampleRate,
+            mp3Bitrate: request.mp3Bitrate,
+            opusBitrate: request.opusBitrate,
+            latency: request.latency,
+            temperature: request.temperature,
+            topP: request.topP,
+            chunkLength: request.chunkLength,
+            repetitionPenalty: request.repetitionPenalty,
+            expressiveness: resolveExpressivenessTier(request),
+            signal,
+          }),
         ),
       ),
     )
@@ -711,6 +754,7 @@ export async function generateAudioForUser(
 export async function generateSoundEffectForUser(
   clerkId: string,
   request: GenerateAudioRequest,
+  options: AudioGenerationOptions = {},
 ): Promise<AudioSubmitResponseData> {
   const timer = new GenerationStageTimer({
     outputType: 'AUDIO',
@@ -753,6 +797,7 @@ export async function generateSoundEffectForUser(
 
   const job = await timer.measure(GENERATION_STAGE.JOB_CREATE, () =>
     createGenerationJob({
+      id: options.jobId,
       userId,
       adapterType: route.adapterType,
       provider: providerLabel,
@@ -768,20 +813,19 @@ export async function generateSoundEffectForUser(
     const breaker = getCircuitBreaker(route.adapterType)
     const result = await timer.measure(GENERATION_STAGE.PROVIDER_SUBMIT, () =>
       breaker.call(() =>
-        withRetry(
-          () =>
-            adapter.generateSoundEffect!({
-              prompt: request.prompt,
-              modelId: getExecutionModelId(route.modelId),
-              providerConfig: route.providerConfig,
-              apiKey: route.apiKey,
-              durationSeconds: request.durationSeconds,
-              loop: request.loop,
-              promptInfluence: request.promptInfluence,
-              format: request.format,
-              sampleRate: request.sampleRate,
-            }),
-          { maxAttempts: 3, label: `${providerLabel}/sfx` },
+        requestSyncAudio(providerLabel, 'sfx', (signal) =>
+          adapter.generateSoundEffect!({
+            prompt: request.prompt,
+            modelId: getExecutionModelId(route.modelId),
+            providerConfig: route.providerConfig,
+            apiKey: route.apiKey,
+            durationSeconds: request.durationSeconds,
+            loop: request.loop,
+            promptInfluence: request.promptInfluence,
+            format: request.format,
+            sampleRate: request.sampleRate,
+            signal,
+          }),
         ),
       ),
     )
@@ -866,6 +910,7 @@ export async function generateSoundEffectForUser(
 export async function generateMusicForUser(
   clerkId: string,
   request: GenerateAudioRequest,
+  options: AudioGenerationOptions = {},
 ): Promise<AudioSubmitResponseData> {
   const timer = new GenerationStageTimer({
     outputType: 'AUDIO',
@@ -908,6 +953,7 @@ export async function generateMusicForUser(
 
   const job = await timer.measure(GENERATION_STAGE.JOB_CREATE, () =>
     createGenerationJob({
+      id: options.jobId,
       userId,
       adapterType: route.adapterType,
       provider: providerLabel,
@@ -922,18 +968,17 @@ export async function generateMusicForUser(
     const breaker = getCircuitBreaker(route.adapterType)
     const result = await timer.measure(GENERATION_STAGE.PROVIDER_SUBMIT, () =>
       breaker.call(() =>
-        withRetry(
-          () =>
-            adapter.generateMusic!({
-              prompt: request.prompt,
-              modelId: getExecutionModelId(route.modelId),
-              providerConfig: route.providerConfig,
-              apiKey: route.apiKey,
-              durationSeconds: request.durationSeconds,
-              format: request.format,
-              sampleRate: request.sampleRate,
-            }),
-          { maxAttempts: 3, label: `${providerLabel}/music` },
+        requestSyncAudio(providerLabel, 'music', (signal) =>
+          adapter.generateMusic!({
+            prompt: request.prompt,
+            modelId: getExecutionModelId(route.modelId),
+            providerConfig: route.providerConfig,
+            apiKey: route.apiKey,
+            durationSeconds: request.durationSeconds,
+            format: request.format,
+            sampleRate: request.sampleRate,
+            signal,
+          }),
         ),
       ),
     )
@@ -1080,10 +1125,10 @@ export async function submitAudioGeneration(
   // SFX / music generate synchronously (ElevenLabs): run now and hand back an
   // already-COMPLETED job the client resolves on first poll.
   if (modelConfig && resolveAudioKind(modelConfig) === AUDIO_KIND.SFX) {
-    return generateSoundEffectForUser(clerkId, request)
+    return generateSoundEffectForUser(clerkId, request, options)
   }
   if (modelConfig && resolveAudioKind(modelConfig) === AUDIO_KIND.MUSIC) {
-    return generateMusicForUser(clerkId, request)
+    return generateMusicForUser(clerkId, request, options)
   }
 
   if (modelConfig && canSubmitAudioViaExecutionWorker(route)) {
@@ -1101,6 +1146,7 @@ export async function submitAudioGeneration(
     return submitAudioWorkerRun({
       request,
       speakSource: options.speakSource,
+      jobId: options.jobId,
       userId,
       route,
       providerLabel,
@@ -1133,6 +1179,7 @@ export async function submitAudioGeneration(
     db.$transaction(async (tx) => {
       const createdJob = await createGenerationJob(
         {
+          id: options.jobId,
           userId,
           adapterType: route.adapterType,
           provider: providerLabel,
@@ -1177,6 +1224,7 @@ export async function submitAudioGeneration(
 async function submitAudioWorkerRun(params: {
   request: GenerateAudioRequest
   speakSource?: SpeakSource
+  jobId?: string
   userId: string
   route: {
     modelId: string
@@ -1234,6 +1282,7 @@ async function submitAudioWorkerRun(params: {
 
   const job = await timer.measure(GENERATION_STAGE.JOB_CREATE, () =>
     createWorkerGenerationJob({
+      id: params.jobId,
       userId,
       adapterType: route.adapterType,
       provider: providerLabel,
@@ -1362,20 +1411,11 @@ export async function checkAudioGenerationStatus(
   clerkId: string,
   jobId: string,
 ): Promise<AudioStatusResponseData> {
-  const dbUser = await ensureUser(clerkId)
-  const job = await db.generationJob.findUnique({
-    where: { id: jobId },
-    include: {
-      generation: true,
-      // 只取这条老队列路自己的 submit outbox；派发 outbox（WORKER_DISPATCH）另有 reconcile 管。
-      executionOutboxes: {
-        where: { kind: EXECUTION_OUTBOX_KINDS.AUDIO_QUEUE_SUBMIT },
-        take: 1,
-      },
-    },
+  const job = await db.generationJob.findFirst({
+    where: { id: jobId, user: { clerkId } },
   })
 
-  if (!job || job.userId !== dbUser.id) {
+  if (!job) {
     throw new GenerateImageServiceError(
       'JOB_NOT_FOUND',
       'Audio generation job not found',
@@ -1388,11 +1428,22 @@ export async function checkAudioGenerationStatus(
     return { jobId: job.id, status: 'FAILED', ...reconciled }
   }
 
-  if (job.status === 'COMPLETED' && job.generation) {
+  if (job.status === 'COMPLETED') {
+    const generation = job.generationId
+      ? await db.generation.findUnique({ where: { id: job.generationId } })
+      : null
+    // 出完又被删掉了：没有东西可交，⛔ 说成「还在跑」让卡一直转。
+    if (!generation) {
+      throw new GenerateImageServiceError(
+        'JOB_NOT_FOUND',
+        'Audio generation result no longer exists',
+        404,
+      )
+    }
     return {
       jobId: job.id,
       status: 'COMPLETED',
-      generation: mapGenerationToRecord(job.generation),
+      generation: mapGenerationToRecord(generation),
     }
   }
 
@@ -1412,12 +1463,9 @@ export async function checkAudioGenerationStatus(
     return { jobId: job.id, status: 'CANCELLED' }
   }
 
+  // 当场出声的那几条路不记元数据：断线重发后来查的就是它，那边还在出。
   if (!job.externalRequestId) {
-    throw new GenerateImageServiceError(
-      'INVALID_JOB',
-      'Job has no external request ID',
-      400,
-    )
+    return { jobId: job.id, status: 'IN_PROGRESS' }
   }
 
   const timer = new GenerationStageTimer({
@@ -1433,8 +1481,16 @@ export async function checkAudioGenerationStatus(
     return { jobId: job.id, status: 'IN_PROGRESS' }
   }
 
+  // 只有这条老队列路才用得上自己的 submit outbox；派发 outbox（WORKER_DISPATCH）另有 reconcile 管。
+  const executionOutboxes = await db.executionOutbox.findMany({
+    where: {
+      generationJobId: job.id,
+      kind: EXECUTION_OUTBOX_KINDS.AUDIO_QUEUE_SUBMIT,
+    },
+    take: 1,
+  })
   const queueMeta = await getReadyAudioQueueMetadata(
-    toAudioJobState(job),
+    toAudioJobState({ ...job, generation: null, executionOutboxes }),
     baseQueueMeta,
   )
 
@@ -1464,7 +1520,7 @@ export async function checkAudioGenerationStatus(
   }
 
   const executionRoute = await resolveStoredAudioRoute(
-    dbUser.id,
+    job.userId,
     queueMeta.route,
   )
   const adapter = getProviderAdapter(executionRoute.adapterType)
@@ -1578,7 +1634,7 @@ export async function checkAudioGenerationStatus(
       GENERATION_STAGE.RESULT_DOWNLOAD,
       () => fetchAsBuffer(result.audioUrl, GENERATED_RESULT_DOWNLOAD),
     )
-    const storageKey = generateStorageKey('AUDIO', dbUser.id, result.format)
+    const storageKey = generateStorageKey('AUDIO', job.userId, result.format)
     const permanentUrl = await timer.measure(GENERATION_STAGE.R2_UPLOAD, () =>
       uploadToR2({
         data: buffer,
@@ -1591,7 +1647,7 @@ export async function checkAudioGenerationStatus(
       db.$transaction(async (tx) => {
         const persistedGeneration = await createGeneration(
           {
-            userId: dbUser.id,
+            userId: job.userId,
             outputType: 'AUDIO',
             url: permanentUrl,
             storageKey,
@@ -1627,7 +1683,7 @@ export async function checkAudioGenerationStatus(
 
         await createApiUsageEntry(
           {
-            userId: dbUser.id,
+            userId: job.userId,
             generationId: persistedGeneration.id,
             generationJobId: job.id,
             adapterType: executionRoute.adapterType,

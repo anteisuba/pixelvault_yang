@@ -4,7 +4,7 @@
  * 换掉 fal `ffmpeg-api/compose`（只能尾裁，没有转场 / 变速 / 混音）。形状：
  *
  *   Next `/api/studio/render` ──签名──▶ 本 worker `/workflows/render-video`
- *        └─ Workflow 编排（六步，步缓存 = 断点续传）
+ *        └─ Workflow 编排（渲染一步、回调一步，各自重试）
  *              └─ Container（ffmpeg，`container/Dockerfile`，LGPL 构建）
  *                    └─ R2 `renders/<projectId>/<jobId>.mp4` + 封面
  *        └─ 回调 Next `/api/studio/render/callback`（签名口径复用 execution 那一套）
@@ -43,6 +43,16 @@ const RENDER_STEP_CONFIG = {
   retries: { limit: 2, delay: '15 seconds', backoff: 'constant' },
   timeout: '30 minutes',
 } as const
+/**
+ * 结果 / 失败回调那一步：应用一时接不住（部署中、数据库抖动）就隔一会儿再送，最长
+ * 约 4 小时。⚠ 成片已经在 R2，丢了这一条就等于白渲。
+ */
+const CALLBACK_STEP_CONFIG = {
+  retries: { limit: 10, delay: '15 seconds', backoff: 'exponential' },
+} as const
+const CALLBACK_TIMEOUT_MS = 120_000
+/** 应用侧 `RenderCallbackSchema.error` 的上限；超了整条失败回调会被拒收。 */
+const CALLBACK_ERROR_MAX_LENGTH = 2000
 /** 与 `src/constants/render-video.ts` 的 `RENDER_STEPS` 同源。 */
 const RENDER_STEPS = [
   'download',
@@ -226,15 +236,17 @@ export class RenderVideoWorkflow extends WorkflowEntrypoint<
       stepId: (typeof RENDER_STEPS)[number],
       ratio: number,
     ): Promise<void> => {
+      // 进度丢一帧无所谓，⛔ 不为它让整条片子重来。
       await postCallback(this.env, {
         runId,
         kind: 'status',
         jobId,
         step: stepId,
         progress: overallProgress(stepId, ratio),
-      })
+      }).catch(() => undefined)
     }
 
+    let uploaded: { videoKey: string; posterKey: string }
     try {
       /*
        * 下载 → 规格化 → 编码 → 封面 → 回写 R2，**全在一个 step 里**。
@@ -244,7 +256,7 @@ export class RenderVideoWorkflow extends WorkflowEntrypoint<
        */
       const outputPath = `${work}/out.mp4`
       const posterPath = `${work}/poster.jpg`
-      const uploaded = await step.do('render', RENDER_STEP_CONFIG, async () => {
+      uploaded = await step.do('render', RENDER_STEP_CONFIG, async () => {
         /* 1. 下载素材（同一个 url 只拉一次）。 */
         const sources = new Map<string, string>()
         const all = [...plan.video, ...plan.audio, ...plan.music]
@@ -353,11 +365,32 @@ export class RenderVideoWorkflow extends WorkflowEntrypoint<
           posterKey,
           'image/jpeg',
         )
+        // 收尾删盘：成片已经在 R2。⚠ 在这一步里删 —— 后面的回调可能等很久，到时
+        // 这台容器早没了，再叫它一次只会冷启动一台空的。
+        await callContainer(this.env, jobId, '/cleanup', { jobId }).catch(
+          () => undefined,
+        )
         return { videoKey, posterKey }
       })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      await step.do('callback-failure', CALLBACK_STEP_CONFIG, () =>
+        postCallback(this.env, {
+          runId,
+          kind: 'result',
+          jobId,
+          status: 'failed',
+          // ffmpeg 的报错在末尾，所以留尾巴。
+          error: message.slice(-CALLBACK_ERROR_MAX_LENGTH),
+        }),
+      )
+      throw error
+    }
 
-      const publicBase = (this.env.R2_PUBLIC_URL ?? '').replace(/\/$/, '')
-      await postCallback(this.env, {
+    // ⚠ 在 try 外面：片子已经渲好，回调送不到 ⛔ 不能报成渲染失败。
+    const publicBase = (this.env.R2_PUBLIC_URL ?? '').replace(/\/$/, '')
+    await step.do('callback-result', CALLBACK_STEP_CONFIG, () =>
+      postCallback(this.env, {
         runId,
         kind: 'result',
         jobId,
@@ -374,22 +407,8 @@ export class RenderVideoWorkflow extends WorkflowEntrypoint<
         outputType: 'VIDEO',
         // 原样带回（见 `RenderRunContext.landing`）。
         ...(landing !== undefined ? { landing } : {}),
-      })
-
-      // 收尾删盘：成片已经在 R2，中间件留着只是占容器磁盘。
-      await callContainer(this.env, jobId, '/cleanup', { jobId }).catch(
-        () => undefined,
-      )
-    } catch (error) {
-      await postCallback(this.env, {
-        runId,
-        kind: 'result',
-        jobId,
-        status: 'failed',
-        error: error instanceof Error ? error.message : String(error),
-      })
-      throw error
-    }
+      }),
+    )
   }
 }
 
@@ -447,22 +466,27 @@ async function putFromContainer(
   })
 }
 
+/** 送不到或应用没收下都抛错；要不要重送由调用处决定。 */
 async function postCallback(
   env: RenderEnv,
   payload: Record<string, unknown>,
 ): Promise<void> {
   const url = env.INTERNAL_CALLBACK_URL
   const secret = env.INTERNAL_CALLBACK_SECRET
-  if (!url || !secret) return
+  if (!url || !secret) throw new Error('render callback is not configured')
   const body = JSON.stringify({ ...payload, ts: new Date().toISOString() })
-  await fetch(url, {
+  const response = await fetch(url, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       ...(await createSignedRequestHeaders({ secret, body, url })),
     },
     body,
-  }).catch(() => undefined)
+    signal: AbortSignal.timeout(CALLBACK_TIMEOUT_MS),
+  })
+  if (!response.ok) {
+    throw new Error(`render callback rejected (${response.status})`)
+  }
 }
 
 /* ─── 入口 ─────────────────────────────────────────────────────────────── */

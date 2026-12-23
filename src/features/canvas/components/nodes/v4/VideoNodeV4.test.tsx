@@ -1768,14 +1768,12 @@ it.each([false, true])(
     renderVideo(context, 'v_1', true)
     fireEvent.click(screen.getByRole('button', { name: 'send' }))
     if (pending) {
-      for (let i = 0; i <= VIDEO_GENERATION.MAX_POLL_ATTEMPTS; i += 1) {
-        await act(() =>
-          vi.advanceTimersByTimeAsync(VIDEO_GENERATION.POLL_INTERVAL_MS),
-        )
-      }
-      expect(api.checkVideoStatusAPI).toHaveBeenCalledTimes(
-        VIDEO_GENERATION.MAX_POLL_ATTEMPTS,
-      )
+      const windowMs =
+        VIDEO_GENERATION.POLL_INTERVAL_MS * VIDEO_GENERATION.MAX_POLL_ATTEMPTS
+      await act(() => vi.advanceTimersByTimeAsync(windowMs))
+      const asked = api.checkVideoStatusAPI.mock.calls.length
+      await act(() => vi.advanceTimersByTimeAsync(windowMs))
+      expect(api.checkVideoStatusAPI).toHaveBeenCalledTimes(asked)
       expect(context.onSetMedia).toHaveBeenCalledWith('v_1', {
         mediaJobId: 'job-failure',
       })

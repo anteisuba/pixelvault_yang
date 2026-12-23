@@ -60,6 +60,41 @@ export async function readReferenceImageAsBase64(
   return bytesToBase64(new Uint8Array(await response.arrayBuffer()))
 }
 
+const STORAGE_ATTEMPTS = 3
+const STORAGE_RETRY_DELAY_MS = 1_000
+const ARTIFACT_DOWNLOAD_TIMEOUT_MS = 60_000
+
+/**
+ * 取成品 / 存 R2 抖一下就等一会儿再来，一共 3 次。单步出图整步不重放（重放 = 再付一次钱），
+ * 所以只能在这里补。对象 key 固定，重写安全；⛔ 别把向服务商要图的请求包进来。
+ */
+async function withStorageRetry<T>(work: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await work()
+    } catch (error) {
+      if (attempt >= STORAGE_ATTEMPTS) throw error
+      await new Promise((resolve) =>
+        setTimeout(resolve, STORAGE_RETRY_DELAY_MS * attempt),
+      )
+    }
+  }
+}
+
+/** 单步驱动存成品都走这里（带重试）。 */
+export async function putArtifact(
+  env: ExecutionEnv,
+  key: string,
+  bytes: ArrayBuffer | Uint8Array,
+  httpMetadata: { contentType: string; contentDisposition?: string },
+): Promise<void> {
+  await withStorageRetry(() =>
+    env.GENERATION_BUCKET.put(key, bytes, {
+      httpMetadata: { ...httpMetadata, cacheControl: R2_OBJECT_CACHE_CONTROL },
+    }),
+  )
+}
+
 export async function uploadImageBytesToKey(
   env: ExecutionEnv,
   bytes: ArrayBuffer | Uint8Array,
@@ -67,12 +102,7 @@ export async function uploadImageBytesToKey(
   imageR2Key: string,
 ): Promise<{ artifactUrl: string; imageR2Key: string; mimeType: string }> {
   const mimeType = storableMimeTypeOr(reportedMimeType, 'image/png')
-  await env.GENERATION_BUCKET.put(imageR2Key, bytes, {
-    httpMetadata: {
-      contentType: mimeType,
-      cacheControl: R2_OBJECT_CACHE_CONTROL,
-    },
-  })
+  await putArtifact(env, imageR2Key, bytes, { contentType: mimeType })
 
   return {
     artifactUrl: buildR2PublicUrl(env, imageR2Key),
@@ -141,31 +171,26 @@ export async function downloadAndUploadImageArtifactToKey(
   imageR2Key: string,
   fetchHeaders?: Record<string, string>,
 ): Promise<{ artifactUrl: string; imageR2Key: string; mimeType: string }> {
-  const response = await fetch(artifactUrl, { headers: fetchHeaders })
-  if (!response.ok) {
-    throw new Error(
-      `Image artifact download failed with status ${response.status}`,
-    )
-  }
-
-  const imageBytes = await response.arrayBuffer()
-  const mimeType = storableMimeTypeOr(
-    response.headers.get('content-type'),
-    fallbackMimeType,
-  )
-
-  await env.GENERATION_BUCKET.put(imageR2Key, imageBytes, {
-    httpMetadata: {
-      contentType: mimeType,
-      cacheControl: R2_OBJECT_CACHE_CONTROL,
-    },
+  const { bytes, mimeType } = await withStorageRetry(async () => {
+    const response = await fetch(artifactUrl, {
+      headers: fetchHeaders,
+      signal: AbortSignal.timeout(ARTIFACT_DOWNLOAD_TIMEOUT_MS),
+    })
+    if (!response.ok) {
+      throw new Error(
+        `Image artifact download failed with status ${response.status}`,
+      )
+    }
+    return {
+      bytes: await response.arrayBuffer(),
+      mimeType: storableMimeTypeOr(
+        response.headers.get('content-type'),
+        fallbackMimeType,
+      ),
+    }
   })
 
-  return {
-    artifactUrl: buildR2PublicUrl(env, imageR2Key),
-    imageR2Key,
-    mimeType,
-  }
+  return uploadImageBytesToKey(env, bytes, mimeType, imageR2Key)
 }
 
 export async function readReferenceImageAsInlinePart(

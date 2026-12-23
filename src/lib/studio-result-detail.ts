@@ -24,13 +24,17 @@
  * 的语义 —— 「现在打开它」过期了就不该补触发。
  */
 
-type Listener = (generationId: string) => void
+/** 这一张正在台上、已经打开 = true；不是它就回 false。 */
+type Listener = (generationId: string) => boolean
 
 const listeners = new Set<Listener>()
 
-/** 请求打开某次生成的详情浮层。没有订阅者时静默丢弃（工作台没开着）。 */
-export function requestStudioResultDetail(generationId: string): void {
-  for (const listener of listeners) listener(generationId)
+/**
+ * 请求就地打开某次生成的详情浮层；台上没有这一张（换了台、台上是别的结果）就回
+ * false，由发起方带去素材库看。
+ */
+export function requestStudioResultDetail(generationId: string): boolean {
+  return [...listeners].some((listener) => listener(generationId))
 }
 
 /** 订阅请求；返回退订函数。 */

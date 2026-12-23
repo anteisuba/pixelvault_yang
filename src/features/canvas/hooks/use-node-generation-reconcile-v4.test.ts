@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { renderHook, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { GENERATION_POLL } from '@/constants/config'
+import { pollGenerationStatus } from '@/lib/poll-generation-status'
 
 const mockCheckImage = vi.fn()
 const mockCheckVideo = vi.fn()
@@ -257,6 +260,82 @@ describe('一批并行在飞（mediaBatchJobIds）', () => {
       settleBatchJob: 'job-9',
       generationFailure: { error: 'boom' },
     })
+    expect(setRunState).toHaveBeenCalledWith('a', 'failed')
+  })
+})
+
+describe('还有单在飞时的定时补查', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+  const tick = () =>
+    vi.advanceTimersByTimeAsync(GENERATION_POLL.UNATTENDED_INTERVAL_MS)
+
+  it('盯着画布不动也会等到结果：每 15 秒问一次', async () => {
+    mockCheckImage.mockResolvedValue({
+      success: true,
+      data: { status: 'IN_PROGRESS' },
+    })
+    const { setMedia } = mount([node('a', { mediaJobId: 'job-1' })])
+    await tick()
+    expect(mockCheckImage).toHaveBeenCalledTimes(2)
+
+    mockCheckImage.mockResolvedValue({
+      success: true,
+      data: {
+        status: 'COMPLETED',
+        generation: { id: 'gen-1', url: 'https://cdn/a.png' },
+      },
+    })
+    await tick()
+    expect(setMedia).toHaveBeenCalledWith(
+      'a',
+      expect.objectContaining({ generationId: 'gen-1' }),
+    )
+  })
+
+  it('页面在后台时不问', async () => {
+    mockCheckImage.mockResolvedValue({
+      success: true,
+      data: { status: 'IN_PROGRESS' },
+    })
+    mount([node('a', { mediaJobId: 'job-1' })])
+    await vi.advanceTimersByTimeAsync(0)
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    await tick()
+    expect(mockCheckImage).toHaveBeenCalledTimes(1)
+  })
+
+  it('前台正跟着的那一单不问', async () => {
+    const controller = new AbortController()
+    void pollGenerationStatus('job-1', () => new Promise(() => undefined), {
+      maxAttempts: 10,
+      intervalMs: 1_000,
+      fallbackError: '',
+      signal: controller.signal,
+    })
+    mount([node('a', { mediaJobId: 'job-1' })])
+    await tick()
+    expect(mockCheckImage).not.toHaveBeenCalled()
+    controller.abort()
+  })
+
+  it('服务端说没有这个任务：转失败，⛔ 一直转', async () => {
+    mockCheckImage.mockResolvedValue({
+      success: false,
+      error: 'Image generation job not found',
+      errorCode: 'JOB_NOT_FOUND',
+    })
+    const { setMedia, setRunState } = mount([
+      node('a', { mediaJobId: 'job-gone' }),
+    ])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(setMedia).toHaveBeenCalledWith(
+      'a',
+      expect.objectContaining({ mediaJobId: undefined }),
+    )
     expect(setRunState).toHaveBeenCalledWith('a', 'failed')
   })
 })

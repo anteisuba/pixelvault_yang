@@ -69,8 +69,10 @@ const STATE = NodeWorkflowStateV4Schema.parse({
   version: 4,
   nodes: [
     mediaNode('v1', 'video', `${CDN}/shots/v1.mp4`, 1),
-    mediaNode('v2', 'video', 'https://fal.media/v2.mp4', 2),
+    mediaNode('v2', 'video', `${CDN}/shots/v2.mp4`, 2),
     mediaNode('i1', 'image', `${CDN}/images/i1.png`, 1),
+    // 不在我们 CDN 上的一条：不进时间线（出片只收库里的文件），只给「不取」那一例用。
+    mediaNode('x1', 'video', 'https://fal.media/x1.mp4', 3),
   ],
   edges: [],
   edit: {
@@ -200,7 +202,7 @@ describe('listProjectsForMcp', () => {
     ])
     expect(list[0]).toMatchObject({
       name: '短片',
-      nodeCount: 3,
+      nodeCount: 4,
       timeline: { clipCount: 3, durationSec: 7 },
     })
     expect(list[0]).not.toHaveProperty('needsUpgrade')
@@ -227,8 +229,9 @@ describe('readProjectForMcp', () => {
     expect(view.canvas.shots.length).toBeGreaterThan(0)
     expect(view.takes).toEqual([
       { nodeId: 'v1', url: `${CDN}/shots/v1.mp4` },
-      { nodeId: 'v2', url: 'https://fal.media/v2.mp4' },
+      { nodeId: 'v2', url: `${CDN}/shots/v2.mp4` },
       { nodeId: 'i1', url: `${CDN}/images/i1.png` },
+      { nodeId: 'x1', url: 'https://fal.media/x1.mp4' },
     ])
   })
 
@@ -289,7 +292,7 @@ describe('lookAtForMcp', () => {
   it('不在我们 CDN 上的素材一律不取', async () => {
     const frames = await lookAtForMcp(owner, {
       projectId,
-      nodeId: 'v2',
+      nodeId: 'x1',
       times: [1],
     })
 
@@ -408,13 +411,13 @@ describe('applyOpsForMcp', () => {
       applyOpsForMcp(owner, {
         projectId,
         baseVersion,
-        ops: ['v1', 'v2', 'i1'].map((target) => ({
+        ops: ['v1', 'v2', 'i1', 'x1'].map((target) => ({
           op: 'delete' as const,
           target,
         })),
       }),
     ).rejects.toThrow(/empty/)
-    expect((await stateOf(projectId)).nodes).toHaveLength(3)
+    expect((await stateOf(projectId)).nodes).toHaveLength(4)
   })
 })
 

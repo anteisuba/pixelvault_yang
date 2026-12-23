@@ -144,6 +144,15 @@ describe('checkAudioGenerationStatus · 只读库', () => {
     })
   })
 
+  it('当场出声的那条还没出完（断线重发后来查）：IN_PROGRESS', async () => {
+    const job = await seedJob()
+    expect(await checkAudioGenerationStatus(me.clerkId, job.id)).toEqual({
+      jobId: job.id,
+      status: 'IN_PROGRESS',
+    })
+    expect(providers.calls).toEqual([])
+  })
+
   it('Worker 管的任务在跑：IN_PROGRESS，⛔ 打服务商', async () => {
     const job = await seedJob({
       externalRequestId: JSON.stringify({

@@ -59,8 +59,8 @@ import {
   parseWorkerJobMetadata,
 } from '@/services/execution-callback.service'
 import { failGenerationJob } from '@/services/usage.service'
-import { ensureUser } from '@/services/user.service'
 import { isWaitingForSlot } from '@/services/execution-slot.service'
+import { ownedCharacterCardIds } from '@/features/cards/server'
 import { getCivitaiTokenByInternalUserId } from '@/features/lora/server'
 import { findCivitaiLorasWithDownloadDisabled } from '@/features/lora/server'
 import {
@@ -225,6 +225,8 @@ export async function submitImageGeneration(
   > & {
     /** 在哪段助手对话里出的（9f-3）：只记在任务上，⛔ 进队列元数据。 */
     conversationId?: string
+    /** 提交去重给的任务 id（`submitOnce`）。 */
+    jobId?: string
   } = {},
 ): Promise<ImageSubmitResponseData> {
   const createGenerationJobFn =
@@ -381,6 +383,12 @@ export async function submitImageGeneration(
     }
   }
 
+  // 归属只记本人的角色卡：每个出图入口都经过这里，⛔ 别在某个入口另查一遍。
+  const characterCardIds = await ownedCharacterCardIds(
+    dbUser.id,
+    input.characterCardIds ?? [],
+  )
+
   const metadata: ImageQueueMetadata = {
     outputType: 'IMAGE',
     isFreeGeneration: route.isFreeGeneration,
@@ -388,7 +396,8 @@ export async function submitImageGeneration(
     aspectRatio: input.aspectRatio,
     referenceImageUrl,
     referenceImages: referenceImages.length > 0 ? referenceImages : undefined,
-    characterCardIds: input.characterCardIds,
+    characterCardIds:
+      characterCardIds.length > 0 ? characterCardIds : undefined,
     characterLookIds: input.characterLookIds,
     projectId: input.projectId,
     apiKeyId: apiKeyId ?? undefined,
@@ -410,6 +419,7 @@ export async function submitImageGeneration(
   }
 
   const job = await createGenerationJobFn({
+    id: queueMetadataInput.jobId,
     userId: dbUser.id,
     adapterType: route.adapterType,
     provider,
@@ -662,9 +672,8 @@ export async function checkImageGenerationStatus(
   clerkId: string,
   jobId: string,
 ): Promise<ImageStatusResponseData> {
-  const dbUser = await ensureUser(clerkId)
-  const job = await db.generationJob.findUnique({
-    where: { id: jobId },
+  const job = await db.generationJob.findFirst({
+    where: { id: jobId, user: { clerkId } },
     select: {
       id: true,
       userId: true,
@@ -679,7 +688,7 @@ export async function checkImageGenerationStatus(
     },
   })
 
-  if (!job || job.userId !== dbUser.id) {
+  if (!job) {
     throw new GenerateImageServiceError(
       'JOB_NOT_FOUND',
       'Image generation job not found',
@@ -692,19 +701,24 @@ export async function checkImageGenerationStatus(
     return { jobId: job.id, status: 'FAILED', ...reconciled }
   }
 
-  if (job.status === 'COMPLETED' && job.generationId) {
-    const generation = await getGenerationByIdForUser(
-      job.generationId,
-      dbUser.id,
-    )
-    if (generation) {
-      const searchGrounding = await takeSearchGrounding(job)
-      return {
-        jobId: job.id,
-        status: 'COMPLETED',
-        generation,
-        ...(searchGrounding ? { searchGrounding } : {}),
-      }
+  if (job.status === 'COMPLETED') {
+    const generation = job.generationId
+      ? await getGenerationByIdForUser(job.generationId, job.userId)
+      : null
+    // 出完又被删掉了：没有东西可交，⛔ 说成「还在跑」让卡一直转。
+    if (!generation) {
+      throw new GenerateImageServiceError(
+        'JOB_NOT_FOUND',
+        'Image generation result no longer exists',
+        404,
+      )
+    }
+    const searchGrounding = await takeSearchGrounding(job)
+    return {
+      jobId: job.id,
+      status: 'COMPLETED',
+      generation,
+      ...(searchGrounding ? { searchGrounding } : {}),
     }
   }
 

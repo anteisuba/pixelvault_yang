@@ -5,9 +5,9 @@ export {
 } from '../../../src/lib/image-output-size'
 import {
   createSignedRequestHeaders,
-  emitRunResultCallback,
   hexToBytes,
   postSignedJson,
+  reportRunOutcome,
   resolveRunApiKey,
   signBody,
   timingSafeEqualHex,
@@ -58,7 +58,6 @@ import {
   WORKER_GENERATION_ERROR_CODES,
   WorkerProviderError,
   WorkerStepFailure,
-  buildWorkerFailureCallbackData,
   createAccountQueueTimeoutError,
   createGenerationWaitLimitError,
   createProviderNoOutputError,
@@ -1150,7 +1149,7 @@ export class CinematicShortVideoWorkflow extends WorkflowEntrypoint<
     // 必须过这一层 —— 原因见 lib/step-failure.ts 顶部。
     const step = guardWorkflowStep(rawStep, runLogFields(context))
 
-    try {
+    return reportRunOutcome(this.env, step, event, async () => {
       // Resolve the API key ONCE, AES-GCM encrypt before persisting in
       // workflow state via step.do. Subsequent steps decrypt in-memory.
       // Runner jobs authenticate to Modal with RUNNER_MODAL_TOKEN and carry no
@@ -1196,21 +1195,17 @@ export class CinematicShortVideoWorkflow extends WorkflowEntrypoint<
           },
         )
 
-        await step.do('callback-result', async () =>
-          emitRunResultCallback(this.env, context, {
-            artifactUrl: audioResult.artifactUrl,
-            audioR2Key: audioResult.audioR2Key,
-            providerMetadata: audioResult.providerMetadata,
-            duration: audioResult.duration,
-            requestCount: 1,
-            mimeType: audioResult.mimeType,
-          }),
-        )
-
-        return { status: 'COMPLETED', runId: context.runId }
+        return {
+          artifactUrl: audioResult.artifactUrl,
+          audioR2Key: audioResult.audioR2Key,
+          providerMetadata: audioResult.providerMetadata,
+          duration: audioResult.duration,
+          requestCount: 1,
+          mimeType: audioResult.mimeType,
+        }
       }
 
-      const resultData = await runMultiStepDriver(
+      return runMultiStepDriver(
         step,
         {
           env: this.env,
@@ -1224,24 +1219,7 @@ export class CinematicShortVideoWorkflow extends WorkflowEntrypoint<
         // 视频音频这条没有「离开排队」这一段，不回报阶段。
         async () => {},
       )
-
-      await step.do('callback-result', async () =>
-        emitRunResultCallback(this.env, context, resultData),
-      )
-
-      return { status: 'COMPLETED', runId: context.runId }
-    } catch (error) {
-      const failureData = buildWorkerFailureCallbackData(error, {
-        message: 'Workflow execution failed.',
-        providerMetadata: { workflowInstanceId: event.instanceId },
-      })
-
-      await step.do('callback-failure', async () =>
-        emitRunResultCallback(this.env, context, failureData),
-      )
-
-      return { status: 'FAILED', runId: context.runId }
-    }
+    })
   }
 }
 
@@ -1258,7 +1236,7 @@ export class Hyper3DRodinWorkflow extends WorkflowEntrypoint<
     // 必须过这一层 —— 原因见 lib/step-failure.ts 顶部。
     const step = guardWorkflowStep(rawStep, runLogFields(context))
 
-    try {
+    return reportRunOutcome(this.env, step, event, async () => {
       // Resolve the API key ONCE, AES-GCM encrypt before persisting in workflow
       // state via step.do. Subsequent steps decrypt in-memory. Avoids
       // (a) hitting Cloudflare's per-workflow subrequest budget by re-resolving
@@ -1342,17 +1320,13 @@ export class Hyper3DRodinWorkflow extends WorkflowEntrypoint<
             },
           )
 
-          await step.do('callback-result', async () =>
-            emitRunResultCallback(this.env, context, {
-              artifactUrl: glbResult.artifactUrl,
-              glbR2Key: glbResult.glbR2Key,
-              mimeType: 'model/gltf-binary',
-              providerMetadata: { jobUuid: rodin.jobUuid },
-              requestCount: 1,
-            }),
-          )
-
-          return { status: 'COMPLETED', runId: context.runId }
+          return {
+            artifactUrl: glbResult.artifactUrl,
+            glbR2Key: glbResult.glbR2Key,
+            mimeType: 'model/gltf-binary',
+            providerMetadata: { jobUuid: rodin.jobUuid },
+            requestCount: 1,
+          }
         }
       }
 
@@ -1368,18 +1342,7 @@ export class Hyper3DRodinWorkflow extends WorkflowEntrypoint<
           },
         },
       })
-    } catch (error) {
-      const failureData = buildWorkerFailureCallbackData(error, {
-        message: 'Workflow execution failed.',
-        providerMetadata: { workflowInstanceId: event.instanceId },
-      })
-
-      await step.do('callback-failure', async () =>
-        emitRunResultCallback(this.env, context, failureData),
-      )
-
-      return { status: 'FAILED', runId: context.runId }
-    }
+    })
   }
 }
 
@@ -1396,7 +1359,7 @@ export class Hunyuan3DWorkflow extends WorkflowEntrypoint<
     // 必须过这一层 —— 原因见 lib/step-failure.ts 顶部。
     const step = guardWorkflowStep(rawStep, runLogFields(context))
 
-    try {
+    return reportRunOutcome(this.env, step, event, async () => {
       // Resolve+encrypt the API key ONCE — see Hyper3DRodinWorkflow for rationale.
       const encryptedApiKey = await step.do(
         'resolve-api-key',
@@ -1582,21 +1545,17 @@ export class Hunyuan3DWorkflow extends WorkflowEntrypoint<
               ),
           )
 
-          await step.do('callback-result', async () =>
-            emitRunResultCallback(this.env, context, {
-              artifactUrl: uploaded.artifactUrl,
-              glbR2Key: uploaded.glbR2Key,
-              mimeType: pollResult.mimeType ?? 'model/gltf-binary',
-              providerMetadata: {
-                requestId: queue.requestId,
-                statusUrl: queue.statusUrl,
-                responseUrl: queue.responseUrl,
-              },
-              requestCount: 1,
-            }),
-          )
-
-          return { status: 'COMPLETED', runId: context.runId }
+          return {
+            artifactUrl: uploaded.artifactUrl,
+            glbR2Key: uploaded.glbR2Key,
+            mimeType: pollResult.mimeType ?? 'model/gltf-binary',
+            providerMetadata: {
+              requestId: queue.requestId,
+              statusUrl: queue.statusUrl,
+              responseUrl: queue.responseUrl,
+            },
+            requestCount: 1,
+          }
         }
       }
 
@@ -1621,18 +1580,7 @@ export class Hunyuan3DWorkflow extends WorkflowEntrypoint<
         requestId: queue.requestId,
         providerMetadata: { providerCancel },
       })
-    } catch (error) {
-      const failureData = buildWorkerFailureCallbackData(error, {
-        message: 'Workflow execution failed.',
-        providerMetadata: { workflowInstanceId: event.instanceId },
-      })
-
-      await step.do('callback-failure', async () =>
-        emitRunResultCallback(this.env, context, failureData),
-      )
-
-      return { status: 'FAILED', runId: context.runId }
-    }
+    })
   }
 }
 
@@ -1880,7 +1828,7 @@ export class ImageQueueWorkflow extends WorkflowEntrypoint<
     // 必须过这一层 —— 原因见 lib/step-failure.ts 顶部。
     const step = guardWorkflowStep(rawStep, runLogFields(context))
 
-    try {
+    return reportRunOutcome(this.env, step, event, async () => {
       // Resolve + AES-GCM encrypt the API key once before persisting in
       // workflow state (same pattern as the 3D/video workflows). The runner
       // branch never reads it: Modal is authenticated with the Worker's own
@@ -1907,9 +1855,7 @@ export class ImageQueueWorkflow extends WorkflowEntrypoint<
       // 按账号排队：这个账号同时能出的张数满了就在这里等，轮到了再出。
       if (context.slotUrl) {
         const slot = await waitForImageSlot(step, this.env, context)
-        if (slot === 'cancelled') {
-          return { status: 'CANCELLED', runId: context.runId }
-        }
+        if (slot === 'cancelled') return null
       }
 
       // 服务商回 429（太多了）：不算失败，等一会儿再出（步骤名带轮次，引擎才会真的重跑）。
@@ -1936,32 +1882,17 @@ export class ImageQueueWorkflow extends WorkflowEntrypoint<
         }
       }
 
-      await step.do('callback-result', async () =>
-        emitRunResultCallback(this.env, context, {
-          artifactUrl: result.artifactUrl,
-          imageR2Key: result.imageR2Key,
-          width: result.width,
-          height: result.height,
-          mimeType: result.mimeType,
-          providerMetadata: result.providerMetadata,
-          requestCount: 1,
-          layers: result.layers,
-        }),
-      )
-
-      return { status: 'COMPLETED', runId: context.runId }
-    } catch (error) {
-      const failureData = buildWorkerFailureCallbackData(error, {
-        message: 'Workflow execution failed.',
-        providerMetadata: { workflowInstanceId: event.instanceId },
-      })
-
-      await step.do('callback-failure', async () =>
-        emitRunResultCallback(this.env, context, failureData),
-      )
-
-      return { status: 'FAILED', runId: context.runId }
-    }
+      return {
+        artifactUrl: result.artifactUrl,
+        imageR2Key: result.imageR2Key,
+        width: result.width,
+        height: result.height,
+        mimeType: result.mimeType,
+        providerMetadata: result.providerMetadata,
+        requestCount: 1,
+        layers: result.layers,
+      }
+    })
   }
 
   /** 真正去服务商那里出一张图。步骤名照旧（第 0 轮不改名，部署时在飞的实例照常 replay）。 */

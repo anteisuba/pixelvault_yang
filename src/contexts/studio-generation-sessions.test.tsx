@@ -8,6 +8,7 @@ import { AI_MODELS } from '@/constants/models/enum'
 vi.mock('@clerk/nextjs', () => ({
   useAuth: () => ({ isLoaded: true, userId: 'user-generation-sessions' }),
 }))
+vi.mock('@/i18n/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
 }))
@@ -43,6 +44,7 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 beforeEach(() => {
+  localStorage.clear()
   vi.mocked(studioGenerateAPI)
     .mockReset()
     .mockResolvedValue({ success: true, data: { jobId: 'job-1' } } as never)
@@ -96,6 +98,28 @@ describe('StudioGenerationSessionsProvider', () => {
     await vi.waitFor(() => expect(result.current.lora.activeRun).not.toBeNull())
     expect(result.current.workspace.activeRun).toBeNull()
     expect(result.current.workspace.isGenerating).toBe(false)
+  })
+
+  it('整个外壳没了再回来（刷新）：各台接着看自己那一单，不重新提交', async () => {
+    const useBoth = () => ({
+      lora: useStudioGenerationSession('lora'),
+      workspace: useStudioGenerationSession('workspace'),
+    })
+    const before = renderHook(useBoth, { wrapper })
+    await act(async () => {
+      void before.result.current.lora.generate({
+        mode: 'image',
+        image: { modelId: AI_MODELS.GEMINI_FLASH_IMAGE, freePrompt: 'a cat' },
+      } as never)
+    })
+    const runId = before.result.current.lora.activeRun?.id
+    before.unmount()
+
+    const { result } = renderHook(useBoth, { wrapper })
+    await vi.waitFor(() => expect(result.current.lora.isGenerating).toBe(true))
+    expect(result.current.lora.activeRun?.id).toBe(runId)
+    expect(result.current.workspace.activeRun).toBeNull()
+    expect(studioGenerateAPI).toHaveBeenCalledTimes(1)
   })
 
   it('外壳外面用就直接抛（⛔ 悄悄造一份本地的）', () => {

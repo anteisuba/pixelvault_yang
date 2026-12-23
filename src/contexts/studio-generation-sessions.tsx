@@ -1,7 +1,9 @@
 'use client'
 
 import { createContext, useContext, type Context, type ReactNode } from 'react'
+import { useAuth } from '@clerk/nextjs'
 
+import { generationMemoryKey } from '@/lib/generation-run-memory'
 import {
   useUnifiedGenerate,
   type UseUnifiedGenerateReturn,
@@ -17,6 +19,8 @@ import {
  * （2026-11-17 LoRA 台真机：28% 时切去配音台再切回，舞台上什么都没有）。
  *
  * 搬到这一层后，换台只卸掉画面，那一单的轮询、计时、结果都还在；切回来就接着画。
+ * 刷新、离开外壳再回来，靠这台设备上记着的任务号接着看（按账号和台分开记，
+ * `generation-run-memory.ts`）。
  * 每张台一个槽，互不串台；每个槽一颗自己的组件，一个槽在计时不会让别的槽的消费者重渲染。
  * 与 `LoraStackProvider` 挂在同一层是同一个理由（换台不丢）。
  */
@@ -41,7 +45,8 @@ function StudioGenerationSessionSlot({
   id: StudioGenerationSessionId
   children: ReactNode
 }) {
-  const generation = useUnifiedGenerate()
+  const { userId } = useAuth()
+  const generation = useUnifiedGenerate(generationMemoryKey(id, userId))
   const SessionContext = SESSION_CONTEXTS[id]
   return (
     <SessionContext.Provider value={generation}>

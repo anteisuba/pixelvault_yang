@@ -1,5 +1,5 @@
 /**
- * L2a 真库：结果回执的失败面 —— 服务商报错、回执不合格、转存失败、事务回滚、与别的回执抢跑。
+ * L2a 真库：结果回执的失败面 —— 服务商报错、回执不合格、转存失败、落库没成等重发、与别的回执抢跑。
  * 只假 R2 的真 I/O 与 logger；核任务行的终态 / 错误原话，以及 ⛔ 多出来的作品与用量。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,6 +16,7 @@ import { db } from '@/lib/db'
 import type { GenerationJobStatus } from '@/lib/generated/prisma/client'
 import { logger } from '@/lib/logger'
 import { streamUploadToR2 } from '@/services/storage/r2'
+import { createTestCard } from '@/test/int/cards'
 import { createTestUser, resetDatabase } from '@/test/int/db'
 import { seedJob, sendCallback } from '@/test/int/execution-callback'
 import { FAKE_CDN, fakeBucket } from '@/test/int/fake-r2'
@@ -174,19 +175,110 @@ describe('handleExecutionCallback · 回执不合格 / 落库失败', () => {
     await expectNothingWritten()
   })
 
-  it('事务里写到一半失败（角色卡已不在）：整笔回滚，任务判失败', async () => {
+  it('出图途中角色卡和造型没了：作品照落，只是不再挂上', async () => {
+    const card = await createTestCard(me.id)
     const job = await seedJob(me.id, {
-      metadata: { outputType: 'VIDEO', characterCardIds: ['deleted-card'] },
+      metadata: {
+        outputType: 'VIDEO',
+        characterCardIds: [card.id, 'deleted-card'],
+        characterLookIds: { [card.id]: 'deleted-look' },
+      },
     })
 
     const result = await sendCallback(job.id, 'result', VIDEO_RESULT)
 
-    expect(result.action).toBe('failed')
-    expect(await reload(job.id)).toMatchObject({
-      status: 'FAILED',
-      generationId: null,
-      errorCode: 'storage_upload_failed',
+    expect(result.action).toBe('completed')
+    expect(await db.generationCharacterCard.findMany()).toEqual([
+      expect.objectContaining({ characterCardId: card.id, lookId: null }),
+    ])
+  })
+
+  it('成品已在我们的 R2、落库这一下没成：抛出去等重发，⛔ 判失败；重发就落库', async () => {
+    const job = await seedJob(me.id)
+    const stored = {
+      ...VIDEO_RESULT,
+      videoR2Key: `generations/${me.id}/video/stored.mp4`,
+    }
+    vi.spyOn(db, '$transaction').mockRejectedValueOnce(
+      new Error('A commit cannot be executed on an expired transaction'),
+    )
+
+    await expect(sendCallback(job.id, 'result', stored)).rejects.toThrow(
+      'expired transaction',
+    )
+    expect((await reload(job.id)).status).toBe('RUNNING')
+    await expectNothingWritten()
+
+    const retried = await sendCallback(job.id, 'result', stored)
+
+    expect(retried.action).toBe('completed')
+    expect(await db.generation.count()).toBe(1)
+    expect(await db.apiUsageLedger.count()).toBe(1)
+  })
+
+  it('成品已在我们的 R2、但落库报的是重发也不会成的错：当场判失败，⛔ 让人一直等重发', async () => {
+    const job = await seedJob(me.id)
+    vi.spyOn(db, '$transaction').mockRejectedValueOnce(
+      Object.assign(new Error('Foreign key constraint violated'), {
+        code: 'P2003',
+      }),
+    )
+
+    const result = await sendCallback(job.id, 'result', {
+      ...VIDEO_RESULT,
+      videoR2Key: `generations/${me.id}/video/stored.mp4`,
     })
+
+    expect(result).toMatchObject({ jobStatus: 'FAILED', action: 'failed' })
+    expect((await reload(job.id)).status).toBe('FAILED')
+    await expectNothingWritten()
+  })
+
+  it('数据库一时不可用：文件还在服务商那边也抛出去等重发', async () => {
+    const job = await seedJob(me.id)
+    vi.spyOn(db, '$transaction').mockRejectedValueOnce(
+      Object.assign(new Error('Unable to start a transaction in time'), {
+        code: 'P2028',
+      }),
+    )
+
+    await expect(
+      sendCallback(job.id, 'result', VIDEO_RESULT),
+    ).rejects.toMatchObject({ code: 'P2028' })
+    expect((await reload(job.id)).status).toBe('RUNNING')
+    await expectNothingWritten()
+  })
+
+  it.each([
+    ['视频', () => ({ videoR2Key: 'generations/other-user/video/a.mp4' })],
+    ['图片', () => ({ imageR2Key: 'image/another-run.png' })],
+    ['3D', () => ({ glbR2Key: '3d/another-run/model.glb' })],
+    [
+      '图层',
+      () => ({
+        layers: [
+          {
+            zIndex: 1,
+            artifactUrl: `${FAKE_CDN}/image/another-run-layer-1.png`,
+            imageR2Key: 'image/another-run-layer-1.png',
+            mimeType: 'image/png',
+            width: 64,
+            height: 64,
+          },
+        ],
+      }),
+    ],
+    [
+      '带上级目录',
+      () => ({ videoR2Key: `generations/${me.id}/../other-user/a.mp4` }),
+    ],
+  ])('存储 key 不是这个任务的（%s）：400，任务不动', async (_, keys) => {
+    const job = await seedJob(me.id)
+
+    await expect(
+      sendCallback(job.id, 'result', { ...VIDEO_RESULT, ...keys() }),
+    ).rejects.toMatchObject({ errorCode: 'VALIDATION_ERROR', httpStatus: 400 })
+    expect((await reload(job.id)).status).toBe('RUNNING')
     await expectNothingWritten()
   })
 })

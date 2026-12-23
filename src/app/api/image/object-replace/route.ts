@@ -7,8 +7,10 @@ import {
   resolveEditApiKey,
   submitIdeogramImageEdit,
 } from '@/services/image/image-edit.service'
+import { submitOnce } from '@/services/submit-idempotency.service'
 import { ensureUser } from '@/services/user.service'
 import { ObjectReplaceRequestSchema } from '@/types'
+import { ClientRequestIdSchema } from '@/types/client-request-id'
 
 /**
  * 多框编号 + 注释清单一次全改（E3）。
@@ -21,12 +23,14 @@ export const maxDuration = 180
 
 export const POST = createApiRoute({
   maxDuration,
-  schema: ObjectReplaceRequestSchema,
+  schema: ObjectReplaceRequestSchema.and(ClientRequestIdSchema),
   rateLimit: RATE_LIMIT_CONFIGS.imageEdit,
   routeName: 'POST /api/image/object-replace',
-  handler: async (clerkId, data) => {
+  handler: async (clerkId, { clientRequestId, ...data }) => {
     if (data.modelId === AI_MODELS.IDEOGRAM_45)
-      return submitIdeogramImageEdit(clerkId, data)
+      return submitOnce(clerkId, clientRequestId, (jobId) =>
+        submitIdeogramImageEdit(clerkId, data, jobId),
+      )
     const user = await ensureUser(clerkId)
     const apiKey = await resolveEditApiKey(user.id, data.modelId, data.apiKeyId)
 

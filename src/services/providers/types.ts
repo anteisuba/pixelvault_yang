@@ -210,6 +210,8 @@ export interface ProviderAudioInput {
   repetitionPenalty?: number
   /** Resolved expressiveness tier — adapters compile it into provider params. */
   expressiveness?: AudioExpressivenessTier
+  /** 同步出音频的总时限，由服务层定（函数剩多少时间）；adapter 只管交给 fetch。 */
+  signal?: AbortSignal
   // ── Sound-effect (SFX) params — only used by generateSoundEffect ──
   /** Target clip length in seconds; omit to let the model auto-pick. */
   durationSeconds?: number

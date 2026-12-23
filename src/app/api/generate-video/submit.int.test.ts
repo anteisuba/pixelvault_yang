@@ -29,6 +29,7 @@ import { AI_ADAPTER_TYPES } from '@/constants/providers'
 import { POST as GENERATE_VIDEO } from '@/app/api/generate-video/route'
 import { POST as GENERATE_AUDIO } from '@/app/api/generate-audio/route'
 import { db } from '@/lib/db'
+import { createTestCard } from '@/test/int/cards'
 import { createTestUser, resetDatabase, seedAssistantKey } from '@/test/int/db'
 
 type Envelope<T> = { success: boolean; data?: T; errorCode?: string }
@@ -129,6 +130,19 @@ describe.each(cases)(
       expect(worker.requests[0].body).not.toContain('sk-test-not-a-real-key')
     })
 
+    it('同一次点击重发：交回已经在跑的那个任务，⛔ 再派一单', async () => {
+      const key = await seedAssistantKey(me.id, adapter)
+      const again = {
+        apiKeyId: key.id,
+        clientRequestId: '3f0f5a52-5d1c-4a53-9b0b-0f2f6f9a1c11',
+      }
+      const first = await submit(again)
+      const second = await submit(again)
+      expect(second.body.data?.jobId).toBe(first.body.data?.jobId)
+      expect(await db.generationJob.count()).toBe(1)
+      expect(worker.requests).toHaveLength(1)
+    })
+
     it('点名别人的 key：不建任务、不派发', async () => {
       const theirs = await seedAssistantKey(other.id, adapter)
       expect(
@@ -149,3 +163,27 @@ describe.each(cases)(
     })
   },
 )
+
+describe('POST /api/generate-video · 角色归属（真库，假 Worker）', () => {
+  it('只记本人的卡', async () => {
+    const key = await seedAssistantKey(me.id, AI_ADAPTER_TYPES.FAL)
+    const mine = await createTestCard(me.id)
+    const theirs = await createTestCard(other.id)
+    const res = await GENERATE_VIDEO(
+      createPOST('/api/generate-video', {
+        prompt: 'a cat walking on the beach',
+        modelId: AI_MODELS.WAN_30,
+        apiKeyId: key.id,
+        characterCardIds: [theirs.id, mine.id],
+      }),
+    )
+    expect(res.status).toBe(200)
+    const { data } = await parseJSON<Envelope<{ jobId: string }>>(res)
+    const job = await db.generationJob.findUniqueOrThrow({
+      where: { id: data!.jobId },
+    })
+    expect(JSON.parse(job.externalRequestId!).characterCardIds).toEqual([
+      mine.id,
+    ])
+  })
+})

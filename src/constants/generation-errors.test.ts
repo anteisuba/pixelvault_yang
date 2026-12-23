@@ -380,6 +380,19 @@ describe('isGenerationRetryFutile', () => {
   })
 })
 
+describe('REGION_NOT_SUPPORTED', () => {
+  it.each([
+    'OpenAI image generation failed (403): {"error":{"code":"unsupported_country_region_territory","message":"Country, region, or territory not supported"}}',
+    'Gemini request failed (400): User location is not supported for the API use.',
+    '401 Unauthorized: this service is not available in your region',
+  ])('服务商说地区不支持时不怪 key：%s', (message) => {
+    const code = parseGenerationErrorCode(message)
+
+    expect(code).toBe(GENERATION_ERROR_CODES.REGION_NOT_SUPPORTED)
+    expect(isGenerationRetryFutile(code)).toBe(true)
+  })
+})
+
 describe('我们自己的等待上限不再被说成服务商超时', () => {
   it('worker 的固定原话认成 generation_wait_limit / account_queue_timeout', () => {
     expect(

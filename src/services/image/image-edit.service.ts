@@ -111,6 +111,7 @@ function assertNoSvgOrGifEditInputs(
 export async function submitIdeogramImageEdit(
   clerkId: string,
   request: InpaintRequest | ObjectReplaceRequest,
+  jobId?: string,
 ): Promise<ImageSubmitResponseData> {
   assertNoSvgOrGifEditInputs([
     request.imageUrl,
@@ -164,6 +165,7 @@ export async function submitIdeogramImageEdit(
       imageOperation: 'precise-edit',
       imageEditSourcePrompt: sourceGeneration?.prompt ?? '',
       sourceSurface: 'EDIT',
+      jobId,
     },
   )
 }

@@ -1,6 +1,7 @@
 import type {
   MultiViewGenerateRequest,
   MultiViewGenerateResponse,
+  MultiViewGenerateResponseData,
   MultiViewStatusResponse,
 } from '@/types'
 import { API_ENDPOINTS } from '@/constants/config'
@@ -8,34 +9,15 @@ import { API_ENDPOINTS } from '@/constants/config'
 import { getErrorPayload } from '@/lib/api-client/shared'
 import { getThrownErrorFields } from '@/lib/api-client/error-fields'
 import { apiFetch } from '@/lib/api-client/api-fetch'
+import { postSubmit } from '@/lib/api-client/submit-request-id'
 
 export async function generateMultiViewAPI(
   params: MultiViewGenerateRequest,
 ): Promise<MultiViewGenerateResponse> {
-  try {
-    const response = await apiFetch(API_ENDPOINTS.GENERATE_MULTIVIEW, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(params),
-    })
-
-    if (!response.ok) {
-      const payload = await getErrorPayload(response)
-      return {
-        success: false,
-        error: payload.error,
-        errorCode: payload.errorCode,
-        i18nKey: payload.i18nKey,
-      }
-    }
-
-    return await response.json()
-  } catch (error) {
-    return {
-      success: false,
-      ...getThrownErrorFields(error),
-    }
-  }
+  return postSubmit<MultiViewGenerateResponseData>(
+    API_ENDPOINTS.GENERATE_MULTIVIEW,
+    params,
+  )
 }
 
 export async function checkMultiViewStatusAPI(

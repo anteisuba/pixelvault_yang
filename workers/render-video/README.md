@@ -12,19 +12,23 @@ Next  POST /api/studio/render          （auth → Zod(RenderPlan) → 建 Gener
   ▼
 worker POST /workflows/render-video    → RenderVideoWorkflow.create({ id: jobId })
   │
-  ├─ step download   拉素材 → 容器 /work/<jobId>/src/
-  ├─ step normalize  每段一次 ffmpeg（scale/pad → fps → yuv420p → settb → setpts/atempo）
-  ├─ step encode     一次 ffmpeg：xfade / concat / acrossfade / amix → /work/<jobId>/out.mp4
-  ├─ step poster     抽一帧 → poster.jpg
-  └─ step upload     R2 `renders/<projectId>/<jobId>.mp4` + `.jpg`
+  ├─ step render           同一台容器里一口气跑完：
+  │    下载    拉素材 → 容器 /work/<jobId>/src/（单个最多 5 GB、10 分钟）
+  │    规格化  每段一次 ffmpeg（scale/pad → fps → yuv420p → settb → setpts/atempo）
+  │    编码    一次 ffmpeg：xfade / concat / acrossfade / amix → /work/<jobId>/out.mp4
+  │    封面    抽一帧 → poster.jpg
+  │    上传    R2 `renders/<projectId>/<jobId>.mp4` + `.jpg`，然后删盘
+  └─ step callback-result  成片回调；应用没收下就隔一会儿重送（最长约 4 小时）
+     step callback-failure 渲染失败时改走这一步
   │
   ▼
-Next  POST /api/studio/render/callback （写回 url / 封面 / 时长 → Generation）
+Next  POST /api/studio/render/callback （写回 url / 封面 / 时长 → Generation，可重入）
 ```
 
-**断点续传 = 两层幂等**：① Workflow 的步缓存 —— 已完成的 step 重放时不再执行；
-② 容器侧「产物文件已经在就直接复用」（`/run` 收到的 `dest` 存在即 `reused: true`）。
-容器实例按 `idFromName(jobId)` 取，所以同一个 job 重跑命中同一块盘。
+**失败重试**：渲染整条在一个 step 里（中间件在容器自己的盘上，跨 step 会换到空盘），
+失败时整步重来，最多再试 2 次；同一台容器还在时，盘上已经做好的文件直接复用
+（`/run` 收到的 `dest` 存在即 `reused: true`，没写完的会先清掉）。回调另占一步，
+送不到不会重渲、也不会报成渲染失败。
 
 ## 许可边界（⚠ 改 Dockerfile 前必读）
 

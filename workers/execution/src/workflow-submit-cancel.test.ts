@@ -144,6 +144,52 @@ describe('Hunyuan3D（fal 3D）等满预算', () => {
   })
 })
 
+describe('成品已经存好、结果回调送不到', () => {
+  it('在轮询循环里出好的 3D 也一样：步骤交给引擎重送，⛔ 改报失败', async () => {
+    const statusUrl = 'https://queue.fal.run/ext-3d/requests/3d-req-1/status'
+    const responseUrl = 'https://queue.fal.run/ext-3d/requests/3d-req-1'
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url === 'https://resolve.example.com')
+        return Response.json({ success: true, data: { apiKey: 'fal-key' } })
+      if (url === 'https://cb.example.com')
+        return new Response(null, { status: 503 })
+      if (url === 'https://queue.fal.run/ext-3d')
+        return Response.json({
+          request_id: '3d-req-1',
+          status_url: statusUrl,
+          response_url: responseUrl,
+        })
+      if (url === statusUrl) return Response.json({ status: 'COMPLETED' })
+      if (url === responseUrl)
+        return Response.json({
+          model_mesh: { url: 'https://files.example.com/model.glb' },
+        })
+      if (url === 'https://files.example.com/model.glb')
+        return new Response(new Uint8Array([1, 2, 3]))
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const step = makeStep()
+
+    await expect(
+      withEnv(new TestHunyuan3D()).run(
+        {
+          payload: parseModel3DRunContext(model3DInput({}))!,
+          instanceId: 'i-3d',
+        } as never,
+        step as never,
+      ),
+    ).rejects.toThrow('Callback failed with status 503')
+
+    const names = step.do.mock.calls.map(([name]) => name)
+    expect(names.slice(-2)).toEqual([
+      'download-and-upload-glb',
+      'callback-result',
+    ])
+  })
+})
+
 describe('Hyper3D Rodin（没有取消接口）', () => {
   it('提交后立刻把 jobUuid 报给 app 留底；等满预算的失败里带着它', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
@@ -241,6 +287,85 @@ describe('单步出图（提交即计费）', () => {
     expect(result).toMatchObject({ status: 'FAILED' })
     expect(providerCalls).toBe(1)
     expect(stepConfig(step, 'generate-openai-image').retries?.limit).toBe(0)
+  })
+})
+
+describe('Seedream 图片：服务商拒收', () => {
+  const context = {
+    runId: 'run-seedream',
+    workflowId: 'IMAGE_QUEUE',
+    outputType: 'IMAGE',
+    providerId: 'volcengine',
+    apiKeyId: 'key-1',
+    callbackUrl: 'https://cb.example.com',
+    resolveKeyUrl: 'https://resolve.example.com',
+    timeoutMs: 300000,
+    maxAttempts: 1,
+    pollIntervalMs: 1000,
+    providerInput: {
+      modelId: 'seedream-5.0-lite',
+      externalModelId: 'doubao-seedream-5-0-lite',
+      prompt: 'a cat',
+      aspectRatio: '1:1',
+    },
+  }
+
+  async function runWith(rejections: Response[]) {
+    let submits = 0
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url === 'https://resolve.example.com')
+        return Response.json({ success: true, data: { apiKey: 'test-key' } })
+      if (url === 'https://cb.example.com')
+        return Response.json({ success: true })
+      if (url === 'https://files.example.com/a.png')
+        return new Response(new Uint8Array([1, 2, 3]))
+      submits += 1
+      return (
+        rejections.shift() ??
+        Response.json({ data: [{ url: 'https://files.example.com/a.png' }] })
+      )
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const step = makeStep()
+    const result = await withEnv(new TestImageQueue()).run(
+      { payload: context, instanceId: 'i-seedream' } as never,
+      step as never,
+    )
+    return { result, step, submits, last: callbackBodies(fetchMock).at(-1) }
+  }
+
+  it('限流：等一会儿重排，出好就算成功', async () => {
+    const { result, step, submits } = await runWith([
+      Response.json(
+        {
+          error: { code: 'RequestBurstTooFast', message: 'Too many requests' },
+        },
+        { status: 429 },
+      ),
+    ])
+
+    expect(result).toMatchObject({ status: 'COMPLETED' })
+    expect(submits).toBe(2)
+    expect(step.sleep).toHaveBeenCalledWith('rate-limited-wait-1', 20_000)
+  })
+
+  it('账号自己的用量上限到了：不重排，说出真原因', async () => {
+    const { result, submits, last } = await runWith([
+      Response.json(
+        {
+          error: {
+            code: 'SetLimitExceeded',
+            message: 'The model service has been paused.',
+          },
+        },
+        { status: 429 },
+      ),
+    ])
+
+    expect(result).toMatchObject({ status: 'FAILED' })
+    expect(submits).toBe(1)
+    expect(last.data.errorCode).toBe('provider_account_limit_reached')
   })
 })
 

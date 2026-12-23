@@ -2,7 +2,8 @@
  * L2a 真库：被「判死」的任务等来了迟到的结果。
  *
  * sweeper（1 小时）/ 3D reaper（20 分钟）没听到 worker 回音就把任务判成
- * `callback_timeout`；worker 等满预算先停手的是 `generation_wait_limit`。这两类服务商
+ * `callback_timeout`；worker 等满预算先停手的是 `generation_wait_limit`；派发一直没等到
+ * worker 应答的是 `execution_worker_unavailable`（请求可能其实送到了）。这几类服务商
  * 那边可能还在跑、事后成功并已计费 —— 迟到的**成功**结果要落库、状态纠正回 COMPLETED，
  * 用量只记一笔；迟到的失败、用户取消的、其它失败码一律不动。
  */
@@ -19,7 +20,7 @@ vi.mock('@/services/storage/r2', async (importOriginal) =>
 import { db } from '@/lib/db'
 import { createTestUser, resetDatabase } from '@/test/int/db'
 import { seedJob, sendCallback } from '@/test/int/execution-callback'
-import { fakeBucket } from '@/test/int/fake-r2'
+import { FAKE_CDN, fakeBucket } from '@/test/int/fake-r2'
 
 let me: Awaited<ReturnType<typeof createTestUser>>
 
@@ -32,12 +33,12 @@ const VIDEO_RESULT = {
   duration: 5,
   requestCount: 1,
 }
-const MODEL_3D_RESULT = {
-  artifactUrl: 'https://cdn.example.com/model.glb',
-  glbR2Key: 'generations/u/model.glb',
+const model3dResult = (runId: string) => ({
+  artifactUrl: `${FAKE_CDN}/3d/${runId}/model.glb`,
+  glbR2Key: `3d/${runId}/model.glb`,
   mimeType: 'model/gltf-binary',
   requestCount: 1,
-}
+})
 
 const reload = (id: string) =>
   db.generationJob.findUniqueOrThrow({ where: { id } })
@@ -73,7 +74,11 @@ afterEach(() => {
 })
 
 describe('handleExecutionCallback · 判死后迟到的成功结果', () => {
-  it.each(['callback_timeout', 'generation_wait_limit'])(
+  it.each([
+    'callback_timeout',
+    'generation_wait_limit',
+    'execution_worker_unavailable',
+  ])(
     '%s 的视频任务：落作品、纠正回 COMPLETED、清掉失败原因，用量只记一笔',
     async (errorCode) => {
       const job = await seedReapedJob(errorCode)
@@ -102,11 +107,18 @@ describe('handleExecutionCallback · 判死后迟到的成功结果', () => {
       metadata: { outputType: 'MODEL_3D' },
     })
 
-    const result = await sendCallback(job.id, 'result', MODEL_3D_RESULT)
+    const result = await sendCallback(
+      job.id,
+      'result',
+      model3dResult(job.id),
+    )
 
     expect(result.action).toBe('completed')
     expect((await reload(job.id)).status).toBe('COMPLETED')
-    expect(await db.generation.count()).toBe(1)
+    expect(await db.generation.findFirstOrThrow()).toMatchObject({
+      url: `${FAKE_CDN}/3d/${job.id}/model.glb`,
+      modelStorageKey: `3d/${job.id}/model.glb`,
+    })
   })
 
   it('同一结果回执重放两次：第二次 ignored，⛔ 双写作品与用量', async () => {

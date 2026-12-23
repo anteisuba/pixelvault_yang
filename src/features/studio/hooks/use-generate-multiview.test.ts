@@ -4,10 +4,12 @@ import { act, renderHook } from '@testing-library/react'
 import { toast } from 'sonner'
 
 import { IMAGE_GENERATION } from '@/constants/config'
+import { GENERATION_ERROR_CODES } from '@/constants/generation-errors'
 import type { MultiViewGenerateRequest, MultiViewImageRecord } from '@/types'
 
 vi.mock('next-intl', () => ({
-  useTranslations: () => (key: string) => key,
+  useTranslations: () =>
+    Object.assign((key: string) => key, { has: () => true }),
 }))
 
 vi.mock('sonner', () => ({
@@ -148,6 +150,41 @@ describe('useGenerateMultiView', () => {
     expect(views).toEqual([])
     expect(toast.error).not.toHaveBeenCalled()
     expect(toast.info).toHaveBeenCalledWith('stillProcessing')
+  })
+
+  it('整批失败：说出失败那一张的真原因', async () => {
+    mockSuccessfulMultiView()
+    const job = (view: 'back' | 'left', errorCode?: string) => ({
+      jobId: `job-${view}`,
+      view,
+      prompt: 'test prompt',
+      model: 'flux-edit',
+      provider: 'fal',
+      ...(errorCode
+        ? { status: 'FAILED' as const, error: 'x', errorCode }
+        : { status: 'IN_PROGRESS' as const }),
+    })
+    mockCheckStatus.mockResolvedValue({
+      success: true,
+      data: {
+        batchId: 'batch-1',
+        status: 'FAILED',
+        views: [],
+        jobs: [
+          job('back'),
+          job('left', GENERATION_ERROR_CODES.PROVIDER_TIMEOUT),
+        ],
+      },
+    })
+    const { result } = renderHook(() => useGenerateMultiView())
+
+    await act(async () => {
+      await generateWithSinglePoll(() =>
+        result.current.generate(SAMPLE_REQUEST),
+      )
+    })
+
+    expect(toast.error).toHaveBeenCalledWith('generation.provider_timeout')
   })
 
   it('writes a cache slot scoped to the active clerkId after generate', async () => {

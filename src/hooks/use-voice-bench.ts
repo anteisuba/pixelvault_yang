@@ -1,15 +1,36 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useAuth } from '@clerk/nextjs'
+import { z } from 'zod'
 
-import { SPEAK_SOURCE, VOICE_BENCH } from '@/constants/studio-operator-voice'
+import { GENERATION_POLL } from '@/constants/config'
+import {
+  SPEAK_SOURCE,
+  STUDIO_OPERATOR_VOICE,
+  VOICE_BENCH,
+} from '@/constants/studio-operator-voice'
+import type { VoiceBenchData } from '@/types/voice-bench'
+import {
+  checkAudioStatusAPI,
+  getVoiceBenchAPI,
+  speakAssistantReplyAPI,
+} from '@/lib/api-client'
+import {
+  claimRemembered,
+  forget,
+  generationMemoryKey,
+  remember,
+} from '@/lib/generation-run-memory'
+import {
+  pollGenerationStatus,
+  pollUnattended,
+  type GenerationPollOutcome,
+} from '@/lib/poll-generation-status'
 import {
   getOperatorVoicePrefs,
   playOperatorVoice,
-  waitForAudioJob,
 } from '@/features/assistant/hooks'
-import { getVoiceBenchAPI, speakAssistantReplyAPI } from '@/lib/api-client'
-import type { VoiceBenchData } from '@/types/voice-bench'
 
 /** 还没念好的那一句（念好了就从素材库里读回来，换成真的那一行）。 */
 export interface VoiceBenchPending {
@@ -36,11 +57,21 @@ export function voiceBenchLines(text: string): string[] {
 
 let pendingSeq = 0
 
+/** 已经交出去、还没念好的那一句。 */
+const RememberedLineSchema = z.object({
+  id: z.string(),
+  startedAt: z.number(),
+  text: z.string(),
+  speed: z.number().optional(),
+})
+type RememberedLine = z.infer<typeof RememberedLineSchema>
+
 /**
  * 配音台（③）：台上那几句 = 素材库里她这副嗓子念过的音频（⛔ 另存台词表，用户 10-26）。
  * 念一句 = 派任务 → 等它好 → 重新读一遍列表、放刚念好的那条。想改哪句：↻ 放回输入框改了再念（新的一条，旧的留着）。
  *
- * `personaKey` 变了（换人 / 换嗓子）就重新读。
+ * `personaKey` 变了（换人 / 换嗓子）就重新读。还没念好就刷新 / 离开的那几句，回来接着等
+ * （`generation-run-memory`，按账号和嗓子分开记），⛔ 自动放。
  * `tempVoiceCardId` = 本次的临时音色（声音库「用这副嗓子配音」/ 做同款带来的原音色）：台上读它念过的、
  * 念也用它（⛔ 改角色卡绑定）；不给 = 角色绑的那副。
  */
@@ -48,17 +79,26 @@ export function useVoiceBench(personaKey: string, tempVoiceCardId?: string) {
   const [data, setData] = useState<VoiceBenchData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState<VoiceBenchPending[]>([])
-  const alive = useRef(true)
+  const { userId } = useAuth()
+  const memoryKey = generationMemoryKey(
+    `voice:${personaKey}|${tempVoiceCardId ?? ''}`,
+    userId,
+  )
+  /** 离开这一页时中止。 */
+  const visit = useRef(new AbortController())
   useEffect(() => {
-    alive.current = true
-    return () => {
-      alive.current = false
-    }
+    const controller = new AbortController()
+    visit.current = controller
+    return () => controller.abort()
   }, [])
+  /** 正在念的那几句：⛔ 连点两下「重试」念两遍、扣两次。 */
+  const speaking = useRef(new Set<string>())
+  /** 这一页跟着的任务：换回原来那副嗓子时 ⛔ 同一句再摆一行。 */
+  const followed = useRef(new Set<string>())
 
   const refresh = useCallback(async (): Promise<VoiceBenchData | null> => {
     const result = await getVoiceBenchAPI(tempVoiceCardId)
-    if (!alive.current) return null
+    if (visit.current.signal.aborted) return null
     if (!result.success) {
       setError(result.error)
       return null
@@ -76,7 +116,6 @@ export function useVoiceBench(personaKey: string, tempVoiceCardId?: string) {
   }, [tempVoiceCardId])
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 换人后重新向服务端取一次（外部系统），不是级联推导
     void refresh()
   }, [personaKey, refresh])
 
@@ -87,8 +126,67 @@ export function useVoiceBench(personaKey: string, tempVoiceCardId?: string) {
         : list.map((item) => (item.key === key ? { ...item, ...next } : item)),
     )
 
-  const run = useCallback(
+  /** 这一句有了结局：念好了重新读一遍列表，`autoplay` 时放一遍。 */
+  const settle = useCallback(
+    async (
+      key: string,
+      outcome: GenerationPollOutcome,
+      autoplay: boolean,
+    ): Promise<void> => {
+      if (visit.current.signal.aborted || outcome.status === 'pending') return
+      if (outcome.status === 'failed') {
+        patch(key, { status: 'failed' })
+        return
+      }
+      const { url } = outcome.generation
+      const fresh = await refresh()
+      if (visit.current.signal.aborted) return
+      // 念好就放一遍（和对话里 🔊 一样）；放的那一行按素材库里那条认。
+      const line = fresh?.lines.find((entry) => entry.url === url)
+      // 列表里找不到它（还没落库 / 读列表失败）：⛔ 删掉 —— 钱已经花了。留成能放的一行，下次读到再换。
+      patch(key, line ? null : { status: 'unlisted', url })
+      if (autoplay) playOperatorVoice(line?.id ?? key, url)
+    },
+    [refresh],
+  )
+
+  /**
+   * 等它念好。问不到、等太久都不算没念出来（⛔ 标成失败招人再念一遍）：等待窗口用完就先让
+   * 下一句开始，这一句隔得更久接着等。
+   */
+  const follow = useCallback(
+    async (
+      key: string,
+      line: RememberedLine,
+      { autoplay }: { autoplay: boolean },
+    ): Promise<void> => {
+      followed.current.add(line.id)
+      if (memoryKey) remember(memoryKey, line)
+      const settled = (outcome: GenerationPollOutcome, play: boolean) => {
+        if (memoryKey && outcome.status !== 'pending') {
+          forget(memoryKey, line.id)
+        }
+        return settle(key, outcome, play)
+      }
+      const outcome = await pollGenerationStatus(line.id, checkAudioStatusAPI, {
+        maxAttempts: STUDIO_OPERATOR_VOICE.pollMaxTries,
+        intervalMs: STUDIO_OPERATOR_VOICE.pollMs,
+        fallbackError: '',
+        startedAt: line.startedAt,
+        waitFirst: autoplay,
+        transientTolerance: GENERATION_POLL.BENCH_TRANSIENT_TOLERANCE,
+      })
+      if (outcome.status !== 'pending') return settled(outcome, autoplay)
+      void pollUnattended(line.id, checkAudioStatusAPI, {
+        signal: visit.current.signal,
+      }).then((late) => settled(late, false))
+    },
+    [memoryKey, settle],
+  )
+
+  const submitLine = useCallback(
     async (item: VoiceBenchPending) => {
+      const startedAt = Date.now()
       const submitted = await speakAssistantReplyAPI({
         text: item.text,
         modelId: getOperatorVoicePrefs().modelId,
@@ -108,22 +206,63 @@ export function useVoiceBench(personaKey: string, tempVoiceCardId?: string) {
         })
         return
       }
-      const url = await waitForAudioJob(submitted.data.jobId)
-      if (!alive.current) return
-      if (!url) {
-        patch(item.key, { status: 'failed' })
-        return
-      }
-      const fresh = await refresh()
-      if (!alive.current) return
-      // 念好就放一遍（和对话里 🔊 一样）；放的那一行按素材库里那条认。
-      const line = fresh?.lines.find((entry) => entry.url === url)
-      // 列表里找不到它（还没落库 / 读列表失败）：⛔ 删掉 —— 钱已经花了。留成能放的一行，下次读到再换。
-      patch(item.key, line ? null : { status: 'unlisted', url })
-      playOperatorVoice(line?.id ?? item.key, url)
+      await follow(
+        item.key,
+        {
+          id: submitted.data.jobId,
+          startedAt,
+          text: item.text,
+          ...(item.speed !== undefined ? { speed: item.speed } : {}),
+        },
+        { autoplay: true },
+      )
     },
-    [refresh, tempVoiceCardId],
+    [follow, tempVoiceCardId],
   )
+
+  const run = useCallback(
+    async (item: VoiceBenchPending) => {
+      if (speaking.current.has(item.key)) return
+      speaking.current.add(item.key)
+      try {
+        await submitLine(item)
+      } finally {
+        speaking.current.delete(item.key)
+      }
+    },
+    [submitLine],
+  )
+
+  const resume = useEffectEvent((lines: readonly RememberedLine[]) => {
+    // 记的是新的在前；台上的顺序是先念的在上。
+    const rows = lines
+      .filter((line) => !followed.current.has(line.id))
+      .reverse()
+    if (rows.length === 0) return
+    setPending((list) => [
+      ...rows.map(
+        ({ id, text, speed }): VoiceBenchPending => ({
+          key: id,
+          text,
+          status: 'pending',
+          ...(speed !== undefined ? { speed } : {}),
+        }),
+      ),
+      ...list,
+    ])
+    for (const line of rows) void follow(line.id, line, { autoplay: false })
+  })
+
+  useEffect(() => {
+    if (!memoryKey) return
+    let left = false
+    void claimRemembered(memoryKey, RememberedLineSchema).then((lines) => {
+      if (!left) resume(lines)
+    })
+    return () => {
+      left = true
+    }
+  }, [memoryKey])
 
   /** 念：打了几行就排几句，一句念完再念下一句（顺序就是台上的顺序）。 */
   const speak = useCallback(

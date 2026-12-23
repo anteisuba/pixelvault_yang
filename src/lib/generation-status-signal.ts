@@ -30,6 +30,11 @@ export function subscribeGenerationStatus(listener: Listener): () => void {
   }
 }
 
+/** 有没有人等着听（「生成完成时通知」开着）：页面在后台时，轮询据此决定停不停。 */
+export function hasGenerationStatusListeners(): boolean {
+  return listeners.size > 0
+}
+
 /** 状态查询回来后调用；只认成功信封里带 `status` 的那种，其余（网络错、4xx）不报。 */
 export function reportGenerationStatus(
   kind: GenerationSignalKind,

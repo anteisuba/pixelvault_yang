@@ -57,7 +57,10 @@ import {
   parseWorkerJobMetadata,
 } from '@/services/execution-callback.service'
 import { ensureUser } from '@/services/user.service'
-import { withCharacterVideoReferences } from '@/features/cards/server'
+import {
+  ownedCharacterCardIds,
+  withCharacterVideoReferences,
+} from '@/features/cards/server'
 import {
   GenerateImageServiceError,
   resolveGenerationRoute,
@@ -176,18 +179,29 @@ async function resolveH3RefineParent(
 export async function submitVideoGeneration(
   clerkId: string,
   input: GenerateVideoRequest,
+  jobId?: string,
 ): Promise<VideoSubmitResponseData> {
   const dbUser = await ensureUser(clerkId)
 
-  return submitVideoGenerationForUserId(dbUser.id, input)
+  return submitVideoGenerationForUserId(dbUser.id, input, jobId)
 }
 
 export async function submitVideoGenerationForUserId(
   userId: string,
   request: GenerateVideoRequest,
+  jobId?: string,
 ): Promise<VideoSubmitResponseData> {
-  // 卡片总线的视频出口：@ 了角色的镜头，把她勾的图追加进参考图（按本人校验、按端点封顶）。
-  const input = await withCharacterVideoReferences(userId, request)
+  // 归属只记本人的角色卡（与出图同一道）。
+  const characterCardIds = await ownedCharacterCardIds(
+    userId,
+    request.characterCardIds ?? [],
+  )
+  // 卡片总线的视频出口：@ 了角色的镜头，把她勾的图追加进参考图（按端点封顶）。
+  const input = await withCharacterVideoReferences(userId, {
+    ...request,
+    characterCardIds:
+      characterCardIds.length > 0 ? characterCardIds : undefined,
+  })
   // 参考图 / 首帧只吃静态位图：SVG（GPT Image 的矢量输出）与 GIF 动图（只看一帧）
   // 在这里拦成 400，文案分开（SVG 先转 PNG，GIF 先取首帧）。放在角色卡追加之后，
   // 卡里挑的图一起查。
@@ -277,6 +291,7 @@ export async function submitVideoGenerationForUserId(
 
   if (modelConfig && canSubmitVideoViaExecutionWorker(executionRoute)) {
     return submitFalVideoWorkerRun({
+      jobId,
       input: effectiveInput,
       userId,
       adapterType: executionRoute.adapterType,
@@ -307,6 +322,7 @@ export async function submitVideoGenerationForUserId(
 }
 
 async function submitFalVideoWorkerRun(params: {
+  jobId?: string
   input: GenerateVideoRequest
   userId: string
   adapterType: string
@@ -323,6 +339,7 @@ async function submitFalVideoWorkerRun(params: {
   timer: GenerationStageTimer
 }): Promise<VideoSubmitResponseData> {
   const {
+    jobId,
     input,
     userId,
     adapterType,
@@ -468,6 +485,7 @@ async function submitFalVideoWorkerRun(params: {
 
   const generationJob = await timer.measure(GENERATION_STAGE.JOB_CREATE, () =>
     createWorkerGenerationJob({
+      id: jobId,
       userId,
       adapterType,
       provider,
@@ -766,21 +784,11 @@ export async function checkVideoGenerationStatus(
   clerkId: string,
   jobId: string,
 ): Promise<VideoStatusResponseData> {
-  const dbUser = await ensureUser(clerkId)
-
-  return checkVideoGenerationStatusForUserId(dbUser.id, jobId)
-}
-
-export async function checkVideoGenerationStatusForUserId(
-  userId: string,
-  jobId: string,
-): Promise<VideoStatusResponseData> {
-  const job = await db.generationJob.findUnique({
-    where: { id: jobId },
-    include: { generation: true },
+  const job = await db.generationJob.findFirst({
+    where: { id: jobId, user: { clerkId } },
   })
 
-  if (!job || job.userId !== userId) {
+  if (!job) {
     throw new GenerateImageServiceError(
       'JOB_NOT_FOUND',
       'Video generation job not found',
@@ -794,11 +802,22 @@ export async function checkVideoGenerationStatusForUserId(
   }
 
   // Already completed — return cached result
-  if (job.status === 'COMPLETED' && job.generation) {
+  if (job.status === 'COMPLETED') {
+    const generation = job.generationId
+      ? await db.generation.findUnique({ where: { id: job.generationId } })
+      : null
+    // 出完又被删掉了：没有东西可交，⛔ 说成「还在跑」让卡一直转。
+    if (!generation) {
+      throw new GenerateImageServiceError(
+        'JOB_NOT_FOUND',
+        'Video generation result no longer exists',
+        404,
+      )
+    }
     return {
       jobId: job.id,
       status: 'COMPLETED',
-      generation: mapGenerationToRecord(job.generation),
+      generation: mapGenerationToRecord(generation),
     }
   }
 

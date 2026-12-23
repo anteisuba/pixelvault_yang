@@ -58,7 +58,7 @@ const PLAN: RenderRunContext['plan'] = {
   totalDurationSec: 10,
 }
 
-function setup() {
+function setup(options: { readonly failingPath?: string } = {}) {
   /** 每一次容器调用发生在哪个 step 里。 */
   const containerCalls: { path: string; step: string | null }[] = []
   const steps: string[] = []
@@ -71,6 +71,11 @@ function setup() {
         fetch: async (input: Request | string) => {
           const url = new URL(typeof input === 'string' ? input : input.url)
           containerCalls.push({ path: url.pathname, step: currentStep })
+          if (url.pathname === options.failingPath)
+            return Response.json(
+              { error: `${'x'.repeat(5000)}Error initializing filter` },
+              { status: 500 },
+            )
           if (url.pathname === '/file') return new Response('bytes')
           return Response.json({ ok: true })
         },
@@ -148,9 +153,9 @@ describe('RenderVideoWorkflow', () => {
 
     await run()
 
-    expect(steps).toEqual(['render'])
-    const insideRender = containerCalls.filter((call) => call.step === 'render')
-    expect(insideRender.map((call) => call.path)).toEqual([
+    expect(steps).toEqual(['render', 'callback-result'])
+    expect(containerCalls.every((call) => call.step === 'render')).toBe(true)
+    expect(containerCalls.map((call) => call.path)).toEqual([
       '/download',
       '/download',
       '/download',
@@ -160,13 +165,8 @@ describe('RenderVideoWorkflow', () => {
       '/run',
       '/file',
       '/file',
+      '/cleanup',
     ])
-    // 只有收尾删盘在 step 外（best-effort）。
-    expect(
-      containerCalls
-        .filter((call) => call.step !== 'render')
-        .map((c) => c.path),
-    ).toEqual(['/cleanup'])
   })
 
   it('reports progress and then the result', async () => {
@@ -243,5 +243,49 @@ describe('RenderVideoWorkflow · server-chosen output and landing echo', () => {
     expect(callbacks.at(-1)).toMatchObject({
       url: 'https://cdn.example.com/renders/project-1/job-1.mp4',
     })
+  })
+})
+
+describe('RenderVideoWorkflow · 回调送不到', () => {
+  const callbacks: Record<string, unknown>[] = []
+  let status: number
+
+  beforeEach(() => {
+    callbacks.length = 0
+    status = 200
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init: RequestInit) => {
+        callbacks.push(JSON.parse(String(init.body)))
+        return new Response('{}', { status })
+      }),
+    )
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('成片已经渲好、应用没收下 → 这一步抛错交给引擎重送，⛔ 不报成渲染失败', async () => {
+    status = 503
+    const { run, steps } = setup()
+
+    await expect(run()).rejects.toThrow('render callback rejected (503)')
+
+    // 进度帧同样被拒，但没有拖垮渲染那一步。
+    expect(steps).toEqual(['render', 'callback-result'])
+    expect(callbacks.filter((body) => body.status === 'failed')).toEqual([])
+  })
+
+  it('渲染失败 → 单独一步报失败，原因不超过应用收得下的长度、保留末尾', async () => {
+    const { run, steps } = setup({ failingPath: '/run' })
+
+    await expect(run()).rejects.toThrow('Error initializing filter')
+
+    expect(steps).toEqual(['render', 'callback-failure'])
+    const { error } = callbacks.at(-1) as { error: string }
+    expect(callbacks.at(-1)).toMatchObject({ kind: 'result', status: 'failed' })
+    expect(error.length).toBeLessThanOrEqual(2000)
+    expect(error).toMatch(/Error initializing filter$/)
   })
 })

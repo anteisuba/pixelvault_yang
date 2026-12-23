@@ -22,6 +22,7 @@ vi.mock('next-intl/server', async () => {
   }
 })
 
+import { PLATFORM_GENERATION_GUARD } from '@/constants/config'
 import { RENDER_STEP_IDS, RENDER_WORKER } from '@/constants/render-video'
 import { db } from '@/lib/db'
 import {
@@ -62,7 +63,7 @@ function plan(patch: Record<string, unknown> = {}) {
     video: [
       {
         id: 'c1',
-        src: 'https://cdn.example.com/v1.mp4',
+        src: 'https://cdn.test/v1.mp4',
         in: 0,
         out: 4,
         speed: 1,
@@ -93,15 +94,30 @@ describe('RenderPlanSchema', () => {
     expect(RenderPlanSchema.safeParse(plan({ version: 2 })).success).toBe(false)
   })
 
-  it('拒绝非 URL 的 src（浏览器来的东西一律不可信）', () => {
-    expect(
-      RenderPlanSchema.safeParse(
-        plan({
-          video: [{ ...plan().video[0], src: 'file:///etc/passwd' }],
-        }),
-      ).success,
-    ).toBe(false)
-  })
+  it.each(['file:///tmp/v1.mp4', 'https://media.example.com/v1.mp4'])(
+    '画面与声音都只收素材库里的地址：%s',
+    (src) => {
+      const video = plan().video[0]!
+      const audio = {
+        id: 'a1',
+        src: 'https://cdn.test/a1.mp3',
+        in: 0,
+        out: 4,
+        speed: 1,
+        gain: 1,
+        startSec: 0,
+        durationSec: 4,
+        sourceNodeId: 'a1',
+      }
+      const accepts = (patch: Record<string, unknown>) =>
+        RenderPlanSchema.safeParse(plan(patch)).success
+
+      expect(accepts({ audio: [audio], music: [audio] })).toBe(true)
+      expect(accepts({ video: [{ ...video, src }] })).toBe(false)
+      expect(accepts({ audio: [{ ...audio, src }] })).toBe(false)
+      expect(accepts({ music: [{ ...audio, src }] })).toBe(false)
+    },
+  )
 
   it('toCanvas 缺省为 true', () => {
     const parsed = RenderSubmitSchema.parse({ plan: plan() })
@@ -200,6 +216,7 @@ function seedRenderJob(
     providerJobId: string
     generationId: string
     prompt: string
+    errorCode: string
   }> = {},
 ) {
   return db.generationJob.create({
@@ -346,6 +363,35 @@ describe('submitRenderJob', () => {
     })
     expect(await jobsOfMe()).toHaveLength(2)
     expect(sent).toEqual([])
+  })
+
+  it('只剩一个空位时同时发起两次 → 只放行一次', async () => {
+    await seedRenderJob()
+
+    const outcomes = await Promise.allSettled([
+      submitRenderJob(me.clerkId, submitInput()),
+      submitRenderJob(me.clerkId, submitInput()),
+    ])
+
+    expect(outcomes.map((outcome) => outcome.status).sort()).toEqual([
+      'fulfilled',
+      'rejected',
+    ])
+    expect(await jobsOfMe()).toHaveLength(2)
+    expect(sent).toHaveLength(1)
+  })
+
+  it('平台出图的并发位占满时照样能导出', async () => {
+    for (
+      let index = 0;
+      index < PLATFORM_GENERATION_GUARD.MAX_ACTIVE_JOBS_PER_USER;
+      index += 1
+    )
+      await seedRenderJob({ adapterType: 'openai' })
+
+    const view = await submitRenderJob(me.clerkId, submitInput())
+
+    expect(view.status).toBe('queued')
   })
 })
 
@@ -531,6 +577,53 @@ describe('handleRenderCallback', () => {
     })
   })
 
+  it.each(['callback_timeout', 'RENDER_DISPATCH_FAILED'])(
+    '只是等不到才判的失败（%s）→ 成片送来照收，任务改回完成',
+    async (errorCode) => {
+      const job = await seedRenderJob({ status: 'FAILED', errorCode })
+
+      const result = await handleRenderCallback(resultFrame(job.id))
+
+      expect(result.action).toBe('completed')
+      const row = await jobRow(job.id)
+      expect(row).toMatchObject({ status: 'COMPLETED', errorCode: null })
+      expect(row.generationId).toBeTruthy()
+    },
+  )
+
+  it('真失败的任务不收成片', async () => {
+    const job = await seedRenderJob({
+      status: 'FAILED',
+      errorCode: 'RENDER_FAILED',
+    })
+
+    const result = await handleRenderCallback(resultFrame(job.id))
+
+    expect(result.action).toBe('ignored-terminal')
+    expect(await db.generation.count()).toBe(0)
+  })
+
+  it('完成之后再来的进度帧、失败帧、重复的成片都不改结果', async () => {
+    const job = await seedRenderJob()
+    await handleRenderCallback(resultFrame(job.id))
+    const done = await jobRow(job.id)
+    const frame = { runId: job.id, jobId: job.id }
+
+    const actions = [
+      await handleRenderCallback({ ...frame, kind: 'status', progress: 0.5 }),
+      await handleRenderCallback({
+        ...frame,
+        kind: 'result',
+        status: 'failed',
+      }),
+      await handleRenderCallback(resultFrame(job.id)),
+    ].map((result) => result.action)
+
+    expect(actions).toEqual(Array(3).fill('ignored-terminal'))
+    expect(await jobRow(job.id)).toEqual(done)
+    expect(await db.generation.count()).toBe(1)
+  })
+
   describe('落卡', () => {
     let projectId: string
 
@@ -626,6 +719,35 @@ describe('handleRenderCallback', () => {
       expect(row.status).toBe('COMPLETED')
       expect(row.generationId).toBeTruthy()
       expect(await nodesOnCanvas()).toHaveLength(2)
+    })
+
+    it('收尾那一步写库失败、整条回调重来 → 仍是一件作品、一张卡', async () => {
+      const job = await seedRenderJob()
+      const frame = resultFrame(job.id, { landing: landing() })
+      vi.spyOn(db.generationJob, 'update').mockRejectedValueOnce(
+        new Error('db down'),
+      )
+
+      await expect(handleRenderCallback(frame)).rejects.toThrow('db down')
+      expect((await jobRow(job.id)).status).toBe('RUNNING')
+
+      const outcome = await handleRenderCallback(frame)
+
+      expect(outcome.action).toBe('completed')
+      expect((await jobRow(job.id)).status).toBe('COMPLETED')
+      expect(await db.generation.count()).toBe(1)
+      expect(await nodesOnCanvas()).toHaveLength(3)
+    })
+
+    it('作品建好、还没落卡就断了 → 重来时把卡补上', async () => {
+      const generation = await seedGeneration(me.id)
+      const job = await seedRenderJob({ generationId: generation.id })
+
+      await handleRenderCallback(resultFrame(job.id, { landing: landing() }))
+
+      expect(await db.generation.count()).toBe(1)
+      expect((await jobRow(job.id)).generationId).toBe(generation.id)
+      expect(JSON.stringify(await nodesOnCanvas())).toContain(generation.id)
     })
 
     it('小样：不建作品、不落卡，只把任务收尾', async () => {

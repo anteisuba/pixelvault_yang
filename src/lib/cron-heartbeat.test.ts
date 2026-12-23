@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { CRON_HEARTBEAT, CRON_JOBS } from '@/constants/cron'
+import {
+  CRON_HEARTBEAT,
+  CRON_JOB_NAMES,
+  CRON_JOBS,
+  type CronJobName,
+} from '@/constants/cron'
 
 const mockSet = vi.fn()
 const mockMget = vi.fn()
@@ -22,9 +27,34 @@ vi.mock('@/lib/logger', () => ({
   },
 }))
 
-import { readCronHeartbeats, recordCronRun } from './cron-heartbeat'
+import {
+  readCronHeartbeats,
+  recordCronRun,
+  recordCronStart,
+} from './cron-heartbeat'
 
 const NOW = Date.parse('2026-08-25T12:00:00.000Z')
+
+/** 让 mget 按 key 作答：`finished` / `started` 都是「任务名 → 存着的值」。 */
+function stored(
+  finished: Partial<Record<CronJobName, unknown>>,
+  started: Partial<Record<CronJobName, unknown>> = {},
+) {
+  mockMget.mockImplementation(async (...keys: string[]) =>
+    keys.map((key) => {
+      const [name, suffix] = key
+        .slice(CRON_HEARTBEAT.KEY_PREFIX.length + 1)
+        .split(':') as [CronJobName, string | undefined]
+      return (suffix === 'started' ? started : finished)[name] ?? null
+    }),
+  )
+}
+
+async function readOne(name: CronJobName) {
+  const entry = (await readCronHeartbeats(NOW)).find((row) => row.name === name)
+  if (!entry) throw new Error(`${name} is not monitored`)
+  return entry
+}
 
 function configureUpstash() {
   vi.stubEnv('UPSTASH_REDIS_REST_URL', 'https://redis.test')
@@ -35,7 +65,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.unstubAllEnvs()
   mockSet.mockResolvedValue('OK')
-  mockMget.mockResolvedValue([null, null, null])
+  stored({})
 })
 
 afterEach(() => {
@@ -46,15 +76,32 @@ describe('recordCronRun', () => {
   it('writes a TTL-bounded heartbeat under the shared key prefix', async () => {
     configureUpstash()
 
-    await recordCronRun(CRON_JOBS.EXECUTION_SWEEP, { ok: true })
+    await recordCronRun(CRON_JOBS.EXECUTION_SWEEP, {
+      ok: true,
+      durationMs: 1_200,
+    })
 
     expect(mockSet).toHaveBeenCalledTimes(1)
     const [key, payload, options] = mockSet.mock.calls[0]
     expect(key).toBe(
       `${CRON_HEARTBEAT.KEY_PREFIX}:${CRON_JOBS.EXECUTION_SWEEP}`,
     )
-    expect(payload).toMatchObject({ ok: true, detail: null })
+    expect(payload).toMatchObject({ ok: true, detail: null, durationMs: 1_200 })
     expect(typeof payload.finishedAt).toBe('string')
+    expect(options).toEqual({ ex: CRON_HEARTBEAT.TTL_SECONDS })
+  })
+
+  it('records the start under its own key so the last result survives', async () => {
+    configureUpstash()
+
+    await recordCronStart(CRON_JOBS.EXECUTION_SWEEP)
+
+    expect(mockSet).toHaveBeenCalledTimes(1)
+    const [key, payload, options] = mockSet.mock.calls[0]
+    expect(key).toBe(
+      `${CRON_HEARTBEAT.KEY_PREFIX}:${CRON_JOBS.EXECUTION_SWEEP}:started`,
+    )
+    expect(typeof payload.startedAt).toBe('string')
     expect(options).toEqual({ ex: CRON_HEARTBEAT.TTL_SECONDS })
   })
 
@@ -64,6 +111,7 @@ describe('recordCronRun', () => {
     await recordCronRun(CRON_JOBS.EXECUTION_SWEEP, {
       ok: false,
       detail: 'Sweep failed: database unreachable',
+      durationMs: 1,
     })
 
     expect(mockSet.mock.calls[0][1]).toMatchObject({
@@ -73,7 +121,8 @@ describe('recordCronRun', () => {
   })
 
   it('is a no-op when Upstash is not configured', async () => {
-    await recordCronRun(CRON_JOBS.EXECUTION_SWEEP, { ok: true })
+    await recordCronStart(CRON_JOBS.EXECUTION_SWEEP)
+    await recordCronRun(CRON_JOBS.EXECUTION_SWEEP, { ok: true, durationMs: 1 })
 
     expect(mockSet).not.toHaveBeenCalled()
     expect(mockLoggerError).not.toHaveBeenCalled()
@@ -84,9 +133,12 @@ describe('recordCronRun', () => {
     mockSet.mockRejectedValue(new Error('Upstash unreachable'))
 
     await expect(
-      recordCronRun(CRON_JOBS.EXECUTION_SWEEP, { ok: true }),
+      recordCronStart(CRON_JOBS.EXECUTION_SWEEP),
     ).resolves.toBeUndefined()
-    expect(mockLoggerError).toHaveBeenCalled()
+    await expect(
+      recordCronRun(CRON_JOBS.EXECUTION_SWEEP, { ok: true, durationMs: 1 }),
+    ).resolves.toBeUndefined()
+    expect(mockLoggerError).toHaveBeenCalledTimes(2)
   })
 })
 
@@ -107,11 +159,10 @@ describe('readCronHeartbeats', () => {
 
     const entries = await readCronHeartbeats(NOW)
 
-    expect(entries.map((entry) => entry.name)).toEqual([
-      CRON_JOBS.EXECUTION_SWEEP,
-    ])
+    expect(entries.map((entry) => entry.name)).toEqual(CRON_JOB_NAMES)
     for (const entry of entries) {
       expect(entry.lastRun).toBeNull()
+      expect(entry.lastStartedAt).toBeNull()
       expect(entry.ageMs).toBeNull()
       expect(entry.stale).toBe(true)
       expect(entry.healthy).toBe(false)
@@ -120,11 +171,15 @@ describe('readCronHeartbeats', () => {
 
   it('treats a fresh successful run as healthy', async () => {
     configureUpstash()
-    mockMget.mockResolvedValue([
-      { ok: true, detail: null, finishedAt: '2026-08-25T00:30:00.000Z' },
-    ])
+    stored({
+      [CRON_JOBS.EXECUTION_SWEEP]: {
+        ok: true,
+        detail: null,
+        finishedAt: '2026-08-25T00:30:00.000Z',
+      },
+    })
 
-    const [sweep] = await readCronHeartbeats(NOW)
+    const sweep = await readOne(CRON_JOBS.EXECUTION_SWEEP)
 
     expect(sweep.healthy).toBe(true)
     expect(sweep.stale).toBe(false)
@@ -133,51 +188,74 @@ describe('readCronHeartbeats', () => {
 
   it('accepts a JSON string as well as an object from the SDK', async () => {
     configureUpstash()
-    mockMget.mockResolvedValue([
-      JSON.stringify({
+    stored({
+      [CRON_JOBS.EXECUTION_SWEEP]: JSON.stringify({
         ok: true,
         detail: null,
         finishedAt: '2026-08-25T00:30:00.000Z',
       }),
-    ])
+    })
 
-    const [sweep] = await readCronHeartbeats(NOW)
-
-    expect(sweep.healthy).toBe(true)
+    expect((await readOne(CRON_JOBS.EXECUTION_SWEEP)).healthy).toBe(true)
   })
 
-  it('flags a run that succeeded but is older than the max age', async () => {
-    configureUpstash()
-    // 25h — Hobby 的整点内漂移能造成的正常最大间隔，必须仍然算健康。
-    const withinDrift = new Date(NOW - 25 * 60 * 60 * 1000).toISOString()
-    // 27h — 已经漏掉一次运行。
-    const missedOne = new Date(NOW - 27 * 60 * 60 * 1000).toISOString()
-    mockMget.mockResolvedValue([
-      { ok: true, detail: null, finishedAt: withinDrift },
-    ])
-    const [onTime] = await readCronHeartbeats(NOW)
-    expect(onTime.stale).toBe(false)
-    expect(onTime.healthy).toBe(true)
+  it.each([
+    // 每日任务：25h 仍是正常间隔，27h 已经漏掉一次。
+    [CRON_JOBS.EXECUTION_SWEEP, 25 * 60, 27 * 60],
+    // 每 5 分钟一次的：按每日的线看，停了一整天才会报。
+    [CRON_JOBS.EXECUTION_RECONCILE, 10, 30],
+  ])(
+    'flags %s once it is older than its own max age',
+    async (name, onTimeMinutes, lateMinutes) => {
+      configureUpstash()
+      const finished = (minutes: number) => ({
+        [name]: {
+          ok: true,
+          detail: null,
+          finishedAt: new Date(NOW - minutes * 60_000).toISOString(),
+        },
+      })
 
-    mockMget.mockResolvedValue([
-      { ok: true, detail: null, finishedAt: missedOne },
-    ])
-    const [late] = await readCronHeartbeats(NOW)
-    expect(late.stale).toBe(true)
-    expect(late.healthy).toBe(false)
+      stored(finished(onTimeMinutes))
+      expect(await readOne(name)).toMatchObject({ stale: false, healthy: true })
+
+      stored(finished(lateMinutes))
+      expect(await readOne(name)).toMatchObject({ stale: true, healthy: false })
+    },
+  )
+
+  it('shows a run that started but never finished', async () => {
+    configureUpstash()
+    stored(
+      {
+        [CRON_JOBS.EXECUTION_SWEEP]: {
+          ok: true,
+          detail: null,
+          finishedAt: '2026-08-24T12:00:05.000Z',
+        },
+      },
+      {
+        [CRON_JOBS.EXECUTION_SWEEP]: { startedAt: '2026-08-25T12:00:00.000Z' },
+      },
+    )
+
+    expect(await readOne(CRON_JOBS.EXECUTION_SWEEP)).toMatchObject({
+      lastStartedAt: '2026-08-25T12:00:00.000Z',
+      lastRun: { finishedAt: '2026-08-24T12:00:05.000Z' },
+    })
   })
 
   it('flags a fresh run that reported failure', async () => {
     configureUpstash()
-    mockMget.mockResolvedValue([
-      {
+    stored({
+      [CRON_JOBS.EXECUTION_SWEEP]: {
         ok: false,
         detail: 'Sweep failed: database unreachable',
         finishedAt: '2026-08-25T04:10:00.000Z',
       },
-    ])
+    })
 
-    const [sweep] = await readCronHeartbeats(NOW)
+    const sweep = await readOne(CRON_JOBS.EXECUTION_SWEEP)
 
     expect(sweep.stale).toBe(false)
     expect(sweep.healthy).toBe(false)
@@ -187,9 +265,9 @@ describe('readCronHeartbeats', () => {
   it('treats a corrupted stored value as never-reported', async () => {
     configureUpstash()
     for (const corrupted of [{ ok: 'yes' }, 'not json at all']) {
-      mockMget.mockResolvedValue([corrupted])
+      stored({ [CRON_JOBS.EXECUTION_SWEEP]: corrupted })
 
-      const [entry] = await readCronHeartbeats(NOW)
+      const entry = await readOne(CRON_JOBS.EXECUTION_SWEEP)
 
       expect(entry.lastRun).toBeNull()
       expect(entry.stale).toBe(true)

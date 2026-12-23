@@ -15,14 +15,11 @@ import sharp from 'sharp'
 import { EXECUTION_WORKER } from '@/constants/execution'
 import { GENERATION_ERROR_CODES } from '@/constants/generation-errors'
 import { AI_MODELS } from '@/constants/models'
-import { MODEL_3D_JOB_STAGE } from '@/constants/model-3d-generation'
 import { AI_ADAPTER_TYPES } from '@/constants/providers'
 import { db } from '@/lib/db'
 import {
   cancel3DGenerationForUserId,
-  check3DGenerationStatusForUserId,
-  continue3DGenerationForUserId,
-  retryMesh3DGenerationForUserId,
+  check3DGenerationStatus,
   submit3DGeneration,
 } from '@/services/generate-3d.service'
 import { createTestUser, resetDatabase, seedAssistantKey } from '@/test/int/db'
@@ -184,7 +181,7 @@ describe('submit3DGeneration', () => {
   })
 })
 
-describe('check3DGenerationStatusForUserId', () => {
+describe('check3DGenerationStatus', () => {
   function seedJob(
     data: Partial<{
       userId: string
@@ -219,12 +216,12 @@ describe('check3DGenerationStatusForUserId', () => {
     const job = await seedJob()
     const other = await createTestUser()
 
-    expect(await check3DGenerationStatusForUserId(me.id, job.id)).toEqual({
+    expect(await check3DGenerationStatus(me.clerkId, job.id)).toEqual({
       jobId: job.id,
       status: 'IN_PROGRESS',
     })
     await expect(
-      check3DGenerationStatusForUserId(other.id, job.id),
+      check3DGenerationStatus(other.clerkId, job.id),
     ).rejects.toMatchObject({ code: 'JOB_NOT_FOUND', status: 404 })
   })
 
@@ -238,19 +235,38 @@ describe('check3DGenerationStatusForUserId', () => {
       generationId: generation.id,
     })
 
-    expect(await check3DGenerationStatusForUserId(me.id, job.id)).toMatchObject(
-      {
-        status: 'COMPLETED',
-        generation: { id: generation.id, modelUrl: `${FAKE_CDN}/model.glb` },
-      },
-    )
+    expect(await check3DGenerationStatus(me.clerkId, job.id)).toMatchObject({
+      status: 'COMPLETED',
+      generation: { id: generation.id, modelUrl: `${FAKE_CDN}/model.glb` },
+    })
+  })
+
+  it('先出白模的那一步出好了：带着标记，台上才给得出「接着上贴图」', async () => {
+    const generation = await seedGeneration(me.id, {
+      outputType: 'MODEL_3D',
+      snapshot: { rodinMeshFirst: true },
+    })
+    const job = await seedJob({
+      status: 'COMPLETED',
+      generationId: generation.id,
+    })
+    expect(await check3DGenerationStatus(me.clerkId, job.id)).toMatchObject({
+      generation: { snapshot: { rodinMeshFirst: true } },
+    })
+  })
+
+  it('出好了但作品已经删掉：没有这个任务了，⛔ 一直说在跑', async () => {
+    const job = await seedJob({ status: 'COMPLETED' })
+    await expect(
+      check3DGenerationStatus(me.clerkId, job.id),
+    ).rejects.toMatchObject({ code: 'JOB_NOT_FOUND', status: 404 })
   })
 
   it('Worker 崩了没回执、超过期限：读的时候判失败（回执超时），任务行同步改', async () => {
     const job = await seedJob()
     await db.$executeRaw`UPDATE "GenerationJob" SET "updatedAt" = NOW() - INTERVAL '2 days' WHERE id = ${job.id}`
 
-    const result = await check3DGenerationStatusForUserId(me.id, job.id)
+    const result = await check3DGenerationStatus(me.clerkId, job.id)
 
     expect(result).toMatchObject({
       status: 'FAILED',
@@ -270,9 +286,9 @@ describe('check3DGenerationStatusForUserId', () => {
     })
 
     expect(
-      await check3DGenerationStatusForUserId(me.id, cancelled.id),
+      await check3DGenerationStatus(me.clerkId, cancelled.id),
     ).toMatchObject({ status: 'CANCELLED' })
-    const result = await check3DGenerationStatusForUserId(me.id, failed.id)
+    const result = await check3DGenerationStatus(me.clerkId, failed.id)
     expect(result).toMatchObject({
       status: 'FAILED',
       error: 'Rodin generation failed with status 400',
@@ -295,12 +311,12 @@ describe('check3DGenerationStatusForUserId', () => {
     })
 
     expect(
-      await check3DGenerationStatusForUserId(me.id, withSource.id),
+      await check3DGenerationStatus(me.clerkId, withSource.id),
     ).toMatchObject({
       hasReferenceImage: true,
       errorCode: 'invalid_reference_image_dimensions',
     })
-    const text = await check3DGenerationStatusForUserId(me.id, textOnly.id)
+    const text = await check3DGenerationStatus(me.clerkId, textOnly.id)
     expect(text).toMatchObject({ hasReferenceImage: false })
     expect((text as { errorCode?: string }).errorCode).not.toBe(
       'invalid_reference_image_dimensions',
@@ -317,49 +333,9 @@ describe('check3DGenerationStatusForUserId', () => {
       }),
     })
 
-    await expect(
-      check3DGenerationStatusForUserId(me.id, job.id),
-    ).rejects.toThrow('3D status check is not supported for this provider')
-  })
-})
-
-describe('分段出模（直连 fal 那条已下线）', () => {
-  it('continue / retry-mesh：没有任务 404，不在 MESH_READY 400，停在 MESH_READY 也走不通', async () => {
-    await expect(
-      continue3DGenerationForUserId(me.id, { jobId: 'missing' }),
-    ).rejects.toMatchObject({ status: 404 })
-
-    const running = await db.generationJob.create({
-      data: {
-        userId: me.id,
-        adapterType: AI_ADAPTER_TYPES.FAL,
-        provider: 'fal',
-        modelId: AI_MODELS.HUNYUAN3D_V31_PRO,
-        status: 'RUNNING',
-        externalRequestId: JSON.stringify({
-          stage: MODEL_3D_JOB_STAGE.MESH_RUNNING,
-        }),
-      },
-    })
-    await expect(
-      continue3DGenerationForUserId(me.id, { jobId: running.id }),
-    ).rejects.toMatchObject({ status: 400 })
-
-    await db.generationJob.update({
-      where: { id: running.id },
-      data: {
-        externalRequestId: JSON.stringify({
-          stage: MODEL_3D_JOB_STAGE.MESH_READY,
-          sourceImageUrl: SOURCE,
-        }),
-      },
-    })
-    await expect(
-      continue3DGenerationForUserId(me.id, { jobId: running.id }),
-    ).rejects.toThrow('3D generation is not supported for this provider')
-    await expect(
-      retryMesh3DGenerationForUserId(me.id, { jobId: running.id }),
-    ).rejects.toThrow('3D generation is not supported for this provider')
+    await expect(check3DGenerationStatus(me.clerkId, job.id)).rejects.toThrow(
+      '3D status check is not supported for this provider',
+    )
   })
 })
 

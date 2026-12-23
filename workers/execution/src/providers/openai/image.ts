@@ -6,7 +6,10 @@ import {
   openAIGifFrameSize,
   tieredOpenAISize,
 } from '../../../../../src/lib/image-output-size'
-import { readOpenAIImageStream } from '../../../../../src/lib/openai-image-stream'
+import {
+  OpenAIImageStreamError,
+  readOpenAIImageStream,
+} from '../../../../../src/lib/openai-image-stream'
 import {
   readSvgDimensions,
   sanitizeGeneratedSvg,
@@ -20,11 +23,14 @@ import { JSON_CONTENT_TYPE } from '../../lib/http'
 import {
   createImageEditBody,
   getImageReferenceInputs,
+  putArtifact,
   R2_OBJECT_CACHE_CONTROL,
   readAdvancedRecord,
 } from '../../lib/image-io'
 import {
+  createProviderPayloadError,
   createProviderResponseError,
+  ERROR_BODY_EXCERPT_LENGTH,
   WorkerProviderError,
 } from '../../lib/provider-error'
 
@@ -162,7 +168,9 @@ export async function generateOpenAIImage(
           })
         }
       },
-    )
+    ).catch((error: unknown) => {
+      throw asOpenAIStreamFailure(error)
+    })
     b64 = result.base64
   } else {
     const payload = (await response.json()) as {
@@ -181,12 +189,7 @@ export async function generateOpenAIImage(
   const bytes = base64ToBytes(b64)
   const mimeType = 'image/png'
   const r2Key = providerInput.outputStorageKey ?? `image/${context.runId}.png`
-  await env.GENERATION_BUCKET.put(r2Key, bytes, {
-    httpMetadata: {
-      contentType: mimeType,
-      cacheControl: R2_OBJECT_CACHE_CONTROL,
-    },
-  })
+  await putArtifact(env, r2Key, bytes, { contentType: mimeType })
 
   return {
     artifactUrl: `${env.R2_PUBLIC_URL}/${r2Key}`,
@@ -195,6 +198,25 @@ export async function generateOpenAIImage(
     height,
     mimeType,
   }
+}
+
+/** 预览流里报的错和 HTTP 报的错同一种正文，走同一套归类。 */
+function asOpenAIStreamFailure(error: unknown): unknown {
+  if (!(error instanceof OpenAIImageStreamError)) return error
+  return (
+    createProviderPayloadError(error.payload, {
+      provider: 'openai',
+      phase: 'generate_image',
+      fallbackMessage: error.message,
+      force: true,
+      providerMetadata: {
+        bodyExcerpt: JSON.stringify(error.payload).slice(
+          0,
+          ERROR_BODY_EXCERPT_LENGTH,
+        ),
+      },
+    }) ?? error
+  )
 }
 
 /**
@@ -236,12 +258,7 @@ async function storeOpenAIGif(
   const key =
     context.providerInput.outputStorageKey ?? `image/${context.runId}.gif`
   const r2Key = key.endsWith('.gif') ? key : key.replace(/\.[^./]+$/, '.gif')
-  await env.GENERATION_BUCKET.put(r2Key, bytes, {
-    httpMetadata: {
-      contentType: GIF_MIME_TYPE,
-      cacheControl: R2_OBJECT_CACHE_CONTROL,
-    },
-  })
+  await putArtifact(env, r2Key, bytes, { contentType: GIF_MIME_TYPE })
   return {
     artifactUrl: `${env.R2_PUBLIC_URL}/${r2Key}`,
     imageR2Key: r2Key,
@@ -268,12 +285,9 @@ async function storeOpenAISvg(
   const key =
     context.providerInput.outputStorageKey ?? `image/${context.runId}.svg`
   const r2Key = key.endsWith('.svg') ? key : key.replace(/\.[^./]+$/, '.svg')
-  await env.GENERATION_BUCKET.put(r2Key, new TextEncoder().encode(clean), {
-    httpMetadata: {
-      contentType: SVG_MIME_TYPE,
-      contentDisposition: 'attachment',
-      cacheControl: R2_OBJECT_CACHE_CONTROL,
-    },
+  await putArtifact(env, r2Key, new TextEncoder().encode(clean), {
+    contentType: SVG_MIME_TYPE,
+    contentDisposition: 'attachment',
   })
   return {
     artifactUrl: `${env.R2_PUBLIC_URL}/${r2Key}`,

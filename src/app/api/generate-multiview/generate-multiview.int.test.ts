@@ -17,6 +17,8 @@ import {
   mockUnauthenticated,
   parseJSON,
 } from '@/test/api-helpers'
+import { EXECUTION_SWEEPER } from '@/constants/execution'
+import { GENERATION_ERROR_CODES } from '@/constants/generation-errors'
 import { AI_MODELS } from '@/constants/models'
 import { AI_ADAPTER_TYPES } from '@/constants/providers'
 import {
@@ -134,6 +136,29 @@ describe('POST /api/generate-multiview', () => {
 })
 
 describe('generateMultiView', () => {
+  it('同一次点击重发：同一批号、同样三个任务，⛔ 再派三单', async () => {
+    await seedAssistantKey(me.id, AI_ADAPTER_TYPES.OPENAI)
+    const click = '3f0f5a52-5d1c-4a53-9b0b-0f2f6f9a1c11'
+
+    const first = await generateMultiView(
+      me.clerkId,
+      { imageUrl: FRONT },
+      click,
+    )
+    const again = await generateMultiView(
+      me.clerkId,
+      { imageUrl: FRONT },
+      click,
+    )
+
+    expect(again.batchId).toBe(first.batchId)
+    expect(again.jobs.map((job) => job.jobId)).toEqual(
+      first.jobs.map((job) => job.jobId),
+    )
+    expect(await db.generationJob.count()).toBe(3)
+    expect(worker.requests).toHaveLength(3)
+  })
+
   it('照用户选的型号 / key / 项目派单', async () => {
     const key = await seedAssistantKey(me.id, AI_ADAPTER_TYPES.GEMINI)
     const project = await db.project.create({
@@ -207,7 +232,7 @@ describe('checkMultiViewGenerationStatus', () => {
   async function seedAngleJob(
     angle: Angle,
     status: 'COMPLETED' | 'FAILED' | 'CANCELLED' | 'RUNNING',
-    options: { userId?: string; batchId?: string } = {},
+    options: { userId?: string; batchId?: string; startedAt?: Date } = {},
   ) {
     const userId = options.userId ?? me.id
     const generation =
@@ -226,7 +251,7 @@ describe('checkMultiViewGenerationStatus', () => {
         modelId: AI_MODELS.OPENAI_GPT_IMAGE_2,
         prompt: MULTI_VIEW_PROMPTS[angle],
         status,
-        startedAt: new Date(),
+        startedAt: options.startedAt ?? new Date(),
         generationId: generation?.id ?? null,
         errorMessage: status === 'FAILED' ? 'provider failed' : null,
         externalRequestId: JSON.stringify({
@@ -284,6 +309,31 @@ describe('checkMultiViewGenerationStatus', () => {
     })
 
     expect(result.status).toBe('IN_PROGRESS')
+  })
+
+  it('有一个角度早就没人管了：判失败并带上原因码，整批不再一直转', async () => {
+    const back = await seedAngleJob('back', 'COMPLETED')
+    const left = await seedAngleJob('left', 'RUNNING', {
+      startedAt: new Date(
+        Date.now() - EXECUTION_SWEEPER.STALE_JOB_THRESHOLD_MS - 60_000,
+      ),
+    })
+
+    const result = await checkMultiViewGenerationStatus(me.clerkId, {
+      batchId: BATCH,
+      jobIds: [back.id, left.id],
+    })
+
+    expect(result.status).toBe('COMPLETED')
+    expect(result.jobs.find((job) => job.view === 'left')).toMatchObject({
+      status: 'FAILED',
+      errorCode: GENERATION_ERROR_CODES.CALLBACK_TIMEOUT,
+      i18nKey: expect.any(String),
+    })
+    expect(
+      (await db.generationJob.findUniqueOrThrow({ where: { id: left.id } }))
+        .status,
+    ).toBe('FAILED')
   })
 
   it('全失败：FAILED、没有图', async () => {

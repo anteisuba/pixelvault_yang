@@ -61,6 +61,21 @@ function parseImageEvent(value: unknown): ImageEvent | null {
   }
 }
 
+/** 流里报的错：message 用服务商的原话，payload 留给调用方归类。 */
+export class OpenAIImageStreamError extends Error {
+  constructor(readonly payload: unknown) {
+    super(readErrorMessage(payload) ?? 'OpenAI image stream reported an error.')
+    this.name = 'OpenAIImageStreamError'
+  }
+}
+
+function readErrorMessage(payload: unknown): string | null {
+  if (typeof payload !== 'object' || payload === null) return null
+  const { error, message } = payload as { error?: unknown; message?: unknown }
+  if (typeof message === 'string' && message) return message
+  return typeof error === 'string' && error ? error : readErrorMessage(error)
+}
+
 export async function readOpenAIImageStream(
   body: ReadableStream<Uint8Array>,
   onPartial: (base64: string, index: number) => void | Promise<void>,
@@ -74,7 +89,7 @@ export async function readOpenAIImageStream(
         frame.event === 'error' ||
         (typeof value === 'object' && value !== null && 'error' in value)
       ) {
-        throw new Error('OpenAI image stream reported an error.')
+        throw new OpenAIImageStreamError(value)
       }
       continue
     }

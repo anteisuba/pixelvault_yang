@@ -174,19 +174,17 @@ export function atempoChain(speed: number): readonly string[] {
 /**
  * 字幕文本 → `drawtext` 的 `text=` 值。
  *
- * ⚠ **两层转义**：先是滤镜图解析器（它按 `,;[]` 断句、`=` 分选项、`\\` 转义下一个
- * 字符），再是 drawtext 自己（它认 `\n` 换行、把 `%{...}` 当表达式展开）。所以一个
- * 反斜杠要写成四个才能活到最后，而一个真的换行必须写成 `\\n`（图层看到 `\n`，
- * drawtext 看到换行）。⛔ 不用引号包起来：单引号在图层里没有「引号内的引号」的写法，
- * 一句带撇号的台词就能把整张图拆散。
+ * ⚠ **ffmpeg 拆两遍，每遍都吃掉一层反斜杠**：先拆滤镜图（按 `,;[]` 断句），再拆这个
+ * 滤镜的参数（按 `:` 断开）。所以按相反的顺序转两遍：先参数层、再滤镜图层。
+ * `drawtextOf` 配 `expansion=none`，`%` 与反斜杠到了 drawtext 手里就是普通字符；换行
+ * 直接给真的换行符。⛔ 不用引号包起来：引号里没法再写引号，一句带撇号的台词就能把
+ * 整张图拆散。
  */
 export function escapeDrawtext(text: string): string {
   return text
-    .replace(/\\/g, '\\\\\\\\')
     .replace(/\r\n?/g, '\n')
-    .replace(/\n/g, '\\\\n')
-    .replace(/%/g, '\\\\%')
-    .replace(/([':,;[\]=])/g, '\\$1')
+    .replace(/[\\':]/g, '\\$&') // 参数层
+    .replace(/[\\'[\],;]/g, '\\$&') // 滤镜图层
 }
 
 /**
@@ -205,6 +203,7 @@ function drawtextOf(segment: FgTextSegment): string {
   const parts = [
     `drawtext=fontfile=${FG_FONT_FILE}`,
     `text=${escapeDrawtext(segment.text)}`,
+    'expansion=none',
     `fontsize=${sec(segment.fontSizePx)}`,
     `fontcolor=${light ? 'white' : 'black'}`,
     `borderw=${FG_TEXT_BORDER_PX}`,

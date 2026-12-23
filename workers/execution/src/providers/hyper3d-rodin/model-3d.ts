@@ -4,6 +4,8 @@ import { R2_OBJECT_CACHE_CONTROL } from '../../lib/image-io'
 import {
   createProviderPayloadError,
   createProviderResponseError,
+  WORKER_GENERATION_ERROR_CODES,
+  WorkerProviderError,
 } from '../../lib/provider-error'
 
 export const HYPER3D_BASE_URL = 'https://api.hyper3d.com'
@@ -24,6 +26,16 @@ export interface RodinPollResult {
 
 // ─── Hyper3D Rodin API ────────────────────────────────────────────────────────
 
+/** 提交前先由我们把原图取下来；取不到时还没发给服务商，没有扣费。 */
+function createSourceImageError(status: number): WorkerProviderError {
+  return new WorkerProviderError({
+    message: `Failed to download the source image (${status}).`,
+    provider: 'hyper3d_rodin',
+    phase: 'reference_download',
+    errorCode: WORKER_GENERATION_ERROR_CODES.REFERENCE_IMAGE_UNREACHABLE,
+  })
+}
+
 export async function submitRodinJob(
   context: WorkerModel3DRunContext,
   apiKey: string,
@@ -34,10 +46,7 @@ export async function submitRodinJob(
   // Rodin requires binary image upload — fetch and attach as files
   async function appendImageAsFile(url: string, index: number): Promise<void> {
     const imgRes = await fetch(url)
-    if (!imgRes.ok)
-      throw new Error(
-        `Failed to fetch source image (${imgRes.status}): ${url.slice(0, 80)}`,
-      )
+    if (!imgRes.ok) throw createSourceImageError(imgRes.status)
     const buffer = await imgRes.arrayBuffer()
     const mime = imgRes.headers.get('content-type') ?? 'image/png'
     const ext = mime.includes('jpeg')
@@ -197,15 +206,15 @@ export async function submitRodinTextureOnlyJob(
   const form = new FormData()
 
   async function appendBinaryFile(
-    fieldName: string,
+    fieldName: 'image' | 'model',
     url: string,
     fallbackMime: string,
   ): Promise<void> {
     const res = await fetch(url)
     if (!res.ok) {
-      throw new Error(
-        `Failed to fetch ${fieldName} (${res.status}): ${url.slice(0, 80)}`,
-      )
+      throw fieldName === 'image'
+        ? createSourceImageError(res.status)
+        : new Error(`Failed to fetch ${fieldName} (${res.status}).`)
     }
     const buffer = await res.arrayBuffer()
     const mime = res.headers.get('content-type') ?? fallbackMime

@@ -63,28 +63,25 @@ describe('proxy internal execution routes', () => {
     vi.stubEnv('NODE_ENV', 'production')
   })
 
-  it('lets the execution sweeper reach its CRON_SECRET authentication', async () => {
-    await middleware(
-      {
-        nextUrl: {
-          pathname: '/api/internal/execution/sweep',
-          origin: 'https://antei.example.com',
-        },
-      } as never,
-      {} as never,
-    )
+  // 直接读 vercel.json：手抄的名单加 cron 时会漏。
+  const CRON_PATHS = (
+    JSON.parse(readFileSync(join(process.cwd(), 'vercel.json'), 'utf8')) as {
+      crons: Array<{ path: string }>
+    }
+  ).crons.map(({ path }) => path)
 
-    expect(authChecks()).toBe(0)
+  it('finds the crons to check', () => {
+    expect(CRON_PATHS).toContain('/api/internal/execution/sweep')
   })
 
   it.each([
-    '/api/internal/execution/sweep',
+    ...CRON_PATHS,
     // 出门接力（角色大项目第 ⑤ 步）：自己调自己，同样验 CRON_SECRET。
     '/api/internal/characters/outing',
   ])(
     'lets the %s cron reach its CRON_SECRET authentication',
     async (pathname) => {
-      // 每加一条 vercel.json 的 cron，这里必须同步放行。漏了不是"偶尔失败"
+      // 每加一条 vercel.json 的 cron，proxy.ts 必须同步放行。漏了不是"偶尔失败"
       // 是 100% 被 Clerk 拦在路由外——连路由里的 CRON_SECRET 校验都够不到，
       // 失败也不会进 logger，表现为这条 cron 静悄悄地永远没跑过。
       // ⚠ 症状是门口的 401（2026-10-29 前是 auth.protect() 回的空 404）。

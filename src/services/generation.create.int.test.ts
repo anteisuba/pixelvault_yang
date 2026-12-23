@@ -118,6 +118,29 @@ describe('createGeneration', () => {
     )
   })
 
+  it('造型已删：留空照挂；卡已不在：不挂，作品照样落库', async () => {
+    const card = await createTestCard(me.id)
+    const look = await db.characterLook.create({
+      data: { characterCardId: card.id, label: '旧造型' },
+    })
+    await db.characterLook.delete({ where: { id: look.id } })
+
+    const created = await createGeneration(
+      input({
+        characterCardIds: [card.id, 'missing-card'],
+        characterLookIds: { [card.id]: look.id },
+      }),
+    )
+
+    expect(
+      await db.generationCharacterCard.findMany({
+        where: { generationId: created.id },
+      }),
+    ).toEqual([
+      expect.objectContaining({ characterCardId: card.id, lookId: null }),
+    ])
+  })
+
   it('缩略图 / 预览图地址一起存', async () => {
     const created = await createGeneration(
       input({

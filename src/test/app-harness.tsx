@@ -16,6 +16,7 @@ import { NextRequest } from 'next/server'
 import { vi } from 'vitest'
 
 import type { AppLocale } from '@/i18n/routing'
+import { GENERATION_RUNS_PREFIX } from '@/lib/generation-run-memory'
 import { MESSAGES } from '@/messages'
 
 const ORIGIN = 'http://localhost:3000'
@@ -100,7 +101,17 @@ function compilePath(path: string) {
   return { pattern: new RegExp(`^${source}$`), keys }
 }
 
+/** 上一条用例没出完就结束的任务，⛔ 被下一条用例当成「刷新后接着看」。 */
+function forgetRunningJobs() {
+  const storage = globalThis.window?.localStorage
+  if (!storage) return
+  for (const key of Object.keys(storage)) {
+    if (key.startsWith(GENERATION_RUNS_PREFIX)) storage.removeItem(key)
+  }
+}
+
 export function fakeServer() {
+  forgetRunningJobs()
   const routes: RouteEntry[] = []
   const requests: Array<{ method: string; path: string }> = []
   let offline = false

@@ -6,6 +6,7 @@ import { renderHook, act } from '@testing-library/react'
 
 import {
   AUDIO_GENERATION,
+  GENERATION_POLL,
   IMAGE_GENERATION,
   PLATFORM_GENERATION_GUARD,
   VIDEO_GENERATION,
@@ -24,9 +25,8 @@ vi.mock('next/navigation', () => ({
 
 // The hook routes "view in gallery" toast actions through the locale-aware
 // router; next-intl's createNavigation can't resolve in jsdom, so stub it.
-vi.mock('@/i18n/navigation', () => ({
-  useRouter: () => ({ push: vi.fn() }),
-}))
+const router = vi.hoisted(() => ({ push: vi.fn() }))
+vi.mock('@/i18n/navigation', () => ({ useRouter: () => router }))
 
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
@@ -59,6 +59,8 @@ import {
   toOperatorResultRun,
   toOperatorRunResults,
 } from '@/lib/studio-operator-result-run'
+import { generationMemoryKey } from '@/lib/generation-run-memory'
+import { subscribeStudioResultDetail } from '@/lib/studio-result-detail'
 import { LoraStackProvider } from '@/features/lora/hooks'
 import {
   checkImageGenerationStatusAPI,
@@ -584,55 +586,60 @@ describe('useUnifiedGenerate', () => {
     expect(result.current.activeRun?.items[0].status).toBe('completed')
   })
 
-  it('recovers a completed image when polling times out (worker still succeeded)', async () => {
+  it('超过等待窗口：先放开台面说「还在后台」，之后真出来了仍放回台上', async () => {
     vi.useFakeTimers()
     mockStudioGenerate.mockResolvedValue(SUCCESS_IMAGE_SUBMIT_RESPONSE)
-    // Worker is slower than the poll window: every poll sees IN_PROGRESS, but
-    // the authoritative status check after exhaustion sees COMPLETED. A
-    // generated image must never be reported as a failure.
-    let calls = 0
-    mockCheckImageStatus.mockImplementation(async () => {
-      calls += 1
-      if (calls > IMAGE_GENERATION.MAX_POLL_ATTEMPTS) {
-        return {
-          success: true,
-          data: {
-            jobId: 'job-image-123',
-            status: 'COMPLETED',
-            generation: FAKE_GENERATION,
-          },
-        }
-      }
-      return {
-        success: true,
-        data: { jobId: 'job-image-123', status: 'IN_PROGRESS' },
-      }
+    mockCheckImageStatus.mockResolvedValue({
+      success: true,
+      data: { jobId: 'job-image-123', status: 'IN_PROGRESS' },
     })
 
     const { result } = renderHook(() => useUnifiedGenerate(), { wrapper })
-
-    let generationPromise: Promise<GenerationRecord | null> | undefined
     await act(async () => {
-      generationPromise = result.current.generate({
-        mode: 'image',
-        image: IMAGE_INPUT,
-      })
-      await Promise.resolve()
-    })
-
-    await act(async () => {
+      void result.current.generate({ mode: 'image', image: IMAGE_INPUT })
       await vi.advanceTimersByTimeAsync(
-        IMAGE_GENERATION.POLL_INTERVAL_MS *
-          (IMAGE_GENERATION.MAX_POLL_ATTEMPTS + 1),
+        IMAGE_GENERATION.POLL_INTERVAL_MS * IMAGE_GENERATION.MAX_POLL_ATTEMPTS,
       )
     })
+    expect(toast.info).toHaveBeenCalledTimes(1)
+    expect(result.current.isGenerating).toBe(false)
+    expect(result.current.activeRun?.items[0].status).toBe('generating')
 
-    await expect(generationPromise).resolves.toEqual(
-      expect.objectContaining({ id: FAKE_GENERATION.id }),
-    )
-    expect(result.current.error).toBeNull()
+    mockCheckImageStatus.mockResolvedValue({
+      success: true,
+      data: {
+        jobId: 'job-image-123',
+        status: 'COMPLETED',
+        generation: FAKE_GENERATION,
+      },
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(GENERATION_POLL.UNATTENDED_INTERVAL_MS)
+    })
     expect(result.current.activeRun?.items[0].status).toBe('completed')
-    expect(toast.error).not.toHaveBeenCalled()
+    expect(result.current.lastGeneration?.id).toBe(FAKE_GENERATION.id)
+    expect(result.current.error).toBeNull()
+  })
+
+  it('服务端一直不给结局：那一格最后落成失败，⛔ 不永远转', async () => {
+    vi.useFakeTimers()
+    mockStudioGenerate.mockResolvedValue(SUCCESS_IMAGE_SUBMIT_RESPONSE)
+    mockCheckImageStatus.mockResolvedValue({
+      success: true,
+      data: { jobId: 'job-image-123', status: 'IN_PROGRESS' },
+    })
+    const { result } = renderHook(() => useUnifiedGenerate(), { wrapper })
+    await act(async () => {
+      void result.current.generate({ mode: 'image', image: IMAGE_INPUT })
+      await vi.advanceTimersByTimeAsync(
+        IMAGE_GENERATION.POLL_INTERVAL_MS * IMAGE_GENERATION.MAX_POLL_ATTEMPTS +
+          GENERATION_POLL.UNATTENDED_WINDOW_MS,
+      )
+    })
+    expect(result.current.activeRun?.items[0].status).toBe('failed')
+    expect(result.current.error).toBe(
+      message('Errors.generation.callback_timeout', 'en'),
+    )
   })
 
   it('单张出图轮询把服务端的阶段写进那一格：排队中 → 排上号后消掉', async () => {
@@ -991,52 +998,6 @@ describe('useUnifiedGenerate', () => {
     expect(result.current.activeRun?.items[0].status).not.toBe('failed')
     expect(toast.error).not.toHaveBeenCalled()
     expect(toast.info).toHaveBeenCalled()
-  })
-
-  it('audio poll window exhausted but the authoritative check says COMPLETED: succeeds', async () => {
-    vi.useFakeTimers()
-    mockGenerateAudio.mockResolvedValue({
-      success: true,
-      data: { jobId: 'job-audio-late' },
-    })
-
-    const { result } = renderHook(() => useUnifiedGenerate(), { wrapper })
-    let generationPromise: Promise<unknown> | undefined
-    await act(async () => {
-      generationPromise = result.current.generate({
-        mode: 'audio',
-        audio: AUDIO_INPUT,
-      })
-      await Promise.resolve()
-    })
-    // 窗口内一直在跑；只有窗口之后的那次收尾复查才拿到完成
-    let calls = 0
-    mockCheckAudioStatus.mockImplementation(async () => {
-      calls += 1
-      return calls > AUDIO_GENERATION.MAX_POLL_ATTEMPTS
-        ? {
-            success: true,
-            data: {
-              jobId: 'job-audio-late',
-              status: 'COMPLETED' as const,
-              generation: { id: 'gen-audio-late' } as GenerationRecord,
-            },
-          }
-        : {
-            success: true,
-            data: { jobId: 'job-audio-late', status: 'IN_PROGRESS' as const },
-          }
-    })
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(
-        AUDIO_GENERATION.POLL_INTERVAL_MS *
-          (AUDIO_GENERATION.MAX_POLL_ATTEMPTS + 1),
-      )
-    })
-    await expect(generationPromise).resolves.toMatchObject({
-      id: 'gen-audio-late',
-    })
-    expect(result.current.error).toBeNull()
   })
 
   it('fails audio run when submit succeeds without generation or jobId', async () => {
@@ -1460,6 +1421,358 @@ describe('useUnifiedGenerate', () => {
       expect(result.current.activeRun?.items[0]?.status).not.toBe('failed')
       expect(result.current.error).toBeNull()
       expect(toast.error).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('停止之后', () => {
+    const STATUS_RUNNING = {
+      success: true as const,
+      data: { jobId: 'job-image-123', status: 'IN_PROGRESS' as const },
+    }
+
+    it('取消后再点生成，第二次真的发出请求', async () => {
+      vi.useFakeTimers()
+      mockStudioGenerate.mockResolvedValue(SUCCESS_IMAGE_SUBMIT_RESPONSE)
+      mockCheckImageStatus.mockResolvedValue(STATUS_RUNNING)
+      const { result } = renderHook(() => useUnifiedGenerate(), { wrapper })
+
+      let first!: Promise<GenerationRecord | null>
+      await act(async () => {
+        first = result.current.generate({ mode: 'image', image: IMAGE_INPUT })
+        await vi.advanceTimersByTimeAsync(IMAGE_GENERATION.POLL_INTERVAL_MS)
+      })
+      let second!: Promise<GenerationRecord | null>
+      await act(async () => {
+        // 同一下里停止并再点：不用等上一轮慢慢退场。
+        result.current.cancelAllRunItems()
+        second = result.current.generate({ mode: 'image', image: IMAGE_INPUT })
+        await Promise.resolve()
+      })
+      await expect(first).resolves.toBeNull()
+      expect(mockCancelGenerations).toHaveBeenCalledWith(['job-image-123'])
+      expect(mockStudioGenerate).toHaveBeenCalledTimes(2)
+      expect(result.current.isGenerating).toBe(true)
+
+      mockCheckImageStatus.mockResolvedValue({
+        success: true,
+        data: {
+          jobId: 'job-image-123',
+          status: 'COMPLETED',
+          generation: FAKE_GENERATION,
+        },
+      })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(IMAGE_GENERATION.POLL_INTERVAL_MS)
+      })
+      await expect(second).resolves.toMatchObject({ id: FAKE_GENERATION.id })
+      expect(result.current.isGenerating).toBe(false)
+    })
+
+    it('清空台面也不留一个永远等不到的结果', async () => {
+      vi.useFakeTimers()
+      mockStudioGenerate.mockResolvedValue(SUCCESS_IMAGE_SUBMIT_RESPONSE)
+      mockCheckImageStatus.mockResolvedValue(STATUS_RUNNING)
+      const { result } = renderHook(() => useUnifiedGenerate(), { wrapper })
+      let first!: Promise<GenerationRecord | null>
+      await act(async () => {
+        first = result.current.generate({ mode: 'image', image: IMAGE_INPUT })
+        await vi.advanceTimersByTimeAsync(IMAGE_GENERATION.POLL_INTERVAL_MS)
+      })
+      act(() => result.current.reset())
+      await expect(first).resolves.toBeNull()
+      expect(result.current.activeRun).toBeNull()
+      expect(mockCancelGenerations).not.toHaveBeenCalled()
+    })
+
+    it.each<{ name: string; input: UnifiedGenerateInput }>([
+      { name: 'image', input: { mode: 'image', image: IMAGE_INPUT } },
+      { name: 'video', input: { mode: 'video', video: VIDEO_INPUT } },
+      { name: 'audio', input: { mode: 'audio', audio: AUDIO_INPUT } },
+    ])(
+      '$name 任务号还没回来就停止：台面立刻放开，号一到就真去取消',
+      async ({ input }) => {
+        let answer!: (value: typeof SUCCESS_IMAGE_SUBMIT_RESPONSE) => void
+        const submit = vi.fn(
+          () =>
+            new Promise<typeof SUCCESS_IMAGE_SUBMIT_RESPONSE>((resolve) => {
+              answer = resolve
+            }),
+        )
+        mockStudioGenerate.mockImplementation(submit)
+        mockSubmitVideo.mockImplementation(submit)
+        mockGenerateAudio.mockImplementation(submit)
+        const { result } = renderHook(() => useUnifiedGenerate(), { wrapper })
+
+        let pending!: Promise<GenerationRecord | null>
+        await act(async () => {
+          pending = result.current.generate(input)
+          await Promise.resolve()
+        })
+        act(() => result.current.cancelAllRunItems())
+        await expect(pending).resolves.toBeNull()
+        expect(result.current.isGenerating).toBe(false)
+        expect(mockCancelGenerations).not.toHaveBeenCalled()
+
+        await act(async () => answer(SUCCESS_IMAGE_SUBMIT_RESPONSE))
+        expect(mockCancelGenerations).toHaveBeenCalledWith(['job-image-123'])
+        expect(
+          result.current.activeRun?.items.some(
+            (item) => item.status === 'failed' || item.status === 'generating',
+          ),
+        ).toBe(false)
+        expect(result.current.error).toBeNull()
+      },
+    )
+
+    it('取消请求没成功：那一条还在跑，放回去接着看', async () => {
+      vi.useFakeTimers()
+      mockStudioGenerate.mockResolvedValue(SUCCESS_IMAGE_SUBMIT_RESPONSE)
+      mockCheckImageStatus.mockResolvedValue(STATUS_RUNNING)
+      mockCancelGenerations.mockResolvedValue({
+        success: false,
+        error: 'cancel blew up',
+      })
+      const { result } = renderHook(() => useUnifiedGenerate(), { wrapper })
+      await act(async () => {
+        void result.current.generate({ mode: 'image', image: IMAGE_INPUT })
+        await vi.advanceTimersByTimeAsync(IMAGE_GENERATION.POLL_INTERVAL_MS)
+      })
+      await act(async () => {
+        result.current.cancelAllRunItems()
+        await Promise.resolve()
+      })
+      expect(result.current.activeRun?.items[0].status).toBe('generating')
+    })
+  })
+
+  it.each<{
+    name: string
+    input: UnifiedGenerateInput
+    submits: () => number
+  }>([
+    {
+      name: 'video',
+      input: { mode: 'video', video: VIDEO_INPUT },
+      submits: () => mockSubmitVideo.mock.calls.length,
+    },
+    {
+      name: 'audio',
+      input: { mode: 'audio', audio: AUDIO_INPUT },
+      submits: () => mockGenerateAudio.mock.calls.length,
+    },
+  ])('$name 连点两下只提交一次', async ({ input, submits }) => {
+    mockSubmitVideo.mockReturnValue(new Promise(() => undefined))
+    mockGenerateAudio.mockReturnValue(new Promise(() => undefined))
+    const { result } = renderHook(() => useUnifiedGenerate(), { wrapper })
+    await act(async () => {
+      void result.current.generate(input)
+      await expect(result.current.generate(input)).resolves.toBeNull()
+    })
+    expect(submits()).toBe(1)
+  })
+
+  it('视频提交失败只在那一格上说一遍，⛔ 不再弹一条', async () => {
+    mockSubmitVideo.mockResolvedValue(ERROR_RESPONSE)
+    const { result } = renderHook(() => useUnifiedGenerate(), { wrapper })
+    await act(async () => {
+      await result.current.generate({ mode: 'video', video: VIDEO_INPUT })
+    })
+    expect(result.current.activeRun?.items[0].error).toBe(OVERLOADED)
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  describe('完成提示里的「查看」', () => {
+    async function clickView() {
+      vi.useFakeTimers()
+      mockSubmitVideo.mockResolvedValue({
+        success: true,
+        data: { jobId: 'job-video-1', requestId: 'request-video-1' },
+      })
+      mockCheckVideoStatus.mockResolvedValue({
+        success: true,
+        data: {
+          jobId: 'job-video-1',
+          status: 'COMPLETED',
+          generation: FAKE_GENERATION,
+        },
+      })
+      const { result } = renderHook(() => useUnifiedGenerate(), { wrapper })
+      await act(async () => {
+        await result.current.generate({ mode: 'video', video: VIDEO_INPUT })
+        await vi.advanceTimersByTimeAsync(VIDEO_GENERATION.POLL_INTERVAL_MS)
+      })
+      const options = vi.mocked(toast.success).mock.calls[0]![1]
+      const action = options!.action as unknown as { onClick: () => void }
+      action.onClick()
+    }
+
+    it('这一件正在台上：就地打开，不离开工作台', async () => {
+      const unsubscribe = subscribeStudioResultDetail(
+        (id) => id === FAKE_GENERATION.id,
+      )
+      await clickView()
+      unsubscribe()
+      expect(router.push).not.toHaveBeenCalled()
+    })
+
+    it('不在台上：去素材库打开它', async () => {
+      await clickView()
+      expect(router.push).toHaveBeenCalledWith(
+        `/library/assets?generationId=${FAKE_GENERATION.id}`,
+      )
+    })
+  })
+
+  describe('刷新或离开后回来', () => {
+    const MEMORY_KEY = generationMemoryKey('workspace', 'user-a')!
+    const open = (key = MEMORY_KEY) =>
+      renderHook(() => useUnifiedGenerate(key), { wrapper })
+    const imageStatus = (status: 'IN_PROGRESS' | 'COMPLETED') =>
+      mockCheckImageStatus.mockResolvedValue({
+        success: true,
+        data:
+          status === 'COMPLETED'
+            ? { jobId: 'job-image-123', status, generation: FAKE_GENERATION }
+            : { jobId: 'job-image-123', status },
+      })
+
+    beforeEach(() => {
+      vi.useFakeTimers()
+      let seq = 0
+      vi.spyOn(crypto, 'randomUUID').mockImplementation(
+        () =>
+          `00000000-0000-0000-0000-${String(++seq).padStart(12, '0')}` as ReturnType<
+            typeof crypto.randomUUID
+          >,
+      )
+      mockStudioGenerate.mockResolvedValue(SUCCESS_IMAGE_SUBMIT_RESPONSE)
+      imageStatus('IN_PROGRESS')
+    })
+
+    it('图片：接着看同一个任务，用时从真的起点算，不重新提交', async () => {
+      const before = open()
+      await act(async () => {
+        void before.result.current.generate({
+          mode: 'image',
+          image: IMAGE_INPUT,
+        })
+        await vi.advanceTimersByTimeAsync(30_000)
+      })
+      before.unmount()
+
+      const { result } = open()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000)
+      })
+      expect(result.current.isGenerating).toBe(true)
+      expect(result.current.elapsedSeconds).toBeGreaterThanOrEqual(30)
+      expect(result.current.activeRun).toMatchObject({
+        mode: 'single',
+        outputType: 'IMAGE',
+        prompt: IMAGE_INPUT.freePrompt,
+      })
+
+      imageStatus('COMPLETED')
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(GENERATION_POLL.MEDIUM_INTERVAL_MS)
+      })
+      expect(result.current.lastGeneration?.id).toBe(FAKE_GENERATION.id)
+      expect(result.current.isGenerating).toBe(false)
+      expect(mockStudioGenerate).toHaveBeenCalledTimes(1)
+      expect(window.localStorage.getItem(MEMORY_KEY)).toBeNull()
+    })
+
+    it('图片：回来后失败了，重试发的是原来那一份', async () => {
+      const before = open()
+      await act(async () => {
+        void before.result.current.generate({
+          mode: 'image',
+          image: IMAGE_INPUT,
+        })
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      before.unmount()
+      mockCheckImageStatus.mockResolvedValue({
+        success: true,
+        data: {
+          jobId: 'job-image-123',
+          status: 'FAILED',
+          error: 'Provider unavailable',
+        },
+      })
+      const { result } = open()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(result.current.error).toBe(OVERLOADED)
+      await act(async () => {
+        void result.current.retry()
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(mockStudioGenerate).toHaveBeenCalledTimes(2)
+      expect(mockStudioGenerate.mock.calls[1][0]).toEqual(IMAGE_INPUT)
+    })
+
+    it('视频：队列里还在跑的几条都回来，台面不锁', async () => {
+      mockSubmitVideo
+        .mockResolvedValueOnce({
+          success: true,
+          data: { jobId: 'job-video-1', requestId: 'request-video-1' },
+        })
+        .mockResolvedValueOnce({
+          success: true,
+          data: { jobId: 'job-video-2', requestId: 'request-video-2' },
+        })
+      mockCheckVideoStatus.mockImplementation(async (jobId) => ({
+        success: true,
+        data: { jobId, status: 'IN_PROGRESS' },
+      }))
+      const before = open()
+      for (const prompt of ['first', 'second']) {
+        await act(async () => {
+          await before.result.current.generate({
+            mode: 'video',
+            video: { ...VIDEO_INPUT, prompt },
+          })
+        })
+      }
+      before.unmount()
+      mockCheckVideoStatus.mockClear()
+
+      const { result } = open()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(result.current.activeVideoJobCount).toBe(2)
+      expect(result.current.isGenerating).toBe(false)
+      expect(mockCheckVideoStatus.mock.calls.map(([jobId]) => jobId)).toEqual([
+        'job-video-1',
+        'job-video-2',
+      ])
+    })
+
+    it('取消过的、别的账号的都不回来', async () => {
+      const before = open()
+      await act(async () => {
+        void before.result.current.generate({
+          mode: 'image',
+          image: IMAGE_INPUT,
+        })
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      const other = open(generationMemoryKey('workspace', 'user-b')!)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(other.result.current.activeRun).toBeNull()
+
+      await act(async () => before.result.current.cancelAllRunItems())
+      before.unmount()
+      const { result } = open()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(result.current.activeRun).toBeNull()
     })
   })
 

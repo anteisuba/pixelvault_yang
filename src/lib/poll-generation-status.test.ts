@@ -1,6 +1,8 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { GENERATION_POLL } from '@/constants/config'
+import { subscribeGenerationStatus } from '@/lib/generation-status-signal'
 import {
   pollGenerationStatus,
   type GenerationStatusProbeResponse,
@@ -42,8 +44,15 @@ function inProgress(): GenerationStatusProbeResponse {
   return { success: true, data: { status: 'IN_PROGRESS' } }
 }
 
+/** 切到后台 / 切回来。 */
+function setPageHidden(hidden: boolean): void {
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(hidden)
+  document.dispatchEvent(new Event('visibilitychange'))
+}
+
 afterEach(() => {
   vi.useRealTimers()
+  vi.restoreAllMocks()
 })
 
 describe('pollGenerationStatus', () => {
@@ -177,4 +186,133 @@ it('stops polling immediately when the server confirms cancellation', async () =
     cancelled: true,
   })
   expect(probe).toHaveBeenCalledTimes(1)
+})
+
+describe('问得太勤、问不到、没人在看', () => {
+  const LONG = { ...CONFIG, maxAttempts: 330 }
+
+  it('429 只是晚点再问：不算失败，也不会把在跑的任务交出去', async () => {
+    vi.useFakeTimers()
+    const limited: GenerationStatusProbeResponse = {
+      success: false,
+      error: 'Too many requests. Please wait a moment.',
+      errorCode: 'RATE_LIMIT_EXCEEDED',
+    }
+    const probe = vi.fn().mockResolvedValue(limited)
+    const promise = pollGenerationStatus('job-1', probe, LONG)
+
+    const rounds = GENERATION_POLL.TRANSIENT_TOLERANCE + 2
+    await vi.advanceTimersByTimeAsync(
+      GENERATION_POLL.RATE_LIMITED_WAIT_MS * rounds,
+    )
+    expect(probe).toHaveBeenCalledTimes(rounds + 1)
+
+    probe.mockResolvedValue(completed())
+    await vi.advanceTimersByTimeAsync(GENERATION_POLL.RATE_LIMITED_WAIT_MS)
+    await expect(promise).resolves.toMatchObject({ status: 'completed' })
+  })
+
+  it('任务跑得越久问得越疏', async () => {
+    vi.useFakeTimers()
+    const start = Date.now()
+    const askedAt: number[] = []
+    const probe = vi.fn(async () => {
+      askedAt.push(Date.now() - start)
+      return inProgress()
+    })
+    void pollGenerationStatus('job-1', probe, LONG)
+    await vi.advanceTimersByTimeAsync(100_000)
+
+    const gapsBetween = (from: number, to: number) =>
+      new Set(
+        askedAt.flatMap((at, index) =>
+          index > 0 && askedAt[index - 1] >= from && at <= to
+            ? [at - askedAt[index - 1]]
+            : [],
+        ),
+      )
+    expect(gapsBetween(0, 20_000)).toEqual(new Set([2_000]))
+    expect(gapsBetween(20_000, 60_000)).toEqual(new Set([4_000]))
+    expect(gapsBetween(60_000, 100_000)).toEqual(new Set([8_000]))
+  })
+
+  it('接着问一个跑了很久的任务：第一下马上问，之后直接按慢的来', async () => {
+    vi.useFakeTimers()
+    const probe = vi.fn().mockResolvedValue(inProgress())
+    void pollGenerationStatus('job-1', probe, {
+      ...LONG,
+      startedAt: Date.now() - 5 * 60_000,
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(probe).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(GENERATION_POLL.SLOW_INTERVAL_MS - 1)
+    expect(probe).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(probe).toHaveBeenCalledTimes(2)
+  })
+
+  it('切到后台就不问了，切回来立刻问', async () => {
+    vi.useFakeTimers()
+    const probe = vi.fn().mockResolvedValue(inProgress())
+    const promise = pollGenerationStatus('job-1', probe, CONFIG)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(probe).toHaveBeenCalledTimes(1)
+
+    setPageHidden(true)
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    expect(probe).toHaveBeenCalledTimes(1)
+
+    probe.mockResolvedValue(completed())
+    setPageHidden(false)
+    await vi.advanceTimersByTimeAsync(0)
+    // 等待窗口早过了，仍要先问到准信再说。
+    await expect(promise).resolves.toMatchObject({ status: 'completed' })
+  })
+
+  it('开着「完成时通知」的人切走后照样问，只是更疏', async () => {
+    vi.useFakeTimers()
+    const unsubscribe = subscribeGenerationStatus(() => undefined)
+    const probe = vi.fn().mockResolvedValue(inProgress())
+    void pollGenerationStatus('job-1', probe, LONG)
+    await vi.advanceTimersByTimeAsync(0)
+
+    setPageHidden(true)
+    await vi.advanceTimersByTimeAsync(
+      GENERATION_POLL.UNATTENDED_INTERVAL_MS - 1,
+    )
+    expect(probe).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(probe).toHaveBeenCalledTimes(2)
+    unsubscribe()
+  })
+
+  it('服务端一直说没有这个任务：是失败，⛔ 不让卡片永远转', async () => {
+    vi.useFakeTimers()
+    const probe = vi.fn().mockResolvedValue({
+      success: false,
+      error: 'Image generation job not found',
+      errorCode: 'JOB_NOT_FOUND',
+    } satisfies GenerationStatusProbeResponse)
+    const promise = pollGenerationStatus('job-1', probe, LONG)
+    await vi.runAllTimersAsync()
+    await expect(promise).resolves.toMatchObject({
+      status: 'failed',
+      errorCode: 'JOB_NOT_FOUND',
+    })
+  })
+
+  it('中止后马上停，不再问', async () => {
+    vi.useFakeTimers()
+    const controller = new AbortController()
+    const probe = vi.fn().mockResolvedValue(inProgress())
+    const promise = pollGenerationStatus('job-1', probe, {
+      ...LONG,
+      signal: controller.signal,
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    controller.abort()
+    await expect(promise).resolves.toEqual({ status: 'pending' })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(probe).toHaveBeenCalledTimes(1)
+  })
 })

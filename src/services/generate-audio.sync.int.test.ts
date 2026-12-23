@@ -11,6 +11,10 @@ vi.mock('@/services/storage/r2', async (importOriginal) =>
 )
 
 import { EXPRESSIVENESS_TO_FISH_TEMPERATURE } from '@/constants/audio-options'
+import {
+  GENERATION_ERROR_CODES,
+  parseGenerationErrorCode,
+} from '@/constants/generation-errors'
 import { AI_MODELS } from '@/constants/models'
 import { AI_ADAPTER_TYPES } from '@/constants/providers'
 import { db } from '@/lib/db'
@@ -269,6 +273,11 @@ describe('generateAudioForUser（Fish 当场出声）', () => {
 })
 
 describe('ElevenLabs：音效 / 音乐（当场出声）', () => {
+  const MUSIC: GenerateAudioRequest = {
+    prompt: 'Instrumental jazz',
+    modelId: AI_MODELS.ELEVENLABS_MUSIC_V2,
+  }
+
   beforeEach(async () => {
     await seedAssistantKey(me.id, AI_ADAPTER_TYPES.ELEVENLABS)
   })
@@ -319,6 +328,50 @@ describe('ElevenLabs：音效 / 音乐（当场出声）', () => {
       expect(providers.worker.requests).toEqual([])
     },
   )
+
+  it('服务商明说没接（429）：等一下再投，照常出好', async () => {
+    providers.reply('eleven-music', () =>
+      providers.callsTo('eleven-music').length === 1
+        ? new Response('slow down', { status: 429 })
+        : new Response(new Uint8Array(FAKE_AUDIO_BYTES)),
+    )
+
+    await submitAudioGeneration(me.clerkId, MUSIC)
+
+    expect(providers.callsTo('eleven-music')).toHaveLength(2)
+    expect((await onlyGeneration()).model).toBe(AI_MODELS.ELEVENLABS_MUSIC_V2)
+  })
+
+  it('断线：⛔ 再投（那次可能已经计费），任务判失败', async () => {
+    providers.reply('eleven-music', () => {
+      throw new TypeError('fetch failed')
+    })
+
+    await expect(submitAudioGeneration(me.clerkId, MUSIC)).rejects.toThrow(
+      'fetch failed',
+    )
+    expect(providers.callsTo('eleven-music')).toHaveLength(1)
+    const [job] = await db.generationJob.findMany({ where: { userId: me.id } })
+    expect(job).toMatchObject({ status: 'FAILED' })
+  })
+
+  it('等到我们自己的时限：不再投，原因说成「先停止等待」而不是服务商超时', async () => {
+    providers.reply('eleven-music', () => {
+      throw new DOMException(
+        'The operation was aborted due to timeout',
+        'TimeoutError',
+      )
+    })
+
+    await expect(
+      submitAudioGeneration(me.clerkId, MUSIC),
+    ).rejects.toMatchObject({ code: 'PROVIDER_ERROR', status: 504 })
+    expect(providers.callsTo('eleven-music')).toHaveLength(1)
+    const [job] = await db.generationJob.findMany({ where: { userId: me.id } })
+    expect(parseGenerationErrorCode(job!.errorMessage!)).toBe(
+      GENERATION_ERROR_CODES.GENERATION_WAIT_LIMIT,
+    )
+  })
 
   it('音乐 4101 字：400，⛔ 建任务、⛔ 打服务商', async () => {
     await expect(

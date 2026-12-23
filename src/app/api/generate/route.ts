@@ -1,5 +1,7 @@
 import { GenerateRequestSchema } from '@/types'
+import { ClientRequestIdSchema } from '@/types/client-request-id'
 import { submitImageGeneration } from '@/services/image/submit-image.service'
+import { submitOnce } from '@/services/submit-idempotency.service'
 import { createApiRoute } from '@/lib/api-route-factory'
 import { RATE_LIMIT_CONFIGS } from '@/constants/config'
 
@@ -9,10 +11,11 @@ export const maxDuration = 300
 
 export const POST = createApiRoute({
   maxDuration,
-  schema: GenerateRequestSchema,
+  schema: GenerateRequestSchema.and(ClientRequestIdSchema),
   rateLimit: RATE_LIMIT_CONFIGS.generate,
   routeName: 'POST /api/generate',
-  handler: async (clerkId, data) => {
-    return submitImageGeneration(clerkId, data)
-  },
+  handler: async (clerkId, { clientRequestId, ...data }) =>
+    submitOnce(clerkId, clientRequestId, (jobId) =>
+      submitImageGeneration(clerkId, data, {}, { jobId }),
+    ),
 })

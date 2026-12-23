@@ -11,20 +11,15 @@ import {
   EXECUTION_WORKFLOW_IDS,
 } from '@/constants/execution'
 import {
-  MODEL_3D_JOB_STAGE,
-  MODEL_3D_JOB_STAGES,
   MODEL_3D_PREVIEW_MODE,
   MODEL_3D_WORKER_STALE_MS,
-  type Model3DJobStage,
 } from '@/constants/model-3d-generation'
 import type {
   Cancel3DRequest,
-  Continue3DRequest,
   Generate3DRequest,
   GenerationRecord,
   Model3DStatusResponseData,
   Model3DSubmitResponseData,
-  RetryMesh3DRequest,
   WorkerModel3DRunContext,
 } from '@/types'
 import { Model3DMultiViewImagesSchema } from '@/types'
@@ -39,6 +34,7 @@ import {
 import {
   createWorkerGenerationJob,
   dispatchWorkerRunDurably,
+  type DurableDispatchResult,
 } from '@/services/worker-dispatch-outbox.service'
 import { reconcileActiveGenerationJob } from '@/services/execution-sweeper.service'
 import { buildGenerationFailureResponseFields } from '@/services/generation-failure-response.service'
@@ -50,6 +46,7 @@ import {
 } from '@/services/image/generate-image.service'
 import { buildInternalUrl } from '@/services/execution-worker.service'
 import { db } from '@/lib/db'
+import type { Prisma } from '@/lib/generated/prisma/client'
 import { logger } from '@/lib/logger'
 
 const Model3DQueueHandleSchema = z.object({
@@ -85,7 +82,6 @@ const Model3DQueueMetaSchema = z
     mode: z
       .enum([MODEL_3D_PREVIEW_MODE.NONE, MODEL_3D_PREVIEW_MODE.MESH_FIRST])
       .optional(),
-    stage: z.enum(MODEL_3D_JOB_STAGES).optional(),
     mesh: Model3DCompletedQueueHandleSchema.optional(),
     final: Model3DQueueHandleSchema.optional(),
     finalResult: Model3DProviderResultSchema.optional(),
@@ -105,11 +101,6 @@ const Model3DQueueMetaSchema = z
         seed: z.number().int().optional(),
       })
       .optional(),
-    /**
-     * PR3-α: when true the mesh-first chain pauses at MESH_READY instead of
-     * auto-submitting Stage 2. Cleared on cancel; left intact across retries.
-     */
-    staged: z.boolean().optional(),
     /**
      * Set on jobs dispatched to a Cloudflare Worker workflow (Hyper3D Rodin /
      * Hunyuan3D). The Worker owns polling and R2 upload; status checks read DB
@@ -154,52 +145,22 @@ const finalizing3DJobs = new Set<string>()
  */
 const finalUploadProgress = new Map<string, { loaded: number; total: number }>()
 
-interface Model3DStatusJob {
-  id: string
-  userId: string
-  status: string
-  modelId: string
-  createdAt: Date
-  errorMessage?: string | null
-  errorCode?: string | null
-  generation?: {
-    id: string
-    createdAt: Date
-    outputType: string
-    status: string
-    url: string
-    storageKey: string
-    mimeType: string
-    width: number
-    height: number
-    modelUrl?: string | null
-    modelStorageKey?: string | null
-    referenceImageUrl?: string | null
-    prompt: string
-    negativePrompt?: string | null
-    model: string
-    provider: string
-    requestCount: number
-    isPublic: boolean
-    isPromptPublic: boolean
-    userId?: string | null
-  } | null
-}
-
 // ─── Submit 3D generation to fal.ai queue ────────────────────────
 
 export async function submit3DGeneration(
   clerkId: string,
   input: Generate3DRequest,
+  jobId?: string,
 ): Promise<Model3DSubmitResponseData> {
   const dbUser = await ensureUser(clerkId)
 
-  return submit3DGenerationForUserId(dbUser.id, input)
+  return submit3DGenerationForUserId(dbUser.id, input, jobId)
 }
 
 export async function submit3DGenerationForUserId(
   userId: string,
   input: Generate3DRequest,
+  jobId?: string,
 ): Promise<Model3DSubmitResponseData> {
   const executionRoute = await resolveGenerationRoute(userId, {
     modelId: input.modelId,
@@ -213,7 +174,13 @@ export async function submit3DGenerationForUserId(
     executionRoute.adapterType === AI_ADAPTER_TYPES.HYPER3D_RODIN ||
     executionRoute.adapterType === AI_ADAPTER_TYPES.FAL
   ) {
-    return submitWorker3DGeneration({ userId, input, executionRoute, provider })
+    return submitWorker3DGeneration({
+      jobId,
+      userId,
+      input,
+      executionRoute,
+      provider,
+    })
   }
 
   // Every catalog 3D model resolves to one of the two adapters above (see
@@ -258,21 +225,15 @@ export async function check3DGenerationStatus(
   clerkId: string,
   jobId: string,
 ): Promise<Model3DStatusResponseData> {
-  const dbUser = await ensureUser(clerkId)
-
-  return check3DGenerationStatusForUserId(dbUser.id, jobId)
+  return read3DGenerationStatus({ id: jobId, user: { clerkId } })
 }
 
-export async function check3DGenerationStatusForUserId(
-  userId: string,
-  jobId: string,
+async function read3DGenerationStatus(
+  where: Prisma.GenerationJobWhereInput,
 ): Promise<Model3DStatusResponseData> {
-  const job = await db.generationJob.findUnique({
-    where: { id: jobId },
-    include: { generation: true },
-  })
+  const job = await db.generationJob.findFirst({ where })
 
-  if (!job || job.userId !== userId) {
+  if (!job) {
     throw new GenerateImageServiceError(
       'JOB_NOT_FOUND',
       '3D generation job not found',
@@ -285,11 +246,22 @@ export async function check3DGenerationStatusForUserId(
     return { jobId: job.id, status: 'FAILED', ...reconciled }
   }
 
-  if (job.status === 'COMPLETED' && job.generation) {
+  if (job.status === 'COMPLETED') {
+    const generation = job.generationId
+      ? await db.generation.findUnique({ where: { id: job.generationId } })
+      : null
+    // 出完又被删掉了：没有东西可交，⛔ 说成「还在跑」让卡一直转。
+    if (!generation) {
+      throw new GenerateImageServiceError(
+        'JOB_NOT_FOUND',
+        '3D generation result no longer exists',
+        404,
+      )
+    }
     return {
       jobId: job.id,
       status: 'COMPLETED',
-      generation: mapGenerationToRecord(job.generation),
+      generation: mapGenerationToRecord(generation),
     }
   }
 
@@ -343,7 +315,7 @@ export async function check3DGenerationStatusForUserId(
       }
       logger.warn('3D worker job marked FAILED by stale sweeper', {
         jobId: job.id,
-        userId,
+        userId: job.userId,
         ageMs: Date.now() - job.updatedAt.getTime(),
       })
       return {
@@ -373,79 +345,6 @@ export async function check3DGenerationStatusForUserId(
   throw new GenerateImageServiceError(
     'UNSUPPORTED_MODEL',
     '3D status check is not supported for this provider',
-    400,
-  )
-}
-
-// ─── PR3-α: Staged-generation actions ───────────────────────────
-
-/**
- * Stage 2 trigger — user has reviewed the geometry preview and wants to
- * proceed to texture generation. Submits a Normal-mode fal call against the
- * same source image. Errors if the job isn't waiting at MESH_READY.
- */
-export async function continue3DGeneration(
-  clerkId: string,
-  input: Continue3DRequest,
-): Promise<Model3DStatusResponseData> {
-  const dbUser = await ensureUser(clerkId)
-  return continue3DGenerationForUserId(dbUser.id, input)
-}
-
-export async function continue3DGenerationForUserId(
-  userId: string,
-  input: Continue3DRequest,
-): Promise<Model3DStatusResponseData> {
-  // loadStagedJob 404s on a missing/foreign job and 400s on anything not
-  // parked at MESH_READY. No job can reach MESH_READY anymore — that stage
-  // was only ever written by the retired fal.ai inline mesh-first flow (see
-  // submit3DGenerationForUserId) — so this always throws for real data;
-  // kept so a missing/foreign job still reports 404 instead of a blanket 400.
-  await loadStagedJob({
-    userId,
-    jobId: input.jobId,
-    expectedStages: [MODEL_3D_JOB_STAGE.MESH_READY],
-  })
-
-  // Unreachable in practice (see above), kept as an explicit contract: no
-  // adapter has implemented a 3D submission method since fal.adapter.ts's
-  // inline submitModel3DToQueue was retired.
-  throw new GenerateImageServiceError(
-    'UNSUPPORTED_MODEL',
-    '3D generation is not supported for this provider',
-    400,
-  )
-}
-
-/**
- * Re-submit Stage 1 (Geometry) for the same job — used by the diagnosis
- * dock's "换种子重跑" / "调侧视图重跑" / "提高面数重跑" actions. Cheap
- * (~$0.225 / ~150s) compared to redoing the full Normal pipeline.
- */
-export async function retryMesh3DGeneration(
-  clerkId: string,
-  input: RetryMesh3DRequest,
-): Promise<Model3DStatusResponseData> {
-  const dbUser = await ensureUser(clerkId)
-  return retryMesh3DGenerationForUserId(dbUser.id, input)
-}
-
-export async function retryMesh3DGenerationForUserId(
-  userId: string,
-  input: RetryMesh3DRequest,
-): Promise<Model3DStatusResponseData> {
-  // See continue3DGenerationForUserId: no job can reach MESH_READY anymore,
-  // so this always throws for real data. Kept so a missing/foreign job still
-  // reports 404 instead of a blanket 400.
-  await loadStagedJob({
-    userId,
-    jobId: input.jobId,
-    expectedStages: [MODEL_3D_JOB_STAGE.MESH_READY],
-  })
-
-  throw new GenerateImageServiceError(
-    'UNSUPPORTED_MODEL',
-    '3D generation is not supported for this provider',
     400,
   )
 }
@@ -505,55 +404,19 @@ export async function cancel3DGenerationForUserId(
   finalUploadProgress.delete(job.id)
   finalizing3DJobs.delete(job.id)
 
-  return check3DGenerationStatusForUserId(userId, job.id)
-}
-
-/**
- * Shared loader for the continue / retry-mesh paths. Validates ownership +
- * that the job is parked in one of the expected staged-mode states. Throws a
- * typed service error so the API route can return a clean 400/404.
- */
-async function loadStagedJob(params: {
-  userId: string
-  jobId: string
-  expectedStages: ReadonlyArray<Model3DJobStage>
-}): Promise<{ job: Model3DStatusJob; queueMeta: Model3DQueueMeta }> {
-  const job = await db.generationJob.findUnique({
-    where: { id: params.jobId },
-  })
-  if (!job || job.userId !== params.userId) {
-    throw new GenerateImageServiceError(
-      'JOB_NOT_FOUND',
-      '3D generation job not found',
-      404,
-    )
-  }
-  if (job.status !== 'RUNNING' || !job.externalRequestId) {
-    throw new GenerateImageServiceError(
-      'INVALID_JOB',
-      'Job is not in a staged-pending state',
-      400,
-    )
-  }
-  const queueMeta = parseQueueMeta(job.externalRequestId)
-  if (!queueMeta.stage || !params.expectedStages.includes(queueMeta.stage)) {
-    throw new GenerateImageServiceError(
-      'INVALID_JOB',
-      `Job stage ${queueMeta.stage ?? 'unknown'} does not allow this action`,
-      400,
-    )
-  }
-  return { job, queueMeta }
+  return read3DGenerationStatus({ id: job.id, userId })
 }
 
 // ─── Worker dispatch (Hyper3D Rodin + FAL MODEL_3D) ──────────────
 
 async function submitWorker3DGeneration({
+  jobId,
   userId,
   input,
   executionRoute,
   provider,
 }: {
+  jobId?: string
   userId: string
   input: Generate3DRequest
   executionRoute: GenerationExecutionRoute
@@ -687,6 +550,7 @@ async function submitWorker3DGeneration({
   }
 
   const generationJob = await createWorkerGenerationJob({
+    id: jobId,
     userId,
     adapterType: executionRoute.adapterType,
     provider,
@@ -718,30 +582,33 @@ async function submitWorker3DGeneration({
     executionRoute.adapterType === AI_ADAPTER_TYPES.HYPER3D_RODIN &&
     input.rodinMeshFirst === true
 
+  const queueMeta: Model3DQueueMeta = {
+    workerDispatched: true,
+    sourceImageUrl: input.imageUrl,
+    sourceGenerationId: input.sourceGenerationId,
+    projectId: input.projectId,
+    prompt: input.prompt ?? '',
+    apiKeyId: executionRoute.resolvedApiKeyId,
+    multiViewImages: input.multiViewImages,
+    sourceQuality: sourceQualityReport ?? undefined,
+    ...(isRodinMeshFirstJob && { rodinMeshFirst: true }),
+    ...(input.parentGenerationId && {
+      parentGenerationId: input.parentGenerationId,
+    }),
+  }
+
+  let dispatch: DurableDispatchResult
   try {
     await db.generationJob.update({
       where: { id: generationJob.id },
       data: {
-        externalRequestId: serializeQueueMeta({
-          workerDispatched: true,
-          sourceImageUrl: input.imageUrl,
-          sourceGenerationId: input.sourceGenerationId,
-          projectId: input.projectId,
-          prompt: input.prompt ?? '',
-          apiKeyId: executionRoute.resolvedApiKeyId,
-          multiViewImages: input.multiViewImages,
-          sourceQuality: sourceQualityReport ?? undefined,
-          ...(isRodinMeshFirstJob && { rodinMeshFirst: true }),
-          ...(input.parentGenerationId && {
-            parentGenerationId: input.parentGenerationId,
-          }),
-        }),
+        externalRequestId: serializeQueueMeta(queueMeta),
         prompt: input.prompt ?? '',
       },
     })
 
     // 送没送到不知道时返回 delivered: false，任务照常交回，状态轮询从 outbox 补发。
-    await dispatchWorkerRunDurably(workerContext)
+    dispatch = await dispatchWorkerRunDurably(workerContext)
   } catch (error) {
     await failGenerationJob(generationJob.id, {
       errorMessage:
@@ -751,6 +618,26 @@ async function submitWorker3DGeneration({
     const message =
       error instanceof Error ? error.message : '3D generation dispatch failed'
     throw new GenerateImageServiceError('PROVIDER_ERROR', message, 502)
+  }
+
+  if (dispatch.delivered) {
+    // 记下回执，之后每次查进度就不用再翻派发 outbox。Worker 已经接了，这一笔没写成也 ⛔ 把任务判失败。
+    await db.generationJob
+      .update({
+        where: { id: generationJob.id },
+        data: {
+          externalRequestId: serializeQueueMeta({
+            ...queueMeta,
+            workflowInstanceId: dispatch.workflowInstanceId,
+          }),
+        },
+      })
+      .catch((error: unknown) => {
+        logger.warn('3D workflow accepted but receipt was not saved', {
+          jobId: generationJob.id,
+          error: error instanceof Error ? error.message : String(error),
+        })
+      })
   }
 
   logger.info('3D dispatched to Worker', {
@@ -959,6 +846,7 @@ function mapGenerationToRecord(gen: {
   isPublic: boolean
   isPromptPublic: boolean
   userId?: string | null
+  snapshot?: unknown
 }): GenerationRecord {
   return {
     id: gen.id,
@@ -981,5 +869,7 @@ function mapGenerationToRecord(gen: {
     isPublic: gen.isPublic,
     isPromptPublic: gen.isPromptPublic,
     userId: gen.userId,
+    // 「先出白模」的标记在里面：台上靠它认出这是第一步、给出「接着上贴图」。
+    snapshot: gen.snapshot,
   }
 }

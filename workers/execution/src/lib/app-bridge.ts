@@ -1,5 +1,12 @@
+import type { WorkflowStep } from 'cloudflare:workers'
+
 import type { ExecutionProgressStage } from '../../../../src/constants/generation-progress'
 import type { ExecutionEnv } from '../index'
+import {
+  buildWorkerFailureCallbackData,
+  WORKER_GENERATION_ERROR_CODES,
+  WorkerProviderError,
+} from './provider-error'
 
 /**
  * Worker ↔ 应用的那座桥（o-worker 第 2 步，2026-11-01；docs/design/worker.md）：
@@ -18,6 +25,8 @@ const EXECUTION_SIGNATURE_ALGORITHM = 'HMAC'
 const EXECUTION_SIGNATURE_HASH = 'SHA-256'
 const EXECUTION_MAX_CLOCK_SKEW_MS = 5 * 60 * 1000
 const JSON_CONTENT_TYPE = 'application/json'
+/** 应用不回话时最多等这么久；没有它，一步会一直挂到引擎的步骤超时。 */
+const APP_REQUEST_TIMEOUT_MS = 120_000
 
 /** 桥只需要这一把密钥；不 import Worker 的整个 env 类型，免得和 index.ts 互相引用。 */
 interface BridgeEnv {
@@ -206,6 +215,7 @@ export async function postSignedJson(
       ...signatureHeaders,
     },
     body,
+    signal: AbortSignal.timeout(APP_REQUEST_TIMEOUT_MS),
   })
 }
 
@@ -235,6 +245,19 @@ export async function resolveRunApiKey(
     },
   )
 
+  // 应用明确不给：这把 key 已经删了 / 停了，再问也一样，直接把原因报回去。
+  if (response.status === 403) {
+    throw new WorkerProviderError({
+      message: 'The API key for this run is no longer available.',
+      provider: context.providerId,
+      phase: 'resolve-key',
+      httpStatus: response.status,
+      // 平台自己的 key 没配好，⛔ 不说成用户的 key 无效。
+      errorCode: context.useSystemKey
+        ? WORKER_GENERATION_ERROR_CODES.MODEL_UNAVAILABLE
+        : WORKER_GENERATION_ERROR_CODES.INVALID_API_KEY,
+    })
+  }
   if (!response.ok) {
     throw new Error(`Resolve key failed with status ${response.status}`)
   }
@@ -297,6 +320,53 @@ export async function emitRunResultCallback(
   if (!callbackResponse.ok) {
     throw new Error(`Callback failed with status ${callbackResponse.status}`)
   }
+}
+
+/**
+ * 送不到就接着送：15 秒起、每次翻倍、共 10 次，合计约 4.3 小时。这时服务商已经收了钱，
+ * 应用或数据库短时连不上，慢慢等它恢复。
+ */
+const CALLBACK_STEP_CONFIG = {
+  retries: { limit: 10, delay: '15 seconds', backoff: 'exponential' },
+} as const
+
+/**
+ * 一次运行的收尾：`generate` 出了结果就送结果，抛错才报失败；交回 null = 已取消，什么都不报。
+ *
+ * ⚠ 送结果在 try 外面：送不到 ≠ 生成失败，⛔ 改发失败回调 —— 成品已经存好，应用恢复后
+ *   先收到「失败」就会把它作废。
+ */
+export async function reportRunOutcome(
+  env: BridgeEnv,
+  step: WorkflowStep,
+  event: {
+    payload: Pick<BridgeRunContext, 'callbackUrl' | 'runId'>
+    instanceId: string
+  },
+  generate: () => Promise<object | null>,
+): Promise<{ status: 'COMPLETED' | 'FAILED' | 'CANCELLED'; runId: string }> {
+  const context = event.payload
+  const { runId } = context
+
+  let result: object | null
+  try {
+    result = await generate()
+  } catch (error) {
+    const failureData = buildWorkerFailureCallbackData(error, {
+      message: 'Workflow execution failed.',
+      providerMetadata: { workflowInstanceId: event.instanceId },
+    })
+    await step.do('callback-failure', CALLBACK_STEP_CONFIG, () =>
+      emitRunResultCallback(env, context, failureData),
+    )
+    return { status: 'FAILED', runId }
+  }
+  if (!result) return { status: 'CANCELLED', runId }
+
+  await step.do('callback-result', CALLBACK_STEP_CONFIG, () =>
+    emitRunResultCallback(env, context, result),
+  )
+  return { status: 'COMPLETED', runId }
 }
 
 /**

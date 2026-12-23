@@ -89,17 +89,17 @@ export function StudioOperatorPhoneAddCard({
             aria-label={t('label')}
             data-open={open || undefined}
             className={cn(
-              'touch-target grid shrink-0 place-items-center rounded-full transition-colors duration-fast ease-standard active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none',
+              'touch-target grid shrink-0 place-items-center rounded-full transition-colors duration-fast ease-standard active:bg-muted focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none',
               inPill
                 ? cn(
                     'size-9',
                     open
                       ? 'bg-fill-strong text-foreground'
-                      : 'bg-transparent text-muted-foreground/85 hover:bg-muted/80 hover:text-foreground',
+                      : 'bg-transparent text-muted-foreground hover:tint-hover hover:text-foreground',
                   )
                 : cn(
                     'size-9 border border-border',
-                    open ? 'bg-accent text-foreground' : 'text-foreground',
+                    open ? 'bg-fill-strong text-foreground' : 'text-foreground',
                   ),
             )}
           >
@@ -142,7 +142,7 @@ export function StudioOperatorPhoneAddCard({
                 role="menuitem"
                 data-testid={`operator-phone-add-${id}`}
                 onClick={() => select(id)}
-                className="flex min-h-11 items-center gap-3 rounded-lg px-2.5 text-left text-2sm text-foreground transition-colors duration-fast ease-standard active:bg-muted hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="touch-target-y flex min-h-11 items-center gap-3 rounded-md px-2.5 text-left text-2sm text-foreground hover:tint-hover active:bg-muted focus-visible:outline-none focus-visible:shadow-focus"
               >
                 <RowIcon
                   className="size-4.5 shrink-0 text-muted-foreground"
@@ -201,7 +201,7 @@ function RecentAssets({
   return (
     <div
       data-testid="operator-phone-add-recent"
-      className="mb-1 grid grid-cols-4 gap-1.5 border-b border-border/60 p-1 pb-2.5"
+      className="mb-1 grid grid-cols-4 gap-1.5 border-b border-border p-1 pb-2.5"
     >
       {hasLoaded
         ? recent.map((generation) => (
@@ -212,7 +212,7 @@ function RecentAssets({
               aria-label={generation.prompt || t('recent')}
               data-testid={`operator-phone-add-recent-${generation.id}`}
               onClick={() => onPick(generation)}
-              className="aspect-square overflow-hidden rounded-lg bg-muted transition-transform duration-fast ease-standard active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+              className="touch-target aspect-square overflow-hidden rounded-md bg-muted transition-transform duration-fast ease-standard active:scale-98 focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none"
             >
               <Image
                 src={generation.thumbnailUrl ?? generation.url}
@@ -227,7 +227,7 @@ function RecentAssets({
             <span
               key={index}
               aria-hidden
-              className="aspect-square animate-pulse rounded-lg bg-muted motion-reduce:animate-none"
+              className="aspect-square rounded-md bg-muted"
             />
           ))}
       <button
@@ -235,7 +235,7 @@ function RecentAssets({
         role="menuitem"
         data-testid="operator-phone-add-recent-all"
         onClick={onShowAll}
-        className="col-start-4 grid aspect-square place-items-center rounded-lg border border-border text-2sm text-muted-foreground transition-colors duration-fast ease-standard active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="touch-target col-start-4 grid aspect-square place-items-center rounded-md bg-muted text-2sm text-muted-foreground transition-colors duration-fast ease-standard active:bg-fill-strong focus-visible:outline-none focus-visible:shadow-focus"
       >
         {t('all')}
       </button>

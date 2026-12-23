@@ -18,6 +18,7 @@ import { routeToStudioOption } from '@/components/business/studio-shared/pickers
 import { useLLMRoutePicker } from '@/hooks/use-llm-route-picker'
 import { useModelChannelGate } from '@/hooks/use-model-channel-gate'
 import { cn } from '@/lib/utils'
+import { studioOutlineChipClass } from '@/components/ui/chip'
 
 import { useKeySettingsAction } from '../../../workbench-v4/shell/ShellKeySettings'
 import { NodePromptBar, renderPromptMentions } from '../chrome'
@@ -84,10 +85,9 @@ export function TextAssistantBar({
       onClick={() => setAction((current) => (current === id ? null : id))}
       // 停靠栏与文档纸是同一套 32 高填充药丸（和「对象」药丸、模型 chip 一排齐高）。
       className={cn(
-        'nodrag nopan inline-flex h-8 shrink-0 items-center rounded-full bg-surface-fill px-2.5 text-2sm text-foreground hover:tint-hover',
-        'transition-colors duration-fast ease-standard motion-reduce:transition-none',
-        'focus-visible:outline-none focus-visible:shadow-focus',
-        action === id && 'bg-surface-fill-track',
+        studioOutlineChipClass,
+        'nodrag nopan touch-target-y px-2.5 text-foreground',
+        action === id && 'bg-fill-strong',
       )}
     >
       {t(`assist.${id}`)}

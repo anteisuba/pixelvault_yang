@@ -820,7 +820,7 @@ describe('生成中 / 版本 / 画中框', () => {
       document.querySelector(
         '[data-canvas-prompt-dock] [data-prompt-bar-send]',
       ),
-    ).toHaveAttribute('title', 'video.frame.regenerate')
+    ).toHaveAttribute('aria-label', 'video.frame.regenerate')
   })
 
   it('画中框的版本点和左右键都切同一份输出版本', () => {

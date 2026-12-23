@@ -7,6 +7,7 @@ import type {
   TagCarryFailureReason,
   TagCarryStatus,
 } from '@/hooks/use-tag-carry-translation'
+import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 
 /**
@@ -45,13 +46,15 @@ export function StudioTagCarryNote({
                 reason: getApiErrorMessage(tErrors, reason, reason.error),
               })
             : t('failed')}
-          <button
+          <Button
             type="button"
+            variant="link"
+            size="xs"
+            className="relative px-1"
             onClick={onRetry}
-            className="rounded-sm text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:shadow-focus"
           >
             {t('retry')}
-          </button>
+          </Button>
         </>
       )}
     </p>

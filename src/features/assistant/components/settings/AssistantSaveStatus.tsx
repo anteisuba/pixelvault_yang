@@ -7,6 +7,7 @@ import { Check } from '@/components/icons'
 import { DURATION } from '@/constants/motion'
 import type { AssistantPersonaSaveStatus } from '@/hooks/use-assistant-persona'
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 
 /**
@@ -73,13 +74,15 @@ export function AssistantSaveStatus({
               <>
                 {t('status.failed')}
                 <span aria-hidden>·</span>
-                <button
+                <Button
                   type="button"
+                  variant="link"
+                  size="xs"
                   onClick={onRetry}
-                  className="rounded-sm font-semibold underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none coarse:min-h-11"
+                  className="px-0 text-status-risk"
                 >
                   {t('status.retry')}
-                </button>
+                </Button>
               </>
             )}
           </motion.span>

@@ -40,22 +40,21 @@ export function LoraLibraryTypeSparseCard({
       : 'typeSparseBody'
 
   return (
-    <div className="mt-1 flex flex-col gap-1 rounded-xl border border-dashed border-border/60 px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="min-w-0">
-        <p className="text-xs font-medium text-foreground">
+    <div className="mt-1 flex flex-col items-start gap-3 rounded-16 border border-dashed border-input px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0 space-y-0.5">
+        <p className="text-2sm font-semibold text-foreground">
           {t('typeSparseTitle')}
         </p>
-        <p className="text-2xs leading-relaxed text-muted-foreground">
-          {t(bodyKey)}
-        </p>
+        <p className="text-2xs text-muted-foreground">{t(bodyKey)}</p>
       </div>
-      <button
+      <Button
         type="button"
+        variant="secondary"
+        size="sm"
         onClick={onSearchFallback}
-        className="shrink-0 text-left text-2xs font-medium text-primary underline underline-offset-2 hover:text-primary/80 sm:text-right"
       >
         {t('typeSparseAction', { term: searchFallbackTerm })}
-      </button>
+      </Button>
     </div>
   )
 }
@@ -87,23 +86,12 @@ export function LoraLibraryTypeEmptyState({
       title={t('typeEmptyTitle')}
       description={t('typeEmptyBody')}
       action={
-        <Button
-          type="button"
-          size="sm"
-          onClick={onSearchFallback}
-          className="rounded-full"
-        >
+        <Button type="button" onClick={onSearchFallback}>
           {t('typeEmptySearch')}
         </Button>
       }
       secondaryAction={
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={onClearType}
-          className="rounded-full"
-        >
+        <Button type="button" variant="secondary" onClick={onClearType}>
           {t('typeEmptyClear')}
         </Button>
       }

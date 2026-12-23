@@ -56,7 +56,7 @@ export function StudioStarterState({
         className,
       )}
     >
-      <h2 className="text-2xl font-semibold tracking-tight text-foreground lg:text-3xl">
+      <h2 className="text-xl font-semibold tracking-tight text-foreground">
         {title}
       </h2>
       <p className="max-w-md text-2sm leading-relaxed text-muted-foreground">
@@ -83,7 +83,7 @@ export function StudioStarterState({
               size="sm"
               data-starter-example={example.id}
               onClick={() => onPickExample?.(example.text)}
-              className="h-9 max-w-full rounded-full border border-border/80 bg-surface-companion px-4 text-2sm font-normal text-foreground shadow-ring transition-[background-color,border-color,transform,box-shadow] duration-fast ease-standard hover:-translate-y-0.5 hover:border-input hover:bg-card hover:shadow-soft active:translate-y-0 dark:bg-muted/80 dark:hover:bg-raise motion-reduce:transform-none"
+              className="h-9 max-w-full border border-border/80 bg-surface-companion px-4 shadow-ring dark:bg-muted"
             >
               <span className="truncate">{example.text}</span>
             </Button>

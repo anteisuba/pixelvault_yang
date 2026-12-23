@@ -3,7 +3,7 @@
 import { useCallback, useRef } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { SignedIn, SignedOut, useUser } from '@clerk/nextjs'
-import { ChevronDown, UserCircle } from '@/components/icons'
+import { ChevronDown, User } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 
 import { CANVAS_SHELL_SIDEBAR_ENTRY_ATTR } from '@/constants/canvas-shell'
@@ -42,6 +42,7 @@ import {
 import { useHasHydrated } from '@/hooks/use-has-hydrated'
 import { useNavIndicator } from '@/hooks/use-nav-indicator'
 import { useMyProfile } from '@/hooks/use-my-profile'
+import { useSignInGate } from '@/hooks/use-sign-in-gate'
 import { isStudioShellPath } from '@/lib/studio-shell-route'
 import { cn } from '@/lib/utils'
 
@@ -125,21 +126,21 @@ function AppSidebarHeader() {
           aria-hidden={isCollapsed || undefined}
           tabIndex={isCollapsed ? -1 : undefined}
           className={cn(
-            'flex min-w-0 shrink items-center overflow-hidden rounded-md px-2 py-1 whitespace-nowrap text-sidebar-accent-foreground transition-[color,background-color,opacity,filter] duration-base ease-standard hover:bg-sidebar-accent',
+            'flex min-w-0 shrink items-center overflow-hidden rounded-md px-2 py-1 whitespace-nowrap text-sidebar-accent-foreground transition-[color,background-color,opacity,filter] duration-base ease-standard hover:tint-hover',
             'group-data-[collapsible=icon]:pointer-events-none group-data-[collapsible=icon]:px-0 group-data-[collapsible=icon]:opacity-0 group-data-[collapsible=icon]:blur-xs',
           )}
         >
           {/* 静态字。改版前这里挂着 HyperText 的逐字乱码 hover 动画 ——
               一个每天要看几百次的导航元素上放炫技动画，与
               `interaction.md §5`「动效只服务状态 / 连续性 / 反馈」冲突。 */}
-          <span className="text-base font-bold leading-none tracking-brand">
+          <span className="text-md leading-none font-semibold tracking-brand">
             {t('brand')}
           </span>
         </Link>
         {/* 头像不在这里了（D11 ④）—— 它下沉到最底与「设置」合成账号入口。
             顶端只剩品牌与折叠钮。 */}
         {/* 平板（768–1023）侧栏不展开（`SidebarProvider` 钉死收起档），折叠钮跟着藏起来。 */}
-        <SidebarTrigger className="size-11 shrink-0 rounded-md text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground max-desk:hidden md:size-8" />
+        <SidebarTrigger className="size-11 shrink-0 rounded-md text-sidebar-foreground hover:tint-hover hover:text-sidebar-accent-foreground max-desk:hidden md:size-8" />
       </div>
     </SidebarHeader>
   )
@@ -324,7 +325,7 @@ function AppSidebarCanvasEntries({ visible }: { readonly visible: boolean }) {
                       // 收起 40：浅灰块 32 宽、内边 2px，图标在 28 宽的格里居中。
                       'h-8 group-data-[collapsible=icon]:px-1.5',
                       pressed &&
-                        'bg-sidebar-active-surface font-medium text-sidebar-accent-foreground shadow-sidebar-chip',
+                        'bg-sidebar-active-surface font-semibold text-sidebar-accent-foreground shadow-sidebar-chip',
                     )}
                   >
                     <Icon />
@@ -385,7 +386,7 @@ function AppSidebarFooter() {
                      ⛔ 别把它挂进菜单内容里：那一层只在打开后才挂载，
                      `OnboardingTooltip` 查不到目标就只能把气泡居中。 */
                   data-onboarding="apiKey"
-                  className="flex h-9 w-full items-center gap-2 overflow-hidden rounded-md px-1 text-left text-sm text-sidebar-foreground outline-hidden ring-sidebar-ring transition-colors duration-fast ease-standard hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent-strong data-[state=open]:bg-sidebar-accent-strong data-[state=open]:text-sidebar-accent-foreground motion-reduce:transition-none"
+                  className="flex h-9 w-full items-center gap-2 overflow-hidden rounded-md px-1 text-left text-2sm text-sidebar-foreground outline-hidden transition-colors duration-fast ease-standard hover:tint-hover hover:text-sidebar-accent-foreground focus-visible:shadow-focus active:bg-sidebar-accent-strong data-[state=open]:bg-sidebar-accent-strong data-[state=open]:text-sidebar-accent-foreground motion-reduce:transition-none"
                 >
                   {/* 头像在 40 档正中（4 沟 + 4 内距 + 24 + 4 + 4），展开时也站在
                       同一处 —— 收展全程不动。 */}
@@ -416,25 +417,29 @@ function AppSidebarFooter() {
           </SignedIn>
 
           <SignedOut>
-            <Button
-              asChild
-              size="sm"
-              variant="secondary"
-              className="w-full rounded-full border-sidebar-border text-sidebar-foreground hover:bg-sidebar-accent group-data-[collapsible=icon]:px-0"
-            >
-              <Link href={ROUTES.SIGN_IN}>
-                <span className="group-data-[collapsible=icon]:hidden">
-                  {t('signIn')}
-                </span>
-                <UserCircle className="hidden size-4 group-data-[collapsible=icon]:inline-block" />
-              </Link>
-            </Button>
+            <SidebarSignIn />
           </SignedOut>
         </>
       ) : (
         <SidebarFooterLoadingState />
       )}
     </SidebarFooter>
+  )
+}
+
+/** 没登录的那一颗：登完回到这一页。收着也把字写出来 —— 只画一颗小人认不出是「登录」。 */
+function SidebarSignIn() {
+  const t = useTranslations('Navbar')
+  const { ensureSignedIn } = useSignInGate()
+  return (
+    <Button
+      variant="ghost"
+      onClick={ensureSignedIn}
+      className="h-9 w-full rounded-md px-1 text-sidebar-accent-foreground group-data-[collapsible=icon]:h-11 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:gap-0.5 group-data-[collapsible=icon]:text-2xs"
+    >
+      <User />
+      {t('signIn')}
+    </Button>
   )
 }
 

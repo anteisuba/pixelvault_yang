@@ -117,7 +117,7 @@ export function QueueStripGallery() {
       <button
         type="button"
         onClick={() => setKey((value) => value + 1)}
-        className="rounded-full border border-border px-3 py-1 text-xs text-muted-foreground hover:text-foreground"
+        className="rounded-full border border-border px-3 py-1 text-2xs text-muted-foreground hover:text-foreground"
       >
         重来一遍
       </button>

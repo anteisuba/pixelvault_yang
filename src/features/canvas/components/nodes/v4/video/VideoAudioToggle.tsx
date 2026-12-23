@@ -18,7 +18,10 @@
 import { useTranslations } from 'next-intl'
 
 import { SpeakerHigh, SpeakerSlash } from '@/components/icons'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+
+import { IconTooltip } from '../../../IconTooltip'
 
 export interface VideoAudioToggleProps {
   readonly value: boolean
@@ -33,27 +36,24 @@ export function VideoAudioToggle({
 }: VideoAudioToggleProps) {
   const t = useTranslations('StudioNode.v4.video')
   const Icon = value ? SpeakerHigh : SpeakerSlash
+  const label = value ? t('frame.audioOn') : t('frame.audioOff')
 
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={value}
-      aria-label={value ? t('frame.audioOn') : t('frame.audioOff')}
-      title={value ? t('frame.audioOn') : t('frame.audioOff')}
-      data-video-audio-toggle
-      disabled={disabled}
-      onClick={() => onChange(!value)}
-      className={cn(
-        'nodrag nopan flex size-7 shrink-0 items-center justify-center rounded-full transition-colors duration-fast ease-standard',
-        ' focus-visible:outline-none focus-visible:shadow-focus',
-        'disabled:pointer-events-none disabled:opacity-50',
-        value
-          ? 'text-foreground hover:tint-hover'
-          : 'text-muted-foreground hover:tint-hover hover:text-foreground',
-      )}
-    >
-      <Icon aria-hidden className="size-4.5" />
-    </button>
+    <IconTooltip label={label}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        role="switch"
+        aria-checked={value}
+        aria-label={label}
+        data-video-audio-toggle
+        disabled={disabled}
+        onClick={() => onChange(!value)}
+        className={cn('nodrag nopan', value && 'text-foreground')}
+      >
+        <Icon aria-hidden className="size-4.5" />
+      </Button>
+    </IconTooltip>
   )
 }

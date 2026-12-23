@@ -32,6 +32,10 @@
   );
   padding: 1rem;
 }
+/* 起手屏：和别的台一样直接落在板上，⛔ 空着也铺一块预览台。 */
+.canvas[data-empty] {
+  background: none;
+}
 /* 桌面：舞台在上、输入框在下，和图像 / 标签 / 视频同一副（owner 2026-11-11 小样 5 选 B）。
    预览到输入框 28（ui-spec §5 疏密）。 */
 .workspace[data-layout='stack'] {
@@ -45,64 +49,6 @@
   z-index: 2;
   height: 1.125rem;
   pointer-events: none;
-}
-.emptyStage {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1rem;
-  padding: 4rem 1rem 6rem;
-  text-align: center;
-}
-.modelObject {
-  position: relative;
-  width: 165px;
-  height: 230px;
-  transform: rotate(-8deg);
-  filter: drop-shadow(
-    15px 25px 15px color-mix(in srgb, var(--foreground) 13%, transparent)
-  );
-  transition: transform 250ms ease;
-}
-.modelObject[data-view='front'] {
-  transform: rotate(0deg);
-}
-.modelObject[data-view='side'] {
-  transform: rotate(0deg) scaleX(0.65);
-}
-.modelHead,
-.modelBody {
-  position: absolute;
-  border: 1px solid color-mix(in srgb, var(--foreground) 16%, var(--muted));
-  background: linear-gradient(
-    120deg,
-    var(--background),
-    color-mix(in srgb, var(--foreground) 25%, var(--muted))
-  );
-}
-.modelHead {
-  width: 80px;
-  height: 80px;
-  left: 42px;
-  border-radius: 45% 45% 40% 40%;
-}
-.modelBody {
-  top: 68px;
-  left: 30px;
-  width: 108px;
-  height: 120px;
-  border-radius: 45% 45% 20% 20%;
-}
-.modelBase {
-  position: absolute;
-  bottom: 20px;
-  width: 170px;
-  height: 20px;
-  border-radius: 50%;
-  background: linear-gradient(
-    var(--muted),
-    color-mix(in srgb, var(--foreground) 35%, var(--muted))
-  );
 }
 .viewTools {
   position: absolute;
@@ -118,11 +64,6 @@
   background: var(--raise);
   box-shadow: var(--elevation-soft);
   white-space: nowrap;
-}
-@media (prefers-reduced-motion: reduce) {
-  .modelObject {
-    transition: none;
-  }
 }
 .fields {
   display: flex;
@@ -153,12 +94,8 @@
     border-radius: 1rem;
     box-shadow: var(--shadow-ring);
   }
-  .emptyStage {
-    padding: 1.5rem 0.5rem 4.5rem;
-  }
-  /* 装饰小人在手机上缩到 70%（连占位一起缩，正面 / 侧面那组键照旧转它）。 */
-  .modelObject {
-    zoom: 0.7;
+  .canvas[data-empty] {
+    background: var(--card);
   }
 }
 @media (min-width: 768px) {
@@ -167,59 +104,4 @@
     /* 舞台内距 32（ui-spec §5 疏密）。 */
     padding: 2rem;
   }
-}
-@media (pointer: coarse) {
-  .fields button {
-    min-height: 2.75rem;
-  }
-}
-.modelButton {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 1rem;
-  border: 1px solid var(--border);
-  border-radius: 0.875rem;
-  background: var(--muted);
-  cursor: pointer;
-}
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-.referenceButton {
-  display: flex;
-  width: 100%;
-  min-height: 5.5rem;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  border: 1px dashed var(--border);
-  border-radius: 0.625rem;
-  color: var(--muted-foreground);
-  font-size: 0.8125rem;
-  cursor: pointer;
-}
-.modelButton:hover,
-.referenceButton:hover {
-  background: var(--accent);
-}
-.modelButton:focus-visible,
-.referenceButton:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
-}
-.advanced {
-  border-top: 1px solid var(--border);
-  padding-top: 0.75rem;
-}
-.fields label {
-  color: var(--foreground);
-  /* ui-spec §4 `ui-strong`：13 / 600（同 `ui/label.tsx`）。 */
-  font-size: 0.8125rem;
-  font-weight: 600;
-  letter-spacing: normal;
 }

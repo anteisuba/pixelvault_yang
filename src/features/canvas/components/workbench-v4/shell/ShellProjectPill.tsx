@@ -28,17 +28,21 @@ import { CANVAS_SHELL_LAYOUT } from '@/constants/canvas-shell'
 import { cn } from '@/lib/utils'
 import type { NodeWorkflowProjectSummary } from '@/types/node-workflow'
 
+import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { Input } from '@/components/ui/input'
 import {
   ResponsivePopover,
   ResponsivePopoverContent,
   ResponsivePopoverTrigger,
 } from '@/components/ui/responsive-popover'
+
+import { IconTooltip } from '../../IconTooltip'
 
 /** 项目列表的数据与出口 —— 胶囊弹层与「当前项目」面板共用。 */
 export interface ShellProjectActions {
@@ -99,15 +103,16 @@ export function ShellProjectList({
       data-testid="shell-project-list"
       className={cn('flex flex-col', fill && 'h-full min-h-0')}
     >
-      <div className="flex h-9 shrink-0 items-center gap-2 px-2.5 text-node-muted">
-        <Search className="size-4 shrink-0" aria-hidden />
-        <input
+      <div className="flex min-h-9 shrink-0 items-center gap-2 px-2.5 text-node-muted">
+        <Search className="size-3.75 shrink-0" aria-hidden />
+        <Input
+          bare
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder={t('search')}
           aria-label={t('search')}
           data-testid="shell-project-search"
-          className="min-w-0 flex-1 bg-transparent text-base text-node-foreground lg:text-2sm outline-none placeholder:text-node-muted"
+          className="flex-1 text-node-foreground placeholder:text-node-muted"
         />
       </div>
       <div className="my-1.5 h-px shrink-0 bg-node-panel-inner" aria-hidden />
@@ -115,7 +120,7 @@ export function ShellProjectList({
         className={cn('overflow-y-auto', fill ? 'min-h-0 flex-1' : 'max-h-72')}
       >
         {matches.length === 0 ? (
-          <p className="px-2.5 py-3 text-2xs text-node-muted">{t('empty')}</p>
+          <p className="px-2.5 py-3 text-2sm text-node-muted">{t('empty')}</p>
         ) : (
           matches.map((project) => {
             const current = project.id === currentProjectId
@@ -124,7 +129,7 @@ export function ShellProjectList({
                 key={project.id}
                 style={{ height: CANVAS_SHELL_LAYOUT.projectRowHeightPx }}
                 className={cn(
-                  'flex items-center gap-2.5 rounded-lg px-2',
+                  'flex items-center gap-2.5 rounded-lg px-2 hover:tint-hover',
                   current && 'bg-node-panel-inner',
                 )}
               >
@@ -135,7 +140,7 @@ export function ShellProjectList({
                     onSwitchProject(project.id)
                     onDone?.()
                   }}
-                  className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                  className="touch-target-y flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left focus-visible:shadow-focus focus-visible:outline-none"
                 >
                   <span
                     aria-hidden
@@ -146,7 +151,12 @@ export function ShellProjectList({
                     className="shrink-0 rounded-md bg-node-panel-soft"
                   />
                   <span className="flex min-w-0 flex-col">
-                    <span className="truncate text-2sm text-node-foreground">
+                    <span
+                      className={cn(
+                        'truncate text-2sm text-node-foreground',
+                        current && 'font-semibold',
+                      )}
+                    >
                       {project.name}
                     </span>
                     <span className="truncate text-2xs text-node-muted">
@@ -163,17 +173,19 @@ export function ShellProjectList({
                       aria-hidden
                     />
                     <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <button
-                          type="button"
-                          aria-label={t('more')}
-                          title={t('more')}
-                          data-testid="shell-project-more"
-                          className="touch-target flex size-6 shrink-0 items-center justify-center rounded-md text-node-muted transition-colors hover:text-node-foreground"
-                        >
-                          <MoreHorizontal className="size-4" aria-hidden />
-                        </button>
-                      </DropdownMenuTrigger>
+                      <IconTooltip label={t('more')}>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={t('more')}
+                            data-testid="shell-project-more"
+                          >
+                            <MoreHorizontal aria-hidden />
+                          </Button>
+                        </DropdownMenuTrigger>
+                      </IconTooltip>
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem
                           onSelect={() => {
@@ -220,11 +232,11 @@ export function ShellProjectList({
           onDone?.()
           onCreateProject()
         }}
-        className="flex h-8 w-full shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-2sm text-node-foreground transition-colors hover:tint-hover coarse:h-11"
+        className="touch-target-y flex h-8 w-full shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-2sm text-node-foreground transition-colors hover:tint-hover focus-visible:shadow-focus focus-visible:outline-none coarse:h-11"
       >
         <Plus className="size-4 shrink-0 text-node-muted" aria-hidden />
         <span>{t('new')}</span>
-        <kbd className="ml-auto hidden rounded border border-node-panel-inner px-1.5 text-2xs text-node-muted lg:inline-block">
+        <kbd className="ml-auto hidden rounded-sm border border-node-panel-inner px-1.5 text-2xs text-node-muted lg:inline-block">
           ⌘N
         </kbd>
       </button>
@@ -251,13 +263,14 @@ export function ShellProjectPill({
         <button
           type="button"
           data-testid="shell-project-pill"
-          aria-label={t('open')}
+          // 名字里要有看得见的那几个字（项目名），⛔ 只念「项目」。
+          aria-label={`${t('open')} ${projectName}`}
           style={{ height: CANVAS_SHELL_LAYOUT.pillHeightPx }}
-          className="touch-target-y canvas-glass pointer-events-auto inline-flex items-center gap-2 rounded-full pl-2.5 pr-3 text-node-foreground"
+          className="touch-target-y canvas-glass pointer-events-auto inline-flex items-center gap-2 rounded-full pl-2.5 pr-3 text-node-foreground hover:tint-hover focus-visible:shadow-focus focus-visible:outline-none"
         >
           <span
             data-testid="shell-project-save-dot"
-            aria-label={isSaving ? t('saving') : t('saved')}
+            aria-hidden
             title={isSaving ? t('saving') : t('saved')}
             className={cn(
               'size-1.5 rounded-full',
@@ -279,7 +292,7 @@ export function ShellProjectPill({
         sideOffset={CANVAS_SHELL_LAYOUT.panelGapPx}
         data-testid="shell-project-popover"
         style={{ width: CANVAS_SHELL_LAYOUT.projectPopoverWidthPx }}
-        className="rounded-xl border p-1.5 shadow-node-menu"
+        className="p-1.5"
         mobileClassName="px-3 pb-4"
       >
         {/* 弹层收起即卸载，搜索词跟着清空（与原先「关掉就清搜索」同一个手感）。 */}

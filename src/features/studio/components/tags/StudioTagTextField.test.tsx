@@ -292,7 +292,7 @@ describe('StudioTagTextField', () => {
     expect(await screen.findByRole('option', { name: '1girl' })).toBeVisible()
   })
 
-  it('补全列表避开软键盘，并在可视区域恢复后重新定位', async () => {
+  it('补全贴着正在写的那个标签出，避开软键盘，可视区域恢复后重新定位', async () => {
     const viewport = Object.assign(new EventTarget(), {
       height: 340,
       offsetTop: 0,
@@ -300,22 +300,29 @@ describe('StudioTagTextField', () => {
     vi.stubGlobal('visualViewport', viewport)
     const { input } = setup()
     const box = input.parentElement!.parentElement!
-    vi.spyOn(box, 'getBoundingClientRect').mockReturnValue(
-      new DOMRect(20, 200, 335, 96),
-    )
+    // 框占满一大块，正在写的标签在它的第一行。
+    const rects = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        return this === box
+          ? new DOMRect(20, 200, 335, 400)
+          : new DOMRect(20, 204, 40, 24)
+      })
     fireEvent.focus(input)
     type(input, '1gi')
     const list = await screen.findByRole('listbox')
     expect(list).toHaveStyle({
-      bottom: `${window.innerHeight - 196}px`,
-      maxHeight: '196px',
+      bottom: `${window.innerHeight - 200}px`,
+      maxHeight: '200px',
+      width: '335px',
     })
     viewport.height = 600
     act(() => {
       viewport.dispatchEvent(new Event('resize'))
     })
-    expect(list).toHaveStyle({ top: '300px', maxHeight: '240px' })
+    expect(list).toHaveStyle({ top: '232px', maxHeight: '240px' })
     expect(list.style.bottom).toBe('')
+    rects.mockRestore()
   })
 })
 

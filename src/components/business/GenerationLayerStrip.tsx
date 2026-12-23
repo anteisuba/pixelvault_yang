@@ -62,7 +62,7 @@ export function GenerationLayerStrip({
         {layers.map((layer) => (
           <li
             key={layer.id}
-            className="flex items-center gap-3 rounded-xl border border-border/70 bg-muted/20 p-2"
+            className="flex items-center gap-3 rounded-xl border border-border/70 bg-muted p-2"
           >
             {/* 透明通道靠棋盘格底才看得出来，纯色底上一张抠好的图层和没抠的没区别。 */}
             <span className="studio-alpha-checkerboard flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/60">
@@ -74,11 +74,11 @@ export function GenerationLayerStrip({
               />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm text-foreground">
+              <span className="block truncate text-2sm text-foreground">
                 {layer.name ?? t('layerFallbackName', { z: layer.zIndex })}
               </span>
               {layer.description ? (
-                <span className="block truncate text-xs text-muted-foreground">
+                <span className="block truncate text-2xs text-muted-foreground">
                   {layer.description}
                 </span>
               ) : null}

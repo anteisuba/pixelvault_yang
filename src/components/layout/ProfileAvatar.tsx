@@ -16,11 +16,12 @@ interface ProfileAvatarProps {
   iconClassName?: string
 }
 
-/** 首字字号随头像档走：24 一档 · 32 一档 · 48 往上一档。 */
+/** 首字字号随头像档走：24 以内 · 32 · 48 · 再大。 */
 function initialTextClass(size: number): string {
   if (size <= 24) return 'text-2xs'
-  if (size <= 32) return 'text-xs'
-  return 'text-lg'
+  if (size <= 32) return 'text-2sm'
+  if (size <= 48) return 'text-md'
+  return 'text-xl'
 }
 
 /**
@@ -62,7 +63,10 @@ export function ProfileAvatar({
       ) : initial ? (
         <span
           aria-hidden
-          className={cn('font-medium text-foreground', initialTextClass(size))}
+          className={cn(
+            'font-semibold text-foreground',
+            initialTextClass(size),
+          )}
         >
           {initial}
         </span>

@@ -8,6 +8,7 @@ import type { RecipeCharacterLink } from '@/types'
 import { lookLabel } from '@/lib/character-looks'
 import { cn } from '@/lib/utils'
 import { Check, Plus } from '@/components/icons'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { FormDialog, FormDialogActions } from '@/components/ui/form-dialog'
 import {
@@ -207,31 +208,29 @@ function SaveTemplateBody({
                 {card.looks.map((item) => {
                   const on = item.id === look?.id
                   return (
-                    <button
+                    <Button
                       key={item.id}
                       type="button"
+                      variant={on ? 'default' : 'secondary'}
+                      size="sm"
                       aria-pressed={on}
                       onClick={() => setLookId(item.id)}
-                      className={cn(
-                        'h-7 rounded-full border border-border px-2.5 text-2xs transition-colors duration-fast ease-standard hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                        on &&
-                          'border-foreground bg-foreground text-background hover:bg-foreground',
-                      )}
                     >
                       {lookLabel(item, card.looks, tLooks)}
-                    </button>
+                    </Button>
                   )
                 })}
                 {newLook === null ? (
                   card.looks.length < CHARACTER_CARD.MAX_LOOKS_PER_CARD ? (
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="sm"
                       onClick={() => setNewLook('')}
-                      className="inline-flex h-7 items-center gap-1 rounded-full border border-dashed border-border px-2.5 text-2xs text-muted-foreground hover:bg-muted hover:text-foreground"
                     >
-                      <Plus className="size-3" aria-hidden />
+                      <Plus aria-hidden />
                       {tLooks('add')}
-                    </button>
+                    </Button>
                   ) : null
                 ) : (
                   <span className="flex items-center gap-1">
@@ -251,17 +250,17 @@ function SaveTemplateBody({
                           setNewLook(null)
                         }
                       }}
-                      className="h-7 w-28 px-2.5"
+                      className="h-8 w-28 px-2.5"
                     />
-                    <button
+                    <Button
                       type="button"
+                      size="icon-sm"
                       aria-label={tLooks('save')}
                       disabled={!newLook.trim()}
                       onClick={() => void addLook()}
-                      className="grid size-7 place-items-center rounded-full bg-foreground text-background disabled:opacity-50"
                     >
-                      <Check className="size-3.5" aria-hidden />
-                    </button>
+                      <Check aria-hidden />
+                    </Button>
                   </span>
                 )}
               </div>

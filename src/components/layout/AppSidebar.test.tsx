@@ -12,12 +12,22 @@ import { message as M, renderWithApp } from '@/test/app-harness'
 
 import { AppSidebar } from './AppSidebar'
 
+const auth = vi.hoisted(() => ({ isSignedIn: true }))
+afterEach(() => {
+  auth.isSignedIn = true
+})
 vi.mock('@clerk/nextjs', () => ({
   useUser: () => ({ isLoaded: true }),
-  useAuth: () => ({ isLoaded: true, isSignedIn: true, userId: 'user-a' }),
+  useAuth: () => ({
+    isLoaded: true,
+    isSignedIn: auth.isSignedIn,
+    userId: auth.isSignedIn ? 'user-a' : null,
+  }),
   useClerk: () => ({ signOut: vi.fn() }),
-  SignedIn: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  SignedOut: () => null,
+  SignedIn: ({ children }: { children: React.ReactNode }) =>
+    auth.isSignedIn ? <>{children}</> : null,
+  SignedOut: ({ children }: { children: React.ReactNode }) =>
+    auth.isSignedIn ? null : <>{children}</>,
 }))
 
 // 只假网络：真 `useMyProfile` 去拉「我的资料」；`current = null` = 还没回来。
@@ -42,9 +52,11 @@ beforeEach(() => {
 })
 
 const mockPathname = vi.hoisted(() => ({ current: '/studio/image' }))
+const push = vi.hoisted(() => vi.fn())
 
 vi.mock('@/i18n/navigation', () => ({
   usePathname: () => mockPathname.current,
+  useRouter: () => ({ push }),
   Link: ({
     href,
     children,
@@ -97,6 +109,17 @@ describe('AppSidebar 入口收口（D11 ④）', () => {
         '[data-slot="sidebar-footer"] a[href^="/settings"]',
       ),
     ).toBeNull()
+  })
+
+  it('没登录时最底一行只有「登录」，带着这一页的地址去登录', () => {
+    auth.isSignedIn = false
+    renderSidebar()
+
+    expect(screen.queryByLabelText(M('Navbar.account'))).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: M('Navbar.signIn') }))
+    expect(push).toHaveBeenCalledWith(
+      `/sign-in?${new URLSearchParams({ redirect_url: window.location.href })}`,
+    )
   })
 
   it('引导锚点跟着搬到账号触发器上，⛔ 不留死锚点', () => {
@@ -216,7 +239,7 @@ describe('AppSidebar 入口收口（D11 ④）', () => {
 
     const row = screen.getByLabelText(M('Navbar.account'))
     // 反极性三档：hover 往暗 → pressed / 菜单打开更暗（app-shell.md §5.1）。
-    expect(row.className).toContain('hover:bg-sidebar-accent')
+    expect(row.className).toContain('hover:tint-hover')
     expect(row.className).toContain('active:bg-sidebar-accent-strong')
     expect(row.className).toContain(
       'data-[state=open]:bg-sidebar-accent-strong',

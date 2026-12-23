@@ -17,7 +17,8 @@ const RUNNER_TIMEOUT_MS = 600_000
  *
  * - `generate` 通用生成：Image 工作台、画布、助手目录只列这一类
  * - `edit` 必须带图的编辑端点：只归编辑入口，不进生成选择器
- * - `lora-base` 为挂 LoRA 而存在的底模：只在 LoRA 工作台出现
+ * - `lora-base` 为挂 LoRA 而存在的底模：只在 LoRA 工作台出现。（LoRA 台按自己的
+ *   底模目录列，能挂 LoRA 的 `generate` 条目两边都有，如 Z-Image）
  */
 export const IMAGE_KIND = {
   GENERATE: 'generate',
@@ -628,6 +629,23 @@ export const IMAGE_MODEL_OPTIONS: ModelOption[] = [
     imageKind: IMAGE_KIND.LORA_BASE,
     supportsLora: true,
   },
+  // Z-Image Turbo——自己一套编码器 / VAE 的 DiT（Worker 按 architecture:'zimage' 分派），
+  // 9 步 · CFG 1。Apache-2.0，Z-Image 系 LoRA（ZImageBase / ZImageTurbo）都挂它。
+  // 图片台也列它，且排在免费模型的第一个：没配 key 的人默认用它。
+  {
+    id: AI_MODELS.Z_IMAGE_TURBO_RUNNER,
+    cost: 3,
+    adapterType: AI_ADAPTER_TYPES.RUNNER,
+    providerConfig: getDefaultProviderConfig(AI_ADAPTER_TYPES.RUNNER),
+    externalModelId: getRunnerCheckpointById('zImageTurbo_bf16')!.id,
+    outputType: 'IMAGE',
+    available: FEATURE_FLAGS.comfyRunner,
+    officialUrl: 'https://huggingface.co/Tongyi-MAI/Z-Image-Turbo',
+    qualityTier: 'standard',
+    styleTag: 'general',
+    supportsLora: true,
+    timeoutMs: RUNNER_TIMEOUT_MS,
+  },
   {
     id: AI_MODELS.QWEN_IMAGE_21_RUNNER,
     cost: 3,
@@ -750,23 +768,6 @@ export const IMAGE_MODEL_OPTIONS: ModelOption[] = [
     officialUrl: 'https://civitai.com/models/2458426?modelVersionId=3263843',
     qualityTier: 'standard',
     styleTag: 'anime',
-    imageKind: IMAGE_KIND.LORA_BASE,
-    supportsLora: true,
-    timeoutMs: RUNNER_TIMEOUT_MS,
-  },
-  // Z-Image Turbo——自己一套编码器 / VAE 的 DiT（Worker 按 architecture:'zimage' 分派），
-  // 9 步 · CFG 1。Apache-2.0，Z-Image 系 LoRA（ZImageBase / ZImageTurbo）都挂它。
-  {
-    id: AI_MODELS.Z_IMAGE_TURBO_RUNNER,
-    cost: 3,
-    adapterType: AI_ADAPTER_TYPES.RUNNER,
-    providerConfig: getDefaultProviderConfig(AI_ADAPTER_TYPES.RUNNER),
-    externalModelId: getRunnerCheckpointById('zImageTurbo_bf16')!.id,
-    outputType: 'IMAGE',
-    available: FEATURE_FLAGS.comfyRunner,
-    officialUrl: 'https://huggingface.co/Tongyi-MAI/Z-Image-Turbo',
-    qualityTier: 'standard',
-    styleTag: 'general',
     imageKind: IMAGE_KIND.LORA_BASE,
     supportsLora: true,
     timeoutMs: RUNNER_TIMEOUT_MS,

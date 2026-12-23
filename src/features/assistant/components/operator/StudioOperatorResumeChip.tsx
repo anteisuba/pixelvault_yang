@@ -2,6 +2,8 @@
 
 import { useTranslations } from 'next-intl'
 
+import { Button } from '@/components/ui/button'
+
 /** 续跑那一档（§3.6）—— 形态与 checkpoint 薄卡上那一颗逐字同源。 */
 export interface StudioOperatorRoundResume {
   /** 1 起数，写在按钮上。 */
@@ -34,15 +36,16 @@ export function StudioOperatorResumeChip({
           {t('failed', { reason: resume.failedReason })}
         </span>
       ) : null}
-      <button
+      <Button
         type="button"
+        variant="secondary"
+        size="sm"
         data-testid="operator-round-resume"
         data-step={resume.stepNumber}
         onClick={resume.onResume}
-        className="flex h-8 shrink-0 items-center rounded-full border border-border bg-card px-3 text-2sm text-foreground transition-colors duration-fast ease-standard hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
       >
         {t('continue', { step: resume.stepNumber })}
-      </button>
+      </Button>
     </div>
   )
 }

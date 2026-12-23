@@ -78,6 +78,7 @@ export const PROVIDER_CHANNEL_SHORT_LABELS: Partial<
   // 字节两站合一：目录里一个型号只剩一站（`foldBytedanceStations`），行上不分站。
   [AI_ADAPTER_TYPES.VOLCENGINE]: 'ByteDance',
   [AI_ADAPTER_TYPES.BYTEPLUS]: 'ByteDance',
+  [AI_ADAPTER_TYPES.RUNNER]: 'ANTEI',
 }
 
 export const AI_ADAPTER_TYPE_OPTIONS = [
@@ -365,111 +366,36 @@ export const getAdapterKeyHint = (adapterType: AI_ADAPTER_TYPES): string =>
 export const getAdapterDefaultCost = (adapterType: AI_ADAPTER_TYPES): number =>
   ADAPTER_DEFAULT_COSTS[adapterType]
 
-export interface ProviderGuide {
-  url: string
-  steps: string
+/** 去哪申请 key。步骤是给人看的字，在 `QuickSetup.steps`（三语）。 */
+export const API_KEY_PAGE_URLS: Record<
+  (typeof AI_ADAPTER_TYPE_OPTIONS)[number],
+  string
+> = {
+  [AI_ADAPTER_TYPES.HUGGINGFACE]: 'https://huggingface.co/settings/tokens',
+  [AI_ADAPTER_TYPES.GEMINI]: 'https://aistudio.google.com/apikey',
+  [AI_ADAPTER_TYPES.OPENAI]: 'https://platform.openai.com/api-keys',
+  [AI_ADAPTER_TYPES.DEEPSEEK]: 'https://platform.deepseek.com/api_keys',
+  [AI_ADAPTER_TYPES.FAL]: 'https://fal.ai/dashboard/keys',
+  [AI_ADAPTER_TYPES.RUNWAY]: 'https://dev.runwayml.com',
+  [AI_ADAPTER_TYPES.REPLICATE]: 'https://replicate.com/account/api-tokens',
+  [AI_ADAPTER_TYPES.NOVELAI]: 'https://novelai.net/',
+  [AI_ADAPTER_TYPES.PIXAI]: 'https://platform.pixai.art/en/docs',
+  [AI_ADAPTER_TYPES.IDEOGRAM]: 'https://ideogram.ai/platform',
+  [AI_ADAPTER_TYPES.VOLCENGINE]:
+    'https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey',
+  [AI_ADAPTER_TYPES.BYTEPLUS]:
+    'https://console.byteplus.com/ark/region:ark+ap-southeast-1/apiKey',
+  [AI_ADAPTER_TYPES.FISH_AUDIO]: 'https://fish.audio/app/api-keys/',
+  [AI_ADAPTER_TYPES.HYPER3D_RODIN]: 'https://hyper3d.ai/dashboard',
+  [AI_ADAPTER_TYPES.ELEVENLABS]: 'https://elevenlabs.io/app/settings/api-keys',
+  [AI_ADAPTER_TYPES.MINIMAX]:
+    'https://platform.minimax.io/user-center/basic-information/interface-key',
+  [AI_ADAPTER_TYPES.MINIMAX_CN]:
+    'https://platform.minimaxi.com/user-center/basic-information/interface-key',
+  [AI_ADAPTER_TYPES.SAND_AI]: 'https://platform.sandai.cn/app/keys/',
+  [AI_ADAPTER_TYPES.ANTHROPIC]: 'https://console.anthropic.com/settings/keys',
+  [AI_ADAPTER_TYPES.XAI]: 'https://console.x.ai/team/default/api-keys',
 }
-
-/** 字节 key 一种填法（owner 2026-11-11）：哪站的 key 都行，保存时认站。 */
-const BYTEDANCE_KEY_STEPS =
-  'Sign in to 火山方舟 (China) or BytePlus ModelArk (Global) → API Key 管理 / API Key management → Create API Key, then paste it here. Either station works — we detect which one it belongs to.'
-
-export const ADAPTER_API_GUIDES: Record<AI_ADAPTER_TYPES, ProviderGuide> = {
-  [AI_ADAPTER_TYPES.HUGGINGFACE]: {
-    url: 'https://huggingface.co/settings/tokens',
-    steps: 'Sign in → Settings → Access Tokens → New token (Read)',
-  },
-  [AI_ADAPTER_TYPES.GEMINI]: {
-    url: 'https://aistudio.google.com/apikey',
-    steps: 'Sign in → Get API key → Create API key',
-  },
-  [AI_ADAPTER_TYPES.OPENAI]: {
-    url: 'https://platform.openai.com/api-keys',
-    steps: 'Sign in → API keys → Create new secret key',
-  },
-  [AI_ADAPTER_TYPES.DEEPSEEK]: {
-    url: 'https://platform.deepseek.com/api_keys',
-    steps: 'Sign in → API Keys → Create API key',
-  },
-  [AI_ADAPTER_TYPES.FAL]: {
-    url: 'https://fal.ai/dashboard/keys',
-    steps: 'Sign in → Dashboard → Keys → Create key',
-  },
-  [AI_ADAPTER_TYPES.RUNWAY]: {
-    url: 'https://dev.runwayml.com',
-    steps: 'Sign in → Dev Portal → API Keys → Create key',
-  },
-  [AI_ADAPTER_TYPES.REPLICATE]: {
-    url: 'https://replicate.com/account/api-tokens',
-    steps: 'Sign in → Account → API tokens → Create token',
-  },
-  [AI_ADAPTER_TYPES.NOVELAI]: {
-    url: 'https://novelai.net/',
-    steps: 'Sign in → User Settings → Account → Get Persistent API Token',
-  },
-  [AI_ADAPTER_TYPES.PIXAI]: {
-    url: 'https://platform.pixai.art/en/docs',
-    steps:
-      'Sign in to pixai.art → Profile → API key (members generate one instantly; otherwise request one by email). The REST API is beta — no SLA, and model version ids change with releases.',
-  },
-  [AI_ADAPTER_TYPES.IDEOGRAM]: {
-    url: 'https://ideogram.ai/platform',
-    steps: 'Sign in to Ideogram → API Keys → Create key.',
-  },
-  [AI_ADAPTER_TYPES.VOLCENGINE]: {
-    url: 'https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey',
-    steps: BYTEDANCE_KEY_STEPS,
-  },
-  [AI_ADAPTER_TYPES.BYTEPLUS]: {
-    url: 'https://docs.byteplus.com/en/docs/ModelArk/1520757',
-    steps: BYTEDANCE_KEY_STEPS,
-  },
-  [AI_ADAPTER_TYPES.FISH_AUDIO]: {
-    url: 'https://fish.audio/zh-CN/app/api-keys/',
-    steps: 'Sign in → 开发者 → API 密钥 → 创建新的密钥',
-  },
-  [AI_ADAPTER_TYPES.HYPER3D_RODIN]: {
-    url: 'https://hyper3d.ai/dashboard',
-    steps:
-      'Sign in → Dashboard → API Keys → Create key. Business subscription ($120/mo) required for Rodin Gen-2.5.',
-  },
-  [AI_ADAPTER_TYPES.ELEVENLABS]: {
-    url: 'https://elevenlabs.io/app/settings/api-keys',
-    steps: 'Sign in → Settings → API Keys → Create API Key (sk_...).',
-  },
-  [AI_ADAPTER_TYPES.MINIMAX]: {
-    url: 'https://platform.minimax.io/user-center/basic-information/interface-key',
-    steps:
-      'Sign in (global station) → 用户中心 → 接口密钥 → 创建密钥. ⚠ 国际站与国内站账号独立、密钥不通用——本条目只接受 api.minimax.io 的密钥。',
-  },
-  [AI_ADAPTER_TYPES.MINIMAX_CN]: {
-    url: 'https://platform.minimaxi.com/user-center/basic-information/interface-key',
-    steps:
-      'Sign in (国内站 minimaxi.com，域名多一个 i) → 用户中心 → 接口密钥 → 创建密钥. ⚠ 国内站密钥打国际站地址会被拒，反之亦然。',
-  },
-  [AI_ADAPTER_TYPES.SAND_AI]: {
-    url: 'https://platform.sandai.cn/app/keys/',
-    steps:
-      'Sign in to Sand AI Open Platform (platform.sandai.cn for China · ¥0.5/s, or platform.sand.ai for Global · $0.08/s) → API Keys → Create API Key. Either station works — we detect which one it belongs to.',
-  },
-  [AI_ADAPTER_TYPES.ANTHROPIC]: {
-    url: 'https://console.anthropic.com/settings/keys',
-    steps: 'Sign in → Settings → API Keys → Create Key (sk-ant-...).',
-  },
-  [AI_ADAPTER_TYPES.XAI]: {
-    url: 'https://console.x.ai/team/default/api-keys',
-    steps: 'Sign in → Console → API Keys → Create API key.',
-  },
-  [AI_ADAPTER_TYPES.RUNNER]: {
-    url: 'https://modal.com/docs/guide',
-    steps:
-      'Platform-managed ComfyUI runner on Modal — owner-only, configured via Worker secrets. Not user-configurable.',
-  },
-}
-
-export const getAdapterApiGuide = (
-  adapterType: AI_ADAPTER_TYPES,
-): ProviderGuide => ADAPTER_API_GUIDES[adapterType]
 
 export const getAdapterCustomModelExample = (
   adapterType: AI_ADAPTER_TYPES,

@@ -20,6 +20,8 @@ export const QUERY_KEYS = {
   characterCards: ['character-cards'],
   /** 项目 / 素材文件夹列表：工作台项目、素材页左栏、挑素材弹层共用一份。 */
   projects: ['projects'],
+  /** 对话记录：每个搜索词一份（空 = 全部），翻页接在同一份里。 */
+  conversations: (q: string) => ['assistant-conversations', q] as const,
 } as const
 
 export const QUERY_TIMING = {

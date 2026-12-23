@@ -48,8 +48,11 @@ import { useTranslations } from 'next-intl'
 
 import { STUDIO_OPERATOR_SHELL } from '@/constants/studio-assistant-operator'
 import { streamMarkdown } from '@/lib/stream-markdown'
+import { Button } from '@/components/ui/button'
+import { CopyButton } from '@/components/ui/copy-button'
 import { useStreamText } from '@/components/ui/stream-text'
 import { INITIAL_COMPONENTS, Markdown } from '@/components/ui/markdown'
+import { IconTooltip } from '@/components/ui/tooltip'
 import {
   StudioOperatorAnswerSources,
   type StudioOperatorAnswerSource,
@@ -66,7 +69,6 @@ import {
   StudioOperatorGreetingText,
 } from './StudioOperatorChatBubbles'
 import { StudioOperatorChatVoice } from './StudioOperatorVoice'
-import { StudioOperatorCopyButton } from './StudioOperatorReplyActions'
 import { withFindRefs } from './StudioOperatorFindRef'
 import { openOperatorLightbox } from './StudioOperatorLightbox'
 import {
@@ -195,7 +197,7 @@ function ReferenceThumb({
 
 /**
  * 正文里的一张图：**只放图、不写名字**，点开看大图（u-thumbnails，owner 11-02 / 11-05
- * 拍 24px）。名字退到 `title` 与图的 `alt`（按钮的读屏名就是它）。用户气泡、助手回复、输入框三处同一个尺寸。
+ * 拍 24px）。名字退到悬停提示与读屏名。用户气泡、助手回复、输入框三处同一个尺寸。
  */
 function InlineImage({
   url,
@@ -211,19 +213,21 @@ function InlineImage({
   testId?: string
 }) {
   return (
-    <button
-      type="button"
-      data-testid={testId}
-      title={name}
-      onClick={onOpen}
-      className="mx-0.5 inline-flex size-6 shrink-0 cursor-zoom-in overflow-hidden rounded-md bg-muted align-middle ring-1 ring-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <ReferenceThumb
-        url={url}
-        {...(fallbackUrl ? { fallbackUrl } : {})}
-        name={name}
-      />
-    </button>
+    <IconTooltip label={name}>
+      <button
+        type="button"
+        data-testid={testId}
+        aria-label={name}
+        onClick={onOpen}
+        className="mx-0.5 touch-target inline-flex size-6 shrink-0 cursor-zoom-in rounded-md bg-muted align-middle focus-visible:outline-none focus-visible:shadow-focus"
+      >
+        <ReferenceThumb
+          url={url}
+          {...(fallbackUrl ? { fallbackUrl } : {})}
+          name={name}
+        />
+      </button>
+    </IconTooltip>
   )
 }
 
@@ -368,8 +372,8 @@ function withCitations(
           onClick={() => onPick(cite)}
           className={
             active === cite
-              ? 'mx-px inline-flex min-w-4 items-center justify-center rounded border border-foreground bg-foreground px-1 align-super font-mono text-2xs tabular-nums leading-4 text-background'
-              : 'mx-px inline-flex min-w-4 items-center justify-center rounded border border-border px-1 align-super font-mono text-2xs tabular-nums leading-4 text-muted-foreground transition-colors duration-fast ease-standard hover:text-foreground motion-reduce:transition-none'
+              ? 'touch-target-y mx-px inline-flex min-w-4 items-center justify-center rounded-sm border border-foreground bg-foreground px-1 align-super font-mono text-2xs tabular-nums leading-4 text-background focus-visible:outline-none focus-visible:shadow-focus'
+              : 'touch-target-y mx-px inline-flex min-w-4 items-center justify-center rounded-sm border border-border px-1 align-super font-mono text-2xs tabular-nums leading-4 text-muted-foreground transition-colors duration-fast ease-standard hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none'
           }
         >
           {cite}
@@ -518,12 +522,14 @@ export function StudioOperatorCollapsibleText({
       </div>
 
       {collapsible ? (
-        <button
+        <Button
           type="button"
+          variant="link"
+          size="sm"
           data-testid="operator-message-expand"
           aria-expanded={expanded}
           onClick={() => setExpanded((value) => !value)}
-          className="flex h-8 w-fit items-center gap-1 text-2sm text-muted-foreground transition-colors duration-fast ease-standard hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="w-fit gap-1 px-0 text-muted-foreground hover:text-foreground has-[>svg]:px-0"
         >
           {expanded ? t('message.collapse') : t('message.expand')}
           <ChevronDown
@@ -533,7 +539,7 @@ export function StudioOperatorCollapsibleText({
               expanded && 'rotate-180',
             )}
           />
-        </button>
+        </Button>
       ) : null}
     </>
   )
@@ -625,7 +631,6 @@ function StudioOperatorChatReply({
               href={part.url}
               target="_blank"
               rel="noopener noreferrer"
-              title={part.url}
               data-testid="operator-chat-citation"
               aria-label={t('answer.citation', { index: part.cite })}
               className="mx-1 whitespace-nowrap text-highlight underline-offset-2 hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:shadow-focus"
@@ -773,7 +778,7 @@ export function StudioOperatorMessageBody({
               />
             ) : null}
             {entry.text.trim() ? (
-              <StudioOperatorCopyButton text={entry.text} />
+              <CopyButton variant="ghost" text={entry.text.trim()} />
             ) : null}
           </div>
         ) : null
@@ -797,14 +802,16 @@ export function StudioOperatorMessageBody({
 
       {/* ⚠ 不跟着来源卡走：没搜 X 的那一问可能一条网页来源都没有，按钮照样要在。 */}
       {onSearchXWithGrok && !entry.streaming ? (
-        <button
+        <Button
           type="button"
+          variant="secondary"
+          size="sm"
           data-testid="operator-answer-search-x-grok"
           onClick={onSearchXWithGrok}
-          className="flex h-8 w-fit shrink-0 items-center gap-1 rounded-full border border-border bg-card px-3 text-2sm text-foreground transition-colors duration-fast ease-standard hover:bg-muted/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none"
+          className="w-fit"
         >
           {t('answer.searchXWithGrok')}
-        </button>
+        </Button>
       ) : null}
     </div>
   )
@@ -895,11 +902,10 @@ function MentionChip({
     <button
       type="button"
       data-testid="operator-user-mention"
-      title={mention.label}
       onClick={() => onClick(mention)}
       className={cn(
         className,
-        'rounded-md transition-colors duration-fast hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        'touch-target-y rounded-sm transition-colors duration-fast hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus',
       )}
     >
       {body}
@@ -1068,8 +1074,8 @@ export function StudioOperatorUserText({
       ) : null}
       <p
         data-testid="operator-user-text"
-        /* ui-spec §9 Message：柔和浅灰圆角胶囊，手机端对标 ChatGPT / Claude 对称大圆角与 16px 舒展字号。 */
-        className="w-fit max-w-full whitespace-pre-wrap rounded-[20px] rounded-tr-md bg-bubble/90 px-3.5 py-2.5 text-md leading-reading text-foreground max-md:max-w-[82%] max-md:rounded-[22px] max-md:bg-muted/85 max-md:px-4 max-md:py-2.5 max-md:text-base max-md:leading-[1.6] max-md:text-foreground/95 max-md:shadow-none"
+        /* ui-spec §9 Message：浅灰圆角胶囊，手机与桌面同一枚，只在手机上留出左边一截。 */
+        className="w-fit max-w-full whitespace-pre-wrap rounded-2xl rounded-tr-md bg-bubble px-3.5 py-2.5 text-md leading-reading text-foreground max-md:max-w-5/6"
       >
         {node}
         {trailing.length ? (
@@ -1083,7 +1089,7 @@ export function StudioOperatorUserText({
           {files.map((attachment) => (
             <span
               key={attachment.id}
-              className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-lg border border-border bg-muted/50 px-2 text-2sm text-muted-foreground"
+              className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-md bg-muted px-2 text-2sm text-muted-foreground"
             >
               {attachment.thumbnailUrl ? (
                 <Image
@@ -1092,7 +1098,7 @@ export function StudioOperatorUserText({
                   width={40}
                   height={40}
                   unoptimized
-                  className="size-5 shrink-0 rounded object-cover"
+                  className="size-5 shrink-0 rounded-sm object-cover"
                 />
               ) : (
                 <FileText className="size-4 shrink-0" aria-hidden />
@@ -1118,24 +1124,26 @@ function UserThumb({
 }) {
   const [broken, setBroken] = useState(false)
   return (
-    <button
-      type="button"
-      title={name}
-      onClick={onOpen}
-      className="size-12 shrink-0 overflow-hidden rounded-lg border border-border bg-muted transition-transform duration-fast ease-standard hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none"
-    >
-      {broken ? null : (
-        <Image
-          src={url}
-          alt={name}
-          width={96}
-          height={96}
-          unoptimized
-          onError={() => setBroken(true)}
-          className="size-full object-cover"
-        />
-      )}
-    </button>
+    <IconTooltip label={name}>
+      <button
+        type="button"
+        aria-label={name}
+        onClick={onOpen}
+        className="touch-target size-12 shrink-0 cursor-zoom-in overflow-hidden rounded-md bg-muted focus-visible:outline-none focus-visible:shadow-focus"
+      >
+        {broken ? null : (
+          <Image
+            src={url}
+            alt={name}
+            width={96}
+            height={96}
+            unoptimized
+            onError={() => setBroken(true)}
+            className="size-full object-cover"
+          />
+        )}
+      </button>
+    </IconTooltip>
   )
 }
 
@@ -1153,7 +1161,7 @@ export function StudioOperatorThinkingDots() {
           style={{
             animationDelay: `${dot * STUDIO_OPERATOR_SHELL.thinkingDotStaggerMs}ms`,
           }}
-          className="size-1.25 rounded-full bg-muted-foreground/70 animate-thinking-dot motion-reduce:animate-none"
+          className="size-1.25 rounded-full bg-muted-foreground animate-thinking-dot motion-reduce:animate-none"
         />
       ))}
     </span>

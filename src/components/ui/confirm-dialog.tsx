@@ -120,17 +120,15 @@ export function ConfirmDialog({
             }}
           >
             <div className="flex flex-col gap-1.5">
-              <DrawerTitle className="text-lg">{title}</DrawerTitle>
-              <DrawerDescription className="text-base">
-                {description}
-              </DrawerDescription>
+              <DrawerTitle>{title}</DrawerTitle>
+              <DrawerDescription>{description}</DrawerDescription>
             </div>
             {phraseField}
             <div className="flex flex-col gap-2">
               <Button
                 disabled={!phraseMatched}
                 variant={variant}
-                className="h-12 text-base"
+                className="h-11 text-md"
                 onClick={() => {
                   setSheetOpen(false)
                   setTyped('')
@@ -141,7 +139,7 @@ export function ConfirmDialog({
               </Button>
               <Button
                 variant="ghost"
-                className="h-12 text-base"
+                className="h-11 text-md"
                 onClick={() => {
                   setSheetOpen(false)
                   setTyped('')

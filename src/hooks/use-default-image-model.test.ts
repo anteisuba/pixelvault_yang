@@ -17,7 +17,13 @@ const candidate = (
   optionId: string,
   keyConfigured: boolean,
   unitPriceUsd?: number,
-): DefaultImageModelCandidate => ({ optionId, keyConfigured, unitPriceUsd })
+  free = false,
+): DefaultImageModelCandidate => ({
+  optionId,
+  keyConfigured,
+  free,
+  unitPriceUsd,
+})
 
 describe('pickDefaultImageModelOptionId', () => {
   it('prefers the stored option when it still exists', () => {
@@ -87,7 +93,30 @@ describe('pickDefaultImageModelOptionId', () => {
     expect(picked).toBe('workspace:first')
   })
 
-  it('returns null when no provider key is configured (empty branch)', () => {
+  it('falls back to the first free model when no key is configured', () => {
+    const picked = pickDefaultImageModelOptionId(
+      [
+        candidate('workspace:needs-key', false, 0.001),
+        candidate('workspace:free-first', false, undefined, true),
+        candidate('workspace:free-second', false, undefined, true),
+      ],
+      null,
+    )
+    expect(picked).toBe('workspace:free-first')
+  })
+
+  it('puts any keyed model ahead of the free ones', () => {
+    const picked = pickDefaultImageModelOptionId(
+      [
+        candidate('workspace:free', false, undefined, true),
+        candidate('workspace:keyed', true, 0.9),
+      ],
+      null,
+    )
+    expect(picked).toBe('workspace:keyed')
+  })
+
+  it('returns null when nothing is keyed and nothing is free', () => {
     const picked = pickDefaultImageModelOptionId(
       [
         candidate('workspace:a', false, 0.01),
@@ -117,20 +146,38 @@ describe('toDefaultImageModelCandidates', () => {
   })
 
   it('treats saved key rows and provider-level coverage as configured', () => {
-    const candidates = toDefaultImageModelCandidates([
-      option({ optionId: 'key:1', sourceType: 'saved', keyId: '1' }),
-      option({ optionId: 'workspace:covered', providerKeyId: 'k-1' }),
-      option({ optionId: 'workspace:bare' }),
-    ])
+    const candidates = toDefaultImageModelCandidates(
+      [
+        option({ optionId: 'key:1', sourceType: 'saved', keyId: '1' }),
+        option({ optionId: 'workspace:covered', providerKeyId: 'k-1' }),
+        option({ optionId: 'workspace:bare' }),
+      ],
+      true,
+    )
 
     expect(candidates.map((c) => c.keyConfigured)).toEqual([true, true, false])
   })
 
+  it('counts a free model only once the key list has arrived', () => {
+    const free = option({
+      optionId: 'workspace:free',
+      adapterType: AI_ADAPTER_TYPES.RUNNER,
+    })
+    expect(toDefaultImageModelCandidates([free], false)[0]?.free).toBe(false)
+    expect(toDefaultImageModelCandidates([free], true)[0]?.free).toBe(true)
+  })
+
   it('carries the per-image unit price and leaves unpriced models undefined', () => {
-    const [priced, unpriced] = toDefaultImageModelCandidates([
-      option({ optionId: 'workspace:flux', modelId: 'flux-2-flash' }),
-      option({ optionId: 'workspace:ghost', modelId: 'model-not-in-catalog' }),
-    ])
+    const [priced, unpriced] = toDefaultImageModelCandidates(
+      [
+        option({ optionId: 'workspace:flux', modelId: 'flux-2-flash' }),
+        option({
+          optionId: 'workspace:ghost',
+          modelId: 'model-not-in-catalog',
+        }),
+      ],
+      true,
+    )
 
     expect(unpriced?.unitPriceUsd).toBeUndefined()
     // 只断言「有价且为正」，避免把测试钉死在会随复核变动的具体金额上。

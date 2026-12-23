@@ -16,6 +16,7 @@ import { DURATION, EASE_IN, EASE_STANDARD, SPRING } from '@/constants/motion'
 import { PhoneViewer } from '@/components/business/viewer/PhoneViewer'
 import { InPlaceViewerContext } from '@/components/business/viewer/in-place-viewer-context'
 import { ViewerThumb } from '@/components/business/viewer/ViewerThumb'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 export {
@@ -228,8 +229,9 @@ function StageViewer<T extends { id: string }>({
       ? { duration: DURATION.base, ease: EASE_IN }
       : { duration: DURATION.slow, ease: EASE_STANDARD }
 
+  // 翻图键 = 32 的白圆图标键（ui-spec §9「图标键」），贴在舞台左右两边。
   const arrowClass =
-    'absolute top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full bg-raise text-ink-2 shadow-soft transition-[color,opacity] duration-fast hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-40'
+    'absolute top-1/2 -translate-y-1/2 text-ink-2 hover:text-foreground'
 
   return createPortal(
     <div className="fixed inset-0 z-50">
@@ -280,7 +282,7 @@ function StageViewer<T extends { id: string }>({
                   aria-current={i === index ? 'true' : undefined}
                   onClick={() => onNavigate(item)}
                   className={cn(
-                    'relative h-11.5 w-8.5 shrink-0 rounded-md transition-opacity duration-fast ease-linear focus-visible:outline-none focus-visible:shadow-focus',
+                    'touch-target relative h-11 w-8 shrink-0 rounded-md transition-opacity duration-fast ease-linear focus-visible:outline-none focus-visible:shadow-focus',
                     i === index ? 'opacity-100' : 'opacity-55 hover:opacity-80',
                   )}
                 >
@@ -322,24 +324,28 @@ function StageViewer<T extends { id: string }>({
             </div>
             {hasRail ? (
               <>
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
+                  size="icon-sm"
                   onClick={() => canPrev && onNavigate(items[index - 1])}
                   disabled={!canPrev}
                   aria-label={previousLabel}
                   className={cn(arrowClass, 'left-4')}
                 >
-                  <ChevronLeft className="size-4" aria-hidden />
-                </button>
-                <button
+                  <ChevronLeft aria-hidden />
+                </Button>
+                <Button
                   type="button"
+                  variant="secondary"
+                  size="icon-sm"
                   onClick={() => canNext && onNavigate(items[index + 1])}
                   disabled={!canNext}
                   aria-label={nextLabel}
                   className={cn(arrowClass, 'right-4')}
                 >
-                  <ChevronRight className="size-4" aria-hidden />
-                </button>
+                  <ChevronRight aria-hidden />
+                </Button>
               </>
             ) : null}
           </div>

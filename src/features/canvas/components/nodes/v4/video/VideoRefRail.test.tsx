@@ -68,11 +68,10 @@ function setup(props: Partial<React.ComponentProps<typeof VideoRefRail>> = {}) {
 }
 
 describe('VideoRefRail', () => {
-  it('缩略只显示 48px 图、编号和角色，来源名留在 title / aria', () => {
+  it('缩略只显示 48px 图、编号和角色，来源名留在 aria', () => {
     const { container } = setup()
     const thumb = container.querySelector('[data-video-rail-item="image"]')
     expect(thumb?.classList.contains('size-12')).toBe(true)
-    expect(thumb?.getAttribute('title')).toBe('S02 站台图')
     expect(thumb?.getAttribute('aria-label')).toContain('S02 站台图')
     expect((thumb?.parentElement as HTMLElement).style.transform).not.toContain(
       'scale(0.72)',
@@ -88,10 +87,9 @@ describe('VideoRefRail', () => {
     expect(container.querySelector('[data-video-rail-add]')).toBeNull()
   })
 
-  it('语音格用波形和编号区分，来源名可悬停读取', () => {
+  it('语音格用波形和编号区分，来源名留在 aria', () => {
     const { container } = setup()
     const thumb = container.querySelector('[data-video-rail-item="voice"]')
-    expect(thumb?.getAttribute('title')).toBe('莫宁台词')
     expect(thumb?.getAttribute('aria-label')).toContain('莫宁台词')
     expect(thumb?.querySelector('[data-video-rail-badge]')?.textContent).toBe(
       'StudioNode.v4.video.rail.badge.voice({"index":1})',

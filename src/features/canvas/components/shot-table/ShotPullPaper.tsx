@@ -364,8 +364,8 @@ function PullFilmstrip({
         {processed !== null ? (
           <span
             aria-hidden
-            className="absolute inset-y-0 right-0 bg-background/70 transition-[width] duration-base ease-standard"
-            style={{ width: `${(1 - processed) * 100}%` }}
+            className="absolute inset-0 origin-right bg-background/70 transition-transform duration-base ease-standard motion-reduce:transition-none"
+            style={{ transform: `scaleX(${1 - processed})` }}
           />
         ) : null}
         {ranges.slice(1).map((range) => (
@@ -453,8 +453,8 @@ function PullProgress({
         className="h-1 overflow-hidden rounded-full bg-surface-fill-track"
       >
         <div
-          className="h-full rounded-full bg-highlight transition-[width] duration-base ease-standard"
-          style={{ width: `${Math.min(1, fraction) * 100}%` }}
+          className="h-full origin-left bg-highlight transition-transform duration-base ease-standard motion-reduce:transition-none"
+          style={{ transform: `scaleX(${Math.min(1, fraction)})` }}
         />
       </div>
     </div>

@@ -144,10 +144,10 @@ function LibraryTagMenu({
             pill
               ? LIBRARY_PILL_CLASS
               : cn(
-                  'flex shrink-0 items-center gap-1 rounded-full px-3 text-2sm transition-colors duration-fast ease-standard',
+                  'touch-target-y flex shrink-0 items-center gap-1 rounded-full px-3 text-2sm transition-colors duration-fast ease-standard',
                   className,
                   library.tag &&
-                    'bg-foreground text-background hover:bg-foreground/90',
+                    'bg-foreground text-background hover:tint-hover',
                 )
           }
         >
@@ -202,7 +202,7 @@ function LibrarySortChips({ library }: { library: UseChubLibraryReturn }) {
       ))}
       <LibraryTagMenu
         library={library}
-        className="touch-target-y h-8 bg-muted text-foreground active:bg-accent"
+        className="h-8 bg-muted text-foreground active:bg-accent"
       />
     </div>
   )
@@ -281,7 +281,7 @@ function LibraryTile({
       {...screenItemProps('tavern', card.name, card.avatarUrl)}
       onClick={onOpen}
       aria-label={t('libraryOpenDetail', { name: card.name })}
-      className="block w-full min-w-0 rounded-12 text-left focus-visible:outline-none focus-visible:shadow-focus"
+      className="touch-target block w-full min-w-0 rounded-12 text-left focus-visible:outline-none focus-visible:shadow-focus"
     >
       <span className={cn(MEDIA_TILE_CLASS, 'block aspect-3/4 w-full')}>
         <ChubImage card={card} className="size-full" />
@@ -297,8 +297,8 @@ function DetailField({ label, text }: { label: string; text: string }) {
   if (!value) return null
   return (
     <section className="flex min-w-0 flex-col gap-1">
-      <h3 className="text-xs text-muted-foreground">{label}</h3>
-      <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
+      <h3 className="text-2xs text-muted-foreground">{label}</h3>
+      <p className="whitespace-pre-wrap break-words text-2sm leading-relaxed">
         {value}
       </p>
     </section>
@@ -367,7 +367,7 @@ function LibraryDetail({
               <ResponsiveDialogTitle className="text-xl font-semibold">
                 {current.name}
               </ResponsiveDialogTitle>
-              <ResponsiveDialogDescription className="text-xs text-muted-foreground">
+              <ResponsiveDialogDescription className="text-2xs text-muted-foreground">
                 {meta.join(' · ')}
               </ResponsiveDialogDescription>
             </ResponsiveDialogHeader>
@@ -376,7 +376,7 @@ function LibraryDetail({
                 {current.tags.map((tag) => (
                   <li
                     key={tag}
-                    className="rounded-full bg-muted px-2.5 py-0.5 text-xs"
+                    className="rounded-full bg-muted px-2.5 py-0.5 text-2xs"
                   >
                     {tag}
                   </li>
@@ -384,17 +384,18 @@ function LibraryDetail({
               </ul>
             ) : null}
             {current.tagline ? (
-              <p className="text-sm text-muted-foreground">{current.tagline}</p>
+              <p className="text-2sm text-muted-foreground">
+                {current.tagline}
+              </p>
             ) : null}
 
             {detail.status === 'error' ? (
-              <div className="flex flex-col items-start gap-2 text-sm text-muted-foreground">
+              <div className="flex flex-col items-start gap-2 text-2sm text-muted-foreground">
                 <p>{detail.error ?? t('libraryDetailFailed')}</p>
                 <Button
                   type="button"
                   size="sm"
                   variant="secondary"
-                  className="rounded-full"
                   onClick={detail.retry}
                 >
                   {t('libraryRetry')}
@@ -426,7 +427,7 @@ function LibraryDetail({
                   text={definition.description}
                 />
                 {alternates > 0 ? (
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-2xs text-muted-foreground">
                     {t('libraryAltGreetings', { count: alternates })}
                   </p>
                 ) : null}
@@ -453,7 +454,7 @@ function LibraryDetail({
             </a>
             <Button
               type="button"
-              className="ml-auto rounded-full"
+              className="ml-auto"
               disabled={disabled}
               aria-label={t('libraryImportNamed', { name: current.name })}
               onClick={() => onImport(current.fullPath)}
@@ -468,7 +469,7 @@ function LibraryDetail({
   )
 }
 
-/** 白卡里的卡库：网格 · 底部接下一页（手机顶上多一排排序 chip、最底下一句来源）。 */
+/** 白卡里的卡库：网格 · 底部接下一页（手机顶上多一排排序 chip）。 */
 export function CharacterLibrary({
   library,
   importingPath,
@@ -503,7 +504,7 @@ export function CharacterLibrary({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* 手机：排序是胶囊下面一排 chip，来源说明在最底下一句（iOS 稿）。桌面不写说明（ui-spec §9：库里不写解释句）。 */}
+      {/* 手机：排序是胶囊下面一排 chip（iOS 稿）。 */}
       {isMobile && sortChips ? <LibrarySortChips library={library} /> : null}
 
       {status === 'loading' ? (
@@ -550,11 +551,6 @@ export function CharacterLibrary({
             placeholder={<LibraryTileSkeletonGrid count={6} />}
           />
           <div ref={sentinel} aria-hidden className="h-px" />
-          {isMobile ? (
-            <p className="text-center text-xs text-muted-foreground">
-              {t('phone.libraryNote')}
-            </p>
-          ) : null}
         </>
       )}
       <LibraryDetail

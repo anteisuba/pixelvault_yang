@@ -147,7 +147,7 @@ export function LoraMountPills({
         disabled={disabled}
         onClick={onAddLora}
         aria-label={t('pill.addLabel')}
-        className="touch-target-y inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-border px-3 text-2sm text-ink-2 transition-colors duration-fast ease-standard hover:border-foreground/30 hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50"
+        className="touch-target-y inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-border px-3 text-2sm text-ink-2 transition-colors duration-fast ease-standard hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45"
       >
         <Plus className="size-3.5" aria-hidden />
         {t('pill.add')}
@@ -258,11 +258,10 @@ function LoraPill({
                   scale: scale.toFixed(1),
                 })
           }
-          title={bad ? `${displayName} · ${incompatibleLine}` : displayName}
           className={cn(
             'touch-target-y inline-flex h-8 min-w-0 max-w-44 shrink-0 items-center gap-1.5 rounded-full bg-muted pr-3 pl-1 text-2sm text-foreground transition-[background-color,opacity] duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none md:max-w-56',
             open && studioOutlineChipOpenClass,
-            !enabled && 'opacity-50',
+            !enabled && 'opacity-45',
             fresh &&
               'animate-in fade-in zoom-in-75 duration-spring-slot ease-spring-slot motion-reduce:animate-none',
           )}

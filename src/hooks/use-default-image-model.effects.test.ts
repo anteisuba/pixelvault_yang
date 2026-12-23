@@ -53,11 +53,14 @@ const OPTIONS: StudioModelOption[] = [
   option('workspace:recraft-v4-pro', 'recraft-v4-pro'),
 ]
 
-function renderBench(options: readonly StudioModelOption[] = OPTIONS) {
+function renderBench(
+  options: readonly StudioModelOption[] = OPTIONS,
+  keysLoaded = true,
+) {
   return renderHookWithApp(
     () => {
       const form = useStudioForm()
-      useDefaultImageModel(options)
+      useDefaultImageModel(options, keysLoaded)
       return form
     },
     { inner: StudioFormProviders },
@@ -144,7 +147,7 @@ describe('useDefaultImageModel', () => {
     const { result, rerender } = renderHookWithApp(
       () => {
         const form = useStudioForm()
-        useDefaultImageModel(options.current)
+        useDefaultImageModel(options.current, true)
         return form
       },
       { inner: StudioFormProviders },
@@ -158,9 +161,29 @@ describe('useDefaultImageModel', () => {
     expect(result.current.state.selectedOptionId).toBeNull()
   })
 
-  it('一家 key 都没配：保持空着', () => {
-    const { result } = renderBench([option('workspace:bare', 'flux-2-flash')])
+  describe('一家 key 都没配', () => {
+    const NEEDS_KEY = option('workspace:bare', 'flux-2-flash')
+    const FREE = option('workspace:free', 'z-image-turbo-runner', {
+      adapterType: AI_ADAPTER_TYPES.RUNNER,
+    })
 
-    expect(result.current.state.selectedOptionId).toBeNull()
+    it('选上免费的那个，第一张不用配 key', () => {
+      const { result } = renderBench([NEEDS_KEY, FREE])
+
+      expect(result.current.state.selectedOptionId).toBe('workspace:free')
+      expect(stored()).toBeNull()
+    })
+
+    it('key 名单还没回来：先不选，免得配了 key 的人也落到免费的上面', () => {
+      const { result } = renderBench([NEEDS_KEY, FREE], false)
+
+      expect(result.current.state.selectedOptionId).toBeNull()
+    })
+
+    it('名单里没有免费的：保持空着', () => {
+      const { result } = renderBench([NEEDS_KEY])
+
+      expect(result.current.state.selectedOptionId).toBeNull()
+    })
   })
 })

@@ -19,8 +19,10 @@ import {
   StudioStarterState,
   type StudioStarterStateProps,
 } from '@/components/business/studio-shared/chrome/StudioStarterState'
+import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { DURATION, EASE_STANDARD, RESULT_REVEAL } from '@/constants/motion'
+import { KeyTip } from '@/features/lora/components/KeyTip'
 import { setStudioStageFocus } from '@/lib/studio-stage-focus'
 import { cn } from '@/lib/utils'
 
@@ -206,13 +208,14 @@ export function LoraResultStage({
     >
       {batchActive && pickedItem ? (
         <div className="flex shrink-0 justify-start">
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="sm"
             onClick={() => setPicked(null)}
-            className="inline-flex h-7 items-center gap-1 rounded-full border border-border bg-card px-3 text-2xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:shadow-focus"
           >
             {t('generate.backToBatch')}
-          </button>
+          </Button>
         </div>
       ) : null}
       <div className="grid min-h-0 flex-1 place-items-center">
@@ -238,11 +241,11 @@ export function LoraResultStage({
                   data-stage-generation-id={tile.generation?.id}
                   className={cn(
                     MEDIA_TILE_CLASS,
-                    'relative flex min-h-0 size-full items-center justify-center bg-card ring-1 ring-border',
+                    'flex size-full min-h-0 items-center justify-center bg-card',
                   )}
                 >
                   {tile.badge ? (
-                    <span className="pointer-events-none absolute top-2 left-2 z-20 rounded-full bg-background/85 px-2 py-0.5 font-mono text-2xs font-semibold tabular-nums text-foreground shadow-sm backdrop-blur-sm">
+                    <span className="pointer-events-none absolute top-2 left-2 z-20 rounded-full bg-media-chip px-2 py-0.5 font-mono text-2xs font-semibold tabular-nums text-on-media-chip shadow-media-action">
                       {tile.badge}
                     </span>
                   ) : null}
@@ -306,36 +309,39 @@ export function LoraResultStage({
                         }}
                         more={
                           tileSave ? (
-                            <button
-                              type="button"
-                              onClick={tileSave.onSave}
-                              disabled={tileSave.state !== 'idle'}
-                              aria-busy={
-                                tileSave.state === 'saving' || undefined
-                              }
-                              aria-label={
+                            <KeyTip
+                              label={
                                 tileSave.state === 'saved'
                                   ? t('generate.templateSaved')
                                   : t('generate.saveTemplate')
                               }
-                              title={
-                                tileSave.state === 'saved'
-                                  ? t('generate.templateSaved')
-                                  : t('generate.saveTemplate')
-                              }
-                              className={cn(
-                                MEDIA_TILE_ROUND_CLASS,
-                                'pointer-events-auto',
-                              )}
                             >
-                              {tileSave.state === 'saving' ? (
-                                <Spinner size="sm" />
-                              ) : tileSave.state === 'saved' ? (
-                                <Check aria-hidden />
-                              ) : (
-                                <BookmarkPlus aria-hidden />
-                              )}
-                            </button>
+                              <button
+                                type="button"
+                                onClick={tileSave.onSave}
+                                disabled={tileSave.state !== 'idle'}
+                                aria-busy={
+                                  tileSave.state === 'saving' || undefined
+                                }
+                                aria-label={
+                                  tileSave.state === 'saved'
+                                    ? t('generate.templateSaved')
+                                    : t('generate.saveTemplate')
+                                }
+                                className={cn(
+                                  MEDIA_TILE_ROUND_CLASS,
+                                  'pointer-events-auto',
+                                )}
+                              >
+                                {tileSave.state === 'saving' ? (
+                                  <Spinner size="sm" />
+                                ) : tileSave.state === 'saved' ? (
+                                  <Check aria-hidden />
+                                ) : (
+                                  <BookmarkPlus aria-hidden />
+                                )}
+                              </button>
+                            </KeyTip>
                           ) : undefined
                         }
                       />
@@ -350,7 +356,7 @@ export function LoraResultStage({
             data-testid="lora-result-main"
             className={cn(
               MEDIA_TILE_CLASS,
-              'aspect-3/4 h-full max-w-full bg-card ring-1 ring-border',
+              'aspect-3/4 h-full max-w-full bg-card',
             )}
           >
             {progress(false)}
@@ -389,7 +395,7 @@ export function LoraResultStage({
                 <div
                   aria-hidden
                   className={cn(
-                    'absolute inset-0 bg-background/60 transition-opacity duration-base ease-linear motion-reduce:transition-none',
+                    'absolute inset-0 bg-background/60 transition-opacity duration-base ease-standard motion-reduce:transition-none',
                     completionReleased && 'opacity-0',
                   )}
                 />
@@ -411,35 +417,40 @@ export function LoraResultStage({
                   }}
                   more={
                     templateSave ? (
-                      <button
-                        type="button"
-                        data-testid="lora-save-template"
-                        onClick={templateSave.onSave}
-                        disabled={templateSave.state !== 'idle'}
-                        aria-busy={templateSave.state === 'saving' || undefined}
-                        aria-label={
+                      <KeyTip
+                        label={
                           templateSave.state === 'saved'
                             ? t('generate.templateSaved')
                             : t('generate.saveTemplate')
                         }
-                        title={
-                          templateSave.state === 'saved'
-                            ? t('generate.templateSaved')
-                            : t('generate.saveTemplate')
-                        }
-                        className={cn(
-                          MEDIA_TILE_ROUND_CLASS,
-                          'pointer-events-auto',
-                        )}
                       >
-                        {templateSave.state === 'saving' ? (
-                          <Spinner size="sm" />
-                        ) : templateSave.state === 'saved' ? (
-                          <Check aria-hidden />
-                        ) : (
-                          <BookmarkPlus aria-hidden />
-                        )}
-                      </button>
+                        <button
+                          type="button"
+                          data-testid="lora-save-template"
+                          onClick={templateSave.onSave}
+                          disabled={templateSave.state !== 'idle'}
+                          aria-busy={
+                            templateSave.state === 'saving' || undefined
+                          }
+                          aria-label={
+                            templateSave.state === 'saved'
+                              ? t('generate.templateSaved')
+                              : t('generate.saveTemplate')
+                          }
+                          className={cn(
+                            MEDIA_TILE_ROUND_CLASS,
+                            'pointer-events-auto',
+                          )}
+                        >
+                          {templateSave.state === 'saving' ? (
+                            <Spinner size="sm" />
+                          ) : templateSave.state === 'saved' ? (
+                            <Check aria-hidden />
+                          ) : (
+                            <BookmarkPlus aria-hidden />
+                          )}
+                        </button>
+                      </KeyTip>
                     ) : undefined
                   }
                 />
@@ -464,7 +475,7 @@ export function LoraResultStage({
                   aria-label={t('generate.resultShowLabel')}
                   className={cn(
                     MEDIA_TILE_CLASS,
-                    'relative aspect-3/4 h-16 shrink-0 transition-opacity duration-fast ease-standard hover:opacity-80 focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none',
+                    'aspect-3/4 h-16 shrink-0 focus-visible:outline-none focus-visible:shadow-focus',
                   )}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -474,7 +485,7 @@ export function LoraResultStage({
                     className="size-full object-cover"
                   />
                   {item.badge ? (
-                    <span className="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-black/55 px-1 py-0.5 text-center font-mono text-2xs leading-tight text-white/95">
+                    <span className="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-black/55 px-1 py-0.5 text-center font-mono text-2xs leading-tight text-white">
                       {item.badge}
                     </span>
                   ) : null}

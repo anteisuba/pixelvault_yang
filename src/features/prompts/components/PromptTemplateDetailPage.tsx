@@ -77,7 +77,7 @@ import {
   PromptTemplateKindBadge,
   PromptTemplateSourceMark,
 } from './PromptTemplateKindBadge'
-import type { PromptTemplateListItem } from './PromptTemplateList'
+import type { PromptTemplateListItem } from './PromptLibraryDesk'
 import { PromptTemplateTagText } from './PromptTemplateTagText'
 import { PromptTemplateUseMenu } from './PromptTemplateUseMenu'
 import { useErrorText } from '@/hooks/use-error-text'
@@ -101,7 +101,7 @@ interface Draft {
 
 const pill =
   'touch-target-y h-9 rounded-full px-3.5 text-2sm transition-colors duration-fast ease-linear'
-const blockTitle = 'mb-2 text-xs font-semibold text-muted-foreground'
+const blockTitle = 'mb-2 text-2xs text-muted-foreground'
 const box =
   'whitespace-pre-wrap break-words rounded-xl bg-muted px-3.5 py-3 font-mono text-2sm leading-5 text-foreground'
 
@@ -363,20 +363,21 @@ export function PromptTemplateDetailPage({
     >
       {/* 手机：名字一行，动作换到下面一整行（「使用」撑满），⛔ 把名字挤没（同 LoRA 详情，2026-11-12）。 */}
       <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border/50 bg-card/90 py-2.5 pl-3 pr-5 backdrop-blur-md max-md:gap-y-2.5 max-md:pr-3 md:py-3">
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="icon"
           autoFocus
           onClick={onClose}
           aria-label={t('back')}
-          className="touch-target grid size-9 shrink-0 place-items-center rounded-full text-foreground/75 transition-colors duration-fast ease-linear hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ChevronLeft aria-hidden className="size-4.5" />
-        </button>
+        </Button>
         <div className="flex min-w-0 flex-col gap-1 max-md:flex-1">
-          <h2 className="truncate text-lg font-semibold leading-5.5 text-foreground">
+          <h2 className="truncate text-xl leading-snug font-semibold text-foreground">
             {title}
           </h2>
-          <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+          <div className="flex min-w-0 items-center gap-1.5 text-2xs text-muted-foreground">
             <PromptTemplateKindBadge kind={recipe.templateKind} />
             {source ? <PromptTemplateSourceMark source={source} /> : null}
             <span className="truncate font-mono">
@@ -486,13 +487,13 @@ export function PromptTemplateDetailPage({
                         key={generation.id}
                         type="button"
                         role="option"
+                        aria-label={t('workThumb', { n: index + 1 })}
                         aria-selected={index === shownIndex}
                         onClick={() => setShownIndex(index)}
                         className={cn(
-                          'size-16 shrink-0 overflow-hidden rounded-lg bg-muted transition-shadow duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                          index === shownIndex
-                            ? 'ring-2 ring-foreground ring-offset-2 ring-offset-card'
-                            : 'hover:ring-2 hover:ring-foreground/20',
+                          'touch-target size-16 shrink-0 overflow-hidden rounded-lg bg-muted transition-shadow duration-fast outline-none focus-visible:shadow-focus',
+                          index === shownIndex &&
+                            'ring-2 ring-foreground ring-offset-2 ring-offset-card',
                         )}
                       >
                         <img
@@ -504,7 +505,7 @@ export function PromptTemplateDetailPage({
                       </button>
                     ))}
                   </div>
-                  <span className="shrink-0 text-xs text-muted-foreground">
+                  <span className="shrink-0 text-2xs text-muted-foreground">
                     {t('worksCount', { count: generations.length })}
                   </span>
                 </div>
@@ -568,7 +569,6 @@ export function PromptTemplateDetailPage({
                   <StudioTagTextField
                     variant="form"
                     label={t('tagsLabel')}
-                    note={t('tagsNote')}
                     polarity="positive"
                     chips={parseTagChips(draft.compiledPrompt)}
                     onChange={(chips) =>
@@ -691,7 +691,7 @@ export function PromptTemplateDetailPage({
                         <span className="min-w-0 truncate">
                           {item.name ?? t('loraUnnamed')}
                         </span>
-                        <b className="shrink-0 font-mono text-xs font-semibold tabular-nums">
+                        <b className="shrink-0 font-mono text-2sm font-semibold tabular-nums">
                           {item.scale.toFixed(2)}
                         </b>
                       </li>

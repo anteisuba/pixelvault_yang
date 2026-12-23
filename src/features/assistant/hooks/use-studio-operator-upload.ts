@@ -31,6 +31,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react'
@@ -414,5 +415,8 @@ export function useStudioOperatorUpload({
     [forget],
   )
 
-  return { uploads, uploadFiles, retryUpload, dismissUpload }
+  return useMemo(
+    () => ({ uploads, uploadFiles, retryUpload, dismissUpload }),
+    [uploads, uploadFiles, retryUpload, dismissUpload],
+  )
 }

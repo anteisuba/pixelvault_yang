@@ -11,7 +11,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { Check, Search, Settings2 } from '@/components/icons'
+import { Check, Settings2 } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 
 import type { StudioModelOption } from '@/types/model-option'
@@ -42,6 +42,7 @@ import { useApiKeysContext } from '@/contexts/api-keys-context'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useModelPickerMemory } from '@/hooks/use-model-picker-memory'
 import {
+  isFreeModelOption,
   isMissingKeyModelOption,
   isRunnableModelOption,
 } from '@/hooks/use-split-model-options'
@@ -70,6 +71,7 @@ import { resolveModelChannel } from '@/lib/resolve-model-channel'
 import { isTouchPrimary } from '@/lib/touch'
 import { cn } from '@/lib/utils'
 import { BlurSwap } from '@/components/ui/blur-swap'
+import { SearchField } from '@/components/ui/search-field'
 import { Skeleton } from '@/components/ui/skeleton'
 
 import {
@@ -88,7 +90,7 @@ import { QuickSetupDialog } from '../setup/QuickSetupDialog'
  *
  * 结构（owner 亲手定的三件）：
  *
- * 1. **行只有三件**：模型名 · 型号 · 价格。⛔ 行里不画状态点、不写渠道名、不写能力
+ * 1. **行只有三件**：模型名 · 型号 · 价格（免费模型写「免费」）。⛔ 行里不画状态点、不写渠道名、不写能力
  *    标 —— 那些是收口前那八套各自加的东西，加回来这一版就又散了。
  * 2. **渠道面板是独立浮层**，浮在弹层右侧、与当前 hover / 选中行顶部对齐。每行：
  *    状态点（绿 = 已配 key，黄 = 缺 key，灰 = key 名单还没回来）· 渠道名 ·
@@ -96,14 +98,16 @@ import { QuickSetupDialog } from '../setup/QuickSetupDialog'
  * 3. **没有「自动」渠道**（`resolveModelChannel`）。多渠道型号没点过渠道 = 空态：
  *    价格位写「—」，触发器写「先选渠道」。单渠道型号面板只有一行且自动选中。
  *
- * 缺 key 的渠道被点 → 弹层与面板一起关闭，跳转 `/settings/keys` 配置 API。
+ * 缺 key 的渠道被点 → 弹层与面板一起关闭，就地弹 `QuickSetupDialog`，验证通过才选上。
  */
 
 /** 一条渠道在面板上的样子。 */
 interface ChannelView {
   channel: PickerChannel
-  /** 已格式化的单价（`$0.213 / s`）；目录里查不到价时为 null。 */
+  /** 已格式化的单价（`$0.213 / s`），免费模型写「免费」；目录里查不到价时为 null。 */
   price: string | null
+  /** 平台的免费模型（价格位写的是字，不走等宽）。 */
+  free: boolean
   /** 用户自己配了这条渠道的 key —— 绿点。 */
   hasKey: boolean
   /**
@@ -470,12 +474,18 @@ export function ModelPickerPopover({
   const rows = useMemo<ModelRow[]>(() => {
     const toView = (channel: PickerChannel): ChannelView => {
       const { option } = channel
+      const free = isFreeModelOption(option)
       const unitPrice = getModelUnitPriceByStringId(option.modelId)
       return {
         channel,
-        price: unitPrice
-          ? tCommon(`unitPrice.${unitPrice.unit}`, { amount: unitPrice.amount })
-          : null,
+        price: free
+          ? t('free')
+          : unitPrice
+            ? tCommon(`unitPrice.${unitPrice.unit}`, {
+                amount: unitPrice.amount,
+              })
+            : null,
+        free,
         hasKey: isRunnableModelOption(option),
         missingKey: isMissingKeyModelOption(option, keysLoaded),
       }
@@ -537,12 +547,21 @@ export function ModelPickerPopover({
       }
     }
 
-    return flattenPickerModels(groupModelsForPicker(options, labelOf))
+    const built = flattenPickerModels(groupModelsForPicker(options, labelOf))
       .map(({ series, model }) =>
         buildRow(model, series.seriesKey, series.label),
       )
       .filter((row): row is ModelRow => row !== null)
-    // tCommon 随语言变，分组本身只跟着清单、key 健康与记忆走。
+    // 她一把 key 都没有：点了就能出图的排前面，⛔ 让她先翻过一排「缺 key」。
+    const keyless =
+      keysLoaded &&
+      !options.some(
+        (option) => option.sourceType === 'saved' || option.providerKeyId,
+      )
+    if (!keyless) return built
+    const runnable = (row: ModelRow) => row.channels.some((c) => c.hasKey)
+    return [...built.filter(runnable), ...built.filter((r) => !runnable(r))]
+    // t / tCommon 随语言变，分组本身只跟着清单、key 健康与记忆走。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [options, healthMap, keysLoaded, memory, labelOf, value, canvasCompact])
 
@@ -887,14 +906,12 @@ export function ModelPickerPopover({
         data-channel-picked={picked || undefined}
         onClick={() => handleSelectChannel(row, view)}
         className={cn(
-          'flex w-full items-center gap-2 rounded-md text-left',
-          'transition-colors duration-fast ease-standard motion-reduce:transition-none',
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          'touch-target-y flex w-full items-center gap-2 rounded-md text-left text-2sm',
+          'transition-[background-color,box-shadow] duration-fast ease-standard motion-reduce:transition-none',
+          'outline-none focus-visible:shadow-focus',
           variant === 'sheet'
-            ? 'min-h-11 px-2.5 text-sm'
-            : compact
-              ? 'px-2 py-1 text-xs hover:bg-accent'
-              : 'px-2 py-1.5 text-2sm hover:bg-accent',
+            ? 'min-h-11 px-2.5'
+            : 'min-h-8 px-2 hover:tint-hover',
           picked && 'bg-muted',
         )}
       >
@@ -911,7 +928,12 @@ export function ModelPickerPopover({
         />
         <span className="min-w-0 flex-1 truncate">{view.channel.label}</span>
         {view.price || canvasCompact ? (
-          <span className="shrink-0 font-mono text-2xs tabular-nums text-muted-foreground">
+          <span
+            className={cn(
+              'shrink-0 text-2xs text-muted-foreground',
+              !view.free && 'font-mono tabular-nums',
+            )}
+          >
             {view.price ?? t('usageBilled')}
           </span>
         ) : null}
@@ -921,7 +943,7 @@ export function ModelPickerPopover({
 
   /**
    * 行上的价格位 —— 三种写法，⚠ 别混：
-   * - 已选渠道 → 那条渠道的单价（查不到价就空着）；
+   * - 已选渠道 → 那条渠道的单价（查不到价就空着；免费模型写「免费」）；
    * - 多渠道未选 → 「—」；
    * - 缺 key → **什么都不写**（状态只在渠道面板里用点表示，owner D2 Q1）。
    */
@@ -953,10 +975,7 @@ export function ModelPickerPopover({
   const renderSettledRowPrice = (row: ModelRow) => {
     if (!row.active) {
       return (
-        <span
-          aria-hidden
-          className="shrink-0 text-2xs text-muted-foreground/50"
-        >
+        <span aria-hidden className="shrink-0 text-2xs text-muted-foreground">
           {t('channelUnset')}
         </span>
       )
@@ -966,7 +985,7 @@ export function ModelPickerPopover({
       return (
         <span
           data-picker-missing-key
-          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border px-1.5 text-2xs text-muted-foreground"
+          className="inline-flex h-4 shrink-0 items-center gap-1 rounded-full bg-fill-strong px-1.5 text-2xs text-muted-foreground"
         >
           <span
             aria-hidden
@@ -978,7 +997,12 @@ export function ModelPickerPopover({
     }
     if (!row.active.price) return null
     return (
-      <span className="shrink-0 font-mono text-2xs tabular-nums text-muted-foreground">
+      <span
+        className={cn(
+          'shrink-0 text-2xs text-muted-foreground',
+          !row.active.free && 'font-mono tabular-nums',
+        )}
+      >
         {row.active.price}
       </span>
     )
@@ -1021,7 +1045,7 @@ export function ModelPickerPopover({
       return (
         <div
           key={rowId}
-          className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-1.25 hover:bg-surface-fill"
+          className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-1.25 hover:tint-hover"
         >
           <button
             type="button"
@@ -1045,14 +1069,14 @@ export function ModelPickerPopover({
               }
               handleSelectRow(row, rowId)
             }}
-            className="min-w-0 flex-1 text-left focus-visible:outline-none"
+            className="touch-target-y min-w-0 flex-1 rounded-md text-left outline-none focus-visible:shadow-focus"
           >
             <span className="block min-w-0">
               <span
                 className={cn(
                   'block truncate text-2sm leading-4.5',
                   row.active?.missingKey
-                    ? 'text-muted-foreground/75'
+                    ? 'text-muted-foreground'
                     : 'text-foreground',
                 )}
               >
@@ -1069,7 +1093,7 @@ export function ModelPickerPopover({
               data-picker-channel-trigger
               aria-label={t('channelPanelLabel', { model: row.label })}
               onClick={() => focusRow(rowId)}
-              className="shrink-0 text-2xs text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="touch-target shrink-0 rounded-full text-2xs text-muted-foreground outline-none focus-visible:shadow-focus"
             >
               {selected ? (
                 <Check aria-hidden className="size-4 text-foreground" />
@@ -1136,29 +1160,19 @@ export function ModelPickerPopover({
             handleSelectRow(row, rowId)
           }}
           className={cn(
-            'flex w-full items-center gap-2.5 rounded-lg text-left',
-            'transition-colors duration-fast ease-standard motion-reduce:transition-none',
-            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            'touch-target-y flex w-full items-center gap-2.5 rounded-lg text-left text-2sm',
+            'transition-[background-color,box-shadow] duration-fast ease-standard motion-reduce:transition-none',
+            'outline-none focus-visible:shadow-focus',
             sheet
-              ? 'min-h-11 px-3 text-md'
-              : compact
-                ? 'px-2 py-1.5 text-xs'
-                : 'px-2.5 py-2 text-2sm',
-            // hover 行**只 1px 描边，不换底**（owner D2 Q1 亲手定）——换底会与
-            // 选中行的 `bg-muted` 撞成同一个样子。
-            !sheet && 'hover:outline hover:outline-1 hover:outline-border',
+              ? 'min-h-11 px-3'
+              : cn('min-h-8 hover:tint-hover', compact ? 'px-2' : 'px-2.5'),
           )}
         >
           <span className="min-w-0 flex-1 truncate font-semibold">
             {primary}
           </span>
           {secondary ? (
-            <span
-              className={cn(
-                'min-w-0 shrink truncate text-muted-foreground',
-                sheet ? 'text-md' : compact ? 'text-xs' : 'text-2sm',
-              )}
-            >
+            <span className="min-w-0 shrink truncate text-muted-foreground">
               {secondary}
             </span>
           ) : null}
@@ -1202,24 +1216,13 @@ export function ModelPickerPopover({
       <div
         className={cn(canvasCompact ? 'flex min-h-0 flex-1 flex-col' : 'p-1.5')}
       >
-        <label
-          className={cn(
-            'flex items-center gap-2 rounded-lg text-muted-foreground',
-            canvasCompact
-              ? 'mx-2 mt-2 mb-1 h-8.5 shrink-0 bg-surface-fill px-2.5 text-2sm'
-              : compact
-                ? 'bg-muted px-2 py-1 text-xs'
-                : 'bg-muted px-2.5 py-1.5 text-2sm',
-          )}
-        >
-          <Search className="size-4 shrink-0" aria-hidden />
-          <input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder={searchPlaceholder ?? t('searchPlaceholder')}
-            className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground md:text-sm"
-          />
-        </label>
+        <SearchField
+          value={search}
+          onChange={setSearch}
+          label={searchPlaceholder ?? t('searchPlaceholder')}
+          placeholder={searchPlaceholder ?? t('searchPlaceholder')}
+          className={cn(canvasCompact && 'mx-2 mt-2 mb-1 shrink-0')}
+        />
 
         <div
           role="listbox"
@@ -1228,7 +1231,7 @@ export function ModelPickerPopover({
             canvasCompact
               ? 'min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5'
               : sheet
-                ? 'mt-1 max-h-[58svh] overflow-y-auto pb-1.5'
+                ? 'mt-1 max-h-120 overflow-y-auto pb-1.5'
                 : 'mt-1 max-h-80 overflow-y-auto pb-1.5',
           )}
         >
@@ -1243,7 +1246,7 @@ export function ModelPickerPopover({
               `underSeriesHeading = false`，厂商名照写。 */}
           {recentRows.length > 0 ? (
             <div data-picker-recent>
-              <p className="px-2.5 pt-2.5 pb-1 text-2xs tracking-wide text-muted-foreground">
+              <p className="px-2.5 pt-2.5 pb-1 text-2xs text-muted-foreground">
                 {t('recent')}
               </p>
               {recentRows.map((row) => renderRow(row, false, true))}
@@ -1255,11 +1258,7 @@ export function ModelPickerPopover({
                 <div key={group.key}>
                   <p
                     data-picker-group={group.key}
-                    className={cn(
-                      canvasCompact
-                        ? 'px-2.5 pt-2.5 pb-1 text-2xs tracking-wide text-muted-foreground'
-                        : 'px-2.5 pb-1 pt-2 text-3xs uppercase tracking-nav text-muted-foreground',
-                    )}
+                    className="px-2.5 pt-2.5 pb-1 text-2xs text-muted-foreground"
                   >
                     {group.label}
                   </p>
@@ -1288,10 +1287,8 @@ export function ModelPickerPopover({
               onManageChannels()
             }}
             className={cn(
-              'flex w-full items-center gap-2 border-t border-border text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              canvasCompact
-                ? 'h-10 shrink-0 px-4'
-                : 'mt-1 px-2.5 pb-1 pt-2 transition-colors duration-fast ease-standard motion-reduce:transition-none',
+              'touch-target-y flex h-9 w-full shrink-0 items-center gap-2 border-t border-border text-2sm text-muted-foreground outline-none transition-colors duration-fast ease-standard hover:text-foreground focus-visible:shadow-focus motion-reduce:transition-none',
+              canvasCompact ? 'px-4' : 'mt-1 px-2.5',
             )}
           >
             <Settings2 className="size-4" aria-hidden />
@@ -1510,8 +1507,8 @@ export function ModelPickerPopover({
             active={open}
             disabled={disabled}
             className={cn(
-              // 画布那一档：28 高 · 12 号字；按下 0.96。
-              compact && 'h-7 gap-1.5 pr-2 pl-2.5 text-xs active:scale-96',
+              // 画布那一档：28 高；按下 0.98。
+              compact && 'h-7 gap-1.5 pr-2 pl-2.5 active:scale-98',
               className,
             )}
           />

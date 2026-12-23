@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 
 import { Check, MoreHorizontal } from '@/components/icons'
 import { FavoriteBookmark } from '@/components/ui/favorite-bookmark'
+import { IconTooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
 /**
@@ -17,7 +18,7 @@ import { cn } from '@/lib/utils'
 /** 格子本身：圆角 12、先铺 `fill` 等图。宿主自己给宽高 / 比例。 */
 // 触屏按下缩一点（ui-defaults §4「按钮 / 卡片按压」），松手弹回；鼠标照旧只有悬停。
 export const MEDIA_TILE_CLASS =
-  'group/tile relative isolate overflow-hidden rounded-12 bg-muted transition-[scale] duration-fast ease-standard after:pointer-events-none after:absolute after:inset-0 after:rounded-12 after:ring-1 after:ring-inset after:ring-foreground/8 coarse:active:scale-[.98] motion-reduce:transition-none'
+  'group/tile relative isolate overflow-hidden rounded-12 bg-muted transition-[scale] duration-fast ease-standard after:pointer-events-none after:absolute after:inset-0 after:rounded-12 after:ring-1 after:ring-inset after:ring-foreground/8 coarse:active:scale-98 motion-reduce:transition-none'
 
 /** 悬停变暗那一层（盖在媒体上、动作下面）。 */
 export function MediaTileShade({ className }: { className?: string }) {
@@ -92,23 +93,24 @@ export function MediaTileActions({
         </button>
       ) : null}
       {favorite ? (
-        <button
-          type="button"
-          onClick={() => {
-            if (!favorite.pending) favorite.onToggle()
-          }}
-          aria-pressed={favorite.saved}
-          aria-busy={favorite.pending || undefined}
-          aria-label={favorite.label}
-          title={favorite.label}
-          className={cn(
-            MEDIA_TILE_ROUND_CLASS,
-            favorite.saved ? 'pointer-events-auto opacity-100' : reveal,
-            favorite.pending && 'opacity-60',
-          )}
-        >
-          <FavoriteBookmark saved={favorite.saved} />
-        </button>
+        <IconTooltip label={favorite.label}>
+          <button
+            type="button"
+            onClick={() => {
+              if (!favorite.pending) favorite.onToggle()
+            }}
+            aria-pressed={favorite.saved}
+            aria-busy={favorite.pending || undefined}
+            aria-label={favorite.label}
+            className={cn(
+              MEDIA_TILE_ROUND_CLASS,
+              favorite.saved ? 'pointer-events-auto opacity-100' : reveal,
+              favorite.pending && 'opacity-60',
+            )}
+          >
+            <FavoriteBookmark saved={favorite.saved} />
+          </button>
+        </IconTooltip>
       ) : null}
       {more ? <span className={cn('flex', reveal)}>{more}</span> : null}
     </div>
@@ -121,15 +123,16 @@ export function MediaTileMoreTrigger({
   ...props
 }: { label: string } & React.ComponentProps<'button'>) {
   return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      {...props}
-      className={cn(MEDIA_TILE_ROUND_CLASS, props.className)}
-    >
-      <MoreHorizontal weight="bold" />
-    </button>
+    <IconTooltip label={label}>
+      <button
+        type="button"
+        aria-label={label}
+        {...props}
+        className={cn(MEDIA_TILE_ROUND_CLASS, props.className)}
+      >
+        <MoreHorizontal weight="bold" />
+      </button>
+    </IconTooltip>
   )
 }
 

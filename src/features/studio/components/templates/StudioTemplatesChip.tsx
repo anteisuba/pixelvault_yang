@@ -44,7 +44,7 @@ export function StudioTemplatesChip({
       className={
         isMicro
           ? cn(
-              'touch-target relative inline-flex size-6.5 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast ease-standard hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45',
+              'touch-target inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast ease-standard hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45',
               open && 'bg-fill-strong text-foreground',
             )
           : chip.look === 'outline'

@@ -169,48 +169,48 @@
       "description": "マルチ参照編集。最大4枚の参照画像を組み合わせて一貫性のある生成。"
     },
     "illustriousRecipeClone": {
-      "label": "WAI-Illustrious（Runner）",
-      "description": "ANTEI Runner による Civitai レシピの忠実な複製 — 元画像と同じチェックポイント・LoRA構成・サンプラー設定を使用。ホスト型モデルが読み込めないコミュニティ LoRA に対応。"
+      "label": "WAI-Illustrious",
+      "description": "アニメイラスト向け。Civitai で使える LoRA が特に多いモデル。元画像と同じレシピで生成します。"
     },
     "rinFlanimeIllustriousRunner": {
-      "label": "RIN Flanime（Runner）",
-      "description": "ANTEI Runner で RIN Flanime Illustrious v5.0 を実行。フラットなアニメ塗りで、線がきれいで色鮮やか。初回はチェックポイントをダウンロードするため、最初の 1 枚は 1〜2 分ほど長くかかります。"
+      "label": "RIN Flanime",
+      "description": "フラットなアニメ塗りで、線がきれいで色鮮やか。最初の 1 枚は 1〜2 分ほど長くかかります。"
     },
     "animaPencilXlRunner": {
-      "label": "Anima Pencil-XL（Runner）",
-      "description": "ANTEI Runner による Anima Pencil-XL — このチェックポイントにはホスト型エンドポイントが存在しないため、ANTEI 内で生成できる唯一の経路です。"
+      "label": "Anima Pencil-XL",
+      "description": "アニメイラスト向け。線画の味わいが強め。"
     },
     "ponyDiffusionV6": {
-      "label": "Pony Diffusion V6 XL（Runner）",
-      "description": "ANTEI Runner による Pony Diffusion V6 XL — Civitai の大規模な Pony LoRA エコシステム向けの忠実なレシピ複製。"
+      "label": "Pony Diffusion V6 XL",
+      "description": "Civitai に多数ある Pony LoRA が使えます。"
     },
     "sdxl10Runner": {
-      "label": "SDXL 1.0（Runner）",
-      "description": "ANTEI Runner によるプレーンな SDXL 1.0 — ホスト型ルートと並ぶ忠実なレシピ複製経路。"
+      "label": "SDXL 1.0",
+      "description": "標準の SDXL。各種 SDXL LoRA が使えます。"
     },
     "qwenImage21Runner": {
       "label": "qwen2.1",
-      "description": "ローカル研究評価専用。専用 Modal ランナーで画像生成と最大10枚の参照画像による編集に対応。GPU 利用は Modal が課金します。"
+      "description": "画像生成と、参照画像を最大 10 枚使った編集に対応。"
     },
     "animaDitRunner": {
-      "label": "Anima（Runner）",
-      "description": "ANTEI Runner による Anima（Cosmos-Predict2 DiT）— Civitai の大規模な Anima LoRA エコシステム向けのネイティブ経路。"
+      "label": "Anima",
+      "description": "アニメイラスト向け。Civitai の Anima LoRA が使えます。"
     },
     "animaTurboRunner": {
-      "label": "Anima Turbo（Runner）",
-      "description": "ANTEI Runner による Anima のステップ蒸留版 — 10 ステップ・CFG 1 で高速。CFG 1 ではネガティブプロンプトは効きません。"
+      "label": "Anima Turbo",
+      "description": "Anima の高速版。ネガティブプロンプトは効きません。"
     },
     "zImageTurboRunner": {
-      "label": "Z-Image Turbo（Runner）",
-      "description": "ANTEI Runner による Tongyi-MAI の Z-Image ステップ蒸留版 — 9 ステップ・CFG 1。写実表現と英語 / 中国語の文字描画が得意、Apache-2.0。CFG 1 ではネガティブプロンプトは効きません。"
+      "label": "Z-Image Turbo",
+      "description": "高速で、写実表現と画像内の英語 / 中国語の文字が得意。ネガティブプロンプトは効きません。"
     },
     "krea2TurboRunner": {
-      "label": "Krea 2 Turbo（Runner）",
-      "description": "Krea の 12B ステップ蒸留モデル Krea 2 を ANTEI Runner で実行。CFG 1・8 ステップ、自然文プロンプト向きで、スタイル表現と写実の両方に強い。Krea 2 Community License。CFG 1 ではネガティブプロンプトは効きません。"
+      "label": "Krea 2 Turbo",
+      "description": "高速で、自然文のプロンプト向き。スタイル表現と写実の両方に強い。ネガティブプロンプトは効きません。"
     },
     "mossImageSftRunner": {
-      "label": "MOSS Image SFT（Runner）",
-      "description": "OpenMOSS の 5B DiT（Qwen3.5-9B テキストエンコーダ + FLUX.2 VAE、Apache-2.0）を ANTEI Runner で実行。25 ステップ・CFG 2.5、英語 / 中国語の自然文や文字描画、MOSS Image 系 LoRA に強い。"
+      "label": "MOSS Image SFT",
+      "description": "自然文のプロンプトと画像内の英語 / 中国語の文字に強い。MOSS Image LoRA が使えます。"
     },
     "fishAudioS2Pro": {
       "label": "Fish Audio S2.1 Pro",
@@ -317,20 +317,20 @@
       "description": "fal による高速な MiniMax H3 派生モデル。音声・最初と最後のフレーム、5〜15秒に対応。480p/768p、1080pは768pから高精細化。"
     },
     "minimaxH3PrismRunner": {
-      "label": "MiniMax H3 PRISM（Runner）",
-      "description": "自前 H200 Runner（PRISM Uncensored）— 動き・構図の自由度が高く、ステレオ音声・LoRA・480p ドラフト→1080p 精細化に対応。"
+      "label": "MiniMax H3 PRISM",
+      "description": "動きと構図の自由度が高く、ステレオ音声と LoRA に対応。480p の下書きから 1080p に仕上げられます。"
     },
     "minimaxH3PrismRunnerReference": {
-      "label": "MiniMax H3 PRISM（参照・Runner）",
-      "description": "自前 H200 参照動画生成（PRISM）— 最大 9 枚の参照画像、自然な動きとキャラ保持、ステレオ音声・H3 LoRA に対応。"
+      "label": "MiniMax H3 PRISM（参照）",
+      "description": "参照画像は最大 9 枚。自然な動きでキャラクターの細部を保ち、ステレオ音声と H3 LoRA に対応。"
     },
     "minimaxH3OfficialRunner": {
-      "label": "MiniMax H3 Ref2VA（Runner）",
-      "description": "自前 H200 Runner（公式 Ref2VA 原版）— 画風と光影を忠実に再現、ステレオ音声・LoRA・480p ドラフト→1080p 精細化に対応。"
+      "label": "MiniMax H3 Ref2VA",
+      "description": "画風と光を忠実に再現し、ステレオ音声と LoRA に対応。480p の下書きから 1080p に仕上げられます。"
     },
     "minimaxH3OfficialRunnerReference": {
-      "label": "MiniMax H3 Ref2VA（参照・Runner）",
-      "description": "自前 H200 参照動画生成（公式 Ref2VA）— 最大 9 枚の参照画像で画風と構図を高忠実に固定、H3 LoRA に対応。"
+      "label": "MiniMax H3 Ref2VA（参照）",
+      "description": "参照画像は最大 9 枚。元絵の筆致と構図を保ち、H3 LoRA に対応。"
     },
     "minimaxH3": {
       "label": "MiniMax H3",
@@ -442,6 +442,7 @@
     "missingKeyConfigure": "キーが必要 · クリックして設定",
     "channelsCount": "{count} チャネル",
     "usageBilled": "使用量に応じて課金",
+    "free": "無料",
     "channelPanelLabel": "{model} のルート",
     "manageChannels": "チャネルとキーを設定…",
     "kinds": {

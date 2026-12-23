@@ -59,7 +59,7 @@ export function AudioAddMenuItems({
       >
         <Upload aria-hidden className="size-4" />
         {t('add.upload')}
-        <DropdownMenuShortcut className="font-mono text-2xs tracking-normal text-muted-foreground/75">
+        <DropdownMenuShortcut className="font-mono text-2xs tracking-normal text-muted-foreground">
           {t('add.uploadShortcut')}
         </DropdownMenuShortcut>
       </DropdownMenuItem>
@@ -102,7 +102,7 @@ export function AudioAddMenuItems({
       ) : (
         <div
           data-audio-add-empty
-          className="px-2.5 pb-2 text-2xs text-muted-foreground/75"
+          className="px-2.5 pb-2 text-2sm text-muted-foreground"
         >
           {tNode('addCanvasEmpty')}
         </div>

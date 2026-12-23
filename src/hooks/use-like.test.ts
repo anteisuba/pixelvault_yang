@@ -1,199 +1,138 @@
 // @vitest-environment jsdom
 /**
- * WP-Gallery-06 · Like optimistic update + rapid click guard
- *
- * Tests:
- *   1. Successful toggle calls onSuccess with liked/likeCount
- *   2. Inflight guard blocks concurrent clicks
- *   3. isPending resets after failure
- *   4. Unauthenticated toggle (API returns error) — no crash
- *   5. Rapid 5 clicks converge to single API call
+ * 收藏一件（真 next-intl、真 api-client，只假网络与登录状态）：说清要不要、同一件在飞时
+ * 不接第二下、没登录去登录页再回来、没做成说一句为什么。
  */
+import { act } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { renderHook, act } from '@testing-library/react'
-
-import type { ToggleLikeResponse } from '@/types'
+import { fakeServer, message, renderHookWithApp } from '@/test/app-harness'
 
 import { useLike } from './use-like'
 
-// ─── Mock ───────────────────────────────────────────────────────
+const session = vi.hoisted(() => ({ isSignedIn: true }))
+const push = vi.hoisted(() => vi.fn())
+const toastError = vi.hoisted(() => vi.fn())
 
-vi.mock('@/lib/api-client', () => ({
-  toggleLikeAPI: vi.fn(),
-}))
+vi.mock('@clerk/nextjs', () => ({ useAuth: () => session }))
+vi.mock('@/i18n/navigation', () => ({ useRouter: () => ({ push }) }))
+vi.mock('sonner', () => ({ toast: { error: toastError } }))
 
-import { toggleLikeAPI } from '@/lib/api-client'
+const SIGN_IN_AND_BACK = `/sign-in?redirect_url=${encodeURIComponent(
+  'http://localhost:3000/zh/u/mika',
+)}`
 
-const mockToggleLikeAPI = vi.mocked(toggleLikeAPI)
+/** `/api/likes` 收到的每一句；`reply` 换掉回答。 */
+function likesServer(
+  reply: () => Response | Promise<Response> = () =>
+    Response.json({ success: true, data: { liked: true, likeCount: 42 } }),
+) {
+  const sent: unknown[] = []
+  fakeServer().on('POST', '/api/likes', async (request) => {
+    sent.push(await request.json())
+    return reply()
+  })
+  return sent
+}
 
-// ─── Tests ──────────────────────────────────────────────────────
+beforeEach(() => {
+  vi.clearAllMocks()
+  session.isSignedIn = true
+  window.history.replaceState(null, '', '/zh/u/mika')
+})
 
 describe('useLike', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-  })
-
-  it('calls onSuccess with liked/likeCount on successful toggle', async () => {
-    mockToggleLikeAPI.mockResolvedValue({
-      success: true,
-      data: { liked: true, likeCount: 42 },
-    })
-
+  it('要就发 true、不要就发 false，落库后把数交回去', async () => {
+    const sent = likesServer()
     const onSuccess = vi.fn()
-    const { result } = renderHook(() => useLike(onSuccess))
+    const { result } = renderHookWithApp(() => useLike(onSuccess))
 
     await act(async () => {
-      await result.current.toggle('gen-1')
+      expect(await result.current.toggle('gen-1', true)).toBe(true)
+      expect(await result.current.toggle('gen-1', false)).toBe(true)
     })
 
-    expect(mockToggleLikeAPI).toHaveBeenCalledWith('gen-1')
+    expect(sent).toEqual([
+      { generationId: 'gen-1', liked: true },
+      { generationId: 'gen-1', liked: false },
+    ])
     expect(onSuccess).toHaveBeenCalledWith('gen-1', true, 42)
     expect(result.current.isPending).toBe(false)
   })
 
-  it('blocks concurrent clicks via inflight guard', async () => {
-    // Create a promise that won't resolve until we say so
-    let resolveAPI: (value: ToggleLikeResponse) => void
-    mockToggleLikeAPI.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveAPI = resolve
-        }),
+  it('同一件在飞时不接第二下', async () => {
+    let release!: (response: Response) => void
+    const sent = likesServer(
+      () => new Promise((resolve) => (release = resolve)),
     )
+    const { result } = renderHookWithApp(() => useLike())
 
-    const { result } = renderHook(() => useLike())
-
-    // First click — starts API call
-    act(() => {
-      result.current.toggle('gen-1')
+    await act(async () => {
+      for (let i = 0; i < 5; i += 1) void result.current.toggle('gen-1', true)
     })
-
+    expect(sent).toHaveLength(1)
     expect(result.current.isPending).toBe(true)
 
-    // Second click while first is pending — should be blocked
-    await act(async () => {
-      await result.current.toggle('gen-1')
-    })
-
-    // Only one API call made
-    expect(mockToggleLikeAPI).toHaveBeenCalledTimes(1)
-
-    // Resolve to clean up
-    await act(async () => {
-      resolveAPI!({ success: true, data: { liked: true, likeCount: 1 } })
-    })
-  })
-
-  it('resets isPending after API failure', async () => {
-    mockToggleLikeAPI.mockRejectedValue(new Error('Network error'))
-
-    const { result } = renderHook(() => useLike())
-
-    // The hook uses try/finally, so isPending should reset even on throw
-    // But useLike doesn't catch — it lets the error propagate within the callback
-    // Since toggle is async and uses finally, isPending resets
-    await act(async () => {
-      try {
-        await result.current.toggle('gen-1')
-      } catch {
-        // Expected — toggle doesn't catch internally
-      }
-    })
-
+    await act(async () =>
+      release(
+        Response.json({ success: true, data: { liked: true, likeCount: 1 } }),
+      ),
+    )
     expect(result.current.isPending).toBe(false)
   })
 
-  it('handles API error response gracefully (no crash)', async () => {
-    mockToggleLikeAPI.mockResolvedValue({
-      success: false,
-      error: 'Unauthorized',
+  it('没登录：不发请求，带着这一页的地址去登录', async () => {
+    session.isSignedIn = false
+    const sent = likesServer()
+    const { result } = renderHookWithApp(() => useLike())
+
+    await act(async () => {
+      expect(await result.current.toggle('gen-1', true)).toBe(false)
     })
 
+    expect(sent).toHaveLength(0)
+    expect(push).toHaveBeenCalledWith(SIGN_IN_AND_BACK)
+    expect(toastError).not.toHaveBeenCalled()
+  })
+
+  it('登录过期（服务端回 401）：一样去登录', async () => {
+    likesServer(() =>
+      Response.json(
+        { success: false, error: 'Unauthorized', errorCode: 'UNAUTHORIZED' },
+        { status: 401 },
+      ),
+    )
+    const { result } = renderHookWithApp(() => useLike())
+
+    await act(async () => {
+      await result.current.toggle('gen-1', true)
+    })
+
+    expect(push).toHaveBeenCalledWith(SIGN_IN_AND_BACK)
+  })
+
+  it('没做成说一句为什么：断网说断网，说不清的说「没改成，再试一次」', async () => {
+    const server = fakeServer().on('POST', '/api/likes', () =>
+      Response.json({ success: false, error: 'boom' }, { status: 500 }),
+    )
     const onSuccess = vi.fn()
-    const { result } = renderHook(() => useLike(onSuccess))
+    const { result } = renderHookWithApp(() => useLike(onSuccess))
 
     await act(async () => {
-      await result.current.toggle('gen-1')
+      expect(await result.current.toggle('gen-1', true)).toBe(false)
     })
+    expect(toastError).toHaveBeenLastCalledWith(
+      message('GalleryCard.likeFailed'),
+    )
 
-    // onSuccess NOT called on API error
+    server.goOffline()
+    await act(async () => {
+      await result.current.toggle('gen-1', true)
+    })
+    expect(toastError).toHaveBeenLastCalledWith(
+      message('Errors.transport.network'),
+    )
     expect(onSuccess).not.toHaveBeenCalled()
-    expect(result.current.isPending).toBe(false)
-  })
-
-  it('returns false when the API rejects the toggle', async () => {
-    mockToggleLikeAPI.mockResolvedValue({
-      success: false,
-      error: 'Unauthorized',
-    })
-
-    const { result } = renderHook(() => useLike())
-
-    let committed = true
-    await act(async () => {
-      committed = await result.current.toggle('gen-1')
-    })
-
-    expect(committed).toBe(false)
-  })
-
-  it('second click while first is pending is blocked (inflight guard)', async () => {
-    let resolveAPI: (value: ToggleLikeResponse) => void
-    mockToggleLikeAPI.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveAPI = resolve
-        }),
-    )
-
-    const { result } = renderHook(() => useLike())
-
-    // First click — starts API call, sets isPending
-    act(() => {
-      result.current.toggle('gen-1')
-    })
-    expect(result.current.isPending).toBe(true)
-
-    // Second click while first is pending — should be blocked by guard
-    await act(async () => {
-      await result.current.toggle('gen-1')
-    })
-
-    // Only one API call made
-    expect(mockToggleLikeAPI).toHaveBeenCalledTimes(1)
-
-    // Resolve to clean up
-    await act(async () => {
-      resolveAPI!({ success: true, data: { liked: true, likeCount: 5 } })
-    })
-
-    expect(result.current.isPending).toBe(false)
-  })
-
-  it('coalesces rapid same-id toggles in the same tick', async () => {
-    let resolveAPI: (value: ToggleLikeResponse) => void
-    mockToggleLikeAPI.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveAPI = resolve
-        }),
-    )
-
-    const { result } = renderHook(() => useLike())
-
-    act(() => {
-      void result.current.toggle('gen-1')
-      void result.current.toggle('gen-1')
-      void result.current.toggle('gen-1')
-      void result.current.toggle('gen-1')
-      void result.current.toggle('gen-1')
-    })
-
-    expect(mockToggleLikeAPI).toHaveBeenCalledTimes(1)
-
-    await act(async () => {
-      resolveAPI!({ success: true, data: { liked: true, likeCount: 5 } })
-    })
+    expect(push).not.toHaveBeenCalled()
   })
 })

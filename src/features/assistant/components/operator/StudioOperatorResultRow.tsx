@@ -162,7 +162,7 @@ function ResultThumb({
       onClick={() => openOperatorLightbox(item.url, item.label ?? '')}
       {...fade}
       style={tileStyle(aspect)}
-      className="relative cursor-zoom-in overflow-hidden rounded-lg bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="touch-target relative cursor-zoom-in overflow-hidden rounded-lg bg-muted focus-visible:outline-none focus-visible:shadow-focus"
     >
       <Image
         src={item.thumbnailUrl ?? item.url}
@@ -204,7 +204,7 @@ function GeneratingTile({
     >
       {/* 内缩 1px 再让描边溢出 0.75px：整根线落在格子里面，⛔ 被 overflow 切掉一半。 */}
       <span aria-hidden className="pointer-events-none absolute inset-px">
-        <svg className="size-full overflow-visible text-foreground/50">
+        <svg className="size-full overflow-visible text-muted-foreground">
           <motion.rect
             width="100%"
             height="100%"
@@ -258,8 +258,6 @@ export function StudioOperatorResultRow({
    * 面板）；多张两列铺满。
    */
   const grid = count > 1 ? 'grid grid-cols-2 gap-1.5' : 'flex max-w-sm'
-  const ghost =
-    'inline-flex h-8 items-center rounded-md border border-border bg-card px-3 text-2sm text-foreground transition-colors duration-fast ease-standard hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none'
 
   /**
    * 成品在舞台上：一行引用，⛔ 不再整张画第二遍（owner 11-18）。生成中只写进度那一句
@@ -385,18 +383,21 @@ export function StudioOperatorResultRow({
           <div className="flex flex-wrap gap-1.5">
             {/* ⚠ 载荷缺席时**不渲染**，⛔ 不做禁用占位。 */}
             {entry.request && onRerun ? (
-              <button
+              <Button
                 type="button"
+                variant="secondary"
+                size="sm"
                 data-testid="operator-result-rerun"
                 onClick={() => onRerun(entry)}
-                className={ghost}
               >
                 {t('rerun')}
-              </button>
+              </Button>
             ) : null}
             {items[0] ? (
-              <button
+              <Button
                 type="button"
+                variant="secondary"
+                size="sm"
                 data-testid="operator-result-reference"
                 onClick={() =>
                   onUseAsReference(
@@ -405,10 +406,9 @@ export function StudioOperatorResultRow({
                       ?.firstElementChild as HTMLElement | null) ?? undefined,
                   )
                 }
-                className={ghost}
               >
                 {t('useAsReference')}
-              </button>
+              </Button>
             ) : null}
           </div>
         </>

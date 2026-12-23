@@ -8,6 +8,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react'
+import { useAuth } from '@clerk/nextjs'
 import { useTranslations } from 'next-intl'
 
 import {
@@ -28,6 +29,7 @@ import {
   MoreHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
+  User,
 } from '@/components/icons'
 import { AccountMenu } from '@/components/layout/AccountMenu'
 import { ProfileAvatar } from '@/components/layout/ProfileAvatar'
@@ -37,7 +39,7 @@ import {
   StudioBenchNavContext,
   activeBenchId,
 } from '@/components/business/studio/shell/StudioShellBench'
-import { useShellWorkHistory } from '@/components/business/studio/shell/StudioShellHistoryKeys'
+import { Button } from '@/components/ui/button'
 import {
   Popover,
   PopoverContent,
@@ -52,6 +54,8 @@ import {
 import { useIntentPrefetch } from '@/hooks/use-intent-prefetch'
 import { useMyProfile } from '@/hooks/use-my-profile'
 import { useNavIndicator } from '@/hooks/use-nav-indicator'
+import { useShellNewChat } from '@/hooks/use-shell-history'
+import { useSignInGate } from '@/hooks/use-sign-in-gate'
 import { useStudioConversationActivity } from '@/hooks/use-studio-conversation-activity'
 import { useStudioConversationBenchOverrides } from '@/hooks/use-studio-conversation-bench'
 import { useStudioOperatorSelector } from '@/hooks/use-studio-operator-store'
@@ -74,7 +78,7 @@ import { cn } from '@/lib/utils'
  * 图标在两档里横坐标不变（收着 40 宽、带字铺满，左内边距同一个）：开合时只有字在长出来。
  */
 const RAIL_ITEM_CLASS =
-  'relative z-1 flex h-10 shrink-0 items-center gap-3 overflow-hidden rounded-md px-2.75 text-sidebar-foreground outline-hidden ring-sidebar-ring transition-[color,width] duration-base ease-standard hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent-strong data-[active=true]:text-sidebar-accent-foreground data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground [&>svg]:size-4.5 [&>svg]:shrink-0 [&>svg]:transition-transform [&>svg]:duration-fast [&>svg]:ease-standard hover:[&>svg]:scale-105 motion-reduce:transition-none'
+  'relative z-1 flex h-10 shrink-0 items-center gap-3 rounded-md px-2.75 text-sidebar-foreground outline-hidden transition-[color,width] duration-base ease-standard hover:text-sidebar-accent-foreground focus-visible:shadow-focus active:bg-sidebar-accent-strong data-[active=true]:text-sidebar-accent-foreground data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground [&>svg]:size-4.5 [&>svg]:shrink-0 [&>svg]:transition-transform [&>svg]:duration-fast [&>svg]:ease-standard hover:[&>svg]:scale-105 motion-reduce:transition-none'
 
 const RAIL_LABEL_CLASS = 'min-w-0 truncate text-2sm whitespace-nowrap'
 
@@ -109,7 +113,7 @@ export function StudioConversationList({ className }: { className?: string }) {
   const [librariesOpen, setLibrariesOpen] = useState(false)
   const librarySlot = useContext(StudioLibraryTargetContext)
   const benchNav = useContext(StudioBenchNavContext)
-  const history = useShellWorkHistory()
+  const newChat = useShellNewChat()
   const libraryActive =
     openCategory !== null &&
     (STUDIO_LIBRARY_TAB_IDS as readonly string[]).includes(openCategory)
@@ -218,9 +222,7 @@ export function StudioConversationList({ className }: { className?: string }) {
         onPointerLeave={indicator.onPointerLeave}
         className={cn(
           'scrollbar-none absolute inset-y-0 left-0 flex flex-col items-start gap-0.5 overflow-x-hidden overflow-y-auto bg-sidebar px-2 py-3 transition-[width,box-shadow] duration-base ease-standard motion-reduce:transition-none',
-          expanded
-            ? 'z-40 w-56 rounded-r-16 border-r border-border/80 shadow-pop'
-            : 'z-30 w-14',
+          expanded ? 'z-40 w-56 rounded-r-16 shadow-pop' : 'z-30 w-14',
         )}
       >
         {/* 整栏唯一的两个运动主体（app-shell.md §5.1），排在格子前面 = 画在格子下面。 */}
@@ -244,7 +246,7 @@ export function StudioConversationList({ className }: { className?: string }) {
             aria-expanded={expanded}
             data-testid="studio-rail-toggle"
             onClick={() => setExpanded(!expanded)}
-            className={cn(RAIL_ITEM_CLASS, 'w-10')}
+            className={cn('touch-target', RAIL_ITEM_CLASS, 'w-10')}
           >
             {expanded ? <PanelLeftClose /> : <PanelLeftOpen />}
           </button>
@@ -258,12 +260,13 @@ export function StudioConversationList({ className }: { className?: string }) {
             aria-label={t('newChat')}
             data-slot="sidebar-menu-button"
             data-testid="studio-rail-new-chat"
-            disabled={history.newDisabled}
-            onClick={history.onNew}
+            disabled={newChat.disabled}
+            onClick={newChat.start}
             className={cn(
+              'touch-target-y',
               RAIL_ITEM_CLASS,
               railWidth(expanded),
-              'bg-raise/70 text-foreground shadow-ring hover:bg-raise disabled:opacity-50 dark:bg-raise/50 dark:hover:bg-raise',
+              'bg-raise text-foreground shadow-ring disabled:opacity-45',
             )}
           >
             <ChatCircleText />
@@ -293,6 +296,7 @@ export function StudioConversationList({ className }: { className?: string }) {
                 data-active={libraryActive}
                 data-testid="studio-shell-libraries"
                 className={cn(
+                  'touch-target-y',
                   RAIL_ITEM_CLASS,
                   railWidth(expanded),
                   'hidden rail-short:flex',
@@ -310,7 +314,7 @@ export function StudioConversationList({ className }: { className?: string }) {
             align="start"
             sideOffset={8}
             data-testid="studio-library-picker"
-            className="flex w-48 flex-col gap-0.5 rounded-xl p-1.5"
+            className="flex w-48 flex-col gap-0.5 rounded-12 p-1.5"
           >
             {LIBRARY_ITEMS.map((item) => {
               const Icon = item.icon
@@ -325,8 +329,8 @@ export function StudioConversationList({ className }: { className?: string }) {
                   data-library={item.id}
                   onClick={() => setLibrariesOpen(false)}
                   className={cn(
-                    'flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-2sm text-foreground transition-colors duration-fast ease-standard hover:bg-accent focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none [&>svg]:size-4.5 [&>svg]:shrink-0',
-                    active && 'bg-accent font-medium',
+                    'flex h-8 items-center gap-2.5 rounded-md px-2.5 text-2sm text-foreground transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none coarse:h-11 [&>svg]:size-4 [&>svg]:shrink-0',
+                    active && 'bg-accent font-semibold',
                   )}
                 >
                   <Icon />
@@ -376,7 +380,7 @@ function RunningDot() {
  */
 function RailGroup({ label, expanded }: { label: string; expanded: boolean }) {
   return expanded ? (
-    <span className="flex h-4 w-full shrink-0 items-end px-2.75 text-2xs font-medium text-sidebar-subtle">
+    <span className="flex h-4 w-full shrink-0 items-end px-2.75 text-2xs text-sidebar-subtle">
       {label}
     </span>
   ) : (
@@ -391,21 +395,48 @@ function RailGroup({ label, expanded }: { label: string; expanded: boolean }) {
 
 /**
  * 最底下账号。收着是一颗头像（点开账号菜单，里面有「我的主页」）；带字那一档是一行
- *「我的主页」+ 一颗 ⋯（设置 · 外观 · 语言 · 退出）。
+ *「我的主页」+ 一颗 ⋯（设置 · 外观 · 语言 · 退出）。没登录就只有「登录」（登完回到这一页）。
  */
 function StudioConversationListAccount({ expanded }: { expanded: boolean }) {
   const t = useTranslations('Navbar')
   const pathname = usePathname()
   const { profile } = useMyProfile()
+  const { isSignedIn } = useAuth()
+  const { ensureSignedIn } = useSignInGate()
   const avatar = (
     <ProfileAvatar
       avatarUrl={profile?.avatarUrl}
       name={profile?.displayName ?? profile?.username}
       size={32}
-      className="size-8 shrink-0 ring-1 ring-foreground/12 shadow-ring"
+      className="size-8 shrink-0"
       iconClassName="size-4"
     />
   )
+
+  // 收着也把字写出来：访客认不出一颗小人是「登录」。
+  if (isSignedIn === false)
+    return (
+      <button
+        type="button"
+        data-slot="sidebar-menu-button"
+        data-testid="studio-rail-sign-in"
+        onClick={ensureSignedIn}
+        className={cn(
+          RAIL_ITEM_CLASS,
+          'touch-target-y mt-auto text-foreground',
+          expanded
+            ? 'w-full'
+            : 'h-11 w-10 flex-col justify-center gap-0.5 px-0',
+        )}
+      >
+        <User />
+        <span
+          className={expanded ? RAIL_LABEL_CLASS : 'text-2xs whitespace-nowrap'}
+        >
+          {t('signIn')}
+        </span>
+      </button>
+    )
 
   if (!expanded) {
     return (
@@ -415,7 +446,7 @@ function StudioConversationListAccount({ expanded }: { expanded: boolean }) {
             type="button"
             aria-label={t('account')}
             data-testid="studio-rail-account"
-            className="grid size-10 place-items-center rounded-full focus-visible:outline-none focus-visible:shadow-focus"
+            className="touch-target grid size-10 place-items-center rounded-full focus-visible:outline-none focus-visible:shadow-focus"
           >
             {avatar}
           </button>
@@ -439,14 +470,16 @@ function StudioConversationListAccount({ expanded }: { expanded: boolean }) {
         <span className={RAIL_LABEL_CLASS}>{t('links.profile')}</span>
       </Link>
       <AccountMenu side="right" align="end">
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="icon-sm"
           aria-label={t('account')}
           data-testid="studio-rail-account"
-          className="grid size-10 shrink-0 place-items-center rounded-md text-sidebar-foreground transition-colors duration-fast ease-standard hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:shadow-focus data-[state=open]:bg-sidebar-accent motion-reduce:transition-none [&>svg]:size-4.5"
+          className="data-[state=open]:tint-hover"
         >
-          <MoreHorizontal />
-        </button>
+          <MoreHorizontal className="size-4.5" />
+        </Button>
       </AccountMenu>
     </div>
   )

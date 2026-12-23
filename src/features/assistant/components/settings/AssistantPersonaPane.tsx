@@ -1,9 +1,9 @@
 'use client'
 
-import { useCallback, useId, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import Image from 'next/image'
 import { useTranslations } from 'next-intl'
-import { useReducedMotion } from 'motion/react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ChevronDown, ChevronRight, Plus, Upload } from '@/components/icons'
 
 import {
@@ -20,6 +20,7 @@ import {
   type AssistantPersonaVerbosity,
 } from '@/constants/assistant-persona'
 import { PROFILE } from '@/constants/config'
+import { DURATION, EASE_STANDARD } from '@/constants/motion'
 import { ROUTES } from '@/constants/routes'
 import { useCharacterCards } from '@/features/cards/hooks'
 import type { UseAssistantPersonaAutosaveValue } from '@/hooks/use-assistant-persona'
@@ -33,6 +34,7 @@ import {
 } from '@/types/assistant-persona'
 import { AssistantAvatarGlyph } from '@/features/assistant/components/operator/AssistantAvatarGlyph'
 import { getChipZoomMotion } from '@/components/business/studio-shared/primitives/tool-surface'
+import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -150,19 +152,18 @@ export function AssistantPersonaPane({
    * 展开「高级」时，若那几行整块落在可视区外，就在弹窗 / 页面里平滑滚到第一行
    * 露出来（动效表：不自动收、不一下跳到底）。⚠ 稳定引用：只在展开那一下调一次。
    */
-  const revealAdvanced = useCallback(
-    (node: HTMLDivElement | null) => {
-      if (!node) return
-      const root = node.closest<HTMLElement>('[data-assistant-settings-scroll]')
-      const bottom = root?.getBoundingClientRect().bottom ?? window.innerHeight
-      if (node.getBoundingClientRect().top < bottom - 24) return
-      node.scrollIntoView({
-        block: 'nearest',
-        behavior: reducedMotion ? 'auto' : 'smooth',
-      })
-    },
-    [reducedMotion],
-  )
+  const advancedRef = useRef<HTMLDivElement>(null)
+  const revealAdvanced = () => {
+    const node = advancedRef.current
+    if (!node) return
+    const root = node.closest<HTMLElement>('[data-assistant-settings-scroll]')
+    const bottom = root?.getBoundingClientRect().bottom ?? window.innerHeight
+    if (node.getBoundingClientRect().top < bottom - 24) return
+    node.scrollIntoView({
+      block: 'nearest',
+      behavior: reducedMotion ? 'auto' : 'smooth',
+    })
+  }
 
   const characterOptions: CharacterOption[] = cards.map((card) => ({
     id: card.id,
@@ -321,7 +322,7 @@ export function AssistantPersonaPane({
                   type="button"
                   data-testid="assistant-avatar-button"
                   aria-label={t('identity.changeAvatar')}
-                  className="rounded-full transition-shadow duration-fast ease-linear hover:ring-4 hover:ring-border focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[.98]"
+                  className="touch-target rounded-full transition-[scale] duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus active:scale-98 motion-reduce:transition-none"
                 >
                   <PersonaFace
                     url={currentFace.url}
@@ -332,7 +333,7 @@ export function AssistantPersonaPane({
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 align="start"
-                className={cn('w-60 rounded-xl p-1.5', MENU_MOTION.className)}
+                className={cn('w-60', MENU_MOTION.className)}
                 style={MENU_MOTION.style}
               >
                 <DropdownMenuRadioGroup
@@ -349,7 +350,7 @@ export function AssistantPersonaPane({
                         value={choice}
                         indicator="check-end"
                         data-testid={`assistant-avatar-choice-${choice}`}
-                        className="min-h-9 gap-2.5 rounded-lg coarse:min-h-11"
+                        className="gap-2.5 coarse:min-h-11"
                       >
                         <PersonaFace
                           url={face.url}
@@ -363,7 +364,7 @@ export function AssistantPersonaPane({
                 </DropdownMenuRadioGroup>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
-                  className="min-h-9 gap-2.5 rounded-lg coarse:min-h-11"
+                  className="gap-2.5 coarse:min-h-11"
                   onSelect={() => fileInputRef.current?.click()}
                 >
                   <span className="grid size-6 place-items-center rounded-full border border-dashed border-input text-muted-foreground">
@@ -373,13 +374,15 @@ export function AssistantPersonaPane({
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={() => setAvatarMenuOpen(true)}
-              className="touch-target-y rounded-full bg-muted px-3 py-1.5 text-xs font-medium text-foreground transition-colors duration-fast ease-linear hover:tint-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none lg:rounded-md lg:bg-transparent lg:px-2 lg:py-1 lg:text-2sm lg:font-normal lg:text-muted-foreground lg:hover:bg-muted lg:hover:text-foreground"
+              className="px-3 max-lg:bg-muted max-lg:text-foreground"
             >
               {t('identity.changeAvatar')}
-            </button>
+            </Button>
             <input
               ref={fileInputRef}
               type="file"
@@ -395,10 +398,7 @@ export function AssistantPersonaPane({
 
           <div className="flex min-w-0 flex-1 flex-col gap-3">
             <div className="flex flex-col gap-1.5">
-              <span
-                id={roleLabelId}
-                className="text-2sm font-medium text-muted-foreground"
-              >
+              <span id={roleLabelId} className="text-2sm text-muted-foreground">
                 {t('character.label')}
               </span>
               <DropdownMenu>
@@ -407,7 +407,7 @@ export function AssistantPersonaPane({
                     type="button"
                     aria-labelledby={roleLabelId}
                     data-testid="assistant-character-select"
-                    className="touch-target-y flex h-10 w-full items-center gap-2 rounded-xl bg-muted/80 px-3 text-left text-md transition-colors duration-fast ease-linear hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none lg:rounded-lg lg:border lg:border-input lg:bg-transparent lg:px-2 lg:hover:border-ring/60 lg:hover:bg-transparent lg:data-[state=open]:border-foreground"
+                    className="touch-target-y flex h-9 w-full items-center gap-2 rounded-full bg-muted pr-3 pl-2 text-left text-md transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus data-[state=open]:bg-fill-strong md:text-2sm coarse:h-11"
                   >
                     {activeCharacter ? (
                       <>
@@ -434,7 +434,7 @@ export function AssistantPersonaPane({
                 <DropdownMenuContent
                   align="start"
                   className={cn(
-                    'w-(--radix-dropdown-menu-trigger-width) rounded-xl p-1.5',
+                    'w-(--radix-dropdown-menu-trigger-width)',
                     MENU_MOTION.className,
                   )}
                   style={MENU_MOTION.style}
@@ -446,7 +446,7 @@ export function AssistantPersonaPane({
                     <DropdownMenuRadioItem
                       value=""
                       indicator="check-end"
-                      className="min-h-9 gap-2.5 rounded-lg coarse:min-h-11"
+                      className="gap-2.5 coarse:min-h-11"
                     >
                       <span
                         className="size-6 shrink-0 rounded-full border border-dashed border-input"
@@ -460,7 +460,7 @@ export function AssistantPersonaPane({
                         value={option.id}
                         indicator="check-end"
                         data-testid="assistant-character-option"
-                        className="min-h-9 gap-2.5 rounded-lg py-1.5 coarse:min-h-11"
+                        className="gap-2.5 py-1.5 coarse:min-h-11"
                       >
                         <PersonaFace
                           url={option.faceUrl}
@@ -481,7 +481,7 @@ export function AssistantPersonaPane({
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     asChild
-                    className="min-h-9 gap-2.5 rounded-lg text-muted-foreground coarse:min-h-11"
+                    className="gap-2.5 text-muted-foreground coarse:min-h-11"
                   >
                     <Link href={ROUTES.CARDS}>
                       <span className="grid size-6 place-items-center rounded-full border border-dashed border-input">
@@ -505,7 +505,7 @@ export function AssistantPersonaPane({
 
             <div className="grid grid-cols-1 gap-3 @sm:grid-cols-2">
               <label className="flex min-w-0 flex-col gap-1.5">
-                <span className="text-2sm font-medium text-muted-foreground">
+                <span className="text-2sm text-muted-foreground">
                   {t('name.label')}
                 </span>
                 <Input
@@ -528,7 +528,7 @@ export function AssistantPersonaPane({
                 />
               </label>
               <label className="flex min-w-0 flex-col gap-1.5">
-                <span className="text-2sm font-medium text-muted-foreground">
+                <span className="text-2sm text-muted-foreground">
                   {t('address.label')}
                 </span>
                 <Input
@@ -567,12 +567,12 @@ export function AssistantPersonaPane({
             <PersonaFace
               url={currentFace.url}
               preset={currentFace.preset}
-              className="size-6.5 text-2xs"
+              className="size-6 text-2xs"
             />
             <div
               data-testid="assistant-persona-preview"
               aria-label={t('preview.label')}
-              className="flex min-w-0 flex-col gap-1 rounded-2xl rounded-tl-sm bg-muted px-3.5 py-2 text-sm leading-relaxed"
+              className="flex min-w-0 flex-col gap-1 rounded-2xl rounded-tl-sm bg-muted px-3.5 py-2 text-2sm leading-relaxed"
             >
               <p>
                 {address ? t('preview.address', { name: address }) : null}
@@ -592,7 +592,7 @@ export function AssistantPersonaPane({
             aria-expanded={advancedOpen}
             aria-controls={advancedId}
             onClick={() => setAdvancedOpen((open) => !open)}
-            className="touch-target-y flex min-h-9 w-full items-center gap-2 rounded-md text-left text-sm text-muted-foreground transition-colors duration-fast ease-linear hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            className="touch-target-y -mx-2 flex min-h-9 items-center gap-2 rounded-md px-2 text-left text-2sm text-muted-foreground transition-colors duration-fast ease-standard hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
           >
             <ChevronRight
               aria-hidden
@@ -605,137 +605,163 @@ export function AssistantPersonaPane({
               {t('advanced.label')}
             </span>
             {advancedOpen ? null : (
-              <span className="min-w-0 truncate text-2sm">
-                {advancedSummary}
-              </span>
+              <span className="min-w-0 truncate">{advancedSummary}</span>
             )}
           </button>
 
-          {advancedOpen ? (
-            <SettingsRows
-              id={advancedId}
-              data-testid="assistant-advanced"
-              ref={revealAdvanced}
-              className="@md:pl-5.5 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-1 motion-safe:duration-base"
-            >
-              <SettingsRow label={t('tone.label')} align="start">
-                <LiquidSegmented
-                  items={toneItems}
-                  value={toneValue}
-                  onChange={pickTone}
-                  ariaLabel={t('tone.label')}
-                  disabledValues={
-                    activeCharacter && !activeCharacter.hasSpeech
-                      ? ['character']
-                      : undefined
-                  }
-                  size="md"
-                  semantics="radio"
-                  className="max-w-full self-start overflow-x-auto"
-                />
-                {showCustomTone ? (
-                  <>
-                    <Input
-                      aria-label={t('tone.customLabel')}
-                      data-testid="assistant-tone-custom"
-                      value={customToneValue}
-                      maxLength={ASSISTANT_PERSONA_LIMITS.maxToneCustomChars}
-                      placeholder={t('tone.customPlaceholder')}
-                      aria-invalid={!customToneValue.trim()}
-                      onChange={(event) =>
-                        setCustomToneText(event.target.value)
+          <AnimatePresence initial={false}>
+            {advancedOpen ? (
+              <motion.div
+                key="advanced"
+                ref={advancedRef}
+                className="grid"
+                initial={
+                  reducedMotion
+                    ? false
+                    : { gridTemplateRows: '0fr', opacity: 0 }
+                }
+                animate={{ gridTemplateRows: '1fr', opacity: 1 }}
+                exit={{ gridTemplateRows: '0fr', opacity: 0 }}
+                transition={{
+                  duration: reducedMotion ? 0 : DURATION.slow,
+                  ease: EASE_STANDARD,
+                }}
+                onAnimationComplete={revealAdvanced}
+              >
+                {/* 左右各让 1 再抵回：收放要裁，控件的焦点环不能一起裁掉。 */}
+                <div className="-mx-1 min-h-0 overflow-hidden px-1">
+                  <SettingsRows
+                    id={advancedId}
+                    data-testid="assistant-advanced"
+                    className="@md:pl-5.5"
+                  >
+                    <SettingsRow label={t('tone.label')} align="start">
+                      <LiquidSegmented
+                        items={toneItems}
+                        value={toneValue}
+                        onChange={pickTone}
+                        ariaLabel={t('tone.label')}
+                        disabledValues={
+                          activeCharacter && !activeCharacter.hasSpeech
+                            ? ['character']
+                            : undefined
+                        }
+                        size="md"
+                        semantics="radio"
+                        className="max-w-full self-start overflow-x-auto"
+                      />
+                      {showCustomTone ? (
+                        <>
+                          <Input
+                            aria-label={t('tone.customLabel')}
+                            data-testid="assistant-tone-custom"
+                            value={customToneValue}
+                            maxLength={
+                              ASSISTANT_PERSONA_LIMITS.maxToneCustomChars
+                            }
+                            placeholder={t('tone.customPlaceholder')}
+                            aria-invalid={!customToneValue.trim()}
+                            onChange={(event) =>
+                              setCustomToneText(event.target.value)
+                            }
+                            onBlur={commitCustomTone}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Enter')
+                                event.currentTarget.blur()
+                            }}
+                          />
+                          {customToneValue.trim() ? null : (
+                            <p className="text-2sm text-muted-foreground">
+                              {t('tone.customRequired')}
+                            </p>
+                          )}
+                        </>
+                      ) : null}
+                      {activeCharacter && characterTone ? (
+                        <p className="text-2sm text-muted-foreground">
+                          {t('tone.characterNote', {
+                            name: activeCharacter.name,
+                          })}
+                        </p>
+                      ) : null}
+                      {activeCharacter && !activeCharacter.hasSpeech ? (
+                        <p className="text-2sm text-muted-foreground">
+                          {t('tone.characterMissing', {
+                            name: activeCharacter.name,
+                          })}{' '}
+                          <Link
+                            href={ROUTES.CARDS}
+                            className="text-foreground underline-offset-2 hover:underline"
+                          >
+                            {t('tone.characterMissingLink')} ›
+                          </Link>
+                        </p>
+                      ) : null}
+                    </SettingsRow>
+
+                    <SettingsRow label={t('length.label')}>
+                      <LiquidSegmented
+                        items={ASSISTANT_PERSONA_VERBOSITIES.map(
+                          (verbosity) => ({
+                            value: verbosity,
+                            label: t(`length.${verbosity}`),
+                          }),
+                        )}
+                        value={draft.verbosity}
+                        onChange={(verbosity: AssistantPersonaVerbosity) =>
+                          apply({ verbosity })
+                        }
+                        ariaLabel={t('length.label')}
+                        size="md"
+                        semantics="radio"
+                        className="self-start"
+                      />
+                    </SettingsRow>
+
+                    <SettingsRow label={t('language.label')}>
+                      <LiquidSegmented
+                        items={ASSISTANT_PERSONA_LANGUAGES.map((language) => ({
+                          value: language,
+                          label: t(`language.${language}`),
+                        }))}
+                        value={draft.language}
+                        onChange={(language: AssistantPersonaLanguage) =>
+                          apply({ language })
+                        }
+                        ariaLabel={t('language.label')}
+                        size="md"
+                        semantics="radio"
+                        className="self-start"
+                      />
+                    </SettingsRow>
+
+                    <SettingsSwitchRow
+                      label={t('nextStep.label')}
+                      checked={draft.nextStepHint}
+                      onCheckedChange={(nextStepHint) =>
+                        apply({ nextStepHint })
                       }
-                      onBlur={commitCustomTone}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter') event.currentTarget.blur()
-                      }}
+                      testId="assistant-next-step-hint"
                     />
-                    {customToneValue.trim() ? null : (
-                      <p className="text-2sm text-muted-foreground">
-                        {t('tone.customRequired')}
-                      </p>
-                    )}
-                  </>
-                ) : null}
-                {activeCharacter && characterTone ? (
-                  <p className="text-2sm text-muted-foreground">
-                    {t('tone.characterNote', { name: activeCharacter.name })}
-                  </p>
-                ) : null}
-                {activeCharacter && !activeCharacter.hasSpeech ? (
-                  <p className="text-2sm text-muted-foreground">
-                    {t('tone.characterMissing', { name: activeCharacter.name })}{' '}
-                    <Link
-                      href={ROUTES.CARDS}
-                      className="font-medium text-foreground underline-offset-2 hover:underline"
-                    >
-                      {t('tone.characterMissingLink')} ›
-                    </Link>
-                  </p>
-                ) : null}
-              </SettingsRow>
-
-              <SettingsRow label={t('length.label')}>
-                <LiquidSegmented
-                  items={ASSISTANT_PERSONA_VERBOSITIES.map((verbosity) => ({
-                    value: verbosity,
-                    label: t(`length.${verbosity}`),
-                  }))}
-                  value={draft.verbosity}
-                  onChange={(verbosity: AssistantPersonaVerbosity) =>
-                    apply({ verbosity })
-                  }
-                  ariaLabel={t('length.label')}
-                  size="md"
-                  semantics="radio"
-                  className="self-start"
-                />
-              </SettingsRow>
-
-              <SettingsRow label={t('language.label')}>
-                <LiquidSegmented
-                  items={ASSISTANT_PERSONA_LANGUAGES.map((language) => ({
-                    value: language,
-                    label: t(`language.${language}`),
-                  }))}
-                  value={draft.language}
-                  onChange={(language: AssistantPersonaLanguage) =>
-                    apply({ language })
-                  }
-                  ariaLabel={t('language.label')}
-                  size="md"
-                  semantics="radio"
-                  className="self-start"
-                />
-              </SettingsRow>
-
-              <SettingsSwitchRow
-                label={t('nextStep.label')}
-                description={t('nextStep.hint')}
-                checked={draft.nextStepHint}
-                onCheckedChange={(nextStepHint) => apply({ nextStepHint })}
-                testId="assistant-next-step-hint"
-              />
-              <SettingsSwitchRow
-                label={t('myWords.label')}
-                description={t('myWords.hint')}
-                checked={draft.useMyWords}
-                onCheckedChange={(useMyWords) => apply({ useMyWords })}
-                testId="assistant-use-my-words"
-              />
-            </SettingsRows>
-          ) : null}
+                    <SettingsSwitchRow
+                      label={t('myWords.label')}
+                      checked={draft.useMyWords}
+                      onCheckedChange={(useMyWords) => apply({ useMyWords })}
+                      testId="assistant-use-my-words"
+                    />
+                  </SettingsRows>
+                </div>
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
         </div>
       </SettingsSection>
 
       {/* ── 关于你（p-user-profile 共享层） ─────────────────────── */}
-      <SettingsSection
-        title={t('userProfile.title')}
-        description={t('userProfile.hint')}
-      >
+      <SettingsSection title={t('userProfile.title')}>
         <div className="flex flex-col gap-3 max-lg:rounded-2xl max-lg:bg-card max-lg:p-4 max-lg:shadow-ring">
           <label className="flex min-w-0 flex-col gap-1.5">
-            <span className="text-2sm font-medium text-muted-foreground">
+            <span className="text-2sm text-muted-foreground">
               {t('userProfile.aboutMe.label')}
             </span>
             <Input
@@ -758,7 +784,7 @@ export function AssistantPersonaPane({
             />
           </label>
           <label className="flex min-w-0 flex-col gap-1.5">
-            <span className="text-2sm font-medium text-muted-foreground">
+            <span className="text-2sm text-muted-foreground">
               {t('userProfile.taboos.label')}
             </span>
             <Input
@@ -781,7 +807,7 @@ export function AssistantPersonaPane({
             />
           </label>
           <label className="flex min-w-0 flex-col gap-1.5">
-            <span className="text-2sm font-medium text-muted-foreground">
+            <span className="text-2sm text-muted-foreground">
               {t('userProfile.preferredModels.label')}
             </span>
             <Input

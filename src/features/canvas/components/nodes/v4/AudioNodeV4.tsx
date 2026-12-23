@@ -132,6 +132,7 @@ import {
   resolveAudioNodeKind,
   showsVoiceChip,
 } from './audio/audio-node-model'
+import { IconTooltip } from '../../IconTooltip'
 import { useKeySettingsAction } from '../../workbench-v4/shell/ShellKeySettings'
 import { AudioAddMenuItems, AudioMoreMenuItems } from './audio/AudioNodeMenus'
 import { AudioOwnerMenuItem } from './audio/AudioOwnerMenuItem'
@@ -901,31 +902,32 @@ export function AudioNodeV4({ id, data, selected }: NodeProps) {
         {...(firstShotLink
           ? {
               nameTrailing: (
-                <button
-                  type="button"
-                  data-audio-shot-link
-                  data-mismatch={shotLinkMismatch ? 'true' : 'false'}
-                  aria-label={tAudio('shotLink.goTo', {
-                    shotNo: firstShotLink.shotNo,
-                  })}
-                  title={shotLinkBadge}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    canvas.onFocusNode(firstShotLink.shotId)
-                    flashNodeCard(
-                      firstShotLink.shotId,
-                      NODE_STUDIO_DOCK.focusDurationMs,
-                    )
-                  }}
-                  className={cn(
-                    'nodrag nopan ml-auto min-w-0 shrink truncate rounded-sm px-0.5 tabular-nums transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus',
-                    shotLinkMismatch
-                      ? 'text-status-warning'
-                      : 'text-muted-foreground hover:text-foreground',
-                  )}
-                >
-                  {shotLinkBadge}
-                </button>
+                <IconTooltip label={shotLinkBadge}>
+                  <button
+                    type="button"
+                    data-audio-shot-link
+                    data-mismatch={shotLinkMismatch ? 'true' : 'false'}
+                    aria-label={tAudio('shotLink.goTo', {
+                      shotNo: firstShotLink.shotNo,
+                    })}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      canvas.onFocusNode(firstShotLink.shotId)
+                      flashNodeCard(
+                        firstShotLink.shotId,
+                        NODE_STUDIO_DOCK.focusDurationMs,
+                      )
+                    }}
+                    className={cn(
+                      'nodrag nopan touch-target-y ml-auto min-w-0 shrink truncate rounded-sm px-0.5 tabular-nums transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus',
+                      shotLinkMismatch
+                        ? 'text-status-warning'
+                        : 'text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {shotLinkBadge}
+                  </button>
+                </IconTooltip>
               ),
             }
           : {})}
@@ -942,7 +944,7 @@ export function AudioNodeV4({ id, data, selected }: NodeProps) {
                 event.stopPropagation()
                 fileRef.current?.click()
               }}
-              className="nodrag nopan inline-flex h-7 shrink-0 items-center justify-center gap-1.25 rounded-full bg-surface-fill-hover px-2.75 text-2sm text-foreground transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
+              className="nodrag nopan touch-target-y inline-flex h-7 shrink-0 items-center justify-center gap-1.25 rounded-full bg-surface-fill-hover px-2.75 text-2sm text-foreground transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
             >
               <Upload aria-hidden className="size-3.5" />
               {t('chrome.emptyUpload')}
@@ -954,12 +956,12 @@ export function AudioNodeV4({ id, data, selected }: NodeProps) {
                 event.stopPropagation()
                 setVoiceLibrary(true)
               }}
-              className="nodrag nopan inline-flex h-7 shrink-0 items-center justify-center gap-1.25 rounded-full bg-surface-fill-hover px-2.75 text-2sm text-foreground transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
+              className="nodrag nopan touch-target-y inline-flex h-7 shrink-0 items-center justify-center gap-1.25 rounded-full bg-surface-fill-hover px-2.75 text-2sm text-foreground transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
             >
               <AudioLines aria-hidden className="size-3.5" />
               {tAudio('emptyVoiceLibrary')}
             </button>
-            <span className="text-2xs text-muted-foreground/75">
+            <span className="text-2xs text-muted-foreground">
               {tAudio('emptyNextStep')}
             </span>
           </div>
@@ -1027,7 +1029,7 @@ export function AudioNodeV4({ id, data, selected }: NodeProps) {
                       togglePlay()
                     }}
                     className={cn(
-                      'nodrag nopan flex size-8.5 shrink-0 items-center justify-center rounded-full',
+                      'nodrag nopan touch-target flex size-8.5 shrink-0 items-center justify-center rounded-full',
                       'transition-colors duration-fast ease-standard',
                       ' focus-visible:outline-none focus-visible:shadow-focus',
                       playing

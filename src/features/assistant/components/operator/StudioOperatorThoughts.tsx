@@ -133,7 +133,7 @@ export function StudioOperatorThoughts({
         data-testid="operator-thoughts-toggle"
         aria-expanded={open}
         onClick={toggle}
-        className="touch-target-y flex h-8 w-fit items-center gap-1.5 rounded-sm text-2xs text-muted-foreground transition-colors duration-fast ease-standard hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+        className="touch-target-y flex h-8 w-fit items-center gap-1.5 rounded-sm text-2xs text-muted-foreground transition-colors duration-fast ease-standard hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none"
       >
         {live ? (
           <span
@@ -157,7 +157,7 @@ export function StudioOperatorThoughts({
           {live ? t('thinkingNow') : t('myThoughts')}
         </motion.span>
         {seconds !== null ? (
-          <span className="font-mono tabular-nums">
+          <span className="tabular-nums">
             {t('seconds', { count: seconds })}
           </span>
         ) : null}
@@ -173,9 +173,11 @@ export function StudioOperatorThoughts({
         {open ? (
           <motion.div
             key="lines"
-            initial={reduceMotion ? false : { height: 0, opacity: 0 }}
+            initial={
+              reduceMotion ? false : { gridTemplateRows: '0fr', opacity: 0 }
+            }
             animate={{
-              height: 'auto',
+              gridTemplateRows: '1fr',
               opacity: 1,
               transition: {
                 duration: reduceMotion ? 0 : DURATION.slow,
@@ -183,16 +185,18 @@ export function StudioOperatorThoughts({
               },
             }}
             exit={{
-              height: reduceMotion ? 'auto' : 0,
+              gridTemplateRows: reduceMotion ? '1fr' : '0fr',
               opacity: 0,
               transition: {
                 duration: reduceMotion ? 0 : DURATION.slow,
                 ease: EASE_IN,
               },
             }}
-            className="overflow-hidden"
+            className="grid"
           >
-            <StudioOperatorThoughtLines lines={lines} live={live} />
+            <div className="min-h-0 overflow-hidden">
+              <StudioOperatorThoughtLines lines={lines} live={live} />
+            </div>
           </motion.div>
         ) : null}
       </AnimatePresence>

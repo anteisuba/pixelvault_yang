@@ -260,7 +260,7 @@
 - 方向 A 画布优先：舞台占满屏，底部固定 composer（第 1 行模型/规格/参考图 chip，第 2 行 prompt 输入 + 生成方形按钮），键盘安全区用 `--keyboard-safe-area-bottom` / `.keyboard-aware-bottom-padding`。
 - 空态 = 起手屏：「想画什么？」+ 2×2 示例卡 + 继续创作；教程轮播不得遮挡 composer。
 - 模型选择只走 `MainModelPicker layout="drill"` 全屏 vaul 抽屉；负面提示词收进规格 sheet 的折叠区。
-- 默认模型：上次使用（localStorage）→ 无则取已配 key 里最便宜的图片模型 → 都没有则留空，生成点击路由 `QuickSetupDialog`（Hard Rule 8）；禁用按钮文案不得与选择器占位文案重复（今天两处都是「请先选择模型」，需改）。
+- 默认模型：上次使用（localStorage）→ 无则取已配 key 里最便宜的图片模型 → 一把 key 都没有则取第一个免费模型（平台自己跑，现在是 Z-Image Turbo；2026-12-24 加，自己的 key 仍优先）→ 都没有则留空，生成点击路由 `QuickSetupDialog`（Hard Rule 8）；禁用按钮文案不得与选择器占位文案重复（今天两处都是「请先选择模型」，需改）。
 - 结果到达后自动滚动结果卡到舞台顶部（每轮一次），图仍受 `--studio-generation-media-max-height`（45vh）约束，动作行沿用既有移动端 peek + 更多抽屉。
 - 本轮只验证图片模式；视频/音频/enhance/analyze 同壳复用但未验收；`StudioOperatorDock` 移动端继续 `return null`；`LoraWorkbench` 已完成不在本轮范围。
 

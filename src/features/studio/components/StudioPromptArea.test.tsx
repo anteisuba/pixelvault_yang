@@ -44,8 +44,6 @@ import { StudioPromptArea } from './StudioPromptArea'
  * - `sonner` 是外部包：只换成可观察的 `toast` 看「有没有弹」。
  *
  * ⚠ 没有迁的：
- * - 负面提示词那几条 class 断言（`grid-rows-[0fr]`、`h-[46px]` 之类）：那是皮肤，不是结果；
- *   改成断言展开 / 收起与输入写回。
  * - 「图片工作流下的视频载荷不带 workflowId」：真工作台里选图片工作流就落到图片模态，
  *   视频提交在那个状态下到不了。
  */
@@ -149,7 +147,6 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 interface AreaProps {
-  layout?: 'column' | 'bottom'
   templatesOpen?: boolean
   onToggleTemplates?: () => void
 }
@@ -158,7 +155,6 @@ interface AreaProps {
 function renderArea(props: AreaProps = {}) {
   const studio = { current: null as unknown as StudioHandle }
   function Area({
-    layout = 'column',
     templatesOpen = false,
     onToggleTemplates = () => {},
   }: AreaProps) {
@@ -169,7 +165,6 @@ function renderArea(props: AreaProps = {}) {
     return (
       <StudioOperatorHostProvider host={EMPTY_OPERATOR_HOST}>
         <StudioPromptArea
-          layout={layout}
           templates={{ open: templatesOpen, onToggle: onToggleTemplates }}
           characterCards={{ open: false, onToggle: () => {} }}
         />
@@ -233,72 +228,9 @@ async function renderArranged(setup: Setup = {}, props: AreaProps = {}) {
   return view
 }
 
-describe('负面提示词（参数栏）', () => {
-  // 2026-08-22 owner：「我没看到有负面提示词的地方」—— 字段活着、门没开。折叠行是那道门。
-  it('⭐ 有入口：折叠行收着时不渲染输入框', async () => {
-    await renderArranged()
-    const row = screen.getByRole('button', { name: new RegExp(NEGATIVE) })
-    expect(row).toHaveAttribute('aria-expanded', 'false')
-    expect(row).toHaveAttribute('aria-controls', 'studio-negative-prompt-input')
-    expect(screen.queryByRole('textbox', { name: NEGATIVE })).toBeNull()
-  })
-
-  it('展开后能写，写回 advancedParams，⚠ 同住一个对象的参数不丢', async () => {
-    const { studio } = await renderArranged({ advancedParams: { seed: 1234 } })
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(NEGATIVE) }))
-    const input = screen.getByRole('textbox', { name: NEGATIVE })
-    expect(input).toHaveAttribute('id', 'studio-negative-prompt-input')
-    fireEvent.change(input, { target: { value: 'blurry' } })
-    expect(studio.current.state.advancedParams).toMatchObject({
-      seed: 1234,
-      negativePrompt: 'blurry',
-    })
-  })
-
-  // 2026-08-22 owner：「甚至无法点击」—— `PromptInput` 根容器在冒泡时把焦点抢回主提示词框。
-  it('⛔ 点负面框时容器不许把焦点抢回主提示词框', async () => {
-    await renderArranged()
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(NEGATIVE) }))
-    const negative = screen.getByRole('textbox', { name: NEGATIVE })
-    negative.focus()
-    fireEvent.click(negative)
-    expect(document.activeElement).toBe(negative)
-    expect(document.activeElement).not.toBe(
-      screen.getByRole('textbox', { name: text('StudioForm.promptLabel') }),
-    )
-  })
-
-  it('⛔ 展开后不再重复同一句 placeholder', async () => {
-    await renderArranged()
-    const row = screen.getByRole('button', { name: new RegExp(NEGATIVE) })
-    expect(row).toHaveTextContent(PA('negativePromptPlaceholder'))
-    fireEvent.click(row)
-    expect(row).not.toHaveTextContent(PA('negativePromptPlaceholder'))
-    expect(screen.getByRole('textbox', { name: NEGATIVE })).toHaveAttribute(
-      'placeholder',
-      PA('negativePromptPlaceholder'),
-    )
-  })
-
-  it('清空写成「没设过」而不是空串（空串会被当成设过一个空负面带进请求）', async () => {
-    const { studio } = await renderArranged({
-      advancedParams: { negativePrompt: 'bad hands' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(NEGATIVE) }))
-    fireEvent.change(screen.getByRole('textbox', { name: NEGATIVE }), {
-      target: { value: '' },
-    })
-    expect(studio.current.state.advancedParams.negativePrompt).toBeUndefined()
-  })
-})
-
-/** 底部输入框布局（owner 2026-09-26，图片自然语言台桌面）。 */
-describe('底部输入框布局', () => {
+describe('输入框', () => {
   it('负面提示词是工具行的一颗 chip：点开出现一行，写回整个对象', async () => {
-    const { studio } = await renderArranged(
-      { advancedParams: { seed: 7 } },
-      { layout: 'bottom' },
-    )
+    const { studio } = await renderArranged({ advancedParams: { seed: 7 } })
     const chip = screen.getByRole('button', { name: NEGATIVE })
     expect(chip).toHaveAttribute('aria-pressed', 'false')
     expect(screen.queryByRole('textbox', { name: NEGATIVE })).toBeNull()
@@ -315,20 +247,34 @@ describe('底部输入框布局', () => {
   })
 
   it('已经写了负面词时那一行常驻，不用再点', async () => {
-    await renderArranged(
-      { advancedParams: { negativePrompt: 'watermark' } },
-      { layout: 'bottom' },
-    )
+    await renderArranged({ advancedParams: { negativePrompt: 'watermark' } })
     expect(screen.getByRole('textbox', { name: NEGATIVE })).toHaveValue(
       'watermark',
     )
   })
 
+  // 2026-08-22 owner：「甚至无法点击」—— `PromptInput` 根容器在冒泡时把焦点抢回主提示词框。
+  it('⛔ 点负面框时容器不许把焦点抢回主提示词框', async () => {
+    await renderArranged()
+    fireEvent.click(screen.getByRole('button', { name: NEGATIVE }))
+    const negative = screen.getByRole('textbox', { name: NEGATIVE })
+    negative.focus()
+    fireEvent.click(negative)
+    expect(document.activeElement).toBe(negative)
+  })
+
+  it('清空写成「没设过」而不是空串（空串会被当成设过一个空负面带进请求）', async () => {
+    const { studio } = await renderArranged({
+      advancedParams: { negativePrompt: 'bad hands' },
+    })
+    fireEvent.change(screen.getByRole('textbox', { name: NEGATIVE }), {
+      target: { value: '' },
+    })
+    expect(studio.current.state.advancedParams.negativePrompt).toBeUndefined()
+  })
+
   it('① 圆键：被挡住时仍可点，点了左边出一行缺什么，⛔ 再弹 toast', async () => {
-    await renderArranged(
-      { model: AI_MODELS.OPENAI_GPT_IMAGE_2, prompt: '' },
-      { layout: 'bottom' },
-    )
+    await renderArranged({ model: AI_MODELS.OPENAI_GPT_IMAGE_2, prompt: '' })
     const button = screen.getByRole('button', {
       name: new RegExp(`^${GENERATE} · `),
     })
@@ -349,15 +295,21 @@ describe('底部输入框布局', () => {
       API_ENDPOINTS.STUDIO_GENERATE,
       () => new Promise<Response>(() => {}),
     )
-    const { studio } = await renderArranged(
-      { model: AI_MODELS.OPENAI_GPT_IMAGE_2, prompt: 'a cat' },
-      { layout: 'bottom' },
-    )
+    const { studio } = await renderArranged({
+      model: AI_MODELS.OPENAI_GPT_IMAGE_2,
+      prompt: 'a cat',
+    })
     fireEvent.click(
       screen.getByRole('button', { name: new RegExp(`^${GENERATE} · `) }),
     )
     await settle()
     expect(studio.current.generation.isGenerating).toBe(true)
+    // 等图的时候照样能写下一句（正向、负向都是）。
+    expect(
+      screen.getByRole('textbox', { name: text('StudioForm.promptLabel') }),
+    ).not.toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(screen.getByRole('button', { name: NEGATIVE }))
+    expect(screen.getByRole('textbox', { name: NEGATIVE })).toBeEnabled()
 
     fireEvent.click(
       screen.getByRole('button', { name: text('GenerationCancel.cancelAll') }),
@@ -450,7 +402,7 @@ it('提示词按型号的上限卡（Gemini 3 Pro Image = 8000）：超了显示
   })
   expect(screen.getByText('8001/8000')).toBeInTheDocument()
   const generate = screen.getByRole('button', {
-    name: new RegExp(`^${GENERATE}$`),
+    name: new RegExp(`^${GENERATE} · `),
   })
   expect(generate).toBeDisabled()
 })
@@ -459,11 +411,11 @@ it('提示词按型号的上限卡（Gemini 3 Pro Image = 8000）：超了显示
  * 视频台 A（owner 2026-09-27「素材在输入框里」）：工具行左组是 素材 · 模板，⛔ 没有参考图
  * chip；「模板」开合的是舞台上那块面板（宿主持有开合）。
  */
-describe('视频台（底部输入框）', () => {
+describe('视频台', () => {
   const video = { workflow: WORKFLOW_IDS.CINEMATIC_SHORT_VIDEO }
 
   it('工具行左组是 素材 · 模板，⛔ 没有参考图', async () => {
-    await renderArranged(video, { layout: 'bottom' })
+    await renderArranged(video)
     expect(screen.getByTestId('video-asset-add')).toBeVisible()
     expect(
       screen.getByRole('button', {
@@ -477,10 +429,7 @@ describe('视频台（底部输入框）', () => {
 
   it('「模板」开合舞台上的模板面板（⛔ 弹窗）', async () => {
     const onToggleTemplates = vi.fn()
-    const view = await renderArranged(video, {
-      layout: 'bottom',
-      onToggleTemplates,
-    })
+    const view = await renderArranged(video, { onToggleTemplates })
     const chip = () =>
       screen.getByRole('button', { name: text('PromptLibrary.templatePicker') })
     expect(chip()).toHaveAttribute('aria-expanded', 'false')
@@ -488,15 +437,15 @@ describe('视频台（底部输入框）', () => {
     fireEvent.click(chip())
     expect(onToggleTemplates).toHaveBeenCalledTimes(1)
 
-    view.rerender({ layout: 'bottom', templatesOpen: true, onToggleTemplates })
+    view.rerender({ templatesOpen: true, onToggleTemplates })
     expect(chip()).toHaveAttribute('aria-controls', STUDIO_TEMPLATES_PANEL_ID)
   })
 
   it('拖进输入框的图走视频素材那条：进素材排，⛔ 挂成图片参考', async () => {
-    const { studio } = await renderArranged(
-      { ...video, model: AI_MODELS.SEEDANCE_25_VOLCENGINE },
-      { layout: 'bottom' },
-    )
+    const { studio } = await renderArranged({
+      ...video,
+      model: AI_MODELS.SEEDANCE_25_VOLCENGINE,
+    })
     const url = 'https://cdn.example.com/frame.png'
     fireEvent.drop(screen.getByRole('group'), {
       dataTransfer: {
@@ -522,14 +471,11 @@ describe('视频提交载荷', () => {
     setup: Setup,
     sentModel = setup.model ?? AI_MODELS.SEEDANCE_25_VOLCENGINE,
   ) {
-    await renderArranged(
-      {
-        model: AI_MODELS.SEEDANCE_25_VOLCENGINE,
-        prompt: 'Make a cinematic establishing shot',
-        ...setup,
-      },
-      { layout: 'bottom' },
-    )
+    await renderArranged({
+      model: AI_MODELS.SEEDANCE_25_VOLCENGINE,
+      prompt: 'Make a cinematic establishing shot',
+      ...setup,
+    })
     fireEvent.click(
       screen.getByRole('button', {
         name: new RegExp(`^${GENERATE} · `),

@@ -8,6 +8,7 @@ import {
   useSpring,
 } from 'motion/react'
 
+import { COUNT_UP_SPRING } from '@/constants/motion'
 import { cn } from '@/lib/utils'
 
 interface NumberTickerProps extends ComponentPropsWithoutRef<'span'> {
@@ -29,10 +30,7 @@ export function NumberTicker({
 }: NumberTickerProps) {
   const ref = useRef<HTMLSpanElement>(null)
   const motionValue = useMotionValue(direction === 'down' ? value : startValue)
-  const springValue = useSpring(motionValue, {
-    damping: 60,
-    stiffness: 100,
-  })
+  const springValue = useSpring(motionValue, COUNT_UP_SPRING)
   const isInView = useInView(ref, { once: true, margin: '0px' })
   const reducedMotion = useReducedMotion()
 

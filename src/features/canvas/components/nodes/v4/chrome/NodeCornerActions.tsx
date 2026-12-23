@@ -191,7 +191,7 @@ export function NodeCornerActions({
                               }
                         }
                         whileHover={reducedMotion ? undefined : { scale: 1.08 }}
-                        whileTap={reducedMotion ? undefined : { scale: 0.94 }}
+                        whileTap={reducedMotion ? undefined : { scale: 0.98 }}
                         className={cn(
                           'nodrag nopan touch-target pointer-events-auto surface-glass shadow-node-chrome',
                           'absolute -top-3.75 -right-3.75 flex size-7.5 items-center justify-center rounded-full',

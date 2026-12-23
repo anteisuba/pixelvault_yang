@@ -4,7 +4,10 @@ import { useState, type ReactNode } from 'react'
 
 import { ImagePreviewDialog } from '@/components/business/ImagePreviewDialog'
 import { ThirdPartyImage } from '@/components/business/ThirdPartyImage'
-import { Check, ExternalLink, Star } from '@/components/icons'
+import { Check, ExternalLink } from '@/components/icons'
+import { Button } from '@/components/ui/button'
+import { FavoriteBookmark } from '@/components/ui/favorite-bookmark'
+import { IconTooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
 /**
@@ -93,7 +96,7 @@ export function LookupShots({
         {slots.map((slot) => {
           const shot = shots[slot]
           const box =
-            'relative block aspect-3/4 w-37 shrink-0 overflow-hidden rounded-xl bg-muted'
+            'relative block aspect-3/4 w-37 shrink-0 overflow-hidden rounded-12 bg-muted'
           return shot ? (
             <button
               key={shot.id}
@@ -144,7 +147,7 @@ export function LookupShots({
             key={shot.id}
             type="button"
             onClick={() => setZoomed(shot)}
-            className="touch-target-y flex h-full min-h-0 min-w-0 cursor-zoom-in items-center justify-center overflow-hidden rounded-12 bg-surface-companion/75 p-1.5 ring-1 ring-inset ring-border/55 transition-colors duration-fast hover:bg-surface-companion focus-visible:outline-none focus-visible:shadow-focus"
+            className="touch-target-y flex h-full min-h-0 min-w-0 cursor-zoom-in items-center justify-center overflow-hidden rounded-12 bg-muted p-1.5 transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
           >
             {/* ⚠ 不用 next/image 的 fill：保持图自己的比例完整可见、不裁切头身。 */}
             <ThirdPartyImage
@@ -157,7 +160,7 @@ export function LookupShots({
         ) : (
           <span
             key={`empty-${index}`}
-            className="min-h-0 min-w-0 rounded-12 bg-surface-companion/40 ring-1 ring-inset ring-border/35"
+            className="min-h-0 min-w-0 rounded-12 bg-muted"
             aria-hidden
           />
         ),
@@ -166,52 +169,35 @@ export function LookupShots({
   )
 }
 
-/**
- * 收藏开关（owner 2026-09-28）：空心 = 没收，实心 = 收了。点亮时星从小放大落位，
- * 减少动态效果时直接换。手机是 44 的点按区。
- * ⚠ 实心靠 Phosphor 的 `weight="fill"`：它的空心星本身就是一条填色的轮廓路径，
- *   `fill-current` 对它没有任何效果（owner 2026-09-28「点了完全看不出来」）。
- */
+/** 收藏开关（owner 2026-09-28）：书签与全站同一颗，空心 = 没收，实心 = 收了。 */
 export function LookupFavoriteButton({
   on,
   label,
   onToggle,
-  phone,
 }: {
   on: boolean
   label: string
   onToggle: () => void
-  phone?: boolean
 }) {
   return (
-    <button
-      type="button"
-      aria-pressed={on}
-      aria-label={label}
-      title={label}
-      onClick={onToggle}
-      className={cn(
-        'grid shrink-0 place-items-center rounded-lg transition-colors duration-fast ease-linear hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none',
-        phone ? 'size-11' : 'size-7',
-        on ? 'text-foreground' : 'text-muted-foreground',
-      )}
-    >
-      <Star
-        key={on ? 'on' : 'off'}
-        weight={on ? 'fill' : 'bold'}
-        className={cn(
-          'size-4',
-          on &&
-            'animate-in duration-base ease-standard zoom-in-50 motion-reduce:animate-none',
-        )}
-        aria-hidden
-      />
-    </button>
+    <IconTooltip label={label}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-pressed={on}
+        aria-label={label}
+        onClick={onToggle}
+        className={cn(on && 'text-foreground')}
+      >
+        <FavoriteBookmark saved={on} />
+      </Button>
+    </IconTooltip>
   )
 }
 
 /**
- * 名字那一块：标题 + 类别小签 + 收藏星 + Danbooru 直链，下面两行灰字。
+ * 名字那一块：标题 + 类别小签 + 收藏书签 + Danbooru 直链，下面两行灰字。
  * 矮屏（`short:`）收成一行：名字 · 类别 · 第一行灰字，其余几行不画（让给样图与标签）。
  */
 export function LookupHead({
@@ -235,13 +221,13 @@ export function LookupHead({
         <div className="flex min-w-0 shrink-0 items-center gap-2">
           <span
             className={cn(
-              'truncate font-semibold tracking-tight text-foreground',
-              mono ? 'font-mono text-lg' : 'text-xl',
+              'truncate text-xl font-semibold text-foreground',
+              mono && 'font-mono',
             )}
           >
             {title}
           </span>
-          <span className="inline-flex h-5 shrink-0 items-center rounded-md bg-muted px-1.75 text-2xs font-semibold text-foreground/75">
+          <span className="inline-flex h-5 shrink-0 items-center rounded-md bg-muted px-1.75 text-2xs font-semibold text-ink-2">
             {kind}
           </span>
           {favorite ? <LookupFavoriteButton {...favorite} /> : null}
@@ -265,7 +251,7 @@ export function LookupHead({
         target="_blank"
         rel="noreferrer"
         aria-label={link.aria}
-        className="mt-1.5 inline-flex shrink-0 items-center gap-1 text-2xs text-foreground/75 hover:text-foreground short:mt-0"
+        className="mt-1.5 inline-flex shrink-0 items-center gap-1 rounded-sm text-2sm text-ink-2 hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus short:mt-0"
       >
         {link.label}
         <ExternalLink className="size-3" aria-hidden />
@@ -300,10 +286,12 @@ export function LookupSection({
 }) {
   return (
     <section className="flex flex-col gap-2.5">
-      <div className="flex items-baseline gap-2 text-2xs font-semibold text-foreground/80">
+      <div className="flex items-baseline gap-2 text-2sm font-semibold text-foreground">
         {title}
         {hint ? (
-          <span className="font-normal text-muted-foreground/70">{hint}</span>
+          <span className="text-2xs font-normal text-muted-foreground">
+            {hint}
+          </span>
         ) : null}
       </div>
       {children}
@@ -311,7 +299,7 @@ export function LookupSection({
   )
 }
 
-/** 角色的一格标签：白底描边 ↔ 黑底白字（120ms 线性），小字是出现次数。 */
+/** 角色的一格标签：浅灰 ↔ 黑底白字（120ms 线性），小字是出现次数。 */
 export function LookupTagToggle({
   text,
   count,
@@ -333,12 +321,10 @@ export function LookupTagToggle({
       aria-pressed={on}
       onClick={onToggle}
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-full border whitespace-nowrap transition-colors duration-fast ease-linear focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none',
-        phone ? 'h-9 px-3.25 text-2sm' : 'h-8 px-2.75 text-2sm',
+        'touch-target-y relative inline-flex items-center gap-1.5 rounded-full px-3 text-2sm whitespace-nowrap transition-colors duration-fast ease-linear hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none',
+        phone ? 'h-9' : 'h-8',
         main && 'font-semibold',
-        on
-          ? 'border-foreground bg-foreground text-background'
-          : 'border-border bg-background text-foreground hover:border-foreground/30',
+        on ? 'bg-foreground text-background' : 'bg-muted text-foreground',
       )}
     >
       {text}
@@ -346,7 +332,7 @@ export function LookupTagToggle({
         <small
           className={cn(
             'font-mono text-2xs tabular-nums',
-            on ? 'text-background/60' : 'text-muted-foreground/70',
+            !on && 'text-muted-foreground',
           )}
         >
           {count}
@@ -359,9 +345,9 @@ export function LookupTagToggle({
 /** 画师「常画的」：只是参考，⛔ 不是按钮。 */
 export function LookupRef({ text, count }: { text: string; count: string }) {
   return (
-    <span className="inline-flex h-7 items-center gap-1.25 rounded-lg bg-muted px-2.25 text-2xs whitespace-nowrap text-foreground/80">
+    <span className="inline-flex h-7 items-center gap-1.25 rounded-full bg-muted px-2.5 text-2sm whitespace-nowrap text-ink-2">
       {text}
-      <small className="font-mono text-2xs tabular-nums text-muted-foreground/70">
+      <small className="font-mono text-2xs tabular-nums text-muted-foreground">
         {count}
       </small>
     </span>
@@ -369,7 +355,7 @@ export function LookupRef({ text, count }: { text: string; count: string }) {
 }
 
 /**
- * 加入键：36px 黑色胶囊；加进去之后 1.2s 写「已加进整体 ✓」（浅底黑字），
+ * 加入键：36px 黑色胶囊；加进去之后 1.2s 写「已加进整体 ✓」（白药丸），
  * 画风那一颗是开关、加入后一直停在「已加入 ✓」。
  */
 export function LookupAddButton({
@@ -388,27 +374,19 @@ export function LookupAddButton({
   onClick: () => void
 }) {
   return (
-    <button
+    <Button
       type="button"
+      variant={done ? 'secondary' : 'default'}
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        'touch-target-y inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full font-semibold whitespace-nowrap transition-colors duration-base ease-linear focus-visible:outline-none focus-visible:shadow-focus disabled:cursor-default motion-reduce:transition-none',
-        phone
-          ? 'h-11 w-full px-4 text-2sm'
-          : fullWidth
-            ? 'h-9 w-full px-4 text-2sm'
-            : 'h-9 min-w-33 px-4 text-2sm',
-        disabled
-          ? 'bg-muted text-muted-foreground/70'
-          : done
-            ? 'bg-muted text-foreground'
-            : 'bg-foreground text-background hover:tint-hover',
+        'font-semibold',
+        phone ? 'h-11 w-full' : fullWidth ? 'w-full' : 'min-w-33',
       )}
     >
       {label}
       {done ? <Check className="size-3.5" aria-hidden /> : null}
-    </button>
+    </Button>
   )
 }
 
@@ -425,13 +403,13 @@ export function LookupDetailSkeleton({ label }: { label: string }) {
         <span className={cn(bar, 'h-5 w-2/5')} />
         <span className={cn(bar, 'h-2.75 w-1/3')} />
       </div>
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 @2xl:grid-cols-[minmax(0,1.35fr)_minmax(240px,0.95fr)]">
-        <div className="grid min-h-56 grid-cols-2 grid-rows-2 gap-2.5">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 @2xl:grid-cols-5">
+        <div className="grid min-h-56 grid-cols-2 grid-rows-2 gap-2.5 @2xl:col-span-3">
           {[0, 1, 2, 3].map((slot) => (
             <span key={slot} className={cn(bar, 'h-full rounded-12')} />
           ))}
         </div>
-        <div className="flex flex-col gap-2 rounded-12 bg-surface-companion/70 p-3">
+        <div className="flex flex-col gap-2 rounded-16 p-3 @2xl:col-span-2">
           {['w-3/4', 'w-2/3', 'w-5/6', 'w-1/2', 'w-4/5', 'w-3/5'].map(
             (width, index) => (
               <span key={index} className={cn(bar, 'h-8 rounded-lg', width)} />
@@ -446,7 +424,7 @@ export function LookupDetailSkeleton({ label }: { label: string }) {
 /** 右栏还没东西（或这一个没读出来）：一句话。 */
 export function LookupBlank({ text }: { text?: string }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-2.5 text-center text-2xs text-muted-foreground/70">
+    <div className="flex flex-1 flex-col items-center justify-center gap-2.5 text-center text-2sm text-muted-foreground">
       {text ? <span>{text}</span> : null}
     </div>
   )

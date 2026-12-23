@@ -336,7 +336,7 @@ export function StudioShellExpandChat({ onExpand }: { onExpand: () => void }) {
         {...{ [STUDIO_SHELL_AVATAR_ATTR]: 'bench' }}
         onClick={onExpand}
         style={spot ?? undefined}
-        className="absolute top-2.5 left-3 z-20 hidden size-8 rounded-full transition-transform duration-fast ease-standard active:scale-96 focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none lg:block"
+        className="touch-target absolute top-2.5 left-3 z-20 hidden size-8 rounded-full transition-transform duration-fast ease-standard active:scale-98 focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none lg:block"
       >
         <StudioOperatorCurrentAvatar />
       </button>

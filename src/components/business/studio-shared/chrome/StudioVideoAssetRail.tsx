@@ -50,7 +50,7 @@ interface StudioVideoAssetRailProps {
 }
 
 const TILE_CLASS =
-  'relative flex size-12 items-center justify-center overflow-hidden rounded-lg border border-border transition-[border-color,opacity] duration-base ease-linear hover:border-foreground/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-reduce:transition-none'
+  'relative flex size-12 items-center justify-center overflow-hidden rounded-lg border border-border transition-opacity duration-base ease-linear hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-50 motion-reduce:transition-none'
 
 /** 这一枪不发的那一格：200ms 线性变淡（动效表）。 */
 const UNSENT_TILE_CLASS = 'opacity-40'
@@ -193,6 +193,7 @@ export function StudioVideoAssetRail({
                     type="button"
                     aria-label={label}
                     className={cn(
+                      'touch-target',
                       TILE_CLASS,
                       unsentImages.has(image.url) && UNSENT_TILE_CLASS,
                     )}
@@ -206,7 +207,7 @@ export function StudioVideoAssetRail({
                     {image.role !== 'reference' ? (
                       <span
                         data-testid={`video-asset-badge-${image.role}`}
-                        className="absolute left-1 top-1 rounded-sm bg-black/75 px-1 text-3xs leading-4 text-white"
+                        className="absolute left-1 top-1 rounded-sm bg-black/75 px-1 text-2xs leading-4 text-white"
                       >
                         {image.role === 'first'
                           ? t('firstFrame')
@@ -251,6 +252,7 @@ export function StudioVideoAssetRail({
                     type="button"
                     aria-label={label}
                     className={cn(
+                      'touch-target',
                       TILE_CLASS,
                       unsentVideos.has(url) && UNSENT_TILE_CLASS,
                     )}
@@ -290,14 +292,14 @@ export function StudioVideoAssetRail({
                   <button
                     type="button"
                     aria-label={label}
-                    title={ref.ownerName ?? ref.fileName}
                     className={cn(
+                      'touch-target',
                       TILE_CLASS,
                       'bg-muted px-1',
                       index >= audioFrom && UNSENT_TILE_CLASS,
                     )}
                   >
-                    <span className="line-clamp-2 break-all text-3xs text-muted-foreground">
+                    <span className="line-clamp-2 break-all text-2xs text-muted-foreground">
                       {ref.ownerName ?? ref.fileName ?? label}
                     </span>
                   </button>
@@ -349,7 +351,7 @@ export function StudioVideoAssetRail({
           key={`${send.mode}:${send.unsent.lastWithoutFirst}:${unsentLabels.join('|')}`}
           data-testid="video-asset-send-mode"
           // 与缩略图的中线对齐。
-          className="ml-auto shrink-0 animate-in self-center text-xs text-muted-foreground fade-in-0 duration-base ease-linear motion-reduce:animate-none"
+          className="ml-auto shrink-0 animate-in self-center text-2xs text-muted-foreground fade-in-0 duration-base ease-linear motion-reduce:animate-none"
         >
           {send.unsent.lastWithoutFirst
             ? t.rich('unsent.lastWithoutFirst', { strong })

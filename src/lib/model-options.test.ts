@@ -292,7 +292,7 @@ describe('一条路只留一个 optionId', () => {
       {},
     )
     const picked = pickDefaultImageModelOptionId(
-      toDefaultImageModelCandidates(merged),
+      toDefaultImageModelCandidates(merged, true),
       null,
     )
     expect(picked).not.toBeNull()

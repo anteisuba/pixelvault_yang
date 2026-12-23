@@ -108,7 +108,7 @@ function ResponsiveDialogContent({
   if (isMobile) {
     return (
       <DrawerContent
-        className={cn('max-h-[95svh]', className)}
+        className={className}
         style={{
           maxHeight:
             'min(95svh, calc(100svh - var(--keyboard-inset, 0px) - 0.75rem))',

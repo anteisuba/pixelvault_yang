@@ -725,7 +725,7 @@
       "localCacheUnavailable": "This browser refused local storage — the canvas is no longer kept here. Your work is still saved to the cloud.",
       "cloudSaveFailed": "Can't reach the cloud — recent canvas changes aren't saved. Keep this tab open and check your connection.",
       "v3UpgradeReadOnly": "This project's legacy data hasn't been backed up yet, so the canvas is read-only to avoid overwriting the original. Refresh to retry; contact support if it keeps failing.",
-      "cloudSaveRejected": "The cloud rejected this save — recent canvas changes aren't saved. This is not a connection problem; the details are below.",
+      "cloudSaveRejected": "The cloud didn't accept this save, so recent canvas changes aren't saved.",
       "cloudSaveInvalidNode": "The {field} on card “{name}” isn't valid, so recent canvas changes haven't been saved to the cloud yet. Fix it and saving resumes automatically.",
       "cloudSaveInvalidNodeTooLong": "The {field} on card “{name}” is over {maximum} characters, so recent canvas changes haven't been saved to the cloud yet. Shorten it and saving resumes automatically.",
       "cloudSaveInvalidProject": "The project's {field} isn't valid, so recent canvas changes haven't been saved to the cloud yet.",

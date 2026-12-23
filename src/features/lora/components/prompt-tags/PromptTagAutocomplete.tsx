@@ -35,7 +35,7 @@ interface PromptTagAutocompletePosition {
   maxHeight: number
 }
 
-const AUTOCOMPLETE_MAX_HEIGHT_PX = 160
+const AUTOCOMPLETE_MAX_HEIGHT_PX = 204
 const AUTOCOMPLETE_MIN_HEIGHT_PX = 88
 const AUTOCOMPLETE_OFFSET_PX = 4
 const AUTOCOMPLETE_VIEWPORT_PADDING_PX = 12
@@ -347,7 +347,7 @@ export function PromptTagAutocomplete({
       }}
       // 标准浮层 token（bg-popover/border-border/text-muted-foreground）：
       // 有意脱离 .studio-composer 的纸面反相作用域，见文件头注释。
-      className="fixed z-30 overflow-y-auto rounded-12 bg-popover p-1 text-2xs shadow-pop"
+      className="fixed z-30 overflow-y-auto rounded-12 bg-popover p-1.5 text-2sm shadow-pop"
     >
       {results.map((result, index) => {
         const tier = getPromptTagPopularityTier(result.tag.popularity)
@@ -366,7 +366,7 @@ export function PromptTagAutocomplete({
               confirmSelection(result)
             }}
             className={cn(
-              'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors',
+              'touch-target-y flex h-8 w-full items-center gap-2 rounded-md px-2 text-left transition-colors duration-fast ease-standard coarse:h-11',
               isActive ? 'bg-muted' : 'hover:tint-hover',
             )}
           >
@@ -380,7 +380,7 @@ export function PromptTagAutocomplete({
               )}
             />
             <span className="min-w-0 flex-1 truncate">{result.tag.label}</span>
-            <span className="shrink-0 truncate font-mono text-2xs text-muted-foreground/70">
+            <span className="shrink-0 truncate font-mono text-2xs text-muted-foreground">
               {result.tag.promptText}
             </span>
             <span className="shrink-0 text-2xs text-muted-foreground">

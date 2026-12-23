@@ -110,11 +110,13 @@ import type {
 } from '@/types/node-workflow'
 
 import { useVideoPoster } from '@/features/canvas/hooks/use-video-poster'
+import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { RollingText } from '@/components/ui/rolling-text'
 import type { EditDesk } from '@/features/canvas/hooks/use-edit-desk'
 import { Slider } from '@/components/ui/slider'
 
+import { IconTooltip } from '../IconTooltip'
 import { AudioWaveform } from '../nodes/v4/audio/AudioWaveform'
 import { EditDeskIconButton } from './EditDeskIconButton'
 import {
@@ -781,27 +783,23 @@ export function EditDeskTimeline({
     >
       {/* 走带行：播放 · 时间码 · 声音 ｜ 选中段的属性 ｜ 缩放。 */}
       <div className="flex h-9.5 min-w-0 items-center gap-3">
-        <button
+        <Button
           type="button"
+          size="icon-sm"
           data-testid="edit-desk-play"
           aria-label={playing ? t('pause') : t('play')}
           onClick={() => onPlayingChange(!playing)}
           disabled={!canPlay}
-          className="grid size-8.5 shrink-0 place-items-center rounded-full bg-foreground text-background transition duration-fast active:scale-96 disabled:opacity-40 motion-reduce:active:scale-100"
         >
-          {playing ? (
-            <Pause className="size-4" aria-hidden />
-          ) : (
-            <Play className="size-4" aria-hidden />
-          )}
-        </button>
+          {playing ? <Pause aria-hidden /> : <Play aria-hidden />}
+        </Button>
         <span
           data-testid="edit-desk-clock"
-          className="shrink-0 font-mono text-2sm tabular-nums text-foreground/80"
+          className="shrink-0 font-mono text-2sm tabular-nums text-ink-2"
         >
           {/* 时间码与成片时长：变了的那几位滚（样片 K）。 */}
           <RollingText text={formatEditClock(desk.playheadSec, true)} />
-          <span className="text-muted-foreground/70">
+          <span className="text-muted-foreground">
             {' / '}
             <RollingText text={formatEditClock(desk.durationSec, true)} />
           </span>
@@ -851,15 +849,17 @@ export function EditDeskTimeline({
                 disabled={zoom >= EDIT_TIMELINE_ZOOM.max}
                 onClick={() => setZoom(zoom + EDIT_TIMELINE_ZOOM.step)}
               />
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 data-testid="edit-desk-zoom-fit"
                 aria-pressed={zoom <= EDIT_TIMELINE_ZOOM.min}
                 onClick={() => setZoom(EDIT_TIMELINE_ZOOM.min)}
-                className="ml-1 h-7 rounded-md px-2 text-2sm text-muted-foreground transition-colors duration-fast hover:tint-hover hover:text-foreground aria-pressed:text-foreground @max-4xl/composer:hidden"
+                className="ml-1 px-2 aria-pressed:text-foreground @max-4xl/composer:hidden"
               >
                 {t('zoom.fit')}
-              </button>
+              </Button>
             </div>
           </>
         )}
@@ -1087,7 +1087,7 @@ function Ruler({
           style={{ left: scale.toPx(at) }}
         >
           <i className="absolute bottom-0 left-0 h-2 w-px bg-muted-foreground/50" />
-          <span className="absolute bottom-1.5 left-1 whitespace-nowrap font-mono text-2xs text-muted-foreground/70">
+          <span className="absolute bottom-1.5 left-1 whitespace-nowrap font-mono text-2xs text-muted-foreground">
             {formatEditClock(at)}
           </span>
         </span>
@@ -1223,7 +1223,7 @@ function OverviewClip({
   return (
     <span
       aria-hidden
-      className="absolute inset-y-0.75 overflow-hidden rounded-xs bg-muted bg-cover bg-center opacity-75"
+      className="absolute inset-y-0.75 overflow-hidden rounded-sm bg-muted bg-cover bg-center opacity-75"
       style={{
         left,
         width,
@@ -1264,13 +1264,13 @@ function LaneBed({
       onPointerDown={onPointerDown}
       className={cn(
         'absolute inset-x-0 rounded-lg transition-colors duration-fast',
-        bed && 'bg-foreground/2',
-        dropping && 'bg-surface-fill',
+        bed && 'bg-muted',
+        dropping && 'bg-fill-strong',
       )}
       style={{ top, height }}
     >
       {empty ? (
-        <span className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-2xs text-muted-foreground/70">
+        <span className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-2xs text-muted-foreground">
           {hint}
         </span>
       ) : null}
@@ -1388,7 +1388,7 @@ function TrimReadout({
       data-testid="edit-desk-trim-readout"
       role="status"
       className={cn(
-        'pointer-events-none absolute bottom-full z-30 mb-1.5 whitespace-nowrap rounded-md bg-primary px-2 font-mono text-2xs leading-5 text-primary-foreground shadow-float',
+        'pointer-events-none absolute bottom-full z-30 mb-1.5 whitespace-nowrap rounded-md bg-primary px-2 font-mono text-2xs leading-5 text-primary-foreground shadow-lift',
         edge === 'in' ? 'left-0' : 'right-0',
       )}
     >
@@ -1674,8 +1674,8 @@ function TextClipView({
           if (event.key === 'Enter') desk.selectText(clip.id)
         }}
         className={cn(
-          'relative flex size-full cursor-grab touch-none select-none items-center gap-1.5 overflow-hidden rounded-sm bg-foreground/10 px-2 text-2xs text-foreground/80 ring-1 ring-inset ring-foreground/15 transition-[box-shadow,opacity] duration-fast hover:ring-foreground/40',
-          selected && 'ring-2 ring-primary hover:ring-primary',
+          'relative flex size-full cursor-grab touch-none select-none items-center gap-1.5 overflow-hidden rounded-sm bg-fill-strong px-2 text-2xs text-ink-2 ring-1 ring-inset ring-foreground/15 transition-[box-shadow,opacity] duration-fast hover:tint-hover focus-visible:-outline-offset-2',
+          selected && 'ring-2 ring-primary',
           own &&
             '-translate-y-1 cursor-grabbing shadow-pop ring-2 ring-primary',
           // 断挂：挂点那一帧被裁掉了，导出时不出字 —— 半透明留在原处。
@@ -1752,7 +1752,7 @@ function TrackLane({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0, transition: { duration: DURATION.fast } }}
-            className="pointer-events-none absolute rounded-lg border-2 border-dashed border-foreground/40 bg-foreground/5"
+            className="pointer-events-none absolute rounded-lg border-2 border-dashed border-foreground/40 bg-muted"
             style={{
               top: lane.top,
               height: lane.height,
@@ -2167,14 +2167,11 @@ function ClipView({
         className={cn(
           'group/clip relative size-full cursor-grab touch-none select-none overflow-hidden transition-shadow duration-fast',
           isVideo
-            ? cn(
-                'rounded-md hover:ring-1 hover:ring-foreground/30',
-                gone ? 'edit-clip-gone' : 'bg-card',
-              )
+            ? cn('rounded-md', gone ? 'edit-clip-gone' : 'bg-card')
             : isMusic
-              ? 'rounded-md bg-foreground/4 ring-1 ring-inset ring-foreground/10 hover:ring-foreground/30'
-              : 'rounded-sm bg-surface-workbench ring-1 ring-inset ring-foreground/30 hover:ring-foreground/50',
-          selected && 'ring-2 ring-primary hover:ring-2 hover:ring-primary',
+              ? 'rounded-md bg-muted ring-1 ring-inset ring-foreground/10 hover:tint-hover'
+              : 'rounded-sm bg-surface-workbench ring-1 ring-inset ring-foreground/30 hover:tint-hover',
+          selected && 'ring-2 ring-primary',
           // 拖台词 / 字幕时松手会挂上的那一段：虚线框，与白色选中环分得开。
           hostId === clip.id &&
             'outline-2 outline-offset-1 outline-dashed outline-foreground',
@@ -2222,7 +2219,7 @@ function ClipView({
             {sourceName}
           </span>
         ) : (
-          <span className="pointer-events-none absolute inset-y-0 left-2 right-2 flex items-center truncate text-2xs text-foreground/85">
+          <span className="pointer-events-none absolute inset-y-0 left-2 right-2 flex items-center truncate text-2xs text-ink-2">
             {sourceName}
           </span>
         )}
@@ -2259,20 +2256,21 @@ function ClipView({
 
         {failed ? (
           // 重拍失败：点「!」= 选中这一段并升起它的重拍栏（栏顶写原因）。
-          <button
-            type="button"
-            data-testid={`edit-desk-retake-failed-${clip.id}`}
-            aria-label={t('retake.failedBadge')}
-            title={t('retake.failedBadge')}
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={(event) => {
-              event.stopPropagation()
-              desk.openRetake(track, clip.id)
-            }}
-            className="absolute right-1.5 top-1 z-10 grid size-4 place-items-center rounded-full bg-foreground font-mono text-2xs font-bold text-background animate-in fade-in duration-200"
-          >
-            !
-          </button>
+          <IconTooltip label={t('retake.failedBadge')}>
+            <button
+              type="button"
+              data-testid={`edit-desk-retake-failed-${clip.id}`}
+              aria-label={t('retake.failedBadge')}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={(event) => {
+                event.stopPropagation()
+                desk.openRetake(track, clip.id)
+              }}
+              className="touch-target absolute right-1.5 top-1 z-10 grid size-4 place-items-center rounded-full bg-foreground font-mono text-2xs font-semibold text-background animate-in fade-in duration-base focus-visible:shadow-focus focus-visible:outline-none"
+            >
+              !
+            </button>
+          </IconTooltip>
         ) : takes && (takes.count > 1 || takes.fresh) ? (
           // 段角版本读数（关键切片 `.cl-take`）：压在画面上，固定明暗（ui-defaults §2.4）。
           <EditClipVersionsPopover
@@ -2293,7 +2291,7 @@ function ClipView({
                 event.stopPropagation()
                 desk.select({ track, clipId: clip.id })
               }}
-              className="absolute right-1.5 top-1 z-10 flex items-center gap-1 rounded-sm bg-white/90 px-1.5 font-mono text-2xs leading-4 tabular-nums text-neutral-800 transition-colors duration-fast hover:tint-hover"
+              className="touch-target-y absolute right-1.5 top-1 z-10 flex items-center gap-1 rounded-sm bg-white/90 px-1.5 font-mono text-2xs leading-4 tabular-nums text-neutral-800 transition-colors duration-fast hover:tint-hover focus-visible:shadow-focus focus-visible:outline-none"
             >
               <RollingText text={`${takes.n}/${takes.count}`} />
               {takes.fresh ? (
@@ -2409,6 +2407,9 @@ function SeamMark({
   const clip = from.clip
   const current = clip.transitionOut ?? EDIT_TRANSITION_IDS.none
   const set = current !== EDIT_TRANSITION_IDS.none
+  const markerLabel = set
+    ? t('seam.markerSet', { name: t(`inspector.transitions.${current}`) })
+    : t('seam.markerAdd')
   const markW = set ? G.seamChipW : G.seamDotPx
   const markH = set ? G.seamChipH : G.seamDotPx
   return (
@@ -2433,26 +2434,18 @@ function SeamMark({
       {/* 接缝标记（5a 改版 A，推翻菱形）：压在主线正中。硬切平时不画，停上去 / 拖着转场
           预设过来 / 弹层开着时冒一颗「+」圆钮；有转场 = 一颗黑底小块。点它 = 接缝弹层。
           ⚠ 只占接缝正中这一小块：上下两头照样是两段的裁剪手柄。 */}
-      <EditDeskSeamPopover desk={desk} from={from} to={to}>
+      <EditDeskSeamPopover
+        desk={desk}
+        from={from}
+        to={to}
+        tooltip={markerLabel}
+      >
         <button
           type="button"
           data-testid={`edit-desk-transition-${clip.id}`}
           data-transition={current}
           data-edit-seam={set ? 'set' : 'cut'}
-          aria-label={
-            set
-              ? t('seam.markerSet', {
-                  name: t(`inspector.transitions.${current}`),
-                })
-              : t('seam.markerAdd')
-          }
-          title={
-            set
-              ? t('seam.markerSet', {
-                  name: t(`inspector.transitions.${current}`),
-                })
-              : t('seam.markerAdd')
-          }
+          aria-label={markerLabel}
           onDragOver={(event) => {
             if (
               !event.dataTransfer.types.includes(EDIT_DESK_TRANSITION_DRAG_MIME)

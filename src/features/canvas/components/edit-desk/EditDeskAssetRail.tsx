@@ -79,6 +79,7 @@ import {
   setLiftedDragImage,
   type EditAssetDrag,
 } from './edit-desk-asset-drag'
+import { Button } from '@/components/ui/button'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
 import { useBrokenThumbs } from '../nodes/v4/chrome/NodeMediaMissing'
 import { TransitionGlyph } from './EditDeskSeamPopover'
@@ -183,11 +184,10 @@ export function EditDeskAssetRail({
             type="button"
             data-testid={`edit-desk-panel-${panel}`}
             aria-label={t(`panels.${panel}`)}
-            title={t(`panels.${panel}`)}
             aria-pressed={active}
             onClick={() => onPanelClick(panel)}
             className={cn(
-              'grid w-13 justify-items-center gap-0.5 rounded-lg pb-1.5 pt-2 transition-colors duration-fast',
+              'touch-target-y grid w-13 justify-items-center gap-0.5 rounded-lg pb-1.5 pt-2 transition-colors duration-fast focus-visible:shadow-focus focus-visible:outline-none',
               active
                 ? 'bg-card text-foreground'
                 : 'text-muted-foreground hover:tint-hover hover:text-foreground',
@@ -240,25 +240,16 @@ export function EditDeskAssetPanel({
       : activePanel === EDIT_PANEL_IDS.audio
         ? audioAssets
         : null
-  const draggablePanel =
-    tiles !== null || activePanel === EDIT_PANEL_IDS.library
 
   return (
     <div
       data-testid="edit-desk-panel"
       style={{ width: EDIT_DESK_LAYOUT.panelWidthPx }}
-      className="flex max-h-full flex-col gap-2.5 overflow-y-auto rounded-2xl border border-border bg-card p-3 shadow-float"
+      className="flex max-h-full flex-col gap-2.5 overflow-y-auto rounded-2xl border border-border bg-card p-3 shadow-lift"
     >
-      <div className="flex items-center justify-between">
-        <span className="text-2xs font-semibold text-foreground">
-          {t(`panels.${activePanel}`)}
-        </span>
-        {draggablePanel ? (
-          <span className="text-2xs text-muted-foreground">
-            {t('panels.dragHint')}
-          </span>
-        ) : null}
-      </div>
+      <span className="text-md font-semibold text-foreground">
+        {t(`panels.${activePanel}`)}
+      </span>
 
       {activePanel === EDIT_PANEL_IDS.audio ? (
         <AudioFilterTabs value={audioFilter} onChange={onAudioFilterChange} />
@@ -266,7 +257,7 @@ export function EditDeskAssetPanel({
 
       {tiles ? (
         tiles.length === 0 ? (
-          <p className="text-2xs text-muted-foreground">{t('panels.empty')}</p>
+          <p className="text-2sm text-muted-foreground">{t('panels.empty')}</p>
         ) : (
           <div className="grid grid-cols-2 gap-2">
             {tiles.map((node) => (
@@ -276,17 +267,18 @@ export function EditDeskAssetPanel({
         )
       ) : activePanel === EDIT_PANEL_IDS.text ? (
         <>
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="sm"
             data-testid="edit-desk-add-caption"
             onClick={onAddCaption}
-            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-muted text-2sm text-foreground transition-colors duration-fast hover:tint-hover"
           >
-            <Type className="size-3.5 shrink-0" aria-hidden />
+            <Type className="size-3.5" aria-hidden />
             {t('panels.addCaption')}
-          </button>
+          </Button>
           {textNodes.length === 0 ? (
-            <p className="text-2xs text-muted-foreground">
+            <p className="text-2sm text-muted-foreground">
               {t('panels.textEmpty')}
             </p>
           ) : (
@@ -577,7 +569,7 @@ function EditDeskLibraryPanel() {
       />
 
       {records.length === 0 ? (
-        <p className="text-2xs text-muted-foreground">
+        <p className="text-2sm text-muted-foreground">
           {loading ? t('panels.loading') : t('panels.libraryEmpty')}
         </p>
       ) : (
@@ -589,15 +581,17 @@ function EditDeskLibraryPanel() {
       )}
 
       {records.length > 0 && !exhausted ? (
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           data-testid="edit-desk-library-more"
           disabled={loading}
           onClick={loadMore}
-          className="self-center rounded-md px-2 py-1 text-2xs text-muted-foreground transition-colors duration-fast hover:text-foreground disabled:opacity-50 motion-reduce:transition-none"
+          className="self-center"
         >
           {loading ? t('panels.loading') : t('panels.loadMore')}
-        </button>
+        </Button>
       ) : null}
     </div>
   )
@@ -698,9 +692,6 @@ function EditDeskTransitionPanel() {
       className="flex flex-col gap-1.5"
       data-testid="edit-desk-transition-panel"
     >
-      <p className="text-2xs text-muted-foreground">
-        {t('transitionPanel.hint')}
-      </p>
       {EDIT_TRANSITIONS.map((transition) => (
         <div
           key={transition}

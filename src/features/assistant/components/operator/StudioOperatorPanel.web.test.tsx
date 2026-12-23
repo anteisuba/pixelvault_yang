@@ -148,6 +148,11 @@ const greetingCards = vi.hoisted(() => ({ list: [] as unknown[] }))
 
 const applyDispatch = vi.hoisted(() => vi.fn())
 
+/** 输入区规格行上那句：面板每重画一次就会取一次（数它 = 数面板画了几遍）。 */
+const contextLine = vi.hoisted(() =>
+  vi.fn(() => 'Seedream 5.0 Pro · 1:1 · 4 张'),
+)
+
 const HOST_REFERENCE_NAMES = new Map<string, string>()
 let hostReferenceOrder = [0, 1]
 
@@ -197,7 +202,7 @@ function buildHost() {
     /** 四张脸那一格（D7b ③）—— 面板读 `face` 而不是按 domain 取药丸表。 */
     face: {
       domainIcon: () => null,
-      contextLine: () => 'Seedream 5.0 Pro · 1:1 · 4 张',
+      contextLine,
       emptyLine: '说你想要的画面，我来写提示词、挑模型、配参考。',
       inputPlaceholder: '描述画面，或把参考图挂进来…',
       specLine: HOST_SPEC.specLine,
@@ -758,7 +763,7 @@ describe('StudioOperatorPanel 接线（切片 3a）', () => {
     now.mockRestore()
   })
 
-  it('⭐ 缺 key 的错误条带「配置 Key」，点开就地配 Gemini（免费档）', async () => {
+  it('⭐ 一把 key 都没有：错误条「配置 Key」就地配 Gemini（免费档），配好第一句自己接着跑', async () => {
     renderPanel()
     act(() =>
       store.setOperatorStatus(
@@ -776,6 +781,9 @@ describe('StudioOperatorPanel 接线（切片 3a）', () => {
         expect.objectContaining({ adapterType: AI_ADAPTER_TYPES.GEMINI }),
       ),
     )
+    // ⛔ 让他把那句话再打一遍：验证过就重跑，线程里不多一个气泡。
+    await vi.waitFor(() => expect(retry).toHaveBeenCalledTimes(1))
+    expect(send).not.toHaveBeenCalled()
   })
 
   /** owner 2026-10-15：选定的模型缺 key 不换别家 —— 配它那一家的 key，配好接着跑刚才那句。 */
@@ -809,6 +817,42 @@ describe('StudioOperatorPanel 接线（切片 3a）', () => {
         modelId: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5,
       }),
     )
+  })
+
+  it('⭐ 缺 key 时改走「换个模型」：换好同样接着跑刚才那句', async () => {
+    keysApi.list.mockResolvedValue({
+      success: true,
+      data: [
+        apiKeyRecord({
+          id: 'k-gemini',
+          adapterType: AI_ADAPTER_TYPES.GEMINI,
+          modelId: LLM_TEXT_MODEL_IDS.GEMINI_3_8_FLASH,
+        }),
+      ],
+    })
+    renderPanel()
+    act(() =>
+      store.setOperatorStatus(
+        'error',
+        'model key missing text',
+        null,
+        ASSISTANT_OPERATOR_MODEL_KEY_MISSING_CODE,
+        {
+          adapterType: AI_ADAPTER_TYPES.ANTHROPIC,
+          modelId: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5,
+        },
+      ),
+    )
+    // 「自动」那一行写出挑中了哪一档 = key 名单回来了。
+    fireEvent.click(screen.getByTestId('operator-error-action-switchModel'))
+    await vi.waitFor(() =>
+      expect(screen.getByTestId('operator-model-chip')).toHaveTextContent(
+        'autoResolved',
+      ),
+    )
+    fireEvent.click(screen.getByTestId('operator-model-option-auto'))
+    await vi.waitFor(() => expect(retry).toHaveBeenCalledTimes(1))
+    expect(send).not.toHaveBeenCalled()
   })
 
   it('⭐ 其他错误给「重试」：原地重跑，⛔ 不以你的名义发一句（owner 11-10）', () => {
@@ -1514,6 +1558,45 @@ describe('StudioOperatorPanel · 正文与加载态', () => {
 })
 
 /** D12 S9：在跑的计划画成一张清单，逐项打勾。 */
+describe('StudioOperatorPanel · 回字时谁在动', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('⭐ 只有正在写的那一行跟着字走：面板、输入区、旧消息都不重画', () => {
+    vi.useFakeTimers()
+    const readOldText = vi.fn(() => '先定构图，再写光。')
+    store.appendOperatorEntry({
+      kind: 'message',
+      id: 'old',
+      get text() {
+        return readOldText()
+      },
+    })
+    store.appendOperatorStreamingMessage('reply', '好')
+    renderPanel()
+    expect(screen.getByText('先定构图，再写光。')).toBeInTheDocument()
+    const frame = (delta: string) =>
+      act(() => {
+        store.appendOperatorStreamingMessage('reply', delta)
+        vi.advanceTimersByTime(16)
+      })
+    frame('的')
+    expect(contextLine).toHaveBeenCalled()
+    contextLine.mockClear()
+    readOldText.mockClear()
+
+    for (const piece of ['，我', '来改', '这一版']) frame(piece)
+
+    expect(screen.getByText('好的，我来改这一版')).toBeInTheDocument()
+    expect(contextLine).not.toHaveBeenCalled()
+    expect(readOldText).not.toHaveBeenCalled()
+
+    // 写完了：整块跟上，那一行是定稿的字。
+    act(() => store.finalizeOperatorMessage('reply', '好的，我来改这一版。'))
+    expect(screen.getByText('好的，我来改这一版。')).toBeInTheDocument()
+    expect(contextLine).toHaveBeenCalled()
+  })
+})
+
 describe('StudioOperatorPanel · 多步计划清单', () => {
   it('⭐ 有进度的计划逐项显示状态，⛔ 不再折成「计划 · N 步」', () => {
     store.appendOperatorEntry({
@@ -1531,7 +1614,6 @@ describe('StudioOperatorPanel · 多步计划清单', () => {
       'failed',
       'active',
     ])
-    expect(items[0]?.textContent).toContain('✓')
     expect(screen.queryByText('planFold')).toBeNull()
   })
 
@@ -2628,7 +2710,7 @@ describe('素材库按钮（切片 #7c）', () => {
     expect(searchAssistantMentionLibraryAPI).not.toHaveBeenCalled()
     openAddMenu()
     const recent = await screen.findByTestId('operator-add-recent-item')
-    expect(recent).toHaveAttribute('title', '图_009·海边')
+    expect(recent).toHaveAccessibleName('图_009·海边')
     fireEvent.click(recent)
     await vi.waitFor(() =>
       expect(store.getOperatorState().mentions.map((item) => item.id)).toEqual([
@@ -2819,8 +2901,8 @@ describe('@ 菜单（§10b）', () => {
       'operator-user-mention',
     )
     expect(chip.tagName).toBe('BUTTON')
-    // u-thumbnails：有图的引用只放图，名字在 title 与图的 alt 上。
-    expect(chip).toHaveAttribute('title', '第一张')
+    // u-thumbnails：有图的引用只放图，名字在悬停提示、读屏名与图的 alt 上。
+    expect(chip).toHaveAccessibleName('第一张')
     expect(within(chip).getByRole('img', { name: '第一张' })).toBeTruthy()
     expect(screen.getByTestId('operator-user-text')).not.toHaveTextContent('「')
     expect(screen.queryByTestId('operator-user-thumbs')).toBeNull()

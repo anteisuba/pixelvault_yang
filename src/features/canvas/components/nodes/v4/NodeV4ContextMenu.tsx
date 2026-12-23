@@ -20,7 +20,13 @@
  * 再高也压不过它。
  */
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { motion, useIsPresent, useReducedMotion } from 'motion/react'
 import { useTranslations } from 'next-intl'
@@ -132,6 +138,42 @@ export function NodeV4ContextMenu({
     }
   }, [onClose])
 
+  // 打开就把焦点接过来（方向键才有处可去），收起时还回去。
+  useEffect(() => {
+    const el = ref.current
+    const previous = document.activeElement as HTMLElement | null
+    el?.focus({ preventScroll: true })
+    return () => {
+      const active = document.activeElement
+      if (active && active !== document.body && !el?.contains(active)) return
+      previous?.focus?.({ preventScroll: true })
+    }
+  }, [])
+
+  // ⚠ `stopPropagation`：portal 里的键盘事件照样冒到 ReactFlow 的节点上，那边会拿方向键挪卡。
+  const moveFocus = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const rows = Array.from(
+      event.currentTarget.querySelectorAll<HTMLButtonElement>(
+        '[role="menuitem"]:not(:disabled)',
+      ),
+    )
+    const current = rows.indexOf(document.activeElement as HTMLButtonElement)
+    const next =
+      event.key === 'ArrowDown'
+        ? (current + 1) % rows.length
+        : event.key === 'ArrowUp'
+          ? (Math.max(current, 0) - 1 + rows.length) % rows.length
+          : event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? rows.length - 1
+              : null
+    if (next === null) return
+    event.preventDefault()
+    event.stopPropagation()
+    rows[next]?.focus({ preventScroll: true })
+  }
+
   const items: NodeV4ContextMenuItem[] = [
     {
       id: 'expand',
@@ -204,7 +246,9 @@ export function NodeV4ContextMenu({
     <motion.div
       ref={ref}
       role="menu"
+      tabIndex={-1}
       data-node-context-menu={node.id}
+      onKeyDown={moveFocus}
       style={{
         left: pos.left,
         top: pos.top,
@@ -219,7 +263,7 @@ export function NodeV4ContextMenu({
         event.stopPropagation()
       }}
       className={cn(
-        'nodrag nopan nowheel fixed z-canvas-transient rounded-xl border p-1.5 text-popover-foreground corner-squircle surface-glass shadow-node-menu',
+        'nodrag nopan nowheel fixed z-canvas-transient rounded-12 p-1.5 text-popover-foreground outline-none surface-glass shadow-pop',
         !present && 'pointer-events-none',
       )}
     >
@@ -238,10 +282,8 @@ export function NodeV4ContextMenu({
               onClose()
             }}
             className={cn(
-              'flex min-h-8 w-full items-center rounded-lg px-2.5 text-left text-2sm tracking-node-body transition-colors duration-fast ease-standard disabled:opacity-40',
-              item.danger
-                ? 'text-destructive hover:tint-hover hover:text-primary-foreground'
-                : 'hover:tint-hover hover:text-primary-foreground',
+              'touch-target-y flex min-h-8 w-full items-center rounded-md px-2.5 text-left text-2sm tracking-node-body transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:tint-hover disabled:pointer-events-none disabled:opacity-45',
+              item.danger && 'text-destructive',
             )}
           >
             {item.label}

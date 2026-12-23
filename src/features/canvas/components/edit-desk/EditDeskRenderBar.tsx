@@ -15,6 +15,7 @@ import { useTranslations } from 'next-intl'
 import { X } from '@/components/icons'
 
 import { RENDER_JOB_STATUS_IDS } from '@/constants/render-video'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { RenderJobResponse } from '@/lib/api-client'
 
@@ -51,7 +52,7 @@ export function EditDeskRenderStatus({
         title={failed ? (job.error ?? undefined) : undefined}
         className={cn(
           'truncate tabular-nums',
-          failed ? ' text-foreground' : 'text-muted-foreground',
+          failed ? 'text-foreground' : 'text-muted-foreground',
         )}
       >
         {done
@@ -73,42 +74,45 @@ export function EditDeskRenderStatus({
         >
           <span
             data-testid="edit-desk-render-progress"
-            className="absolute inset-y-0 left-0 rounded-full bg-primary transition-[width] duration-slow motion-reduce:transition-none"
-            style={{ width: `${percent}%` }}
+            className="absolute inset-0 origin-left bg-primary transition-transform duration-slow motion-reduce:transition-none"
+            style={{ transform: `scaleX(${percent / 100})` }}
           />
         </span>
       ) : null}
 
       {done && job.url ? (
-        <button
+        <Button
           type="button"
+          variant="secondary"
+          size="sm"
           data-testid="edit-desk-render-download"
           onClick={() => job.url && onDownload(job.url)}
-          className="inline-flex h-7 shrink-0 items-center rounded-lg bg-primary px-3 text-2xs font-semibold text-primary-foreground"
         >
           {t('download')}
-        </button>
+        </Button>
       ) : null}
 
       {running ? (
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           data-testid="edit-desk-render-cancel"
           onClick={onCancel}
-          className="inline-flex h-7 shrink-0 items-center rounded-lg px-2 text-muted-foreground transition-colors duration-fast hover:tint-hover hover:text-foreground"
         >
           {t('cancel')}
-        </button>
+        </Button>
       ) : (
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="icon-sm"
           aria-label={t('dismiss')}
           data-testid="edit-desk-render-dismiss"
           onClick={onClear}
-          className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-fast hover:tint-hover"
         >
-          <X className="size-3.5" aria-hidden />
-        </button>
+          <X aria-hidden />
+        </Button>
       )}
     </div>
   )
@@ -139,22 +143,24 @@ export function EditDeskResumeStatus({
       <span className="truncate text-muted-foreground">
         {t('resume', { name: job.name })}
       </span>
-      <button
+      <Button
         type="button"
+        variant="secondary"
+        size="sm"
         data-testid="edit-desk-resume-continue"
         onClick={onResume}
-        className="inline-flex h-7 shrink-0 items-center rounded-full bg-primary px-3 text-2xs font-semibold text-primary-foreground"
       >
         {t('resumeContinue')}
-      </button>
-      <button
+      </Button>
+      <Button
         type="button"
+        variant="ghost"
+        size="sm"
         data-testid="edit-desk-resume-restart"
         onClick={onDismiss}
-        className="inline-flex h-7 shrink-0 items-center rounded-full px-2.5 text-2xs text-muted-foreground transition-colors duration-fast hover:tint-hover hover:text-foreground"
       >
         {t('resumeRestart')}
-      </button>
+      </Button>
     </div>
   )
 }

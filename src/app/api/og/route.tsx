@@ -1,13 +1,10 @@
 import { ImageResponse } from 'next/og'
 import { NextRequest } from 'next/server'
+import { getTranslations } from 'next-intl/server'
 
 import { SITE_NAME } from '@/constants/config'
+import { isAppLocale, routing, type AppLocale } from '@/i18n/routing'
 import { limitViewer } from '@/lib/api-route-guard'
-import { getPublicGenerationById } from '@/services/generation.service'
-import { getCreatorProfile } from '@/services/user.service'
-
-export const runtime = 'nodejs'
-
 import {
   BRAND_ACCENT,
   BRAND_BG,
@@ -15,6 +12,17 @@ import {
   BRAND_FG,
   BRAND_MUTED,
 } from '@/lib/design-tokens'
+import {
+  getGenerationModel3DVisualUrl,
+  getGenerationPreviewUrl,
+  getGenerationVideoPosterUrl,
+} from '@/lib/generation-media'
+import { getTranslatedModelLabel } from '@/lib/model-options'
+import { getPublicGenerationById } from '@/services/generation.service'
+import { getCreatorProfile } from '@/services/user.service'
+import type { GenerationRecord } from '@/types'
+
+export const runtime = 'nodejs'
 
 const BRAND = SITE_NAME
 const BG = BRAND_BG
@@ -27,8 +35,8 @@ const BORDER = BRAND_BORDER
  * Dynamic OG image generation.
  *
  * Usage:
- *   /api/og?type=generation&id=<generationId>
- *   /api/og?type=profile&username=<username>
+ *   /api/og?type=generation&id=<generationId>&locale=<locale>
+ *   /api/og?type=profile&username=<username>&locale=<locale>
  */
 export async function GET(request: NextRequest) {
   const { response } = await limitViewer(request, 'GET /api/og', null)
@@ -36,12 +44,14 @@ export async function GET(request: NextRequest) {
 
   const { searchParams } = request.nextUrl
   const type = searchParams.get('type')
+  const requested = searchParams.get('locale') ?? ''
+  const locale = isAppLocale(requested) ? requested : routing.defaultLocale
 
   if (type === 'generation') {
-    return generateGenerationOG(searchParams.get('id'))
+    return generateGenerationOG(searchParams.get('id'), locale)
   }
   if (type === 'profile') {
-    return generateProfileOG(searchParams.get('username'))
+    return generateProfileOG(searchParams.get('username'), locale)
   }
 
   return new Response('Missing or invalid type parameter', { status: 400 })
@@ -49,7 +59,17 @@ export async function GET(request: NextRequest) {
 
 // ─── Generation OG ──────────────────────────────────────────────
 
-async function generateGenerationOG(id: string | null) {
+/** 能当图片画的那张；声音没有，视频和 3D 拿不到封面也没有（⛔ 把视频、模型文件塞给 `<img>`）。 */
+function stillOf(generation: GenerationRecord): string | null {
+  if (generation.outputType === 'AUDIO') return null
+  if (generation.outputType === 'VIDEO')
+    return getGenerationVideoPosterUrl(generation)
+  if (generation.outputType === 'MODEL_3D')
+    return getGenerationModel3DVisualUrl(generation)
+  return getGenerationPreviewUrl(generation)
+}
+
+async function generateGenerationOG(id: string | null, locale: AppLocale) {
   if (!id) {
     return new Response('Missing id', { status: 400 })
   }
@@ -65,9 +85,13 @@ async function generateGenerationOG(id: string | null) {
     ? generation.prompt.length > 120
       ? generation.prompt.slice(0, 117) + '...'
       : generation.prompt
-    : 'AI-generated artwork'
+    : generation.creator
+      ? `@${generation.creator.username}`
+      : ''
 
   const isVideo = generation.outputType === 'VIDEO'
+  const still = stillOf(generation)
+  const tModels = await getTranslations({ locale, namespace: 'Models' })
 
   return new ImageResponse(
     <div
@@ -91,14 +115,16 @@ async function generateGenerationOG(id: string | null) {
           position: 'relative',
         }}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={generation.url}
-          alt=""
-          width={630}
-          height={630}
-          style={{ objectFit: 'cover', width: '100%', height: '100%' }}
-        />
+        {still && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={still}
+            alt=""
+            width={630}
+            height={630}
+            style={{ objectFit: 'cover', width: '100%', height: '100%' }}
+          />
+        )}
         {isVideo && (
           <div
             style={{
@@ -106,14 +132,14 @@ async function generateGenerationOG(id: string | null) {
               bottom: 20,
               left: 20,
               backgroundColor: 'rgba(0,0,0,0.6)',
-              color: '#fff',
-              padding: '4px 12px',
-              borderRadius: 20,
-              fontSize: 18,
+              padding: 14,
+              borderRadius: 28,
               display: 'flex',
             }}
           >
-            VIDEO
+            <svg width="28" height="28" viewBox="0 0 24 24">
+              <path d="M7 4v16l13-8z" fill="#fff" />
+            </svg>
           </div>
         )}
       </div>
@@ -181,21 +207,15 @@ async function generateGenerationOG(id: string | null) {
               style={{
                 fontSize: 16,
                 color: MUTED,
-                textTransform: 'uppercase',
-                letterSpacing: 1,
               }}
             >
-              {generation.provider}
+              {getTranslatedModelLabel(tModels, generation.model)}
             </span>
-            <span style={{ fontSize: 16, color: BORDER }}>|</span>
-            <span
-              style={{
-                fontSize: 16,
-                color: MUTED,
-              }}
-            >
-              {generation.width} x {generation.height}
-            </span>
+            {generation.width > 0 && generation.height > 0 && (
+              <span style={{ fontSize: 16, color: MUTED }}>
+                {`${generation.width}×${generation.height}`}
+              </span>
+            )}
           </div>
 
           {/* Brand */}
@@ -219,16 +239,6 @@ async function generateGenerationOG(id: string | null) {
             >
               {BRAND}
             </span>
-            <span
-              style={{
-                fontSize: 14,
-                color: ACCENT,
-                textTransform: 'uppercase',
-                letterSpacing: 2,
-              }}
-            >
-              AI Gallery
-            </span>
           </div>
         </div>
       </div>
@@ -239,7 +249,7 @@ async function generateGenerationOG(id: string | null) {
 
 // ─── Profile OG ─────────────────────────────────────────────────
 
-async function generateProfileOG(username: string | null) {
+async function generateProfileOG(username: string | null, locale: AppLocale) {
   if (!username) {
     return new Response('Missing username', { status: 400 })
   }
@@ -250,6 +260,8 @@ async function generateProfileOG(username: string | null) {
   }
 
   const displayName = profile.displayName ?? profile.username
+  const t = await getTranslations({ locale, namespace: 'CreatorProfile' })
+  const stills = profile.generations.map(stillOf).filter((url) => url !== null)
 
   return new ImageResponse(
     <div
@@ -296,8 +308,7 @@ async function generateProfileOG(username: string | null) {
             {displayName}
           </span>
           <span style={{ fontSize: 18, color: MUTED }}>
-            @{profile.username} · {profile.publicImageCount} works ·{' '}
-            {profile.followerCount} followers
+            {`@${profile.username} · ${profile.publicImageCount} ${t('works')} · ${profile.followerCount} ${t('followers')}`}
           </span>
         </div>
       </div>
@@ -327,9 +338,9 @@ async function generateProfileOG(username: string | null) {
           paddingTop: 24,
         }}
       >
-        {profile.generations.slice(0, 4).map((g) => (
+        {stills.map((url) => (
           <div
-            key={g.id}
+            key={url}
             style={{
               width: 240,
               height: 240,
@@ -341,7 +352,7 @@ async function generateProfileOG(username: string | null) {
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={g.url}
+              src={url}
               alt=""
               width={240}
               height={240}
@@ -349,7 +360,7 @@ async function generateProfileOG(username: string | null) {
             />
           </div>
         ))}
-        {profile.generations.length === 0 && (
+        {stills.length === 0 && (
           <div
             style={{
               flex: 1,
@@ -363,7 +374,7 @@ async function generateProfileOG(username: string | null) {
               fontSize: 20,
             }}
           >
-            No public works yet
+            {t('noPublicImages')}
           </div>
         )}
       </div>
@@ -388,16 +399,6 @@ async function generateProfileOG(username: string | null) {
           }}
         >
           {BRAND}
-        </span>
-        <span
-          style={{
-            fontSize: 14,
-            color: ACCENT,
-            textTransform: 'uppercase',
-            letterSpacing: 2,
-          }}
-        >
-          Creator Profile
         </span>
       </div>
     </div>,
@@ -430,16 +431,6 @@ function fallbackOG() {
         }}
       >
         {BRAND}
-      </span>
-      <span
-        style={{
-          fontSize: 20,
-          color: ACCENT,
-          textTransform: 'uppercase',
-          letterSpacing: 3,
-        }}
-      >
-        AI Gallery & Creation Platform
       </span>
     </div>,
     { width: 1200, height: 630 },

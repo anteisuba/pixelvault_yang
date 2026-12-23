@@ -77,7 +77,7 @@ export function liftMediaDragGhost(
     height: `${rect.height}px`,
     borderRadius: '8px',
     background: `center / cover no-repeat url("${src.replace(/"/g, '%22')}") var(--muted)`,
-    boxShadow: 'var(--shadow-float)',
+    boxShadow: 'var(--shadow-lift)',
     pointerEvents: 'none',
     zIndex: '9999',
   })

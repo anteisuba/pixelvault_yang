@@ -811,7 +811,7 @@ export interface LoraOperatorSnapshotInput {
   negativePrompt: string | undefined
   /** 底模。`null` = 还没选。 */
   base: { id: string; label: string } | null
-  /** 能切到哪些底模（界面上那颗 `LoraBaseModelModal` 里列的那些）。 */
+  /** 能切到哪些底模（界面上底模选择器里列的那些）。 */
   availableBases: readonly { id: string; label: string }[]
   /** 当前底模的家族（`sdxl` / `anima-dit` / `flux`…）。 */
   baseFamily: string | null

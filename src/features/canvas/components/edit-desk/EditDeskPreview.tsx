@@ -45,6 +45,7 @@ import {
 import { NODE_MEDIA_KIND_IDS } from '@/constants/node-types'
 import { clipLocalTimeSec } from '@/lib/edit-project'
 import { useVideoPoster } from '@/features/canvas/hooks/use-video-poster'
+import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
 import type { EditTimelineRow } from '@/lib/edit-project'
@@ -329,14 +330,14 @@ export function EditDeskPreview({
         </span>
         <p className="text-md text-muted-foreground">{t('stageEmpty')}</p>
         {onOpenMaterials ? (
-          <button
+          <Button
             type="button"
+            variant="secondary"
             data-testid="edit-desk-stage-open-materials"
             onClick={onOpenMaterials}
-            className="h-9 rounded-full border border-border bg-muted px-4 text-2sm transition-colors duration-fast hover:tint-hover"
           >
             {t('stageEmptyAction')}
-          </button>
+          </Button>
         ) : null}
       </div>
     )

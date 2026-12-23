@@ -177,7 +177,13 @@ function Providers({ children }: { children: ReactNode }) {
 export function fakeDockServer() {
   return fakeServer()
     .on('GET', API_ENDPOINTS.ASSISTANT_PERSONA, () => ok(null))
-    .on('GET', API_ENDPOINTS.ASSISTANT_CONVERSATION, () => ok(null))
+    .on('GET', API_ENDPOINTS.ASSISTANT_CONVERSATION, (request) =>
+      ok(
+        request.nextUrl.searchParams.get('list')
+          ? { items: [], nextCursor: null }
+          : null,
+      ),
+    )
 }
 
 export function renderDock() {

@@ -184,7 +184,7 @@ function PromptInputTextarea({
       disabled={disabled}
       minRows={1}
       className={cn(
-        'text-primary placeholder:text-muted-foreground flex min-h-[44px] w-full resize-none border-none bg-transparent px-3 py-2 text-base shadow-none outline-none transition-[color,box-shadow] focus-visible:ring-0 focus-visible:ring-offset-0 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm',
+        'text-primary placeholder:text-muted-foreground flex min-h-11 w-full resize-none border-none bg-transparent px-3 py-2 text-base shadow-none outline-none transition-[color,box-shadow] focus-visible:ring-0 focus-visible:ring-offset-0 disabled:cursor-not-allowed disabled:opacity-50 md:text-md',
         '[max-height:var(--prompt-max-h)]',
         className,
       )}

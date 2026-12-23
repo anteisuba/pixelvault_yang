@@ -96,11 +96,9 @@ export function VersionStrip({
             tabIndex={active ? 0 : -1}
             onClick={() => onSelect(index)}
             className={cn(
-              'relative size-10 shrink-0 overflow-hidden rounded-lg transition-[box-shadow,transform] duration-fast ease-standard active:scale-96',
-              ' focus-visible:outline-none focus-visible:shadow-focus',
-              active
-                ? 'ring-2 ring-foreground'
-                : 'ring-1 ring-border hover:ring-foreground/40',
+              'touch-target size-10 shrink-0 overflow-hidden rounded-lg transition-[box-shadow,scale] duration-fast ease-standard active:scale-98 motion-reduce:active:scale-100',
+              'focus-visible:outline-none focus-visible:shadow-focus',
+              active ? 'ring-2 ring-foreground' : 'ring-1 ring-border',
             )}
           >
             <motion.img

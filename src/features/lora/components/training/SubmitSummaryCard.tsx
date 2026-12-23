@@ -45,7 +45,7 @@ export function SubmitSummaryCard({
           {t('submitSummaryTitle')}
         </p>
         {presetName ? (
-          <span className="rounded-full border border-primary/30 bg-background px-2 py-0.5 text-2xs text-primary">
+          <span className="shrink-0 rounded-full bg-raise px-2 py-0.5 text-2xs text-ink-2">
             {presetName}
           </span>
         ) : null}
@@ -86,16 +86,12 @@ interface SummaryCellProps {
 
 function SummaryCell({ icon, label, value }: SummaryCellProps) {
   return (
-    <div className="flex items-start gap-2 rounded-lg bg-background/60 p-2.5">
-      <span className="mt-0.5 text-primary">{icon}</span>
-      <div className="min-w-0 space-y-0.5">
-        <p className="text-2xs uppercase tracking-wide text-muted-foreground">
-          {label}
-        </p>
-        <p className="truncate text-md font-semibold text-foreground">
-          {value}
-        </p>
-      </div>
+    <div className="min-w-0 space-y-0.5">
+      <p className="flex items-center gap-1.5 text-2xs text-muted-foreground">
+        {icon}
+        {label}
+      </p>
+      <p className="truncate text-2sm font-semibold text-foreground">{value}</p>
     </div>
   )
 }

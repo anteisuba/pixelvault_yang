@@ -83,8 +83,8 @@ import {
   takeOperatorAttachment,
   takeOperatorDraft,
   subscribeOperatorDraft,
-  useStudioOperatorState,
 } from '@/hooks/use-studio-operator-store'
+import { useStudioOperatorThread } from '@/features/assistant/hooks/use-studio-operator-thread'
 import { useStudioOperatorUpload } from '@/features/assistant/hooks/use-studio-operator-upload'
 import { studioOperatorYield } from '@/features/assistant/hooks/use-studio-operator-yield'
 import { useStudioOperatorWebImport } from '@/features/assistant/hooks/use-studio-operator-web-import'
@@ -292,7 +292,7 @@ export function StudioOperatorDock({
   const slides = Boolean(anchor.avatarStays)
   const isMobile = useIsMobile()
   const { entries, question, confirm, threadScope, localThreadId, status } =
-    useStudioOperatorState()
+    useStudioOperatorThread()
   const attachmentScope =
     scope && threadScope === scope
       ? JSON.stringify([scope, localThreadId])
@@ -1035,9 +1035,23 @@ export function StudioOperatorDock({
     [width],
   )
 
+  const openAssistantSettings = useCallback(
+    () => setSettingsSection(ASSISTANT_SETTINGS_SECTIONS.persona),
+    [],
+  )
+  const openProjectRules = useCallback(
+    () => setSettingsSection(ASSISTANT_SETTINGS_SECTIONS.memory),
+    [],
+  )
+  const collapse = useCallback(() => {
+    if (onCollapseColumn) onCollapseColumn()
+    else setOpen(false)
+  }, [onCollapseColumn, setOpen])
+
   /**
    * ⭐ **两条分支装的是同一个面板、同一份 props**：桌面那颗 `<aside>` 与手机那张
-   * 全屏 Sheet 换的只是**容器**。面板内部的疏密由 `@container` 按容器宽度自己收
+   * 全屏 Sheet 换的只是**容器**。⚠ 递进去的每一样都是稳定引用：面板是 `memo` 的，
+   * 回字的每一帧这层外壳都会重渲。面板内部的疏密由 `@container` 按容器宽度自己收
    * （§11.1 的宽档判据本来就不是视口断点），⛔ 不为手机写第二套内容 —— 那是
    * 两份要同步的东西，而它们必然会漂。
    */
@@ -1055,13 +1069,9 @@ export function StudioOperatorDock({
       persona={persona}
       onSelectRouteModel={handleSelectRouteModel}
       onSelectReasoningEffort={handleSelectReasoningEffort}
-      onOpenAssistantSettings={() =>
-        setSettingsSection(ASSISTANT_SETTINGS_SECTIONS.persona)
-      }
-      onOpenProjectRules={() =>
-        setSettingsSection(ASSISTANT_SETTINGS_SECTIONS.memory)
-      }
-      onCollapse={onCollapseColumn ?? (() => setOpen(false))}
+      onOpenAssistantSettings={openAssistantSettings}
+      onOpenProjectRules={openProjectRules}
+      onCollapse={collapse}
       /**
        * 头部左上那个头像位。
        *
@@ -1233,7 +1243,7 @@ export function StudioOperatorDock({
                * 把助手挂进任何一条 overlay 的人会原样再撞一次。
                */
               'overflow-hidden border border-border',
-              slides ? 'rounded-node' : 'rounded-2xl shadow-assistant-panel',
+              slides ? 'rounded-node' : 'rounded-2xl shadow-pop',
               /**
                * ⚠ **毛玻璃只在静止档挂**（D7b 铁律）：`assistant-glass-panel` 带
                * `backdrop-filter`，而过渡中开它会让整块在每一帧重新采样背景 ——
@@ -1282,8 +1292,8 @@ export function StudioOperatorDock({
               >
                 <span
                   className={cn(
-                    'flex h-14 w-1.5 items-center justify-center rounded-full bg-border text-muted-foreground transition-colors duration-fast ease-standard group-hover:bg-primary/40 group-focus-visible:bg-primary/60',
-                    isResizing && 'bg-primary/60',
+                    'flex h-14 w-1.5 items-center justify-center rounded-full bg-border text-muted-foreground transition-colors duration-fast ease-standard group-hover:bg-fill-strong group-focus-visible:shadow-focus',
+                    isResizing && 'bg-foreground text-background',
                   )}
                 >
                   <GripVertical className="size-3" aria-hidden />
@@ -1292,7 +1302,7 @@ export function StudioOperatorDock({
               {isResizing ? (
                 <span
                   data-testid="operator-width-tip"
-                  className="absolute left-3 top-3 z-20 rounded-md bg-foreground px-2 py-0.5 font-mono text-2sm tabular-nums text-background"
+                  className="absolute left-3 top-3 z-20 rounded-md bg-foreground px-2 py-0.5 text-2sm tabular-nums text-background"
                 >
                   {`${width}px`}
                 </span>

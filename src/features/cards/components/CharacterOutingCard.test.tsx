@@ -206,7 +206,6 @@ describe('OutingCard', () => {
     expect(screen.getByTestId('character-outing-pinned').textContent).toContain(
       '3:00-5:00',
     )
-    expect(screen.getByText('pinnedHint')).toBeTruthy()
 
     fireEvent.click(screen.getByText('start'))
     await waitFor(() =>

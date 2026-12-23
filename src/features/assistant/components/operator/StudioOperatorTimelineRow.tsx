@@ -212,7 +212,7 @@ const ROW_ALIGNS = {
 } as const
 
 /**
- * **本轮的头像与名字**（D12 A · C1）—— 22 头像 + 13 中粗名字，一轮一次。
+ * **本轮的头像与名字**（D12 A · C1）—— 20 头像 + 13 加粗名字，一轮一次。
  *
  * ⚠ 名字读的是用户给助手起的那个（§8.2），没起名就是默认 ID。
  */
@@ -231,7 +231,7 @@ export function StudioOperatorRoundHeader({
       <TimelineAvatar
         speaker="assistant"
         {...(persona ? { persona } : {})}
-        className="size-5.5 ring-0"
+        className="size-5 ring-0"
       />
       <span
         data-testid="operator-speaker-name"

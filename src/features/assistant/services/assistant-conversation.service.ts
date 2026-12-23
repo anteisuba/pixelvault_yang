@@ -14,7 +14,6 @@ import {
 import { db } from '@/lib/db'
 import { ApiRequestError } from '@/lib/errors'
 import { ensureUser } from '@/services/user.service'
-import type { AssistantWorkspace } from '@/types/assistant-workspace'
 import { ASSISTANT_ROUND_SUMMARY_LIMITS } from '@/constants/assistant-operator'
 import { CARD_EXTENSIONS } from '@/constants/cards/character-card'
 import { logger } from '@/lib/logger'
@@ -22,13 +21,16 @@ import {
   ASSISTANT_CONVERSATION_LIMITS,
   AssistantConversationMessageSchema,
   AssistantConversationRoundSchema,
+  type AssistantConversationDetail,
   type AssistantConversationRoundStored,
   type AssistantConversationMessageStored,
+  type AssistantConversationPage,
   type AssistantConversationRecord,
   type AssistantConversationSummary,
   type AssistantConversationShare,
   ASSISTANT_SURFACE_IDS,
   type AssistantSurfaceId,
+  SharedAssistantConversationMessageSchema,
   type SharedAssistantConversationRecord,
   type ListAssistantConversationsQuery,
   type GetAssistantConversationQuery,
@@ -343,74 +345,104 @@ const CHAT_USER_ROLE_KEY_SQL = Prisma.raw(
   `'${CARD_EXTENSIONS.KEYS.chatUserRole}'`,
 )
 
+/** 和谁聊：首条消息上的戳，名字读角色卡（卡删了就读不到）。 */
+const CHAT_CHARACTER_COLUMNS_SQL = Prisma.sql`
+  "messages"->0->>'chatCharacterId' AS "chatCharacterId",
+  (
+    SELECT card."name" FROM "CharacterCard" card
+    WHERE card."id" = "AssistantConversation"."messages"->0->>'chatCharacterId'
+      AND card."userId" = "AssistantConversation"."userId"
+      AND card."isDeleted" = false
+  ) AS "chatCharacterName",
+  (
+    SELECT card."extensions"->>${CHAT_USER_ROLE_KEY_SQL} FROM "CharacterCard" card
+    WHERE card."id" = "AssistantConversation"."messages"->0->>'chatCharacterId'
+      AND card."userId" = "AssistantConversation"."userId"
+      AND card."isDeleted" = false
+  ) AS "chatCharacterRole"`
+
+interface ChatCharacterColumns {
+  chatCharacterId: string | null
+  chatCharacterName: string | null
+  chatCharacterRole: string | null
+}
+
+/** 卡读不到名字 = 当工作会话。 */
+function toChatCharacter(
+  row: ChatCharacterColumns,
+): AssistantConversationDetail['chatCharacter'] {
+  return row.chatCharacterId && row.chatCharacterName
+    ? {
+        id: row.chatCharacterId,
+        name: row.chatCharacterName,
+        userRole: row.chatCharacterRole?.trim() ?? '',
+      }
+    : null
+}
+
 export async function listAssistantConversations(
   clerkId: string,
   args: ListAssistantConversationsQuery,
-): Promise<AssistantConversationSummary[]> {
+): Promise<AssistantConversationPage> {
   const user = await ensureUser(clerkId)
   const limit = args.limit ?? 20
   const operatorPayload = Prisma.sql`COALESCE("messages"->0->'operator' <> 'null'::jsonb, false)`
+  // `%` `_` `\` 是 LIKE 的通配符：照字面搜。
+  const titleLike = args.q && `%${args.q.replace(/[\\%_]/g, '\\$&')}%`
   const rows = await db.$queryRaw<
     (Omit<
       AssistantConversationSummary,
       'updatedAt' | 'workspaceKey' | 'chatCharacter'
-    > & {
-      updatedAt: Date
-      stamp: unknown
-      chatCharacterId: string | null
-      chatCharacterName: string | null
-      chatCharacterRole: string | null
-    })[]
+    > &
+      ChatCharacterColumns & {
+        updatedAt: Date
+        stamp: unknown
+      })[]
   >(Prisma.sql`
     SELECT "id", "surface", "projectId", "title", "updatedAt", "bench",
       "messages"->0->>'workspaceKey' AS "stamp",
       CASE WHEN jsonb_typeof("messages") = 'array' THEN jsonb_array_length("messages") ELSE 0 END AS "messageCount",
       ${operatorPayload} AS "operatorThread",
-      "messages"->0->>'chatCharacterId' AS "chatCharacterId",
-      (
-        SELECT card."name" FROM "CharacterCard" card
-        WHERE card."id" = "AssistantConversation"."messages"->0->>'chatCharacterId'
-          AND card."userId" = "AssistantConversation"."userId"
-          AND card."isDeleted" = false
-      ) AS "chatCharacterName",
-      (
-        SELECT card."extensions"->>${CHAT_USER_ROLE_KEY_SQL} FROM "CharacterCard" card
-        WHERE card."id" = "AssistantConversation"."messages"->0->>'chatCharacterId'
-          AND card."userId" = "AssistantConversation"."userId"
-          AND card."isDeleted" = false
-      ) AS "chatCharacterRole"
+      ${CHAT_CHARACTER_COLUMNS_SQL}
     FROM "AssistantConversation"
     WHERE "userId" = ${user.id}
       ${args.operatorOnly !== undefined ? Prisma.sql`AND ${operatorPayload} = ${args.operatorOnly}` : Prisma.empty}
-    ORDER BY "updatedAt" DESC
-    LIMIT ${limit}
+      ${titleLike ? Prisma.sql`AND "title" ILIKE ${titleLike}` : Prisma.empty}
+      ${args.cursor ? Prisma.sql`AND ("updatedAt", "id") < (${args.cursor.updatedAt}, ${args.cursor.id})` : Prisma.empty}
+    ORDER BY "updatedAt" DESC, "id" DESC
+    LIMIT ${limit + 1}
   `)
-  return rows.map(
-    ({
-      stamp,
-      updatedAt,
-      chatCharacterId,
-      chatCharacterName,
-      chatCharacterRole,
-      ...row
-    }) => ({
-      ...row,
-      chatCharacter:
-        chatCharacterId && chatCharacterName
-          ? {
-              id: chatCharacterId,
-              name: chatCharacterName,
-              userRole: chatCharacterRole?.trim() ?? '',
-            }
-          : null,
-      workspaceKey: assistantWorkspaceKeyOfRow({
-        surface: row.surface,
-        projectId: row.projectId,
+  const items = rows
+    .slice(0, limit)
+    .map(
+      ({
         stamp,
+        updatedAt,
+        chatCharacterId,
+        chatCharacterName,
+        chatCharacterRole,
+        ...row
+      }) => ({
+        ...row,
+        chatCharacter: toChatCharacter({
+          chatCharacterId,
+          chatCharacterName,
+          chatCharacterRole,
+        }),
+        workspaceKey: assistantWorkspaceKeyOfRow({
+          surface: row.surface,
+          projectId: row.projectId,
+          stamp,
+        }),
+        updatedAt: updatedAt.toISOString(),
       }),
-      updatedAt: updatedAt.toISOString(),
-    }),
-  )
+    )
+  const last = items.at(-1)
+  return {
+    items,
+    nextCursor:
+      last && rows.length > limit ? `${last.updatedAt}_${last.id}` : null,
+  }
 }
 
 export async function deleteAssistantConversation(
@@ -427,10 +459,13 @@ export async function deleteAssistantConversation(
 export async function getAssistantConversation(
   clerkId: string,
   args: GetAssistantConversationQuery,
-): Promise<AssistantConversationRecord | null> {
+): Promise<AssistantConversationDetail | null> {
   const user = await ensureUser(clerkId)
-  const rows = await db.$queryRaw<Parameters<typeof toRecord>[0][]>(Prisma.sql`
-    SELECT "id", "surface", "projectId", "title", "messages", "rounds", "createdAt", "updatedAt"
+  const [row] = await db.$queryRaw<
+    (Parameters<typeof toRecord>[0] & ChatCharacterColumns)[]
+  >(Prisma.sql`
+    SELECT "id", "surface", "projectId", "title", "messages", "rounds", "createdAt", "updatedAt",
+      ${CHAT_CHARACTER_COLUMNS_SQL}
     FROM "AssistantConversation"
     WHERE "userId" = ${user.id}
       ${args.id ? Prisma.sql`AND "id" = ${args.id}` : Prisma.empty}
@@ -438,7 +473,7 @@ export async function getAssistantConversation(
     ORDER BY "updatedAt" DESC
     LIMIT 1
   `)
-  return rows[0] ? toRecord(rows[0]) : null
+  return row ? { ...toRecord(row), chatCharacter: toChatCharacter(row) } : null
 }
 
 export async function createAssistantConversationShare(
@@ -498,7 +533,9 @@ export async function getSharedAssistantConversation(
     id: record.id,
     surface: record.surface,
     title: record.title,
-    messages: record.messages,
+    messages: record.messages.map((message) =>
+      SharedAssistantConversationMessageSchema.parse(message),
+    ),
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
   }

@@ -37,12 +37,14 @@ import type { StudioOperatorStepEntry } from '@/types/studio-assistant-operator'
 import { flyCloneToTarget } from '@/lib/fly-to-composer'
 import { siteFaviconUrl } from '@/lib/third-party-image-url'
 import { resolveWebVideo } from '@/lib/web-video'
+import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { IconTooltip } from '@/components/ui/tooltip'
 import {
   StudioOperatorWebVideoPlayer,
   type StudioOperatorPlayableVideo,
@@ -252,20 +254,18 @@ export function StudioOperatorAnswerSources({
                 ) : null}
               </>
             )
-            /* 高亮走**信号位**（§12.2）：近黑描边，⛔ 不引入新色相、不填色。
+            /* 药丸照 ui-spec「药丸 `Chip`」：浅灰无边，点中的那颗深一档，⛔ 描边、⛔ 新色相。
                标题写在 `title` 上：悬停就看得到，⛔ 不占一行。 */
+            const pill = cn(
+              'flex h-8 shrink-0 items-center gap-1 rounded-full bg-muted px-2.5 text-2xs text-muted-foreground transition-colors duration-fast ease-standard hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none',
+              (active || isPlaying) && 'bg-fill-strong text-foreground',
+            )
             const shared = {
               'data-testid': 'operator-answer-source-card',
               'data-cite': source.cite,
               'data-kind': source.kind,
               'data-active': active ? 'true' : 'false',
               title: source.title,
-              className: cn(
-                'flex h-8 shrink-0 items-center gap-1 rounded-full border bg-card px-2.5 text-2xs text-muted-foreground transition-colors duration-fast ease-standard hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none',
-                active || isPlaying
-                  ? 'border-foreground text-foreground'
-                  : 'border-border hover:bg-muted/40',
-              ),
             }
             /* 标成视频、能嵌的那颗：点了在上面那个播放器里播，⛔ 不跳走。 */
             if (video)
@@ -274,6 +274,7 @@ export function StudioOperatorAnswerSources({
                   key={`source-${source.cite}`}
                   type="button"
                   {...shared}
+                  className={cn('touch-target-y', pill)}
                   aria-pressed={isPlaying}
                   aria-label={t('web.videoPlay', { title: source.title })}
                   onClick={() => togglePlaying(source.cite)}
@@ -288,13 +289,14 @@ export function StudioOperatorAnswerSources({
                 target="_blank"
                 rel="noopener noreferrer"
                 {...shared}
+                className={pill}
               >
                 {body}
               </a>
             ) : (
               /* ⚠ `url` 缺席就画成一颗纯文字（danbooru 的共现标签没有单一页面可点）
                  ——⛔ 不渲染成一颗点不开的链接。 */
-              <span key={`source-${source.cite}`} {...shared}>
+              <span key={`source-${source.cite}`} {...shared} className={pill}>
                 {body}
               </span>
             )
@@ -305,20 +307,23 @@ export function StudioOperatorAnswerSources({
             编号（`pinnedEvidence`，§7.3），⛔ 不是收藏一颗胶囊。 */}
         {hasMore ? (
           <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                data-testid="operator-answer-more"
-                aria-label={t('answer.more')}
-                title={t('answer.more')}
-                className={cn(
-                  'grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors duration-fast ease-standard hover:bg-surface-fill hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring data-[state=open]:bg-surface-fill motion-reduce:transition-none coarse:size-11',
-                  pinned && 'text-foreground',
-                )}
-              >
-                <MoreHorizontal className="size-4" aria-hidden />
-              </button>
-            </DropdownMenuTrigger>
+            <IconTooltip label={t('answer.more')}>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  data-testid="operator-answer-more"
+                  aria-label={t('answer.more')}
+                  className={cn(
+                    'aria-expanded:bg-fill-strong',
+                    pinned && 'text-foreground',
+                  )}
+                >
+                  <MoreHorizontal className="size-4" aria-hidden />
+                </Button>
+              </DropdownMenuTrigger>
+            </IconTooltip>
             <DropdownMenuContent
               side="top"
               align="end"

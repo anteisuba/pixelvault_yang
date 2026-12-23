@@ -3,10 +3,7 @@
 import { memo, useMemo } from 'react'
 import { useTranslations } from 'next-intl'
 
-import {
-  formatUnitPriceAmount,
-  getOpenAIImageOutputPrice,
-} from '@/constants/models/unit-prices'
+import { formatUnitPriceAmount } from '@/constants/models/unit-prices'
 import {
   estimateGenerationCost,
   type CostPreviewBasis,
@@ -28,24 +25,16 @@ interface StudioCostPreviewProps {
   /** 这一轮要跑的模型名单（主模型 + 额外模型）。 */
   models: readonly CostPreviewModel[]
   basis: CostPreviewBasis
-  /**
-   * 呈现方式。`stack`（默认）= 参数栏底部那一叠（标签 + 金额 + 区间 + 缺价行）；
-   * `line` = 移动端 composer 里的**一行** mono 文本（`≈ $0.12 · 5s × $0.024/s`）。
-   *
-   * ⚠ 只换排版，算式一个字没改 —— 两个宿主共用上面那个 `useMemo`。速率那一段
-   * 读的也是同一个 `getVideoUnitPricePerSecond`，不是另算一遍。
-   */
-  variant?: 'stack' | 'line'
 }
 
 /**
- * 成本预览 —— 工作台参数栏底部、生成按钮上方。
+ * 成本预览 —— 输入框里的**一行** mono 文本（`约 $0.12 · 5s × $0.024/s`）。
  *
  * ## 两条底线
  *
  * 1. **缺价的模型绝不折进那个数**。`MODEL_UNIT_PRICES` 的策略是宁可留空不填猜的
- *    数（一个错的数比没有数更糟），预览这一侧必须把这条守住：有价的照加，缺价的
- *    单独报「N 个模型未标价」，并把合计从「约 $X」降级成「约 $X 起」——
+ *    数（一个错的数比没有数更糟），预览这一侧必须把这条守住：有价的照加，有缺价的
+ *    就把合计从「约 $X」降级成「约 $X 起」——
  *    ⭐ 少一个加数的和是**下限**，不是等号。写成等号就等于替缺价模型填了个 0。
  * 2. **单位必须与档位对上**。图片档只加 `unit: 'image'`，视频档只加
  *    `unit: 'second'`；对不上的当缺价，不当 0。按秒的和按张的相加没有意义。
@@ -63,109 +52,37 @@ interface StudioCostPreviewProps {
 export const StudioCostPreview = memo(function StudioCostPreview({
   models,
   basis,
-  variant = 'stack',
 }: StudioCostPreviewProps) {
   const t = useTranslations('StudioV2')
 
-  const {
-    total,
-    pricedCount,
-    unpricedCount,
-    rangeBounds,
-    videoPerSecond,
-    referenceRange,
-  } = useMemo(() => estimateGenerationCost(models, basis), [models, basis])
+  const { total, pricedCount, unpricedCount, rangeBounds, videoPerSecond } =
+    useMemo(() => estimateGenerationCost(models, basis), [models, basis])
 
-  // 一个模型都没选时不占位：那一刻按钮上写的是「请先选择模型」，旁边再挂一行
-  // 「预计费用 —」是拿一条空信息去挤已经说清楚的那条。
-  if (models.length === 0) return null
+  // 没选模型、或者一个价都报不出时不占位：拿一条空信息去挤别的没有意义。
+  if (pricedCount === 0 && !rangeBounds) return null
 
-  /**
-   * 移动端 composer 的一行版。金额那一段与上面那叠共用同一个 `total` 与同一条
-   * 「起」的判据；后半段的 `Ns × $Y/s` 是**算式本身**，让「这个数怎么来的」在
-   * 一行里说得清 —— 手机上没有第二行位置摆解释。
-   */
-  if (variant === 'line') {
-    if (pricedCount === 0 && !rangeBounds) return null
-    const amount = rangeBounds
-      ? t(unpricedCount > 0 ? 'costApproxRangeFrom' : 'costApproxRange', {
-          min: formatUnitPriceAmount(total + rangeBounds.min),
-          max: formatUnitPriceAmount(total + rangeBounds.max),
+  const amount = rangeBounds
+    ? t(unpricedCount > 0 ? 'costApproxRangeFrom' : 'costApproxRange', {
+        min: formatUnitPriceAmount(total + rangeBounds.min),
+        max: formatUnitPriceAmount(total + rangeBounds.max),
+      })
+    : t(unpricedCount > 0 ? 'costApproxFrom' : 'costApprox', {
+        amount: formatUnitPriceAmount(total),
+      })
+  // 后半段的 `Ns × $Y/s` 是**算式本身**，让「这个数怎么来的」在一行里说得清。
+  const rate =
+    basis.kind === 'video' && videoPerSecond !== null
+      ? t('costVideoRate', {
+          duration: basis.durationSeconds,
+          rate: formatUnitPriceAmount(videoPerSecond),
         })
-      : t(unpricedCount > 0 ? 'costApproxFrom' : 'costApprox', {
-          amount: formatUnitPriceAmount(total),
-        })
-    const rate =
-      basis.kind === 'video' && videoPerSecond !== null
-        ? t('costVideoRate', {
-            duration: basis.durationSeconds,
-            rate: formatUnitPriceAmount(videoPerSecond),
-          })
-        : null
-    return (
-      <p
-        data-testid="studio-mobile-cost-line"
-        className="truncate font-mono text-2xs tabular-nums text-muted-foreground"
-      >
-        {rate ? `${amount} · ${rate}` : amount}
-      </p>
-    )
-  }
-
+      : null
   return (
-    <div className="flex flex-col gap-0.5">
-      <div className="flex items-baseline justify-between gap-2 text-2xs">
-        <span className="text-muted-foreground/70">{t('costLabel')}</span>
-        {pricedCount > 0 ? (
-          <span className="tabular-nums text-foreground">
-            {/* ⭐ 「起」的判据是**有没有加数没进这个和**，不是「有没有未标价的」。
-                台账 M 加了「有区间」这一档之后，只看 `unpricedCount` 会让一个
-                少了加数的和印成等号 —— 正是这行注释原本要防的那个错。 */}
-            {t(
-              unpricedCount > 0 || rangeBounds
-                ? 'costApproxFrom'
-                : 'costApprox',
-              { amount: formatUnitPriceAmount(total) },
-            )}
-          </span>
-        ) : null}
-      </div>
-      {/* 台账 M：能给上下界的先给界 —— 「未标价」把已知信息也藏了。 */}
-      {rangeBounds ? (
-        <span className="text-2xs tabular-nums text-muted-foreground">
-          {t('costRange', {
-            min: formatUnitPriceAmount(rangeBounds.min),
-            max: formatUnitPriceAmount(rangeBounds.max),
-          })}
-        </span>
-      ) : null}
-      {basis.kind === 'image' &&
-      basis.aspectRatio &&
-      models.some((model) =>
-        getOpenAIImageOutputPrice(model.modelId, {
-          ...basis,
-          aspectRatio: basis.aspectRatio!,
-        }),
-      ) ? (
-        <span className="text-2xs text-muted-foreground">
-          {t('costImageOutputOnly')}
-        </span>
-      ) : rangeBounds && basis.kind === 'image' && !referenceRange ? (
-        <span className="text-2xs text-muted-foreground">
-          {t('costRangeBasis')}
-        </span>
-      ) : null}
-      {referenceRange ? (
-        <span className="text-2xs text-muted-foreground">
-          {t('costImageReferenceRangeBasis')}
-        </span>
-      ) : null}
-      {/* 缺价的单独说 —— 不并进上面那个数，也不省略。省略了用户会以为合计是全的。 */}
-      {unpricedCount > 0 ? (
-        <span className="text-2xs text-muted-foreground">
-          {t('costUnpriced', { count: unpricedCount })}
-        </span>
-      ) : null}
-    </div>
+    <p
+      data-testid="studio-mobile-cost-line"
+      className="truncate font-mono text-2xs tabular-nums text-muted-foreground"
+    >
+      {rate ? `${amount} · ${rate}` : amount}
+    </p>
   )
 })

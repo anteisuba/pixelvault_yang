@@ -1242,7 +1242,7 @@ export const NODE_STUDIO_GENERATE_COMPOSER_TEMPLATE_FILTERS = [
 export type GenerateComposerTemplateFilter =
   (typeof NODE_STUDIO_GENERATE_COMPOSER_TEMPLATE_FILTERS)[number]
 
-/** §5.5「全部」是无筛选默认档 —— 同 PromptTemplateList 的 typeFilter 默认
+/** §5.5「全部」是无筛选默认档 —— 同提示词库 PromptLibraryDesk 的类型切换默认
  *  'ALL' 同一惯例（避免打开就落在一个可能长期为空的 tab，见 lastUsedAt 的
  *  实读注记，types/index.ts RecipeRecord 定义处）。 */
 export const NODE_STUDIO_GENERATE_COMPOSER_TEMPLATE_DEFAULT_FILTER: GenerateComposerTemplateFilter =

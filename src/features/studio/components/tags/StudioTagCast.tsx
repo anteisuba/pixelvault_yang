@@ -42,6 +42,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { Button } from '@/components/ui/button'
 import { ResponsivePopoverContent } from '@/components/ui/responsive-popover'
 import { Switch } from '@/components/ui/switch'
 import { Input } from '@/components/ui/input'
@@ -67,15 +68,19 @@ import {
  * 写法 —— ⛔ 不在这里拼 `source#` / `Text:`。
  */
 
-const ghostClass =
-  'inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2.5 text-2xs text-muted-foreground transition-colors duration-fast ease-standard hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50'
-const pillClass = cn(studioOutlineChipClass, 'gap-1 px-2.5 text-2xs')
+/**
+ * 输入框里的无框小工具（`Button variant="ghost" size="sm"` 上叠这一串）：加互动 / 台词 /
+ * 画面文字和桌面那两排工具同一副，桌面 28 高（与 LoRA 台那一排同高）、手机 32。
+ */
+export const tagToolClass =
+  'px-2.5 has-[>svg]:px-2.5 aria-expanded:bg-fill-strong aria-expanded:text-foreground aria-pressed:bg-fill-strong aria-pressed:text-foreground lg:h-7'
+const pillClass = cn(studioOutlineChipClass, 'gap-1 px-2.5')
 const fieldClass =
-  'flex h-8 min-w-0 max-w-xl flex-1 items-center gap-1.5 rounded-lg bg-muted px-3'
+  'flex h-8 min-w-0 max-w-xl flex-1 items-center gap-1.5 rounded-full bg-muted px-3 focus-within:shadow-focus'
 /** 手机上给输入框留够宽度，同一行放不下时让「加一条」折到下一行，而不是把字挤没。 */
 const mobileFieldClass = cn(fieldClass, 'min-w-40')
 const inputClass =
-  'min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground/60 md:text-2xs'
+  'min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground md:text-2sm'
 
 /**
  * 手机：标题在上、内容一行。桌面（标签台 A，owner 2026-10-09）：⛔ 不画标题列 ——
@@ -104,10 +109,9 @@ function CastRow({
   return <>{children}</>
 }
 
-/** 「全部文字 n / 上限」—— 全部台词 + 画面文字合计，与生成闸同一把尺。 */
 /**
- * 全部文字的计数。桌面挂在输入框里；手机（画板 NcPhone）框里不放计数，
- * 只在超了 / 只认英文时在这一行底下单占一行说原因。
+ * 「全部文字 n / 上限」—— 全部台词 + 画面文字合计，与生成闸同一把尺。桌面挂在输入框里；
+ * 手机（画板 NcPhone）框里不放计数，只在超了 / 只认英文时在这一行底下单占一行说原因。
  */
 function TextCount({ mobile = false }: { mobile?: boolean }) {
   const t = useTranslations('StudioTags.cast')
@@ -170,9 +174,7 @@ function InteractionPicker({
   }
   return (
     <div className="flex flex-col gap-3">
-      <h3 className="text-2xs font-semibold text-muted-foreground">
-        {t('pickTitle', { who })}
-      </h3>
+      <h3 className="text-md font-semibold">{t('pickTitle', { who })}</h3>
       <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
         {NOVELAI_INTERACTION_PRESETS.map((preset) => {
           const selected = preset.tag === value.tag
@@ -185,16 +187,14 @@ function InteractionPicker({
                 onPick(preset.tag, 'mutual' in preset && preset.mutual)
               }
               className={cn(
-                'flex min-h-11 min-w-0 flex-col items-start justify-center gap-0.5 rounded-lg border px-2.5 py-1.5 text-left transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus lg:min-h-0',
-                selected
-                  ? 'border-foreground ring-3 ring-muted'
-                  : 'border-border hover:border-foreground/40',
+                'flex min-h-11 min-w-0 flex-col items-start justify-center gap-0.5 rounded-lg px-2.5 py-1.5 text-left transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus',
+                selected ? 'bg-fill-strong font-semibold' : 'bg-muted',
               )}
             >
-              <span className="text-2xs">{t(`actions.${preset.key}`)}</span>
+              <span className="text-2sm">{t(`actions.${preset.key}`)}</span>
               <span
                 title={preset.tag}
-                className="max-w-full truncate font-mono text-2xs text-muted-foreground"
+                className="max-w-full truncate font-mono text-2xs font-normal text-muted-foreground"
               >
                 {preset.tag}
               </span>
@@ -217,19 +217,17 @@ function InteractionPicker({
           aria-label={t('pickCustom')}
           className="min-w-0 flex-1"
         />
-        <button
+        <Button
           type="button"
+          variant="secondary"
           disabled={!custom.trim()}
           onClick={applyCustom}
-          className={cn(pillClass, 'h-9')}
         >
           {t('pickCustomApply')}
-        </button>
+        </Button>
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-2xs font-semibold text-muted-foreground">
-          {t('pickTarget')}
-        </span>
+        <span className="text-2sm">{t('pickTarget')}</span>
         {others.map((other) => (
           <button
             key={other}
@@ -244,12 +242,12 @@ function InteractionPicker({
             {t('who', { number: other + 1 })}
           </button>
         ))}
-        <label className="ml-auto flex items-center gap-2 text-2xs text-muted-foreground">
+        <label className="ml-auto flex h-9 cursor-pointer items-center gap-2 text-2sm coarse:h-11">
+          {t('mutual')}
           <Switch
             checked={value.mutual}
             onCheckedChange={(mutual) => onTarget({ mutual })}
           />
-          {t('mutual')}
         </label>
       </div>
     </div>
@@ -291,10 +289,10 @@ function InteractionChip({
             type="button"
             disabled={disabled}
             data-interaction-slot={slot}
-            className="inline-flex items-center gap-1.5 rounded-full focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-full focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45"
           >
             <span className={cn(pillClass, open && studioOutlineChipOpenClass)}>
-              <Hand className="size-3.5 text-muted-foreground" aria-hidden />
+              <Hand className="text-muted-foreground" aria-hidden />
               {label}
               <ChevronDown
                 className="size-3 text-muted-foreground"
@@ -362,15 +360,16 @@ function InteractionChip({
           />
         </ResponsivePopoverContent>
       </StudioToolSurface>
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="icon-sm"
         disabled={disabled}
         aria-label={t('removeInteraction', { action: label })}
         onClick={onRemove}
-        className="touch-target-y grid size-8 place-items-center rounded-full text-muted-foreground transition-colors duration-fast ease-standard hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-50"
       >
-        <X className="size-3" aria-hidden />
-      </button>
+        <X className="size-3.5" aria-hidden />
+      </Button>
     </span>
   )
 }
@@ -405,10 +404,16 @@ function AddInteraction({
   return (
     <StudioToolSurface open={open} onOpenChange={setOpen}>
       <StudioToolSurfaceTrigger asChild>
-        <button type="button" disabled={disabled} className={ghostClass}>
-          <Plus className="size-3.5" aria-hidden />
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={disabled}
+          className={tagToolClass}
+        >
+          <Plus className="size-3.75" aria-hidden />
           {label}
-        </button>
+        </Button>
       </StudioToolSurfaceTrigger>
       <ResponsivePopoverContent
         label={t('pickTitle', { who: t('who', { number: index + 1 }) })}
@@ -498,7 +503,7 @@ export function StudioTagCharacterExtras({
           {incoming.map((item) => (
             <span
               key={`in-${item.from}-${item.tag}`}
-              className="inline-flex items-center gap-1.5 text-2xs text-muted-foreground"
+              className="inline-flex items-center gap-1.5 text-2sm text-muted-foreground"
             >
               {t(item.mutual ? 'incomingMutual' : 'incoming', {
                 who: t('who', { number: item.from + 1 }),
@@ -579,15 +584,17 @@ export function StudioTagCharacterExtras({
             />
           ) : null}
           {!showDialogue ? (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               disabled={disabled}
               onClick={() => setDialogueOpen(true)}
-              className={ghostClass}
+              className={tagToolClass}
             >
-              <Plus className="size-3.5" aria-hidden />
+              <Plus className="size-3.75" aria-hidden />
               {t('addDialogue')}
-            </button>
+            </Button>
           ) : null}
         </CastRow>
       ) : null}
@@ -599,13 +606,7 @@ const kindLabelKey = (kind: NovelAiSceneTextKind) =>
   `sceneKinds.${kind}` as const
 
 /** 整体页的画面文字：种类 + 内容，可多条；不属于任何人。 */
-export function StudioTagSceneTexts({
-  mobile,
-  disabled,
-}: {
-  mobile: boolean
-  disabled: boolean
-}) {
+export function StudioTagSceneTexts({ mobile }: { mobile: boolean }) {
   const t = useTranslations('StudioTags.cast')
   const { state, dispatch } = useStudioForm()
   const [justAdded, setJustAdded] = useState<number | null>(null)
@@ -626,16 +627,17 @@ export function StudioTagSceneTexts({
   if (items.length === 0) {
     return (
       <CastRow label={t('sceneText')} mobile={mobile}>
-        <button
+        <Button
           type="button"
-          disabled={disabled}
+          variant="ghost"
+          size="sm"
           onClick={add}
-          className={ghostClass}
+          className={tagToolClass}
         >
-          <Plus className="size-3.5" aria-hidden />
+          <Plus className="size-3.75" aria-hidden />
           {/* 桌面没有标题列，按钮自己说「画面文字」。 */}
           {mobile ? t('addSceneText') : t('sceneText')}
-        </button>
+        </Button>
       </CastRow>
     )
   }
@@ -657,7 +659,6 @@ export function StudioTagSceneTexts({
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  disabled={disabled}
                   aria-label={t('sceneKindLabel')}
                   className={cn(pillClass, 'shrink-0')}
                 >
@@ -698,7 +699,6 @@ export function StudioTagSceneTexts({
                 autoFocus={justAdded === slot}
                 value={item.text}
                 maxLength={NOVELAI_TEXT_MAX_CHARS}
-                disabled={disabled}
                 placeholder={t('sceneTextPlaceholder')}
                 aria-label={t(kindLabelKey(item.kind))}
                 onChange={(event) =>
@@ -713,15 +713,15 @@ export function StudioTagSceneTexts({
                 className={inputClass}
               />
             </label>
-            <button
+            <Button
               type="button"
-              disabled={disabled}
+              variant="ghost"
+              size="icon-sm"
               aria-label={t('removeSceneText')}
               onClick={() => write(items.filter((_, i) => i !== slot))}
-              className="touch-target-y grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors duration-fast ease-standard hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-50"
             >
-              <X className="size-3" aria-hidden />
-            </button>
+              <X className="size-3.5" aria-hidden />
+            </Button>
           </div>
           {slot === items.length - 1 ? (
             <div
@@ -731,15 +731,16 @@ export function StudioTagSceneTexts({
               )}
             >
               {items.length < NOVELAI_MAX_SCENE_TEXTS ? (
-                <button
+                <Button
                   type="button"
-                  disabled={disabled}
+                  variant="ghost"
+                  size="sm"
                   onClick={add}
-                  className={ghostClass}
+                  className={tagToolClass}
                 >
-                  <Plus className="size-3.5" aria-hidden />
+                  <Plus className="size-3.75" aria-hidden />
                   {t('addAnotherSceneText')}
-                </button>
+                </Button>
               ) : (
                 <span />
               )}
@@ -753,8 +754,8 @@ export function StudioTagSceneTexts({
 }
 
 /**
- * 人数提示那一行。手机：一块灰底。桌面：靠在「跟着页签的那一行」右端的一行灰字 +
- * 黑丸（标签台 A），被点名的那几格在框里带小黑点（`useStudioTagCountMarks`）。
+ * 人数提示那一行：一行灰字 + 一颗白药丸（⛔ 黑：台上唯一的黑键是生成）。手机垫一块
+ * 灰底，桌面靠右；被点名的那几格在框里带小黑点（`useStudioTagCountMarks`）。
  */
 function HintRow({
   mobile,
@@ -768,7 +769,7 @@ function HintRow({
       className={cn(
         'flex max-w-full flex-wrap items-center gap-2 text-2xs text-muted-foreground',
         mobile
-          ? 'w-fit rounded-lg bg-muted px-2.5 py-1.5'
+          ? 'w-fit rounded-12 bg-muted px-3 py-1.5'
           : 'ml-auto justify-end',
       )}
     >
@@ -776,11 +777,6 @@ function HintRow({
     </div>
   )
 }
-
-const hintActionClass =
-  'h-8 rounded-full bg-foreground px-3 text-2xs font-semibold text-background transition-opacity duration-fast ease-standard hover:opacity-90 focus-visible:outline-none focus-visible:shadow-focus'
-const hintQuietClass =
-  'h-8 rounded-full px-2 text-2xs hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus'
 
 /**
  * 人数提示，挂在正向标签正下方：整体页 = ≥2 人而还写着 `1girl` / `solo` 这类单人
@@ -886,14 +882,14 @@ function WholeCountHint({ mobile }: { mobile: boolean }) {
         count: people,
         tags: suggestion.remove.join(' · '),
       })}
-      <button type="button" onClick={apply} className={hintActionClass}>
+      <Button type="button" variant="secondary" size="xs" onClick={apply}>
         {suggestion.add.length
           ? t('countFix', { tags: suggestion.add.join(', ') })
           : t('countRemove', { tags: suggestion.remove.join(' · ') })}
-      </button>
-      <button type="button" onClick={dismiss} className={hintQuietClass}>
+      </Button>
+      <Button type="button" variant="ghost" size="xs" onClick={dismiss}>
         {t('countKeep')}
-      </button>
+      </Button>
     </HintRow>
   )
 }
@@ -934,14 +930,15 @@ function CharacterCountHint({
   return (
     <HintRow mobile={mobile}>
       {t('characterCountHint', { tags: tags.join(' · ') })}
-      <button
+      <Button
         type="button"
+        variant="secondary"
+        size="xs"
         disabled={disabled}
         onClick={fix}
-        className={hintActionClass}
       >
         {t('characterCountFix')}
-      </button>
+      </Button>
     </HintRow>
   )
 }

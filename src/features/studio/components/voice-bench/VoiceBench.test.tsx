@@ -1,8 +1,10 @@
+import type { ReactNode } from 'react'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { API_ENDPOINTS } from '@/constants/config'
 import { ASSISTANT_PERSONA_DEFAULTS } from '@/constants/assistant-persona'
+import { ROUTES } from '@/constants/routes'
 import { ApiKeysProvider } from '@/contexts/api-keys-context'
 import { fakeServer, renderWithApp } from '@/test/app-harness'
 import { text } from '@/test/i18n-text'
@@ -19,6 +21,9 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(nav.search),
 }))
 vi.mock('@/i18n/navigation', () => ({
+  Link: ({ href, children }: { href: string; children: ReactNode }) => (
+    <a href={href}>{children}</a>
+  ),
   usePathname: () => '/studio/voice',
   useRouter: () => ({ push: vi.fn(), replace: nav.replace }),
 }))
@@ -295,7 +300,7 @@ describe('VoiceBench（配音台 ③）', () => {
     fireEvent.change(box, { target: { value: '别回头走吧' } })
     box.setSelectionRange(3, 3)
     fireEvent.click(screen.getByTestId('voice-bench-cues'))
-    fireEvent.click(screen.getByTitle('[sighing]'))
+    fireEvent.click(screen.getByRole('button', { name: T('cues.sighing') }))
     expect(box.value).toBe('别回头[sighing]走吧')
   })
 
@@ -306,7 +311,7 @@ describe('VoiceBench（配音台 ③）', () => {
     const chip = screen.getByTestId('voice-bench-cues')
     expect(chip).toHaveTextContent(T('cue'))
     fireEvent.click(chip)
-    fireEvent.click(screen.getByTitle('[happy]'))
+    fireEvent.click(screen.getByRole('button', { name: T('cues.happy') }))
     expect(box.value).toBe('[happy]')
     expect(chip).toHaveTextContent(T('cues.happy'))
     expect(chip).toHaveAttribute('data-picked', 'happy')
@@ -373,6 +378,19 @@ describe('VoiceBench（配音台 ③）', () => {
     renderBench()
     expect(await screen.findByText(T('noPersonaTitle'))).toBeInTheDocument()
     expect(screen.queryByTestId('voice-bench-composer')).toBeNull()
+  })
+
+  it('一个角色都没有：带去音色库挑一副，⛔ 点开只剩默认助手的换人菜单', async () => {
+    fakeServer()
+      .on('GET', API_ENDPOINTS.CHARACTER_CARDS, () => ok([]))
+      .on('GET', API_ENDPOINTS.API_KEYS, () => ok([]))
+    api.persona = { ...ASSISTANT_PERSONA_DEFAULTS, character: null }
+    api.bench = { characterCardId: null, voiceCardId: null, lines: [] }
+    renderBench()
+    expect(
+      await screen.findByRole('link', { name: T('goVoiceLibrary') }),
+    ).toHaveAttribute('href', ROUTES.VOICES)
+    expect(screen.queryByText(T('noPersonaTitle'))).toBeNull()
   })
 
   it('还在念 / 缺嗓子的那一句就地标出来', async () => {

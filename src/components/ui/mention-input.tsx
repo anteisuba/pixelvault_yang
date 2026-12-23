@@ -281,7 +281,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg'
 
 /** A centered glyph over the thumb — ▶ marks a video, three bars mark audio,
  *  three lines mark a text node.
- *  Over a real frame it is white + drop-shadow; without one it takes the text
+ *  Over a real frame it is white on a dark veil; without one it takes the text
  *  color: outside the canvas the port tints are undefined, so a tinted-box-only
  *  chip reads as an empty gap (09-24 studio video prompt). */
 function buildGlyph(
@@ -292,7 +292,7 @@ function buildGlyph(
   const overlay = doc.createElement('span')
   overlay.className = cn(
     'pointer-events-none absolute inset-0 flex items-center justify-center',
-    overFrame ? 'text-white drop-shadow' : 'text-current',
+    overFrame ? 'bg-black/30 text-white' : 'text-current',
   )
   const svg = doc.createElementNS(SVG_NS, 'svg')
   svg.setAttribute('viewBox', '0 0 10 10')
@@ -784,7 +784,7 @@ function readMentionQuery(
  *
  * Semi-controlled: the DOM is re-rendered from `value` only on EXTERNAL changes
  * (not the user's own typing), preserving the caret; IME composition is guarded
- * the same way as `IMEAwareTextarea`.
+ * the same way as `IMEAwareInput`.
  */
 export const MentionInput = forwardRef<MentionInputHandle, MentionInputProps>(
   function MentionInput(
@@ -1145,7 +1145,7 @@ export const MentionInput = forwardRef<MentionInputHandle, MentionInputProps>(
           variant === 'canvas'
             ? undefined
             : cn(
-                'flex min-h-12 w-full shrink-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent',
+                'flex min-h-12 w-full shrink-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-2sm hover:tint-hover',
                 index === activeIndex && 'bg-accent text-accent-foreground',
               )
         }
@@ -1159,7 +1159,7 @@ export const MentionInput = forwardRef<MentionInputHandle, MentionInputProps>(
           <img
             src={candidate.thumbnailUrl}
             alt=""
-            className="size-9 shrink-0 rounded object-cover"
+            className="size-9 shrink-0 rounded-sm object-cover"
             draggable={false}
           />
         ) : null}
@@ -1585,7 +1585,7 @@ export const MentionInput = forwardRef<MentionInputHandle, MentionInputProps>(
                 onMouseDown={(event) => event.preventDefault()}
               >
                 {!matches.length ? (
-                  <p className="px-3 py-3 text-sm text-muted-foreground">
+                  <p className="px-3 py-3 text-2sm text-muted-foreground">
                     {emptyLabel}
                   </p>
                 ) : null}

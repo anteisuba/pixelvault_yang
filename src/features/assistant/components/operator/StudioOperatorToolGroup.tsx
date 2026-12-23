@@ -1,6 +1,12 @@
 'use client'
 
-import { useId, useMemo, useState, type ReactNode } from 'react'
+import {
+  useId,
+  useMemo,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react'
 import { useTranslations } from 'next-intl'
 
 import { ChevronRight } from '@/components/icons'
@@ -9,6 +15,7 @@ import {
   type OperatorThoughtStep,
 } from '@/lib/studio-operator-timeline'
 import { cn } from '@/lib/utils'
+import { useLiveOperatorThinking } from '@/features/assistant/hooks/use-studio-operator-thread'
 import {
   ThoughtStepRow,
   ThoughtTrail,
@@ -16,6 +23,7 @@ import {
   useElapsedSince,
 } from '@/features/assistant/components/operator/StudioOperatorThinkingRow'
 import { StudioOperatorThoughtLines } from '@/features/assistant/components/operator/StudioOperatorThoughts'
+import type { StudioOperatorMessageEntry } from '@/types/studio-assistant-operator'
 
 /**
  * 并进这一行的那几段「想」（owner 10-30「只留『想了 N 秒』这一行」）：工具步前面那段只想没说的、
@@ -110,7 +118,7 @@ export function StudioOperatorToolGroup({
       {!running && failure ? (
         <div
           data-testid="operator-tool-group-blocker"
-          className="mb-1.5 border-l-2 border-status-risk/70 pl-2.5 text-2sm leading-relaxed"
+          className="mb-1.5 border-l-2 border-status-risk pl-2.5 text-2sm leading-relaxed"
         >
           {failure}
         </div>
@@ -129,7 +137,7 @@ export function StudioOperatorToolGroup({
           aria-expanded={open}
           aria-controls={detailsId}
           onClick={() => setUserOpen(!open)}
-          className="flex h-8 min-w-0 items-center gap-2 rounded-sm text-left transition-colors duration-fast ease-standard hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none"
+          className="touch-target-y flex h-8 min-w-0 items-center gap-2 rounded-sm text-left transition-colors duration-fast ease-standard hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none"
         >
           <ThoughtTrail count={Math.max(ticks, 1)} live={live} />
           <span
@@ -148,7 +156,7 @@ export function StudioOperatorToolGroup({
                   : t('toolGroup.details', { count: total })}
           </span>
           {!running && pending && elapsed !== null ? (
-            <span className="shrink-0 font-mono tabular-nums">
+            <span className="shrink-0 tabular-nums">
               {t('streaming.seconds', {
                 count:
                   turnElapsedSeconds(
@@ -207,4 +215,46 @@ export function StudioOperatorToolGroup({
       </div>
     </div>
   )
+}
+
+/** 一段话里「想」的那一半（还在等第一个字时带上从哪一刻起等）。 */
+export function operatorAbsorbedThoughtOf(
+  entry: StudioOperatorMessageEntry,
+): StudioOperatorAbsorbedThought {
+  return {
+    ...(entry.thinking ? { thinking: entry.thinking } : {}),
+    ...(entry.thoughts?.length ? { thoughts: entry.thoughts } : {}),
+    ...(entry.thoughtMs === undefined ? {} : { thoughtMs: entry.thoughtMs }),
+    ...(entry.streaming && !entry.text && entry.pendingSince !== undefined
+      ? {
+          pendingSince: entry.pendingSince,
+          ...(entry.turnSince === undefined
+            ? {}
+            : { turnSince: entry.turnSince }),
+        }
+      : {}),
+  }
+}
+
+/** 过程一行 + 紧跟着的那段「想」（`after`）：那段还在想时，只有这一行跟着长。 */
+export function StudioOperatorLiveToolGroup({
+  after,
+  ...props
+}: Omit<ComponentProps<typeof StudioOperatorToolGroup>, 'thoughtsAfter'> & {
+  after: StudioOperatorMessageEntry | null
+}) {
+  const thinking = useLiveOperatorThinking(after)
+  const thoughtsAfter = useMemo(
+    () =>
+      after
+        ? [
+            {
+              ...operatorAbsorbedThoughtOf(after),
+              ...(thinking ? { thinking } : {}),
+            },
+          ]
+        : NO_THOUGHTS,
+    [after, thinking],
+  )
+  return <StudioOperatorToolGroup {...props} thoughtsAfter={thoughtsAfter} />
 }

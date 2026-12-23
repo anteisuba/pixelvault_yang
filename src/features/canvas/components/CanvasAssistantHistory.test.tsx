@@ -5,6 +5,7 @@ import { CanvasAssistantHistoryPanel } from './CanvasAssistantHistory'
 
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: string) => key,
+  useFormatter: () => ({ dateTime: (date: Date) => date.toISOString() }),
 }))
 
 const sessions = [

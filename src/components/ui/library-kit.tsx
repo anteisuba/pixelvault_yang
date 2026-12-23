@@ -106,12 +106,12 @@ export function LibraryScopeSelect<T extends string>({
           data-testid="library-scope-select"
           className={cn(
             LIBRARY_PILL_CLASS,
-            'max-w-60 max-md:max-w-52 max-md:bg-transparent max-md:px-1.5 max-md:text-base max-md:font-semibold max-md:tracking-tight max-md:hover:bg-muted/60 max-md:data-[state=open]:bg-muted/60 max-md:[&>svg]:size-4',
+            'max-w-60 max-md:max-w-52 max-md:bg-transparent max-md:px-1.5 max-md:text-md max-md:font-semibold max-md:data-[state=open]:bg-muted max-md:[&>svg]:size-4',
           )}
         >
           <span className="truncate">{shown?.label ?? label}</span>
           {shown && hasMeta(shown.meta) ? (
-            <span className="text-muted-foreground tabular-nums max-md:text-xs max-md:font-normal">
+            <span className="text-muted-foreground tabular-nums max-md:text-2xs max-md:font-normal">
               {shown.meta}
             </span>
           ) : null}
@@ -554,7 +554,7 @@ export function LibraryToolbar({
                       standard.onChange('')
                       setSearchOpen(false)
                     }}
-                    className="touch-target-y h-9 shrink-0 rounded-full px-2.5 text-2sm font-medium text-foreground transition-colors duration-fast ease-standard active:bg-muted md:hidden"
+                    className="touch-target-y h-9 shrink-0 rounded-full px-2.5 text-2sm text-foreground transition-colors duration-fast ease-standard active:bg-muted md:hidden"
                   >
                     {tCommon('cancel')}
                   </button>
@@ -600,9 +600,9 @@ export function LibraryToolbar({
                   aria-label={standard?.label ?? searchLabel}
                   onClick={() => setSearchOpen(true)}
                   className={cn(
-                    'touch-target-y flex h-full min-w-0 items-center gap-2 rounded-full text-2sm transition-colors duration-fast ease-standard active:bg-muted/60',
+                    'touch-target-y flex h-full min-w-0 items-center gap-2 rounded-full text-2sm transition-colors duration-fast ease-standard active:bg-muted',
                     activeMobileQuery
-                      ? 'pr-2 pl-4 font-medium text-foreground'
+                      ? 'pr-2 pl-4 font-semibold text-foreground'
                       : 'min-w-44 justify-center px-4 text-muted-foreground',
                   )}
                 >
@@ -712,7 +712,7 @@ export function LibraryRail({
     <nav
       aria-label={label}
       className={cn(
-        'flex w-52 shrink-0 flex-col gap-0.5 overflow-x-hidden overflow-y-auto border-r border-border/70 bg-surface-companion/75 px-2.5 py-3',
+        'flex w-52 shrink-0 flex-col gap-0.5 overflow-x-hidden overflow-y-auto border-r border-border/70 bg-muted px-2.5 py-3',
         className,
       )}
     >
@@ -747,7 +747,7 @@ export function LibraryRailRow({
               'bg-background font-semibold text-foreground shadow-ring dark:bg-raise',
               LIBRARY_RAIL_ACTIVE_LINE_CLASS,
             )
-          : 'text-ink-2 hover:bg-fill-strong/55 hover:text-foreground',
+          : 'text-ink-2 hover:tint-hover hover:text-foreground',
       )}
     >
       <span className="grid size-5 shrink-0 place-items-center text-muted-foreground [&>svg]:size-4">
@@ -809,7 +809,7 @@ export function LibraryNewTile({
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        'group flex aspect-3/4 w-full flex-col items-center justify-center gap-2 rounded-12 border border-dashed border-input bg-surface-companion/45 text-2sm text-ink-2 transition-[background-color,border-color,color] duration-fast ease-standard hover:border-foreground/30 hover:bg-surface-companion hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50',
+        'group flex aspect-3/4 w-full flex-col items-center justify-center gap-2 rounded-12 border border-dashed border-input bg-muted text-2sm text-ink-2 transition-colors duration-fast ease-standard hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50',
         className,
       )}
     >
@@ -881,7 +881,7 @@ export function LibraryNoResults({
       <p className="text-2sm text-muted-foreground">
         {term ? t('noResultsQuery', { query: term }) : t('noResultsFiltered')}
       </p>
-      {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
+      {hint ? <p className="text-2xs text-muted-foreground">{hint}</p> : null}
       {exits.length > 0 ? (
         <div className="mt-1 flex flex-wrap justify-center gap-2">
           {exits.map((exit) => (

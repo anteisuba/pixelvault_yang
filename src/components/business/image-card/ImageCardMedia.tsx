@@ -79,15 +79,15 @@ export function ImageCardMedia({
     <>
       {isAudio ? (
         <div
-          className="flex w-full flex-col items-center justify-center gap-3 bg-muted/30 px-4 py-8"
+          className="flex w-full flex-col items-center justify-center gap-3 bg-muted px-4 py-8"
           style={{ aspectRatio: '1 / 1' }}
         >
-          <Music className="size-10 text-muted-foreground/40" />
+          <Music className="size-10 text-muted-foreground" />
           <audio
             src={generation.url}
             controls
             preload="metadata"
-            className="w-full max-w-[200px]"
+            className="w-full max-w-50"
             onClick={(e) => e.stopPropagation()}
           />
         </div>
@@ -157,7 +157,7 @@ export function ImageCardMedia({
       ) : (
         <button
           type="button"
-          className="relative block w-full cursor-pointer bg-muted"
+          className="touch-target relative block w-full cursor-pointer bg-muted"
           {...gifHoverHandlers}
           onClick={(event) =>
             onOpenDetail(
@@ -174,7 +174,7 @@ export function ImageCardMedia({
       {generation.referenceImageUrl && (
         // 中性玻璃角标（与右上角图层角标同一块）。悬停 / 键盘进到这一格才出（owner 2026-11-05：
         // 静态卡面只有图）；触屏没有悬停，不画。
-        <span className="pointer-events-none absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-black/50 px-2 py-1 text-2xs text-white opacity-0 shadow-sm backdrop-blur-md transition-opacity duration-fast ease-standard group-hover:opacity-100 group-focus-within:opacity-100 coarse:hidden">
+        <span className="pointer-events-none absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-black/50 px-2 py-1 text-2xs text-white opacity-0 shadow-media-action backdrop-blur-md transition-opacity duration-fast ease-standard group-hover:opacity-100 group-focus-within:opacity-100 coarse:hidden">
           <ImageIcon className="size-3" />
           {referenceImageLabel}
         </span>
@@ -182,7 +182,7 @@ export function ImageCardMedia({
       {layerBadgeLabel && (
         // 图层拆分产物（进度表 62）。⚠ 放右上角而不是左上角：参考图角标已经
         // 占着左上，而这两件事经常同时成立（图层拆分本来就必须挂参考图）。
-        <span className="absolute right-3 top-3 flex items-center gap-1.5 rounded-full bg-black/50 px-2 py-1 text-2xs text-white shadow-sm backdrop-blur-md">
+        <span className="absolute right-3 top-3 flex items-center gap-1.5 rounded-full bg-black/50 px-2 py-1 text-2xs text-white shadow-media-action backdrop-blur-md">
           <Layers className="size-3" />
           {layerBadgeLabel}
         </span>

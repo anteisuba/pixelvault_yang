@@ -13,6 +13,7 @@ import { useTranslations } from 'next-intl'
 import { springTransition } from '@/constants/motion'
 import { cn } from '@/lib/utils'
 import { MoreHorizontal } from '@/components/icons'
+import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { ResponsivePopoverContent } from '@/components/ui/responsive-popover'
 import { Switch } from '@/components/ui/switch'
@@ -53,7 +54,7 @@ const WHEEL_STEP_PX = 40
 const WHEEL_COOLDOWN_MS = 180
 
 const tabClass =
-  'relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-2xs whitespace-nowrap transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none'
+  'relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-2sm whitespace-nowrap transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus'
 
 /**
  * 标签台左栏顶部的那一排页签：`整体 n · 角色 1 n ⋯ · 角色 2 n · ＋ 加角色 ▾`。
@@ -70,7 +71,6 @@ export function StudioTagPageTabs({
   characters,
   activeIndex,
   addControl,
-  disabled,
   onSelect,
   onEnabledChange,
   onRemove,
@@ -81,7 +81,6 @@ export function StudioTagPageTabs({
   activeIndex: number | null
   /** 「＋ 加角色 ▾」（宿主画）；null = 这个模型不能加人。 */
   addControl: ReactNode
-  disabled: boolean
   onSelect: (index: number | null) => void
   onEnabledChange: (index: number, enabled: boolean) => void
   onRemove: (index: number) => void
@@ -102,7 +101,7 @@ export function StudioTagPageTabs({
   // 滚轮切页：React 的 onWheel 是 passive，拦不住这一排自己的横滚，所以挂原生监听；
   // 读最新的 props 走 useEffectEvent，监听只挂一次。
   const handleWheel = useEffectEvent((event: WheelEvent) => {
-    if (disabled || characters.length === 0 || event.ctrlKey) return
+    if (characters.length === 0 || event.ctrlKey) return
     event.preventDefault()
     const now = performance.now()
     const state = wheel.current
@@ -132,7 +131,9 @@ export function StudioTagPageTabs({
     return () => row.removeEventListener('wheel', listener)
   }, [])
   const tabTone = (on: boolean) =>
-    on ? ' text-foreground' : 'text-muted-foreground hover:text-foreground'
+    on
+      ? 'font-semibold text-foreground'
+      : 'text-muted-foreground hover:text-foreground'
 
   return (
     <TooltipProvider delayDuration={300}>
@@ -147,7 +148,6 @@ export function StudioTagPageTabs({
             type="button"
             role="tab"
             aria-selected={activeIndex === null}
-            disabled={disabled}
             onClick={() => onSelect(null)}
             className={cn(tabClass, tabTone(activeIndex === null))}
           >
@@ -168,7 +168,6 @@ export function StudioTagPageTabs({
                   type="button"
                   role="tab"
                   aria-selected={on}
-                  disabled={disabled}
                   onClick={() => onSelect(index)}
                   className={cn(
                     tabClass,
@@ -186,7 +185,7 @@ export function StudioTagPageTabs({
                   ) : character.dirty ? (
                     <span
                       aria-hidden
-                      className="relative size-1.5 rounded-full bg-muted-foreground/60"
+                      className="relative size-1.5 rounded-full bg-muted-foreground"
                     />
                   ) : null}
                   <span
@@ -205,7 +204,6 @@ export function StudioTagPageTabs({
                   who={who}
                   index={index}
                   enabled={character.enabled !== false}
-                  disabled={disabled}
                   extra={character.menuExtra}
                   onEnabledChange={onEnabledChange}
                   onRemove={onRemove}
@@ -247,7 +245,7 @@ function TabPreview({
 
 function Count({ value }: { value: number }) {
   return (
-    <span className="relative font-mono text-2xs tabular-nums text-muted-foreground">
+    <span className="relative font-mono text-2xs font-normal tabular-nums text-muted-foreground">
       {value}
     </span>
   )
@@ -258,7 +256,6 @@ function CharacterMenu({
   who,
   index,
   enabled,
-  disabled,
   extra,
   onEnabledChange,
   onRemove,
@@ -266,7 +263,6 @@ function CharacterMenu({
   who: string
   index: number
   enabled: boolean
-  disabled: boolean
   extra?: ReactNode
   onEnabledChange: (index: number, enabled: boolean) => void
   onRemove: (index: number) => void
@@ -285,14 +281,15 @@ function CharacterMenu({
     <>
       <StudioToolSurface open={open} onOpenChange={setOpen}>
         <StudioToolSurfaceTrigger asChild>
-          <button
+          <Button
             type="button"
-            disabled={disabled}
+            variant="ghost"
+            size="icon-xs"
             aria-label={t('tabs.more', { who })}
-            className="absolute top-1/2 right-1 grid size-6 -translate-y-1/2 place-items-center rounded-md text-muted-foreground transition-colors duration-fast ease-standard hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus data-[state=open]:bg-background data-[state=open]:text-foreground"
+            className="absolute top-1/2 right-1 -translate-y-1/2 data-[state=open]:bg-fill-strong data-[state=open]:text-foreground"
           >
             <MoreHorizontal className="size-3.5" aria-hidden />
-          </button>
+          </Button>
         </StudioToolSurfaceTrigger>
         <ResponsivePopoverContent
           label={who}
@@ -308,7 +305,7 @@ function CharacterMenu({
           mobileClassName={studioToolSurfaceMobileClass.small}
         >
           <div className="flex flex-col gap-0.5">
-            <span className="px-2 pt-1 pb-1.5 text-2xs font-semibold">
+            <span className="px-2 pt-1 pb-1.5 text-2sm font-semibold">
               {who}
             </span>
             {extra ? (
@@ -323,7 +320,7 @@ function CharacterMenu({
                 {extra}
               </div>
             ) : null}
-            <label className="flex h-9 items-center justify-between gap-3 rounded-md px-2 text-2xs">
+            <label className="flex h-9 cursor-pointer items-center justify-between gap-3 rounded-md px-2 text-2sm coarse:h-11">
               {t('tabs.appear')}
               <Switch
                 checked={enabled}
@@ -336,7 +333,7 @@ function CharacterMenu({
                 setOpen(false)
                 setConfirmOpen(true)
               }}
-              className="flex h-9 items-center justify-start rounded-md px-2 text-2xs text-status-risk hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
+              className="touch-target-y flex h-9 items-center justify-start rounded-md px-2 text-2sm text-status-risk transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
             >
               {t('tabs.remove', { who })}
             </button>

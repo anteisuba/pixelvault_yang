@@ -82,11 +82,10 @@ describe('StudioOperatorResearchProgress', () => {
     ).toContain('researchProgress.doneDeep:20')
   })
 
-  it('⭐ 跑着的时候一行微光，预估写在行里；`motion-reduce` 静止', () => {
+  it('⭐ 跑着的时候一颗转圈点，预估写在行里', () => {
     renderLine({ depth: 'deep', running: true })
     const toggle = screen.getByTestId('operator-research-progress-toggle')
-    expect(toggle.className).toContain('animate-pulse')
-    expect(toggle.className).toContain('motion-reduce:animate-none')
+    expect(toggle.querySelector('[data-slot="spinner"]')).not.toBeNull()
     expect(toggle.getAttribute('aria-busy')).toBe('true')
     expect(
       screen.getByTestId('operator-research-progress-label').textContent,

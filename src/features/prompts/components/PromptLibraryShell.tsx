@@ -2,9 +2,11 @@
 
 import type { AppLocale } from '@/i18n/routing'
 
-import { PromptLibraryDesk } from './PromptLibraryDesk'
+import {
+  PromptLibraryDesk,
+  type PromptTemplateListItem,
+} from './PromptLibraryDesk'
 import type { PromptTemplateCreateInitialValues } from './PromptTemplateCreatePanel'
-import type { PromptTemplateListItem } from './PromptTemplateList'
 
 interface PromptLibraryShellProps {
   locale: AppLocale

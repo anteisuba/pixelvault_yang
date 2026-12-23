@@ -1,23 +1,18 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { Copy } from '@/components/icons'
 import { useTranslations } from 'next-intl'
-import { toast } from 'sonner'
 
 import {
   LORA_CARD_SOURCE_IMAGE_WIDTH,
   LORA_DETAIL_IMAGE_WIDTH,
 } from '@/constants/lora'
-import { COPIED_ACK_MS } from '@/constants/motion'
 import { civitaiDisplayImageUrl } from '@/features/lora/core'
 import { cn } from '@/lib/utils'
-import { buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
+import { CopyButton } from '@/components/ui/copy-button'
+import { MEDIA_TILE_CLASS } from '@/components/ui/media-tile'
 import { ImagePreviewDialog } from '@/components/business/ImagePreviewDialog'
-import {
-  FeedbackButton,
-  useButtonFeedback,
-} from '@/components/ui/feedback-button'
 import type { CivitaiPreviewImage } from '@/types'
 
 interface LoraSourceImagePreviewStripProps {
@@ -49,7 +44,6 @@ export function LoraSourceImagePreviewStrip({
   const band = size === 'band'
   const t = useTranslations('LoraPromptControl.generate')
   const [previewIndex, setPreviewIndex] = useState<number | null>(null)
-  const copied = useButtonFeedback(COPIED_ACK_MS)
   // 来源图带里作者描述默认收成一行（次要信息收起，⛔ 整段 markdown 铺在舞台上）。
   const [descriptionOpen, setDescriptionOpen] = useState(false)
   const previewTriggerRef = useRef<HTMLButtonElement | null>(null)
@@ -59,16 +53,6 @@ export function LoraSourceImagePreviewStrip({
   const hasDescription = trimmedDescription.length > 0
 
   if (!hasPreviews && !hasDescription) return null
-
-  const handleCopyDescription = async () => {
-    try {
-      await navigator.clipboard.writeText(trimmedDescription)
-      // 复制好了写在「复制」键上（ui-defaults §7.1），失败照旧底部黑条红点。
-      copied.show({ label: t('descriptionCopied') })
-    } catch {
-      toast.error(t('descriptionCopyFailed'))
-    }
-  }
 
   return (
     <div className={cn('space-y-2.5', !band && 'mt-2.5')}>
@@ -100,10 +84,8 @@ export function LoraSourceImagePreviewStrip({
                     n: idx + 1,
                   })}
                   className={cn(
-                    'shrink-0 cursor-zoom-in overflow-hidden outline-none transition-shadow focus-visible:shadow-focus',
-                    band
-                      ? 'rounded-lg bg-muted ring-1 ring-inset ring-border/50 hover:ring-2 hover:ring-foreground/20'
-                      : 'rounded-md border border-border/60 hover:border-primary/40',
+                    MEDIA_TILE_CLASS,
+                    'touch-target shrink-0 cursor-zoom-in focus-visible:outline-none focus-visible:shadow-focus',
                   )}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -127,13 +109,13 @@ export function LoraSourceImagePreviewStrip({
       ) : null}
 
       {hasDescription && band ? (
-        <div className="flex min-w-0 items-start gap-2.5 text-2xs">
-          <span className="shrink-0 pt-px text-muted-foreground">
+        <div className="flex min-w-0 items-start gap-2 text-2sm">
+          <span className="shrink-0 pt-1.5 text-muted-foreground">
             {t('descriptionShort')}
           </span>
           <p
             className={cn(
-              'min-w-0 flex-1 break-words text-foreground/80',
+              'min-w-0 flex-1 break-words pt-1.5 text-ink-2',
               descriptionOpen
                 ? 'max-h-40 overflow-y-auto overscroll-contain whitespace-pre-wrap'
                 : 'truncate',
@@ -143,43 +125,37 @@ export function LoraSourceImagePreviewStrip({
               ? trimmedDescription
               : trimmedDescription.replace(/\s+/g, ' ')}
           </p>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={() => setDescriptionOpen((open) => !open)}
             aria-expanded={descriptionOpen}
-            className="shrink-0 text-foreground underline-offset-3 hover:underline"
           >
             {descriptionOpen
               ? t('descriptionCollapse')
               : t('descriptionExpand')}
-          </button>
-          <FeedbackButton
-            feedback={copied.feedback}
-            disabled={disabled}
-            onClick={handleCopyDescription}
-            className="inline-flex shrink-0 items-center gap-1 rounded-full text-muted-foreground hover:text-foreground"
-          >
-            <Copy className="size-3.5" aria-hidden />
-            {t('descriptionCopy')}
-          </FeedbackButton>
+          </Button>
+          <CopyButton
+            text={trimmedDescription}
+            label={t('descriptionCopy')}
+            variant="ghost"
+          />
         </div>
       ) : hasDescription ? (
-        <div className="rounded-md border border-dashed border-border/70 p-2.5">
+        <div className="rounded-12 bg-muted p-3">
           <div className="flex items-center justify-between gap-2">
             <p className="text-2xs text-muted-foreground">
               {t('descriptionLabel')}
             </p>
-            <FeedbackButton
-              feedback={copied.feedback}
-              disabled={disabled}
-              onClick={handleCopyDescription}
-              className={buttonVariants({ variant: 'secondary', size: 'xs' })}
-            >
-              <Copy className="size-3.5" aria-hidden />
-              {t('descriptionCopy')}
-            </FeedbackButton>
+            <CopyButton
+              text={trimmedDescription}
+              label={t('descriptionCopy')}
+              variant="ghost"
+              className="-my-1.5 -mr-1.5"
+            />
           </div>
-          <p className="mt-1.5 max-h-48 overflow-y-auto whitespace-pre-wrap break-words text-2xs leading-relaxed text-foreground/90">
+          <p className="mt-1.5 max-h-48 overflow-y-auto whitespace-pre-wrap break-words text-2sm leading-normal text-ink-2">
             {trimmedDescription}
           </p>
         </div>

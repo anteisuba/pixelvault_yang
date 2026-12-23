@@ -15,7 +15,6 @@ import {
   Paintbrush,
   RotateCcw,
   SquareDashed,
-  Sparkles,
   Trash2,
 } from '@/components/icons'
 import { useTranslations } from 'next-intl'
@@ -24,6 +23,7 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Slider } from '@/components/ui/slider'
 import { Textarea } from '@/components/ui/textarea'
+import { IconTooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import type { ImageEditComposerControls } from '@/components/business/studio-shared/editor/ImageEditComposer'
 import {
@@ -44,7 +44,6 @@ interface StudioInpaintEditorProps {
   onApply: (maskDataUrl: string, prompt: string) => void
   onCancel: () => void
   isLoading?: boolean
-  allowWholeImage?: boolean
   /**
    * 编辑域（`ImageEditSurface`）在这块画布上**同时**收一句重绘指令，所以默认
    * 带提示词框。生成工作台的遮罩重绘不需要 —— 那一枪的提示词就是工作台里那条，
@@ -70,7 +69,7 @@ interface CanvasPoint {
  * 画笔回答「这一块不规则区域重画」，拉框回答「这个位置不好」—— 后者才是 E3
  * 多框编号的基础（涂抹出的一团 mask 编不了号）。
  */
-type MaskTool = 'brush' | 'box' | 'whole'
+type MaskTool = 'brush' | 'box'
 
 interface CanvasRect {
   x: number
@@ -127,7 +126,6 @@ export const StudioInpaintEditor = memo(function StudioInpaintEditor({
   onApply,
   onCancel,
   isLoading = false,
-  allowWholeImage = false,
   showPrompt = true,
   prompt: controlledPrompt,
   onPromptChange,
@@ -304,7 +302,7 @@ export const StudioInpaintEditor = memo(function StudioInpaintEditor({
 
   const handlePointerDown = useCallback(
     (event: React.PointerEvent<HTMLCanvasElement>) => {
-      if (isLoading || tool === 'whole') return
+      if (isLoading) return
       const point = getCanvasPoint(event)
       if (!point) return
 
@@ -420,7 +418,7 @@ export const StudioInpaintEditor = memo(function StudioInpaintEditor({
 
     const mask = binaryContext.createImageData(canvas.width, canvas.height)
     for (let index = 0; index < source.data.length; index += 4) {
-      const hasPaint = tool === 'whole' || source.data[index + 3] > 0
+      const hasPaint = source.data[index + 3] > 0
       const value = hasPaint ? 255 : 0
       mask.data[index] = value
       mask.data[index + 1] = value
@@ -445,13 +443,13 @@ export const StudioInpaintEditor = memo(function StudioInpaintEditor({
     exportContext.imageSmoothingEnabled = false
     exportContext.drawImage(binaryCanvas, 0, 0, exportWidth, exportHeight)
     return exportCanvas.toDataURL('image/png')
-  }, [getMaskContext, imageHeight, imageWidth, tool])
+  }, [getMaskContext, imageHeight, imageWidth])
 
   const handleApply = useCallback(() => {
     const trimmedPrompt = prompt.trim()
     if (isLoading) return
     if (showPrompt && !trimmedPrompt) return
-    if (renderComposer && !hasSelection && tool !== 'whole') return
+    if (renderComposer && !hasSelection) return
     onApply(exportMaskDataUrl(), trimmedPrompt)
   }, [
     exportMaskDataUrl,
@@ -461,7 +459,6 @@ export const StudioInpaintEditor = memo(function StudioInpaintEditor({
     prompt,
     renderComposer,
     showPrompt,
-    tool,
   ])
 
   const promptInput = showPrompt ? (
@@ -487,7 +484,7 @@ export const StudioInpaintEditor = memo(function StudioInpaintEditor({
             : 'min-h-24',
         )}
       />
-      {renderComposer && !hasSelection && tool !== 'whole' ? (
+      {renderComposer && !hasSelection ? (
         <p className="text-2xs text-muted-foreground">
           {t(tool === 'box' ? 'boxHint' : 'brushHint')}
         </p>
@@ -526,10 +523,7 @@ export const StudioInpaintEditor = memo(function StudioInpaintEditor({
         width={canvasWidth}
         height={canvasHeight}
         aria-label={t('canvasLabel')}
-        className={cn(
-          'absolute inset-0 h-full w-full touch-none cursor-crosshair',
-          tool === 'whole' && 'invisible',
-        )}
+        className="absolute inset-0 h-full w-full cursor-crosshair touch-none"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={stopDrawing}
@@ -554,9 +548,6 @@ export const StudioInpaintEditor = memo(function StudioInpaintEditor({
   const toolItems = [
     { id: 'brush' as const, label: t('toolBrush'), Icon: Paintbrush },
     { id: 'box' as const, label: t('toolBox'), Icon: SquareDashed },
-    ...(allowWholeImage
-      ? [{ id: 'whole' as const, label: t('toolWhole'), Icon: Sparkles }]
-      : []),
   ]
 
   /**
@@ -564,13 +555,6 @@ export const StudioInpaintEditor = memo(function StudioInpaintEditor({
    * 画笔 · 拉框 |（画笔大小）· 橡皮 · 撤销 · 清空，图标 + 读屏名；大小点开一个滑条。
    * ⛔ 不再是右侧一列 —— 那一列在手机上落在固定输入条后面，等于没有。
    */
-  const toolIconClass = (pressed: boolean) =>
-    cn(
-      'touch-target-y grid size-9 shrink-0 place-items-center rounded-full transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-40 motion-reduce:transition-none',
-      pressed
-        ? 'bg-primary text-primary-foreground'
-        : 'text-foreground/75 hover:tint-hover',
-    )
   const toolbar = (
     <div
       role="toolbar"
@@ -578,100 +562,102 @@ export const StudioInpaintEditor = memo(function StudioInpaintEditor({
       className="flex max-w-full shrink-0 items-center gap-0.5 overflow-x-auto rounded-full bg-raise p-1 shadow-soft"
     >
       {toolItems.map(({ id, label, Icon }) => (
-        <button
-          key={id}
-          type="button"
-          aria-label={label}
-          title={label}
-          aria-pressed={tool === id}
-          disabled={isLoading}
-          onClick={() => setTool(id)}
-          className={toolIconClass(tool === id)}
-        >
-          <Icon className="size-4" aria-hidden />
-        </button>
+        <IconTooltip key={id} label={label}>
+          <Button
+            type="button"
+            variant={tool === id ? 'default' : 'ghost'}
+            size="icon"
+            aria-label={label}
+            aria-pressed={tool === id}
+            disabled={isLoading}
+            onClick={() => setTool(id)}
+          >
+            <Icon aria-hidden />
+          </Button>
+        </IconTooltip>
       ))}
-      {tool === 'whole' ? null : (
-        <>
-          <span className="mx-1 h-5 w-px shrink-0 bg-border" aria-hidden />
-          {tool === 'brush' ? (
-            <StudioToolSurface>
-              <StudioToolSurfaceTrigger asChild>
-                <button
-                  type="button"
-                  aria-label={`${t('brushSize')} ${brushSize}px`}
-                  title={t('brushSize')}
-                  disabled={isLoading}
-                  className={cn(
-                    toolIconClass(false),
-                    'font-mono text-2xs tabular-nums',
-                  )}
-                >
-                  {brushSize}
-                </button>
-              </StudioToolSurfaceTrigger>
-              <StudioToolPopoverContent
-                size="small"
-                label={t('brushSize')}
-                side="top"
-                align="center"
-                className="space-y-3"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <Label htmlFor="inpaint-brush-size">{t('brushSize')}</Label>
-                  <span className="font-mono text-2xs tabular-nums text-muted-foreground">
-                    {brushSize}px
-                  </span>
-                </div>
-                <Slider
-                  // 边画边调 / 看的范围，⛔ 拖过头的橡皮筋（owner 2026-10-08）。
-                  stretch={false}
-                  look="thumb"
-                  id="inpaint-brush-size"
-                  min={5}
-                  max={50}
-                  step={1}
-                  value={[brushSize]}
-                  disabled={isLoading}
-                  onValueChange={(value) => setBrushSize(value[0] ?? brushSize)}
-                  aria-label={t('brushSize')}
-                />
-              </StudioToolPopoverContent>
-            </StudioToolSurface>
-          ) : null}
-          <button
-            type="button"
-            aria-label={t('eraser')}
-            title={t('eraser')}
-            aria-pressed={isErasing}
-            disabled={isLoading}
-            onClick={() => setIsErasing((current) => !current)}
-            className={toolIconClass(isErasing)}
+      <span className="mx-1 h-5 w-px shrink-0 bg-border" aria-hidden />
+      {tool === 'brush' ? (
+        <StudioToolSurface>
+          <StudioToolSurfaceTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={`${t('brushSize')} ${brushSize}px`}
+              disabled={isLoading}
+              className="font-mono text-2xs tabular-nums"
+            >
+              {brushSize}
+            </Button>
+          </StudioToolSurfaceTrigger>
+          <StudioToolPopoverContent
+            size="small"
+            label={t('brushSize')}
+            side="top"
+            align="center"
+            className="space-y-3"
           >
-            <Eraser className="size-4" aria-hidden />
-          </button>
-          <button
-            type="button"
-            aria-label={t('undo')}
-            title={t('undo')}
-            disabled={isLoading || currentHistory.length === 0}
-            onClick={handleUndo}
-            className={toolIconClass(false)}
-          >
-            <RotateCcw className="size-4" aria-hidden />
-          </button>
-          <button
-            type="button"
-            aria-label={t('clearAll')}
-            title={t('clearAll')}
-            disabled={isLoading}
-            onClick={handleClear}
-            className={cn(toolIconClass(false), 'hover:text-destructive')}
-          >
-            <Trash2 className="size-4" aria-hidden />
-          </button>
-        </>
-      )}
+            <div className="flex items-center justify-between gap-3">
+              <Label htmlFor="inpaint-brush-size">{t('brushSize')}</Label>
+              <span className="font-mono text-2xs tabular-nums text-muted-foreground">
+                {brushSize}px
+              </span>
+            </div>
+            <Slider
+              // 边画边调 / 看的范围，⛔ 拖过头的橡皮筋（owner 2026-10-08）。
+              stretch={false}
+              look="thumb"
+              id="inpaint-brush-size"
+              min={5}
+              max={50}
+              step={1}
+              value={[brushSize]}
+              disabled={isLoading}
+              onValueChange={(value) => setBrushSize(value[0] ?? brushSize)}
+              aria-label={t('brushSize')}
+            />
+          </StudioToolPopoverContent>
+        </StudioToolSurface>
+      ) : null}
+      <IconTooltip label={t('eraser')}>
+        <Button
+          type="button"
+          variant={isErasing ? 'default' : 'ghost'}
+          size="icon"
+          aria-label={t('eraser')}
+          aria-pressed={isErasing}
+          disabled={isLoading}
+          onClick={() => setIsErasing((current) => !current)}
+        >
+          <Eraser aria-hidden />
+        </Button>
+      </IconTooltip>
+      <IconTooltip label={t('undo')}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={t('undo')}
+          disabled={isLoading || currentHistory.length === 0}
+          onClick={handleUndo}
+        >
+          <RotateCcw aria-hidden />
+        </Button>
+      </IconTooltip>
+      <IconTooltip label={t('clearAll')}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={t('clearAll')}
+          disabled={isLoading}
+          onClick={handleClear}
+          className="hover:text-destructive"
+        >
+          <Trash2 aria-hidden />
+        </Button>
+      </IconTooltip>
     </div>
   )
 
@@ -686,9 +672,7 @@ export const StudioInpaintEditor = memo(function StudioInpaintEditor({
         {renderComposer({
           input: promptInput,
           onSubmit: () => handleApply(),
-          canSubmit:
-            (!showPrompt || Boolean(prompt.trim())) &&
-            (hasSelection || tool === 'whole'),
+          canSubmit: (!showPrompt || Boolean(prompt.trim())) && hasSelection,
           submitLabel: t('apply'),
         })}
       </>
@@ -706,21 +690,7 @@ export const StudioInpaintEditor = memo(function StudioInpaintEditor({
             role="group"
             aria-label={t('title')}
           >
-            {(
-              [
-                { id: 'brush', label: t('toolBrush'), Icon: Paintbrush },
-                { id: 'box', label: t('toolBox'), Icon: SquareDashed },
-                ...(allowWholeImage
-                  ? [
-                      {
-                        id: 'whole' as const,
-                        label: t('toolWhole'),
-                        Icon: Sparkles,
-                      },
-                    ]
-                  : []),
-              ] as const
-            ).map(({ id, label, Icon }) => (
+            {toolItems.map(({ id, label, Icon }) => (
               <Button
                 key={id}
                 type="button"
@@ -738,7 +708,7 @@ export const StudioInpaintEditor = memo(function StudioInpaintEditor({
 
           {/* 画笔粗细只服务画笔 —— 拉框态留着它就是个不生效的控件。 */}
           {tool === 'brush' ? (
-            <div className="space-y-3 rounded-lg border border-border bg-card p-4">
+            <div className="space-y-3 rounded-12 bg-muted p-4">
               <div className="flex items-center justify-between gap-3">
                 <Label htmlFor="inpaint-brush-size">{t('brushSize')}</Label>
                 <span className="text-2xs text-muted-foreground">
@@ -760,17 +730,10 @@ export const StudioInpaintEditor = memo(function StudioInpaintEditor({
               />
             </div>
           ) : (
-            <p className="rounded-lg border border-border bg-card p-4 text-2xs text-muted-foreground">
-              {t(tool === 'whole' ? 'wholeHint' : 'boxHint')}
-            </p>
+            <p className="text-2xs text-muted-foreground">{t('boxHint')}</p>
           )}
 
-          <div
-            className={cn(
-              'grid grid-cols-2 gap-2',
-              tool === 'whole' && 'hidden',
-            )}
-          >
+          <div className="grid grid-cols-2 gap-2">
             <Button
               type="button"
               variant={isErasing ? 'default' : 'ghost'}

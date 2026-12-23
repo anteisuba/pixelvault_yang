@@ -17,6 +17,7 @@ import {
   ResponsiveMenuItem,
   ResponsiveMenuTrigger,
 } from '@/components/ui/responsive-menu'
+import { SearchField } from '@/components/ui/search-field'
 import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
 
@@ -65,30 +66,22 @@ export function CharacterPhoneBar({
       <h1 className="sr-only">{t('title')}</h1>
       {searching ? (
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-full bg-muted px-3">
-            <Search
-              className="size-4 shrink-0 text-muted-foreground"
-              aria-hidden
-            />
-            <input
-              type="search"
-              autoFocus
-              value={query}
-              onChange={(event) => onQueryChange(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Escape') closeSearch()
-              }}
-              enterKeyHint="search"
-              placeholder={searchPlaceholder}
-              aria-label={t('phone.search')}
-              data-testid="roster-phone-search-input"
-              className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground/80"
-            />
-          </label>
+          <SearchField
+            autoFocus
+            value={query}
+            onChange={onQueryChange}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') closeSearch()
+            }}
+            placeholder={searchPlaceholder}
+            label={t('phone.search')}
+            data-testid="roster-phone-search-input"
+            className="flex-1"
+          />
           <button
             type="button"
             onClick={closeSearch}
-            className="touch-target-y h-9 shrink-0 rounded-full px-2.5 text-2sm font-medium text-foreground transition-colors duration-fast ease-standard active:bg-muted"
+            className="touch-target-y h-9 shrink-0 rounded-full px-2.5 text-2sm text-foreground transition-colors duration-fast ease-standard active:bg-muted"
           >
             {t('phone.searchCancel')}
           </button>
@@ -100,7 +93,7 @@ export function CharacterPhoneBar({
             <div
               role="tablist"
               aria-label={t('title')}
-              className="inline-flex h-8.5 items-center gap-0.5 rounded-full bg-fill-strong p-0.5 ring-1 ring-inset ring-foreground/6"
+              className="inline-flex h-9 items-center gap-0.5 rounded-full bg-fill-strong p-0.5 ring-1 ring-inset ring-foreground/6"
             >
               {tabs.map((item) => {
                 const active = tab === item.id
@@ -116,7 +109,7 @@ export function CharacterPhoneBar({
                       onTabChange(item.id)
                     }}
                     className={cn(
-                      'touch-target-y relative h-7.5 rounded-full px-3 text-2sm whitespace-nowrap outline-none transition-colors duration-fast ease-standard focus-visible:ring-2 focus-visible:ring-ring',
+                      'touch-target-y relative h-8 rounded-full px-3 text-2sm whitespace-nowrap outline-none transition-colors duration-fast ease-standard focus-visible:shadow-focus',
                       active ? 'font-semibold text-foreground' : 'text-ink-2',
                     )}
                   >
@@ -139,7 +132,7 @@ export function CharacterPhoneBar({
             aria-label={t('phone.search')}
             data-testid="roster-phone-search"
             onClick={() => setSearching(true)}
-            className="touch-target grid size-8.5 shrink-0 place-items-center rounded-full bg-muted text-foreground/80 outline-none transition-colors duration-fast ease-standard active:bg-fill-strong focus-visible:ring-2 focus-visible:ring-ring"
+            className="touch-target grid size-9 shrink-0 place-items-center rounded-full bg-muted text-ink-2 outline-none transition-colors duration-fast ease-standard active:bg-fill-strong focus-visible:shadow-focus"
           >
             <Search className="size-4" aria-hidden />
           </button>
@@ -150,7 +143,7 @@ export function CharacterPhoneBar({
                 aria-label={t('phone.add')}
                 data-testid="roster-phone-add"
                 disabled={importing}
-                className="touch-target grid size-8.5 shrink-0 place-items-center rounded-full bg-muted text-foreground/80 outline-none transition-colors duration-fast ease-standard active:bg-fill-strong focus-visible:ring-2 focus-visible:ring-ring"
+                className="touch-target grid size-9 shrink-0 place-items-center rounded-full bg-muted text-ink-2 outline-none transition-colors duration-fast ease-standard active:bg-fill-strong focus-visible:shadow-focus"
               >
                 {importing ? (
                   <Spinner size="sm" />

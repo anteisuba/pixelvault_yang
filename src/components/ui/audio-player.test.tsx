@@ -1,7 +1,13 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { downloadRemoteAsset } from '@/lib/api-client'
+
 import { AudioPlayer } from './audio-player'
+
+vi.mock('@/lib/api-client', () => ({
+  downloadRemoteAsset: vi.fn().mockResolvedValue({ success: true }),
+}))
 
 vi.mock('next-intl', () => ({
   useTranslations:
@@ -28,6 +34,8 @@ function setAudioTiming(duration: number, currentTime = 0): HTMLAudioElement {
 
 describe('AudioPlayer', () => {
   beforeEach(() => {
+    // jsdom 没有这一支，Radix Select 打开时要用。
+    window.HTMLElement.prototype.scrollIntoView = vi.fn()
     vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(
       function play(this: HTMLMediaElement) {
         this.dispatchEvent(new Event('play'))
@@ -57,10 +65,8 @@ describe('AudioPlayer', () => {
     expect(
       screen.getByRole('combobox', { name: 'playbackRate' }),
     ).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'download' })).toHaveAttribute(
-      'href',
-      '/audio.mp3',
-    )
+    fireEvent.click(screen.getByRole('button', { name: 'download' }))
+    expect(downloadRemoteAsset).toHaveBeenCalledWith('/audio.mp3', 'audio.mp3')
     expect(screen.getByText('Hello world')).toBeInTheDocument()
   })
 
@@ -75,9 +81,10 @@ describe('AudioPlayer', () => {
     )
     expect(window.HTMLMediaElement.prototype.play).toHaveBeenCalled()
 
-    fireEvent.change(screen.getByRole('combobox', { name: 'playbackRate' }), {
-      target: { value: '1.25' },
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'playbackRate' }), {
+      key: 'ArrowDown',
     })
+    fireEvent.click(await screen.findByRole('option', { name: '1.25x' }))
 
     await waitFor(() => expect(audio.playbackRate).toBe(1.25))
 

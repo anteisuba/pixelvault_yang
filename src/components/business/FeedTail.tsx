@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 /**
@@ -42,18 +43,20 @@ export function FeedTail({
         <p
           role="alert"
           data-testid="feed-tail-error"
-          className="py-2 text-center text-xs text-muted-foreground"
+          className="py-2 text-center text-2xs text-muted-foreground"
         >
           <span className="sr-only">{error}</span>
           {t('batchFailed')}
           <span aria-hidden> · </span>
-          <button
+          <Button
             type="button"
+            variant="link"
+            size="xs"
+            className="h-auto px-0"
             onClick={onRetry}
-            className="rounded-sm text-foreground underline-offset-4 transition-colors duration-fast hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           >
             {t('retry')}
-          </button>
+          </Button>
         </p>
       </div>
     )
@@ -73,7 +76,7 @@ export function FeedTail({
       <p
         data-testid="feed-tail-end"
         className={cn(
-          'py-6 text-center text-xs text-muted-foreground',
+          'py-6 text-center text-2xs text-muted-foreground',
           className,
         )}
       >

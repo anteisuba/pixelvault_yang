@@ -42,9 +42,12 @@ import {
   renameAssistantConversationAPI,
   deleteAssistantConversationAPI,
   getAssistantConversationAPI,
-  listAssistantConversationsAPI,
   upsertAssistantConversationAPI,
 } from '@/lib/api-client'
+import {
+  fetchConversationPage,
+  updateConversationsCache,
+} from '@/lib/conversations-query'
 import { logger } from '@/lib/logger'
 import { syncOperatorUndoStash } from '@/lib/studio-operator-undo-stash'
 import {
@@ -62,7 +65,8 @@ import {
   resetOperatorThread,
   setOperatorSession,
   setOperatorSaveFailed,
-  useStudioOperatorState,
+  subscribeOperatorState,
+  useStudioOperatorSelector,
   type StudioOperatorState,
 } from '@/hooks/use-studio-operator-store'
 import {
@@ -226,17 +230,8 @@ export function resetOperatorHistoryHydrationForTests(): void {
   savedThreads.clear()
 }
 
-async function listOperatorSessions(): Promise<AssistantConversationSummary[]> {
-  const result = await listAssistantConversationsAPI({
-    operatorOnly: true,
-    limit: STUDIO_OPERATOR_HISTORY.listLimit,
-  })
-  if (!result.success) throw new Error(result.error)
-  return result.data
-}
-
 export interface UseStudioOperatorHistoryResult {
-  /** 这个人全部的会话（不分台），按 updatedAt 倒序。 */
+  /** 这个人最近的一页会话（不分台），按 updatedAt 倒序；更早的由「全部对话记录」去翻。 */
   sessions: readonly AssistantConversationSummary[]
   /** 当前这条线程在库里的行；`null` = 还没落过库。 */
   currentSessionId: string | null
@@ -323,8 +318,12 @@ export function useStudioOperatorHistory({
   const lifecycle = useRef(0)
   const mountedScope = useRef<string | null>(null)
   const renamePending = useRef(false)
-  const { entries, sessionId, question, confirm, saveFailed } =
-    useStudioOperatorState()
+  // ⚠ 只订阅要画 / 要判的这四格：`entries` 每一段增量都换引用，整份订阅会让挂着这个
+  // hook 的 Dock 跟着每一帧重画。落库防抖在下面直接听 store，不经渲染。
+  const sessionId = useStudioOperatorSelector((state) => state.sessionId)
+  const question = useStudioOperatorSelector((state) => state.question)
+  const confirm = useStudioOperatorSelector((state) => state.confirm)
+  const saveFailed = useStudioOperatorSelector((state) => state.saveFailed)
   const [deletingSessionId, setDeletingSessionId] = useState<string | null>(
     null,
   )
@@ -362,8 +361,8 @@ export function useStudioOperatorHistory({
   const fetchSessions = useCallback(() => {
     if (!scope || !workspaceKey || !userId) return Promise.resolve([])
     if (listPending.current?.scope === scope) return listPending.current.promise
-    const pending = listOperatorSessions()
-      .then((items) => {
+    const pending = fetchConversationPage('', null)
+      .then(({ items }) => {
         lastListedAt.current = { scope, at: Date.now() }
         return items
       })
@@ -420,6 +419,9 @@ export function useStudioOperatorHistory({
           removedIds.current.delete(session.id)
           return false
         }
+        updateConversationsCache((items) =>
+          items.filter((item) => item.id !== session.id),
+        )
         const target = getOperatorThread(scope)
         if (target?.sessionId === session.id) resetOperatorThread(target)
         if (!isActive(epoch)) return true
@@ -437,10 +439,7 @@ export function useStudioOperatorHistory({
   )
 
   const applyConversation = useCallback(
-    async (
-      id: string,
-      chatCharacter: AssistantConversationSummary['chatCharacter'],
-    ): Promise<boolean> => {
+    async (id: string): Promise<boolean> => {
       const epoch = lifecycle.current
       if (!isActive(epoch)) return false
       const intent = ++loadIntent.current
@@ -477,7 +476,7 @@ export function useStudioOperatorHistory({
           // 末尾还没决定的那一下放回面板（owner 09-27：刷新丢卡）。
           pending: pendingFromStoredMessages(result.data.messages),
           // 聊天会话照旧是聊天会话（附录L）；卡删了就当工作会话。
-          chatCharacter: chatCharacter ?? null,
+          chatCharacter: result.data.chatCharacter ?? null,
         })
         return true
       } catch {
@@ -557,19 +556,16 @@ export function useStudioOperatorHistory({
           setSessions(merged.filter((item) => !removedIds.current.has(item.id)))
 
           const wanted = restoreRef.current
-          const latest =
+          const wantedId =
             wanted === 'none'
               ? undefined
               : wanted === 'latest'
-                ? merged[0]
-                : (merged.find((item) => item.id === wanted.id) ?? {
-                    id: wanted.id,
-                    chatCharacter: null,
-                  })
+                ? merged[0]?.id
+                : wanted.id
           const current = getOperatorState()
           if (
             !restoreLatest ||
-            !latest ||
+            !wantedId ||
             current.localThreadId !== before.localThreadId ||
             current.entries.length > 0 ||
             current.sessionId
@@ -578,10 +574,7 @@ export function useStudioOperatorHistory({
             return
           }
           // ⚠ 载到一半被作废（回 false）不算数：交给下一遍重来。
-          restoreDecided = await applyConversation(
-            latest.id,
-            latest.chatCharacter,
-          )
+          restoreDecided = await applyConversation(wantedId)
         } catch {
           if (isActive(epoch)) setError(t('loadFailed'))
         } finally {
@@ -643,16 +636,33 @@ export function useStudioOperatorHistory({
    * ⭐ 「一轮结束」「用户发言」「切域」三个时机不必各写一条触发：它们全都以
    * 「`entries` 变了」的形式经过这里（域标记本身就是一条 entry）。流跑着的时候
    * 每一步都会重排这个定时器，所以一轮下来只写一次。
-   * ⚠ 依赖是 `entries` 这个数组引用 —— store 的每次写入都换新引用（快照是不可变
+   * ⚠ 判据是 `entries` 这个数组引用 —— store 的每次写入都换新引用（快照是不可变
    * 的），这正是它能当「有没有新东西」的判据的原因。
+   * ⚠ 直接听 store、⛔ 把 `entries` 订阅进渲染：流式输出时它每一帧都变。
    */
   useEffect(() => {
-    if (entries.length === 0) return
-    const timer = setTimeout(() => {
-      void save()
-    }, STUDIO_OPERATOR_HISTORY.saveDebounceMs)
-    return () => clearTimeout(timer)
-  }, [entries, save])
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let seen = getOperatorState().entries
+    const schedule = () => {
+      if (timer) clearTimeout(timer)
+      timer = null
+      if (seen.length === 0) return
+      timer = setTimeout(() => {
+        void save()
+      }, STUDIO_OPERATOR_HISTORY.saveDebounceMs)
+    }
+    schedule()
+    const unsubscribe = subscribeOperatorState(() => {
+      const next = getOperatorState().entries
+      if (next === seen) return
+      seen = next
+      schedule()
+    })
+    return () => {
+      unsubscribe()
+      if (timer) clearTimeout(timer)
+    }
+  }, [save])
 
   /**
    * 问题 / 卡片**到货与决定**也要落一次（owner 09-27 刷新丢卡）：它们不在 `entries`
@@ -664,7 +674,7 @@ export function useStudioOperatorHistory({
     const previous = lastDecision.current
     lastDecision.current = { question, confirm }
     if (previous.question === question && previous.confirm === confirm) return
-    if (entries.length === 0 && sessionId === null) return
+    if (getOperatorState().entries.length === 0 && sessionId === null) return
     const timer = setTimeout(() => {
       void save()
     }, STUDIO_OPERATOR_HISTORY.saveDebounceMs)
@@ -690,14 +700,11 @@ export function useStudioOperatorHistory({
           if (isActive(epoch)) setError(t('renameFailed'))
           return false
         }
+        const renamed = (item: AssistantConversationSummary) =>
+          item.id === session.id ? { ...item, title: result.data.title } : item
+        updateConversationsCache((items) => items.map(renamed))
         if (!isActive(epoch)) return true
-        setSessions((items) =>
-          items.map((item) =>
-            item.id === session.id
-              ? { ...item, title: result.data.title }
-              : item,
-          ),
-        )
+        setSessions((items) => items.map(renamed))
         return true
       } catch {
         if (isActive(epoch)) setError(t('renameFailed'))
@@ -713,17 +720,16 @@ export function useStudioOperatorHistory({
   const selectSession = useCallback(
     (session: AssistantConversationSummary) => {
       if (session.id === getOperatorState().sessionId) return
-      void applyConversation(session.id, session.chatCharacter)
+      void applyConversation(session.id)
     },
     [applyConversation],
   )
   const openSession = useCallback(
     (id: string) => {
       if (id === getOperatorState().sessionId) return
-      const summary = sessions.find((item) => item.id === id)
-      void applyConversation(id, summary?.chatCharacter ?? null)
+      void applyConversation(id)
     },
-    [applyConversation, sessions],
+    [applyConversation],
   )
 
   const visibleError = saveFailed ? t('saveFailed') : error

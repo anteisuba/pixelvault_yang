@@ -91,7 +91,6 @@ export function NodePromptDockTarget({
       type="button"
       data-prompt-dock-target
       aria-label={t('dockTarget', { name })}
-      title={name}
       onClick={onLocate}
       className={cn(
         'canvas-prompt-dock-target touch-target-y inline-flex h-8 max-w-40 shrink-0 items-center gap-1.5 rounded-full bg-card text-2sm font-semibold text-foreground transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus',

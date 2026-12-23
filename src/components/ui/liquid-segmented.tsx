@@ -1,9 +1,16 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
 import { animate, motion, useMotionValue, useReducedMotion } from 'motion/react'
 
 import { LIQUID_SPRING } from '@/constants/motion'
+import { IconTooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
 export interface LiquidSegmentedItem<T extends string> {
@@ -82,6 +89,22 @@ const ITEM_CLASS = {
     'flex min-w-0 flex-col items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1 py-1.5 font-mono text-2xs',
 } as const
 
+/** 键盘走到哪一格：左右循环（选一档时上下同义），Home / End 到头尾；别的键不管。 */
+function keyTarget(
+  key: string,
+  index: number,
+  count: number,
+  radio: boolean,
+): number | null {
+  if (key === 'ArrowRight' || (radio && key === 'ArrowDown'))
+    return (index + 1) % count
+  if (key === 'ArrowLeft' || (radio && key === 'ArrowUp'))
+    return (index - 1 + count) % count
+  if (key === 'Home') return 0
+  if (key === 'End') return count - 1
+  return null
+}
+
 /**
  * 液态分段（owner 2026-09-26：「视频里那个效果」）。
  *
@@ -92,6 +115,8 @@ const ITEM_CLASS = {
  * （`raise` + `seg`），垫在字下面；选中的字变成正文色。
  *
  * ⚠ 位置只在「值变了」或「几何变了」时动：父组件在动画途中重渲染不能把它打回终点。
+ *
+ * 键盘：整条只占一个 Tab 停靠点（停在选中的那一格），进去之后方向键走到哪格就选哪格。
  */
 export function LiquidSegmented<T extends string>({
   items,
@@ -183,10 +208,32 @@ export function LiquidSegmented<T extends string>({
     return () => observer.disconnect()
   }, [left, right])
 
+  const enabled = items.filter((item) => !disabledValues?.includes(item.value))
+  const tabStop = enabled.some((item) => item.value === value)
+    ? value
+    : enabled[0]?.value
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return
+    const current = enabled.findIndex(
+      (item) => itemRefs.current.get(item.value) === event.target,
+    )
+    if (current < 0) return
+    const index = keyTarget(event.key, current, enabled.length, radio)
+    if (index === null) return
+    event.preventDefault()
+    // 外面那层也认方向键（菜单里的语言那一行）：这里换过了就不再往上传。
+    event.stopPropagation()
+    const next = enabled[index].value
+    itemRefs.current.get(next)?.focus()
+    if (next !== value) onChange(next)
+  }
+
   return (
     <div
       role={radio ? 'radiogroup' : 'tablist'}
       aria-label={ariaLabel}
+      onKeyDown={onKeyDown}
       className={cn(
         'inline-flex shrink-0 bg-fill-strong p-0.75',
         stack ? 'rounded-xl' : 'rounded-full',
@@ -205,49 +252,59 @@ export function LiquidSegmented<T extends string>({
           )}
           style={{ x: left, width: cellWidth }}
         />
-        {items.map((item) => (
-          <button
-            key={item.value}
-            ref={(node) => {
-              if (node) itemRefs.current.set(item.value, node)
-              else itemRefs.current.delete(item.value)
-            }}
-            type="button"
-            role={radio ? 'radio' : 'tab'}
-            aria-label={item.title}
-            title={item.hint ?? item.title}
-            {...(radio
-              ? { 'aria-checked': item.value === value }
-              : { 'aria-selected': item.value === value })}
-            disabled={disabled}
-            // ⚠ 单项禁用用 `aria-disabled`：不支持的档要能悬停看原因，`disabled` 连 title 都不弹。
-            aria-disabled={disabledValues?.includes(item.value) || undefined}
-            onClick={() => {
-              if (disabledValues?.includes(item.value)) return
-              if (reselect || item.value !== value) onChange(item.value)
-            }}
-            className={cn(
-              ITEM_CLASS[size],
-              // 触屏统一补齐 44px 纵向命中区（xs/sm/md/row 均不超过 38px 视觉高度）。
-              size !== 'stack' && 'touch-target-y',
-              fill && 'flex-1 text-center',
-              // 撑满时多出来的宽度均分给每格，最窄处才吃到内距：六档「专属」在 264 宽里也排得开。
-              fill && size === 'xs' && 'px-1.5',
-              'relative font-normal text-ink-2 transition-colors duration-fast ease-standard hover:text-foreground focus-visible:outline-none disabled:pointer-events-none disabled:opacity-45 aria-disabled:cursor-not-allowed aria-disabled:opacity-45 aria-disabled:hover:text-ink-2',
-              // 当前那一格 600（ui-spec §4 `ui-strong`「当前那一项」），其余 400。
-              item.value === value && 'font-semibold text-foreground',
-            )}
-          >
-            {item.icon}
-            {item.label}
-            {item.count !== undefined ? (
-              <span className="ml-1.5 font-mono text-2xs tabular-nums text-muted-foreground">
-                {item.count}
-              </span>
-            ) : null}
-            {item.indicator ? <Indicator /> : null}
-          </button>
-        ))}
+        {items.map((item) => {
+          const tip = item.hint ?? item.title
+          const cell = (
+            <button
+              key={item.value}
+              ref={(node) => {
+                if (node) itemRefs.current.set(item.value, node)
+                else itemRefs.current.delete(item.value)
+              }}
+              type="button"
+              role={radio ? 'radio' : 'tab'}
+              aria-label={item.title}
+              {...(radio
+                ? { 'aria-checked': item.value === value }
+                : { 'aria-selected': item.value === value })}
+              tabIndex={item.value === tabStop ? 0 : -1}
+              disabled={disabled}
+              // ⚠ 单项禁用用 `aria-disabled`：不支持的档要能悬停看原因，`disabled` 连提示都不弹。
+              aria-disabled={disabledValues?.includes(item.value) || undefined}
+              onClick={() => {
+                if (disabledValues?.includes(item.value)) return
+                if (reselect || item.value !== value) onChange(item.value)
+              }}
+              className={cn(
+                ITEM_CLASS[size],
+                // 触屏统一补齐 44px 纵向命中区（xs/sm/md/row 均不超过 38px 视觉高度）。
+                size !== 'stack' && 'touch-target-y',
+                fill && 'flex-1 text-center',
+                // 撑满时多出来的宽度均分给每格，最窄处才吃到内距：六档「专属」在 264 宽里也排得开。
+                fill && size === 'xs' && 'px-1.5',
+                'relative font-normal text-ink-2 transition-colors duration-fast ease-standard hover:text-foreground focus-visible:outline-none disabled:pointer-events-none disabled:opacity-45 aria-disabled:cursor-not-allowed aria-disabled:opacity-45 aria-disabled:hover:text-ink-2',
+                // 当前那一格 600（ui-spec §4 `ui-strong`「当前那一项」），其余 400。
+                item.value === value && 'font-semibold text-foreground',
+              )}
+            >
+              {item.icon}
+              {item.label}
+              {item.count !== undefined ? (
+                <span className="ml-1.5 font-mono text-2xs tabular-nums text-muted-foreground">
+                  {item.count}
+                </span>
+              ) : null}
+              {item.indicator ? <Indicator /> : null}
+            </button>
+          )
+          return tip ? (
+            <IconTooltip key={item.value} label={tip}>
+              {cell}
+            </IconTooltip>
+          ) : (
+            cell
+          )
+        })}
       </div>
     </div>
   )

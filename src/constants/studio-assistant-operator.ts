@@ -504,8 +504,10 @@ export const STUDIO_OPERATOR_LIBRARY_SHOW_SETTLE_MS = 4_000
 export const STUDIO_OPERATOR_HISTORY = {
   saveDebounceMs: 1200,
   listFreshMs: 30_000,
-  /** 会话菜单合并三个域后最多显示的条数。 */
+  /** 会话列表一页几段；更早的往下滚接着拿。 */
   listLimit: 20,
+  /** 搜对话记录：停打这么久才去问服务端，这之前先在手上这几段里找。 */
+  searchDebounceMs: 300,
   /**
    * 载回的历史里，有多少条**对白**会重新进请求上下文。
    *

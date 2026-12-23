@@ -37,7 +37,8 @@ export async function generateMetadata({
   const generation = await loadOwnedGeneration(id)
 
   if (!generation) {
-    return { title: 'Not Found', robots: 'noindex, nofollow' }
+    const t = await getTranslations({ locale, namespace: 'NotFound' })
+    return { title: t('title'), robots: 'noindex, nofollow' }
   }
 
   const t = await getTranslations({ locale, namespace: 'AssetsPage' })

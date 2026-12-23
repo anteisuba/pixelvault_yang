@@ -23,7 +23,8 @@ import { Plus, Search } from '@/components/icons'
 import { NODE_SLOT_IDS, type NodeSlotId } from '@/constants/node-slots'
 import { NODE_V4_CONNECT_TO_SHOT } from '@/constants/node-studio'
 import { NODE_MEDIA_KIND_IDS } from '@/constants/node-types'
-import { cn } from '@/lib/utils'
+import { Input } from '@/components/ui/input'
+import { LiquidSegmented } from '@/components/ui/liquid-segmented'
 
 import { useBrokenThumbs } from './NodeMediaMissing'
 
@@ -109,15 +110,16 @@ export function ConnectToShotPopover({
       }}
       className="flex flex-col gap-0.5"
     >
-      <div className="flex h-9 items-center gap-2 px-2.5">
+      <div className="flex min-h-9 items-center gap-2 px-2.5">
         <Search aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-        <input
+        <Input
+          bare
           value={search}
           data-connect-to-shot-search
           aria-label={t('searchLabel')}
           placeholder={t('searchPlaceholder')}
           onChange={(event) => setSearch(event.target.value)}
-          className="min-w-0 flex-1 bg-transparent text-2xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none"
+          className="flex-1"
         />
       </div>
 
@@ -125,13 +127,10 @@ export function ConnectToShotPopover({
         type="button"
         data-connect-to-shot-new
         onClick={onNew}
-        className="flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-2sm text-foreground transition-colors duration-fast hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
+        className="touch-target-y flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-2sm text-foreground transition-colors duration-fast hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
       >
         <Plus aria-hidden className="size-4 shrink-0" />
         {t('new')}
-        <span className="ml-auto text-2xs text-muted-foreground">
-          {t('newHint')}
-        </span>
       </button>
 
       <span aria-hidden className="mx-1.5 my-1 h-px bg-border" />
@@ -143,7 +142,7 @@ export function ConnectToShotPopover({
       {visible.length === 0 ? (
         <p
           data-connect-to-shot-empty
-          className="px-2.5 py-4 text-2xs text-muted-foreground"
+          className="px-2.5 py-4 text-2sm text-muted-foreground"
         >
           {targets.length === 0 ? t('empty') : t('noMatch')}
         </p>
@@ -167,7 +166,7 @@ export function ConnectToShotPopover({
                     slot: tSlots(slot),
                   })}
                   onClick={() => onConnect(target.id, slot)}
-                  className="flex min-w-0 flex-1 items-center gap-2.5 text-left focus-visible:outline-none focus-visible:shadow-focus"
+                  className="touch-target-y flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left focus-visible:outline-none focus-visible:shadow-focus"
                 >
                   {thumbs.usable(target.thumbnailUrl) ? (
                     <Image
@@ -194,7 +193,7 @@ export function ConnectToShotPopover({
                     />
                   )}
                   <span className="flex min-w-0 flex-col">
-                    <span className="truncate text-2xs text-foreground">
+                    <span className="truncate text-2sm text-foreground">
                       {target.name}
                     </span>
                     <span className="truncate text-2xs tabular-nums text-muted-foreground">
@@ -213,32 +212,24 @@ export function ConnectToShotPopover({
                 {picksFrame ? (
                   <span
                     data-connect-to-shot-frame={target.id}
-                    className="flex shrink-0 items-center gap-0.5 rounded-lg bg-surface-fill p-0.75"
+                    className="shrink-0"
                   >
-                    {CONNECT_TO_SHOT_FRAME_SLOTS.map((frame) => (
-                      <button
-                        key={frame}
-                        type="button"
-                        data-frame-slot={frame}
-                        data-active={frame === slot ? 'true' : undefined}
-                        aria-pressed={frame === slot}
-                        onClick={() =>
-                          setFrameByTarget((current) => ({
-                            ...current,
-                            [target.id]: frame,
-                          }))
-                        }
-                        className={cn(
-                          'rounded-md px-2 py-1 text-2xs transition-colors duration-fast',
-                          ' focus-visible:outline-none focus-visible:shadow-focus',
-                          frame === slot
-                            ? 'bg-raise font-semibold text-foreground shadow-seg'
-                            : 'text-muted-foreground hover:text-foreground',
-                        )}
-                      >
-                        {tSlots(frame)}
-                      </button>
-                    ))}
+                    <LiquidSegmented<NodeSlotId>
+                      items={CONNECT_TO_SHOT_FRAME_SLOTS.map((frame) => ({
+                        value: frame,
+                        label: tSlots(frame),
+                      }))}
+                      value={slot}
+                      onChange={(frame) =>
+                        setFrameByTarget((current) => ({
+                          ...current,
+                          [target.id]: frame,
+                        }))
+                      }
+                      ariaLabel={target.name}
+                      semantics="radio"
+                      size="xs"
+                    />
                   </span>
                 ) : null}
               </div>

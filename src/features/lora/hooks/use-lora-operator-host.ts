@@ -122,7 +122,7 @@ export interface UseLoraOperatorHostInput {
   setNegativePrompt(value: string): void
   /** 当前底模。`null` = 还没定出来（装配台上那颗选择器仍然在）。 */
   base: { id: string; label: string; family: string | null } | null
-  /** 能切到哪些底模 —— 就是 `LoraBaseModelModal` 里列的那些。 */
+  /** 能切到哪些底模 —— 就是界面上底模选择器里列的那些。 */
   availableBases: readonly { id: string; label: string }[]
   selectBase(id: string): void
   /** 挂载栈。⚠ `null` = 缺 `LoraStackProvider`（不该发生，但不该因此整页崩）。 */

@@ -30,19 +30,14 @@ import {
 import { isCjkLocale } from '@/i18n/routing'
 import { Link } from '@/i18n/navigation'
 
-import {
-  downloadRemoteAsset,
-  toggleGenerationVisibility,
-} from '@/lib/api-client'
+import { useDownloadWork } from '@/hooks/use-download-work'
+import { toggleGenerationVisibility } from '@/lib/api-client'
 import { getApiErrorMessage } from '@/lib/api-error-message'
-import {
-  openExternalAsset,
-  triggerDirectAssetDownload,
-} from '@/lib/asset-links'
+import { openExternalAsset } from '@/lib/asset-links'
 import type { GenerationRecord } from '@/types'
 import { getGenerationPreviewUrl } from '@/lib/generation-media'
 import { getGenerationUserPrompt } from '@/lib/studio-remix'
-import { fileExtensionForMime, isSvgMimeType } from '@/lib/svg-image'
+import { isSvgMimeType } from '@/lib/svg-image'
 import { requestSvgToPng } from '@/lib/svg-to-png-request'
 import VideoPlayer from '@/components/business/VideoPlayer'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -82,7 +77,7 @@ export function ImageDetailModal({
   onDelete,
   transitionOrigin,
 }: ImageDetailModalProps) {
-  const [isDownloading, setIsDownloading] = useState(false)
+  const { download, isDownloading } = useDownloadWork()
   // 下载 / 复制的结果在键上说（owner 2026-10-08「提示与弹窗」第 1 题 B），⛔ 弹条。
   const downloadFeedback = useButtonFeedback()
   const promptFeedback = useButtonFeedback()
@@ -127,28 +122,8 @@ export function ImageDetailModal({
   )}`
 
   const handleDownload = async () => {
-    if (isDownloading) return
-    const ext = fileExtensionForMime(generation.mimeType)
-    const fileName = `antei-${generation.id.slice(0, 8)}.${ext}`
-
-    if (!isSignedIn) {
-      triggerDirectAssetDownload(generation.url, fileName)
+    if (await download(generation))
       downloadFeedback.show({ label: tFeedback('downloadStarted') })
-      return
-    }
-
-    setIsDownloading(true)
-    try {
-      const result = await downloadRemoteAsset(generation.url, fileName)
-
-      if (!result.success) {
-        toast.error(getApiErrorMessage(tErrors, result, t('downloadFailed')))
-        triggerDirectAssetDownload(generation.url, fileName)
-      }
-      downloadFeedback.show({ label: tFeedback('downloadStarted') })
-    } finally {
-      setIsDownloading(false)
-    }
   }
 
   const handleOpenOriginal = () => {
@@ -226,7 +201,6 @@ export function ImageDetailModal({
               })
             }
             aria-label={tSvg('action')}
-            title={tSvg('action')}
           >
             <ImageIcon className="size-4" />
           </Button>
@@ -257,25 +231,25 @@ export function ImageDetailModal({
                 className="size-9 shrink-0 rounded-full object-cover"
               />
             ) : (
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-medium text-muted-foreground">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-2sm font-semibold text-muted-foreground">
                 {creatorInitial}
               </span>
             )}
             <div className="min-w-0">
-              <p className="truncate text-sm font-medium text-foreground">
+              <p className="truncate text-2sm font-semibold text-foreground">
                 {creatorName}
               </p>
-              <p className="truncate text-xs text-muted-foreground">
+              <p className="truncate text-2xs text-muted-foreground">
                 {creatorHandle}
               </p>
             </div>
           </div>
         ) : (
-          <p className="truncate text-sm font-medium text-foreground">
+          <p className="truncate text-2sm font-semibold text-foreground">
             {t('title')}
           </p>
         )}
-        <span className="shrink-0 rounded-full border border-border/70 bg-muted/30 px-2.5 py-1 text-xs text-muted-foreground">
+        <span className="shrink-0 rounded-full border border-border/70 bg-muted/30 px-2.5 py-1 text-2xs text-muted-foreground">
           {format.dateTime(createdAt, {
             month: 'short',
             day: 'numeric',
@@ -285,7 +259,7 @@ export function ImageDetailModal({
       </div>
 
       {showVisibility ? (
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-2 text-2xs text-muted-foreground">
           <span className="flex items-center gap-1.5 rounded-full border border-border/70 bg-muted/30 px-2.5 py-1">
             {generation.isPublic ? (
               <Globe2 className="size-3 text-chart-2" />
@@ -327,20 +301,22 @@ export function ImageDetailModal({
         <>
           <div className="space-y-2">
             <p className={labelClass}>{t('promptLabel')}</p>
-            <p className="text-base leading-7 text-foreground">{userPrompt}</p>
+            <p className="text-md leading-reading text-foreground">
+              {userPrompt}
+            </p>
           </div>
 
           {generation.negativePrompt ? (
             <div className="space-y-2">
               <p className={labelClass}>{t('negativePromptLabel')}</p>
-              <p className="text-sm leading-6 text-muted-foreground">
+              <p className="text-2sm leading-6 text-muted-foreground">
                 {generation.negativePrompt}
               </p>
             </div>
           ) : null}
         </>
       ) : (
-        <p className="flex items-center gap-1.5 text-sm italic text-muted-foreground">
+        <p className="flex items-center gap-1.5 text-2sm italic text-muted-foreground">
           <LockKeyhole className="size-3" />
           {tCard('promptPrivateHint')}
         </p>

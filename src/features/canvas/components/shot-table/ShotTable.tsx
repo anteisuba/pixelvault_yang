@@ -106,6 +106,7 @@ import type {
   NodeWorkflowStateV4,
 } from '@/types/node-workflow'
 
+import { Button } from '@/components/ui/button'
 import {
   Popover,
   PopoverContent,
@@ -113,6 +114,7 @@ import {
 } from '@/components/ui/popover'
 import { Skeleton } from '@/components/ui/skeleton'
 
+import { IconTooltip } from '../IconTooltip'
 import {
   ShotPullSourcePicker,
   type ShotPullSourceActions,
@@ -391,15 +393,17 @@ export function ShotTable({
         />
         <Popover>
           <PopoverTrigger asChild>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               data-testid="shot-table-columns"
-              className="nodrag inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2.5 text-2sm text-muted-foreground transition-colors duration-fast hover:tint-hover hover:text-foreground"
+              className="nodrag"
             >
-              <Columns className="size-4 shrink-0" aria-hidden />
+              <Columns aria-hidden />
               <span>{t('columnsMenu')}</span>
-              <ChevronDown className="size-3.5 shrink-0" aria-hidden />
-            </button>
+              <ChevronDown className="size-3.5" aria-hidden />
+            </Button>
           </PopoverTrigger>
           <PopoverContent align="start" className="w-48 p-1.5">
             {SHOTLIST_OPTIONAL_COLUMNS.map((column) => (
@@ -433,25 +437,28 @@ export function ShotTable({
         </span>
         {pull && rows.length > 0 ? (
           <ShotPullSourcePicker nodes={state.nodes} actions={pull} align="end">
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               data-testid="shot-table-pull"
-              className="nodrag inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2.5 text-2sm text-muted-foreground transition-colors duration-fast hover:tint-hover hover:text-foreground"
+              className="nodrag"
             >
-              <Film className="size-4 shrink-0" aria-hidden />
+              <Film aria-hidden />
               <span>{t('pullButton')}</span>
-            </button>
+            </Button>
           </ShotPullSourcePicker>
         ) : null}
-        <button
+        <Button
           type="button"
+          size="sm"
           data-testid="shot-table-add-shot"
           onClick={onAddShot}
-          className="nodrag inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-primary pl-2 pr-3 text-2sm font-semibold text-primary-foreground transition-colors duration-fast hover:tint-hover"
+          className="nodrag"
         >
-          <Plus className="size-4 shrink-0" aria-hidden />
+          <Plus aria-hidden />
           <span>{t('addShot')}</span>
-        </button>
+        </Button>
       </div>
       {reading ? <ShotTableReadBar reading={reading} rows={rows} /> : null}
 
@@ -471,7 +478,7 @@ export function ShotTable({
                   data-testid={`shot-table-source-${source}`}
                   disabled={!live}
                   onClick={source === 'write' ? onAddShot : undefined}
-                  className="nodrag flex flex-col items-start gap-1 rounded-xl border border-border px-4 py-3.5 text-left transition-colors duration-fast hover:tint-hover disabled:pointer-events-none disabled:opacity-40"
+                  className="nodrag touch-target-y flex flex-col items-start gap-1 rounded-xl border border-border px-4 py-3.5 text-left transition-colors duration-fast hover:tint-hover focus-visible:shadow-focus focus-visible:outline-none disabled:pointer-events-none disabled:opacity-45"
                 >
                   <span className="text-md font-semibold">
                     {t(`sources.${source}.title`)}
@@ -671,7 +678,7 @@ function ShotTableRowView({
 }) {
   const t = useTranslations('StudioNode.shotTable')
   const draftEmpty = row.draft
-    ? 'border-dashed border-status-warning/70 hover:border-status-warning'
+    ? 'border-dashed border-status-warning/70'
     : undefined
   const reads = (field: ShotReadField) => readingFields?.has(field) === true
   const readingSize = reads(SHOT_READ_FIELD_IDS.sizeMove) && !row.size
@@ -721,8 +728,7 @@ function ShotTableRowView({
               type="button"
               data-testid="shot-table-split-open"
               aria-label={t('split.open')}
-              title={t('split.open')}
-              className="nodrag block rounded-md transition-opacity duration-fast hover:opacity-85"
+              className="nodrag touch-target block rounded-md focus-visible:shadow-focus focus-visible:outline-none"
             >
               <FrameThumb row={row} generatingLabel={t('generating')} />
             </button>
@@ -758,15 +764,17 @@ function ShotTableRowView({
       </td>
       <td className="relative min-w-56 px-3 py-2.5">
         {onMergeUp ? (
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="xs"
             data-testid="shot-table-merge-up"
             onClick={onMergeUp}
-            className="nodrag absolute -top-3 left-3 z-10 inline-flex h-6 items-center gap-1 rounded-full border border-border bg-card px-2 text-2sm text-foreground opacity-0 shadow-soft transition-opacity duration-fast hover:tint-hover focus-visible:opacity-100 group-hover/row:opacity-100"
+            className="nodrag absolute -top-3 left-3 z-10 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100"
           >
-            <ArrowUp className="size-3" aria-hidden />
+            <ArrowUp aria-hidden />
             {t('mergeUp')}
-          </button>
+          </Button>
         ) : null}
         {readingNote ? (
           <ReadingShim lines={2} />
@@ -815,32 +823,35 @@ function ShotTableRowView({
                 if (Number.isFinite(seconds) && seconds > 0) onDuration(seconds)
               }}
             />
-            <button
-              type="button"
-              data-testid="shot-table-duration-lock"
-              aria-pressed={row.durationLocked}
-              aria-label={
+            <IconTooltip
+              label={
                 row.durationLocked ? t('durationUnlock') : t('durationLock')
               }
-              title={
-                row.durationLocked ? t('durationUnlock') : t('durationLock')
-              }
-              onClick={() =>
-                onSpec({ durationLocked: row.durationLocked ? null : true })
-              }
-              className={cn(
-                'nodrag inline-flex size-7 items-center justify-center rounded-md transition-colors duration-fast hover:tint-hover',
-                row.durationLocked
-                  ? 'text-foreground'
-                  : 'text-muted-foreground',
-              )}
             >
-              {row.durationLocked ? (
-                <Lock className="size-3.5" aria-hidden />
-              ) : (
-                <LockOpen className="size-3.5" aria-hidden />
-              )}
-            </button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                data-testid="shot-table-duration-lock"
+                aria-pressed={row.durationLocked}
+                aria-label={
+                  row.durationLocked ? t('durationUnlock') : t('durationLock')
+                }
+                onClick={() =>
+                  onSpec({ durationLocked: row.durationLocked ? null : true })
+                }
+                className={cn(
+                  'nodrag',
+                  row.durationLocked && 'text-foreground',
+                )}
+              >
+                {row.durationLocked ? (
+                  <Lock className="size-3.5" aria-hidden />
+                ) : (
+                  <LockOpen className="size-3.5" aria-hidden />
+                )}
+              </Button>
+            </IconTooltip>
           </div>
           {row.reference ? (
             <span
@@ -860,16 +871,19 @@ function ShotTableRowView({
       {showCast ? <td className="px-3 py-2.5">{materialsCell}</td> : null}
       {/* 最右一格兼作出口的锚：`relative` 让画布挂的 handle 落在这一行的右缘正中。 */}
       <td className="relative px-3 py-2.5">
-        <button
-          type="button"
-          data-testid="shot-table-locate"
-          aria-label={t('locate')}
-          title={t('locate')}
-          onClick={onLocate}
-          className="nodrag inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-fast hover:tint-hover hover:text-foreground"
-        >
-          <Locate className="size-4" aria-hidden />
-        </button>
+        <IconTooltip label={t('locate')}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            data-testid="shot-table-locate"
+            aria-label={t('locate')}
+            onClick={onLocate}
+            className="nodrag"
+          >
+            <Locate aria-hidden />
+          </Button>
+        </IconTooltip>
         {port}
       </td>
     </tr>
@@ -1013,7 +1027,7 @@ function SizePicker({
           type="button"
           data-testid="shot-table-size"
           className={cn(
-            'nodrag inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md border border-transparent px-1.5 text-2sm transition-colors duration-fast hover:tint-hover',
+            'nodrag touch-target-y inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md border border-transparent px-1.5 text-2sm transition-colors duration-fast hover:tint-hover focus-visible:shadow-focus focus-visible:outline-none',
             !value && 'text-muted-foreground',
             draftClassName,
           )}
@@ -1036,7 +1050,7 @@ function SizePicker({
               setOpen(false)
             }}
             className={cn(
-              'flex w-full rounded-md px-2 py-1.5 text-left text-2sm hover:tint-hover',
+              'touch-target-y flex w-full rounded-md px-2 py-1.5 text-left text-2sm hover:tint-hover focus-visible:shadow-focus focus-visible:outline-none',
               size === value && 'font-semibold',
             )}
           >
@@ -1050,7 +1064,7 @@ function SizePicker({
               onChange(null)
               setOpen(false)
             }}
-            className="flex w-full rounded-md px-2 py-1.5 text-left text-2sm text-muted-foreground hover:tint-hover"
+            className="touch-target-y flex w-full rounded-md px-2 py-1.5 text-left text-2sm text-muted-foreground hover:tint-hover focus-visible:shadow-focus focus-visible:outline-none"
           >
             {t('sizeClear')}
           </button>
@@ -1065,7 +1079,7 @@ function SizePicker({
  */
 /** 格子里那一框字的尺寸（输入框和下面那层两行截断共用，两层的折行才一样）。 */
 const CELL_BOX =
-  'w-full rounded-md border border-transparent px-1.5 py-1 text-base lg:text-sm'
+  'w-full rounded-md border border-transparent px-1.5 py-1 text-base leading-6 lg:text-2sm lg:leading-5'
 
 function CellInput({
   testId,
@@ -1103,7 +1117,7 @@ function CellInput({
     onFocus: () => setDraft(value),
     onBlur: commit,
     className: cn(
-      'nodrag resize-none bg-transparent text-foreground outline-none transition-colors duration-fast placeholder:text-muted-foreground hover:border-border focus:border-input focus:bg-card',
+      'nodrag resize-none bg-transparent text-foreground outline-none transition-colors duration-fast placeholder:text-muted-foreground hover:tint-hover focus:border-input focus:bg-card focus:bg-none',
       CELL_BOX,
       className,
     ),
@@ -1207,7 +1221,7 @@ function PillInput({
         maxLength={maxLength}
         numeric={numeric}
         className={cn(
-          'h-6 px-1 py-0 text-xs lg:text-xs',
+          'h-6 px-1 py-0',
           numeric ? 'w-12 font-mono tabular-nums' : 'w-40',
         )}
         onCommit={onCommit}

@@ -53,6 +53,7 @@ import {
   STUDIO_OPERATOR_SHELL,
   type StudioOperatorShellAnchor,
 } from '@/constants/studio-assistant-operator'
+import { IconTooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import type { AssistantPersona } from '@/types/assistant-persona'
 
@@ -156,106 +157,104 @@ export function StudioOperatorAvatarToggle({
       : t('expand')
 
   return (
-    <motion.button
-      type="button"
-      data-testid="operator-avatar-toggle"
-      data-phase={phase}
-      data-badge={badgeCount > 0 ? String(badgeCount) : ''}
-      data-activity={shownActivity ?? ''}
-      {...{ [STUDIO_OPERATOR_KEEP_OPEN_ATTR]: '' }}
-      aria-pressed={docked}
-      aria-label={
-        shownActivity
-          ? `${baseLabel} — ${t(`collapsedActivity.${shownActivity}`)}`
-          : baseLabel
-      }
-      /* 展开时悬停说出怎么收（owner 2026-09-26：收起只走头像，得让人知道）。 */
-      title={docked ? t('collapseHint') : name}
-      onClick={onToggle}
-      style={{
-        width: `${STUDIO_OPERATOR_SHELL.avatarSizePx}px`,
-        height: `${STUDIO_OPERATOR_SHELL.avatarSizePx}px`,
-        top: `${anchor.avatarTopPx}px`,
-        right: `calc(${anchor.avatarRightPx}px + env(safe-area-inset-right, 0px))`,
-        /* ⚠ `transform-origin: top left` 是上面那组算术的前提：位移算的是**左上角**
-           对左上角。换成 center 会让 22/36 的缩放把头像往左上拽半格。 */
-        originX: 0,
-        originY: 0,
-        x,
-        y,
-        scale: avatarScale,
-      }}
-      className={cn(
-        /* ⚠ `pointer-events-auto`：画布那条全屏 rail 是 `pointer-events-none`
-           （见 Dock 里那段头注），不自己声明就按不动 —— 而按不动的表现是
-           「收起之后再也打不开」。
-           ⚠ `z-50` 高于面板那层 `z-40`：展开态它要坐在头部**上面**。
-           ⚠ 布局 A 用画布节点打磨 ② 的浮层影；其余宿主沿用白底细边。 */
-        'touch-target pointer-events-auto fixed z-50 grid place-items-center overflow-visible rounded-full bg-card text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
-        anchor.avatarStays
-          ? 'shadow-node-chrome'
-          : 'border border-border shadow-assistant-overlay',
-        styles.avatar,
-      )}
-    >
-      {/* 触屏命中区补到 44（`ui-defaults.md §5`）—— ⛔ 不是把这颗圆画大：
-          36 是画板定的观感尺寸，也是「与剪辑台胶囊同高」那条的依据。 */}
-      <span aria-hidden className="absolute -inset-1 rounded-full" />
+    // 展开时悬停说出怎么收（owner 2026-09-26：收起只走头像，得让人知道）。
+    <IconTooltip label={docked ? t('collapseHint') : name} side="bottom">
+      <motion.button
+        type="button"
+        data-testid="operator-avatar-toggle"
+        data-phase={phase}
+        data-badge={badgeCount > 0 ? String(badgeCount) : ''}
+        data-activity={shownActivity ?? ''}
+        {...{ [STUDIO_OPERATOR_KEEP_OPEN_ATTR]: '' }}
+        aria-pressed={docked}
+        aria-label={
+          shownActivity
+            ? `${baseLabel} — ${t(`collapsedActivity.${shownActivity}`)}`
+            : baseLabel
+        }
+        onClick={onToggle}
+        style={{
+          width: `${STUDIO_OPERATOR_SHELL.avatarSizePx}px`,
+          height: `${STUDIO_OPERATOR_SHELL.avatarSizePx}px`,
+          top: `${anchor.avatarTopPx}px`,
+          right: `calc(${anchor.avatarRightPx}px + env(safe-area-inset-right, 0px))`,
+          /* ⚠ `transform-origin: top left` 是上面那组算术的前提：位移算的是**左上角**
+             对左上角。换成 center 会让 22/36 的缩放把头像往左上拽半格。 */
+          originX: 0,
+          originY: 0,
+          x,
+          y,
+          scale: avatarScale,
+        }}
+        className={cn(
+          /* ⚠ `pointer-events-auto`：画布那条全屏 rail 是 `pointer-events-none`
+             （见 Dock 里那段头注），不自己声明就按不动 —— 而按不动的表现是
+             「收起之后再也打不开」。
+             ⚠ `z-50` 高于面板那层 `z-40`：展开态它要坐在头部**上面**。
+             ⚠ 白圆柔影（ui-spec「图标键」），⛔ 另描一圈边。 */
+          'touch-target pointer-events-auto fixed z-50 grid place-items-center overflow-visible rounded-full bg-raise text-foreground shadow-soft focus-visible:outline-none focus-visible:shadow-focus',
+          styles.avatar,
+        )}
+      >
+        {/* 触屏命中区补到 44（`ui-defaults.md §5`）—— ⛔ 不是把这颗圆画大：
+            36 是画板定的观感尺寸，也是「与剪辑台胶囊同高」那条的依据。 */}
+        <span aria-hidden className="absolute -inset-1 rounded-full" />
 
-      {avatarUrl ? (
-        <Image
-          src={avatarUrl}
-          alt=""
-          width={72}
-          height={72}
-          unoptimized
-          /* ⚠ 绝对定位铺满：留在 grid 流里时，竖长的图会把 auto 行撑高（行高按图的
-             天然比例算），头像就成了一根探出圆框的竖胶囊。 */
-          className="absolute inset-0 size-full rounded-full object-cover"
-        />
-      ) : (
-        <AssistantAvatarGlyph
-          presetId={persona?.avatarPreset ?? null}
-          letterName={assistantGlyphLetterName(persona)}
-          className="rounded-full"
-        />
-      )}
+        {avatarUrl ? (
+          <Image
+            src={avatarUrl}
+            alt=""
+            width={72}
+            height={72}
+            unoptimized
+            /* ⚠ 绝对定位铺满：留在 grid 流里时，竖长的图会把 auto 行撑高（行高按图的
+               天然比例算），头像就成了一根探出圆框的竖胶囊。 */
+            className="absolute inset-0 size-full rounded-full object-cover"
+          />
+        ) : (
+          <AssistantAvatarGlyph
+            presetId={persona?.avatarPreset ?? null}
+            letterName={assistantGlyphLetterName(persona)}
+            className="rounded-full"
+          />
+        )}
 
-      {/* ── 运行环（§9.1）：头像外一圈，只动 opacity；减少动效时是一圈静止的实线。 */}
-      {shownActivity === 'running' ? (
-        <span
-          data-testid="operator-avatar-running-ring"
-          aria-hidden
-          className="pointer-events-none absolute -inset-0.5 rounded-full border-2 border-foreground/70 animate-assistant-ring motion-reduce:animate-none"
-        />
-      ) : null}
+        {/* ── 运行环（§9.1）：头像外一圈，只动 opacity；减少动效时是一圈静止的实线。 */}
+        {shownActivity === 'running' ? (
+          <span
+            data-testid="operator-avatar-running-ring"
+            aria-hidden
+            className="pointer-events-none absolute -inset-0.5 rounded-full border-2 border-foreground/70 animate-assistant-ring motion-reduce:animate-none"
+          />
+        ) : null}
 
-      {/* ── 状态点（§9.1）：右下一颗。在跑 = 呼吸；跑完 = 静止中性色；出错 = 风险色。
-          ⚠ 角标在右上，两颗不打架。 */}
-      {statusDot ? (
-        <span
-          data-testid="operator-avatar-status-dot"
-          data-status={statusDot}
-          aria-hidden
-          className={cn(
-            'pointer-events-none absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-background',
-            statusDot === 'running' &&
-              'bg-foreground animate-assistant-breathe motion-reduce:animate-none',
-            statusDot === 'done' && 'bg-foreground',
-            statusDot === 'failed' && 'bg-status-risk',
-          )}
-        />
-      ) : null}
+        {/* ── 状态点（§9.1）：右下一颗。在跑 = 呼吸；跑完 = 静止中性色；出错 = 风险色。
+            ⚠ 角标在右上，两颗不打架。 */}
+        {statusDot ? (
+          <span
+            data-testid="operator-avatar-status-dot"
+            data-status={statusDot}
+            aria-hidden
+            className={cn(
+              'pointer-events-none absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-background',
+              statusDot === 'running' &&
+                'bg-foreground animate-assistant-breathe motion-reduce:animate-none',
+              statusDot === 'done' && 'bg-foreground',
+              statusDot === 'failed' && 'bg-status-risk',
+            )}
+          />
+        ) : null}
 
-      {badgeCount > 0 && !docked ? (
-        <span
-          data-testid="operator-avatar-badge"
-          aria-hidden
-          className="absolute -right-1 -top-1 grid size-4.5 min-w-4.5 place-items-center rounded-full bg-foreground px-1 font-mono text-2xs tabular-nums text-background ring-2 ring-background"
-        >
-          {badgeCount}
-        </span>
-      ) : null}
-    </motion.button>
+        {badgeCount > 0 && !docked ? (
+          <span
+            data-testid="operator-avatar-badge"
+            aria-hidden
+            className="absolute -right-1 -top-1 grid size-4.5 min-w-4.5 place-items-center rounded-full bg-foreground px-1 text-2xs tabular-nums text-background ring-2 ring-background"
+          >
+            {badgeCount}
+          </span>
+        ) : null}
+      </motion.button>
+    </IconTooltip>
   )
 }

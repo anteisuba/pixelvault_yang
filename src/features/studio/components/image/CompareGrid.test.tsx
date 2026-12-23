@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { useLayoutEffect, type ReactElement, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -274,7 +274,7 @@ describe('CompareGrid — 聚焦与定为最佳是两步', () => {
 
   // 重新生成一轮后旧的聚焦项已经不在 items 里。动作栏若还留着，按钮操作的
   // 是一张已经不在屏上的图。
-  it('drops the action bar when the focused item leaves the run', () => {
+  it('drops the action bar when the focused item leaves the run', async () => {
     const { rerender } = renderGrid()
     fireEvent.click(screen.getAllByRole('option')[0])
     expect(
@@ -292,9 +292,11 @@ describe('CompareGrid — 聚焦与定为最佳是两步', () => {
       />,
     )
 
-    expect(
-      screen.queryByRole('button', { name: T('toolAskAssistant') }),
-    ).not.toBeInTheDocument()
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', { name: T('toolAskAssistant') }),
+      ).not.toBeInTheDocument(),
+    )
   })
 })
 
@@ -438,7 +440,7 @@ describe('CompareGrid — 加载态 A', () => {
 })
 
 describe('CompareGrid — 工作台出图动效（owner 2026-10-07 工作台原型）', () => {
-  it('跑着时舞台顶上有一颗进度胶囊，全部出完就收掉', () => {
+  it('跑着时舞台顶上有一颗进度胶囊，全部出完就收掉', async () => {
     const running = [
       matrixItems[0],
       makeItem({ id: 'a2', modelId: FLUX, status: 'generating' }),
@@ -458,7 +460,9 @@ describe('CompareGrid — 工作台出图动效（owner 2026-10-07 工作台原�
         onUseAsReference={vi.fn()}
       />,
     )
-    expect(screen.queryByTestId('compare-grid-progress')).toBeNull()
+    await waitFor(() =>
+      expect(screen.queryByTestId('compare-grid-progress')).toBeNull(),
+    )
   })
 
   it('⭐ 定为最佳的勾只在这一次定下时弹出；挂载时就定好的那张不补播', () => {

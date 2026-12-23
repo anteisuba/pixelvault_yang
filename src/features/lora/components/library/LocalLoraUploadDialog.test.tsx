@@ -113,7 +113,9 @@ describe('LocalLoraUploadDialog', () => {
     const nameInput = await screen.findByDisplayValue('My Anima OC')
     expect(nameInput).toBeTruthy()
     expect(screen.getByDisplayValue('anima_oc')).toBeTruthy()
-    expect(screen.getByText(/rank 32/)).toBeTruthy()
+    expect(
+      screen.getByText(/LoraWorkbench.localUpload:detectedBase/),
+    ).toBeTruthy()
 
     const submitButton = screen.getByRole('button', {
       name: 'LoraWorkbench.localUpload:submit',

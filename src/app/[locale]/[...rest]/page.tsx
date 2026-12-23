@@ -39,8 +39,8 @@ export async function generateMetadata({
 /**
  * Catch-all that renders the localized not-found boundary
  * (`[locale]/not-found.tsx`) for any unmatched path under a locale. Without
- * this, Next.js falls back to its framework-default 404 instead of the branded
- * white-hall page.
+ * this, Next.js falls back to its framework-default 404. `/studio/*` never
+ * gets here: `studio/[...rest]` answers those inside the shell.
  *
  * Next 16 currently lets this required catch-all shadow sibling optional
  * catch-all auth routes. Delegate the two reserved auth prefixes explicitly so

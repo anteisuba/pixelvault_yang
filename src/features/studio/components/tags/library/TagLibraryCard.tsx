@@ -58,9 +58,9 @@ export function TagLibraryCard({
       <button
         type="button"
         onClick={onOpen}
-        className="group flex w-full flex-col gap-1.5 rounded-xl p-1 text-left transition-colors duration-fast ease-linear hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none"
+        className="group flex w-full flex-col gap-1.5 rounded-16 p-1 text-left transition-colors duration-fast ease-linear hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none"
       >
-        <span className="relative block aspect-3/4 w-full overflow-hidden rounded-lg bg-muted">
+        <span className="relative block aspect-3/4 w-full overflow-hidden rounded-12 bg-muted">
           {previews[0] ? (
             <ThirdPartyImage
               src={previews[0]}
@@ -69,8 +69,6 @@ export function TagLibraryCard({
               sizes="200px"
               className="object-cover object-top"
             />
-          ) : lazy && !preview ? (
-            <span className="absolute inset-0 animate-pulse bg-muted motion-reduce:animate-none" />
           ) : null}
           {added ? (
             <span className="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-full bg-foreground text-background">
@@ -89,10 +87,7 @@ export function TagLibraryCard({
             {label}
           </span>
           {local ? (
-            <span
-              title={local}
-              className="truncate text-2xs text-foreground/80"
-            >
+            <span title={local} className="truncate text-2xs text-ink-2">
               {local}
             </span>
           ) : null}

@@ -32,7 +32,7 @@ export default async function LibraryTavernPage({
     return (
       <StudioLibraryOverlay category="tavern">
         <div className="grid h-page place-items-center">
-          <Button asChild size="lg" className="h-11 rounded-full px-6">
+          <Button asChild size="lg" className="px-6">
             <Link href={ROUTES.SIGN_IN}>{tNav('signIn')}</Link>
           </Button>
         </div>

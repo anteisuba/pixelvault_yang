@@ -204,18 +204,15 @@ function HistoryStepRow({
       data-undone={entry.undone ? 'true' : 'false'}
       data-draft={draft ? 'true' : undefined}
       className={cn(
-        'rounded-xl border border-border/60 bg-muted/20 px-2.5 py-2 text-md',
-        rejected && !draft && 'border-status-risk/30 bg-status-risk-surface',
+        'rounded-12 bg-muted px-2.5 py-2 text-md',
         entry.undone && 'opacity-55',
       )}
     >
       <div className="flex items-start gap-2">
         <span
           className={cn(
-            'mt-0.5 grid size-5 shrink-0 place-items-center rounded-md border border-border bg-muted text-muted-foreground',
-            rejected &&
-              !draft &&
-              'border-status-risk/40 bg-status-risk-surface text-status-risk',
+            'mt-0.5 grid size-5 shrink-0 place-items-center rounded-md bg-background text-muted-foreground',
+            rejected && !draft && 'text-status-risk',
           )}
         >
           <Icon className="size-3" aria-hidden />
@@ -238,7 +235,7 @@ function HistoryStepRow({
             <span
               className={cn(
                 'mt-0.5 block text-2sm',
-                draft ? 'text-muted-foreground' : 'text-destructive',
+                draft ? 'text-muted-foreground' : 'text-status-risk',
               )}
             >
               {rejectText}

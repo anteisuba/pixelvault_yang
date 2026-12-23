@@ -4,17 +4,14 @@ import { memo, useCallback, useState } from 'react'
 import dynamic from 'next/dynamic'
 import Image from 'next/image'
 import { useLocale, useTranslations } from 'next-intl'
-import { toast } from 'sonner'
 
 import { creatorProfilePath, galleryGenerationPath } from '@/constants/routes'
 import type { GenerationRecord } from '@/types'
 import { ImageCardActions } from '@/components/business/image-card/ImageCardActions'
 import { ImageCardMedia } from '@/components/business/image-card/ImageCardMedia'
 import type { MediaTransitionOrigin } from '@/components/business/MediaDetailViewer'
-import { downloadRemoteAsset } from '@/lib/api-client'
-import { getApiErrorMessage } from '@/lib/api-error-message'
+import { useDownloadWork } from '@/hooks/use-download-work'
 import { isAudioGenerationCard } from '@/lib/generation-media'
-import { fileExtensionForMime } from '@/lib/svg-image'
 
 // 平板 / 手机才用得到的全屏详情：500+ 行、带播放器与对比组件，只在第一次点开时再加载。
 const ImageDetailModal = dynamic(
@@ -52,14 +49,13 @@ export const ImageCard = memo(function ImageCard({
   onToggleLike,
 }: ImageCardProps) {
   const t = useTranslations('GalleryCard')
-  const tErrors = useTranslations('Errors')
   const locale = useLocale()
   const [detailOpen, setDetailOpen] = useState(false)
   // 全屏详情第一次点开才挂（配合上面的动态加载），没点过的卡不跑它的 hook 树。
   const [hasOpenedDetail, setHasOpenedDetail] = useState(false)
   const [detailOrigin, setDetailOrigin] =
     useState<MediaTransitionOrigin | null>(null)
-  const [isDownloading, setIsDownloading] = useState(false)
+  const { download, isDownloading } = useDownloadWork()
 
   const openDetail = useCallback(
     (origin: MediaTransitionOrigin | null) => {
@@ -72,28 +68,6 @@ export const ImageCard = memo(function ImageCard({
       setDetailOpen(true)
     },
     [generation, onOpen],
-  )
-
-  const handleDownload = useCallback(
-    async (e: React.MouseEvent) => {
-      e.stopPropagation()
-      if (isDownloading) return
-      setIsDownloading(true)
-      try {
-        const ext = fileExtensionForMime(generation.mimeType)
-        const result = await downloadRemoteAsset(
-          generation.url,
-          `antei-${generation.id.slice(0, 8)}.${ext}`,
-        )
-        if (!result.success) {
-          toast.error(getApiErrorMessage(tErrors, result, t('downloadFailed')))
-          window.open(generation.url, '_blank', 'noopener,noreferrer')
-        }
-      } finally {
-        setIsDownloading(false)
-      }
-    },
-    [generation, isDownloading, t, tErrors],
   )
 
   const isAudio = isAudioGenerationCard(generation)
@@ -124,7 +98,7 @@ export const ImageCard = memo(function ImageCard({
       <article
         data-gallery-tile-id={generation.id}
         // 悬停（动效样片 R）：卡抬起一点 + 投影，左下作者小签从下面滑上来；内缘 1px 细环防白底画作融进白背景。
-        className="group relative overflow-hidden rounded-xl bg-muted transition-[translate,scale,box-shadow] duration-spring-slot ease-spring-slot after:pointer-events-none after:absolute after:inset-0 after:rounded-xl after:ring-1 after:ring-inset after:ring-foreground/8 coarse:active:scale-[.98] hover:shadow-float has-focus-visible:shadow-float motion-safe:hover:-translate-y-1 motion-reduce:transition-shadow motion-reduce:duration-fast motion-reduce:ease-linear"
+        className="group relative overflow-hidden rounded-xl bg-muted transition-[translate,scale,box-shadow] duration-spring-slot ease-spring-slot after:pointer-events-none after:absolute after:inset-0 after:rounded-xl after:ring-1 after:ring-inset after:ring-foreground/8 coarse:active:scale-98 hover:shadow-lift has-focus-visible:shadow-lift motion-safe:hover:-translate-y-1 motion-reduce:transition-shadow motion-reduce:duration-fast motion-reduce:ease-linear"
       >
         <ImageCardMedia
           priority={priority}
@@ -153,7 +127,10 @@ export const ImageCard = memo(function ImageCard({
             e.stopPropagation()
             onToggleLike(generation)
           }}
-          onDownload={(e) => void handleDownload(e)}
+          onDownload={(e) => {
+            e.stopPropagation()
+            void download(generation)
+          }}
           likeLabel={t('like')}
           unlikeLabel={t('unlike')}
           downloadLabel={t('download')}
@@ -165,7 +142,7 @@ export const ImageCard = memo(function ImageCard({
             href={creatorHref}
             onClick={(e) => e.stopPropagation()}
             aria-label={t('creatorProfileLabel', { name: creatorName })}
-            className="pointer-events-none absolute bottom-2.5 left-2.5 z-10 inline-flex h-7 max-w-48 items-center gap-1.5 rounded-full bg-black/55 pl-1 pr-2.5 text-2xs font-semibold text-white translate-y-2 opacity-0 backdrop-blur-md transition-[opacity,translate] duration-spring-slot ease-spring-slot group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:translate-y-0 group-focus-within:opacity-100 motion-reduce:translate-y-0 motion-reduce:transition-opacity motion-reduce:duration-fast motion-reduce:ease-linear focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 coarse:hidden"
+            className="pointer-events-none absolute bottom-2.5 left-2.5 z-10 inline-flex h-7 max-w-48 items-center gap-1.5 rounded-full bg-black/55 pl-1 pr-2.5 text-2xs font-semibold text-white translate-y-2 opacity-0 backdrop-blur-md transition-[opacity,translate] duration-spring-slot ease-spring-slot group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:translate-y-0 group-focus-within:opacity-100 motion-reduce:translate-y-0 motion-reduce:transition-opacity motion-reduce:duration-fast motion-reduce:ease-linear focus-visible:outline-none focus-visible:shadow-focus coarse:hidden"
           >
             {creator.avatarUrl ? (
               <Image

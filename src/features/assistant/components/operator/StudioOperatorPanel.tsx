@@ -39,15 +39,20 @@ import { operatorTurnKnobOrigins } from '@/lib/studio-operator-confirm-origins'
 import { locateStudioStageGeneration } from '@/lib/studio-stage-focus'
 import {
   Fragment,
+  memo,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from 'react'
 import {
   ArrowUp,
   Box,
+  Check,
+  ChevronRight,
+  Circle,
   Music,
   Play,
   RotateCw,
@@ -175,6 +180,8 @@ import {
 } from '@/features/assistant/components/operator/StudioOperatorTimelineRow'
 import { StudioOperatorResumeChip } from '@/features/assistant/components/operator/StudioOperatorResumeChip'
 import {
+  operatorAbsorbedThoughtOf,
+  StudioOperatorLiveToolGroup,
   StudioOperatorToolGroup,
   type StudioOperatorAbsorbedThought,
 } from '@/features/assistant/components/operator/StudioOperatorToolGroup'
@@ -185,8 +192,10 @@ import { StudioOperatorMentionCard } from '@/features/assistant/components/opera
 import { openOperatorLightbox } from '@/features/assistant/components/operator/StudioOperatorLightbox'
 import { DropOverlay } from '@/components/ui/drop-overlay'
 import { BlurSwap } from '@/components/ui/blur-swap'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { ChatPageSkeleton } from '@/components/business/studio/shell/ChatPageSkeleton'
 import { Spinner } from '@/components/ui/spinner'
+import { IconTooltip } from '@/components/ui/tooltip'
 import { ResponsivePopoverPhoneCard } from '@/components/ui/responsive-popover'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { readLibraryCardHands, useLibraryPills } from '@/hooks/use-library-view'
@@ -201,6 +210,10 @@ import {
   mentionChipToken,
   useAssistantMentionComposer,
 } from '@/features/assistant/hooks/use-assistant-mention-composer'
+import {
+  useLiveOperatorMessage,
+  useStudioOperatorThread,
+} from '@/features/assistant/hooks/use-studio-operator-thread'
 import { useAssistantMentionMenu } from '@/features/assistant/hooks/use-assistant-mention-menu'
 import { useAssistantSkillMenu } from '@/features/assistant/hooks/use-assistant-skill-menu'
 import { toOperatorAttachment } from '@/features/assistant/hooks/use-studio-operator-upload'
@@ -212,7 +225,6 @@ import {
   setOperatorAutoReviewRounds,
   setOperatorOutOfSteps,
   setOperatorQuestionChecked,
-  useStudioOperatorState,
 } from '@/hooks/use-studio-operator-store'
 import {
   formatMentionToken,
@@ -436,13 +448,25 @@ function collectCanvasChangedCards(
 /** 胶囊小卡片的宽（`StudioOperatorMentionCard` 的 `w-64`）—— 靠右时夹回输入区里。 */
 const MENTION_CARD_WIDTH_PX = 256
 
+/** 计划清单每一行的记号（正在做的那一行另画 ›）。 */
+const PLAN_MARKS = { pending: Circle, done: Check, failed: X } as const
+
 /** 发送键收着时是一颗 32 的圆键。 */
 const SEND_BUTTON_SIZE_PX = 32
-/** 生成失败那一行尾的两颗小按钮（P4 第 2 项，与反问卡「跳过」同一身）。 */
-const FAIL_ACTION_CLASS =
-  'h-8 rounded-full border border-border px-3 text-2sm text-foreground transition-colors duration-fast ease-standard hover:bg-surface-fill focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none coarse:min-h-11'
 
-export function StudioOperatorPanel({
+/** 正在写的那一条自己跟着字走；面板拿到的是「逐字增量除外」的那份（`useStudioOperatorThread`）。 */
+function LiveMessage({
+  entry,
+  children,
+}: {
+  entry: StudioOperatorMessageEntry
+  children(live: StudioOperatorMessageEntry): ReactNode
+}) {
+  return children(useLiveOperatorMessage(entry))
+}
+
+/** `memo`：回字的每一帧外壳都会重渲（会话落库的防抖挂在那里），⛔ 让整块面板跟着重画。 */
+export const StudioOperatorPanel = memo(function StudioOperatorPanel({
   operator,
   draft,
   onDraftChange,
@@ -492,7 +516,7 @@ export function StudioOperatorPanel({
     saveFailed,
     chatCharacter,
     sessionId: threadSessionId,
-  } = useStudioOperatorState()
+  } = useStudioOperatorThread()
   /**
    * 有没有台（owner 11-18 去掉「聊天 / 工作」手动切换）：与规格行同一个判据 —— 工具脸 `specLine` 为真
    * = 在台上，首页那张脸 = 没台。占位、开场白都按它分叉，⛔ 再看档位。
@@ -1325,25 +1349,10 @@ export function StudioOperatorPanel({
       string,
       {
         before: StudioOperatorAbsorbedThought[]
-        after: StudioOperatorAbsorbedThought[]
+        after: StudioOperatorMessageEntry | null
       }
     >()
     const messages = new Set<string>()
-    const thoughtOf = (
-      entry: StudioOperatorMessageEntry,
-    ): StudioOperatorAbsorbedThought => ({
-      ...(entry.thinking ? { thinking: entry.thinking } : {}),
-      ...(entry.thoughts?.length ? { thoughts: entry.thoughts } : {}),
-      ...(entry.thoughtMs === undefined ? {} : { thoughtMs: entry.thoughtMs }),
-      ...(entry.streaming && !entry.text && entry.pendingSince !== undefined
-        ? {
-            pendingSince: entry.pendingSince,
-            ...(entry.turnSince === undefined
-              ? {}
-              : { turnSince: entry.turnSince }),
-          }
-        : {}),
-    })
     blocks.forEach((block, index) => {
       if (block.kind !== 'tools') return
       const research = block.steps.every(
@@ -1368,8 +1377,8 @@ export function StudioOperatorPanel({
       if (before) messages.add(before.id)
       if (after) messages.add(after.id)
       byBlock.set(block.steps[0]?.id ?? '', {
-        before: before ? [thoughtOf(before)] : [],
-        after: after ? [thoughtOf(after)] : [],
+        before: before ? [operatorAbsorbedThoughtOf(before)] : [],
+        after,
       })
     })
     return { byBlock, messages }
@@ -1876,10 +1885,9 @@ export function StudioOperatorPanel({
       /** 并进这一行的「想」（owner 10-30 合并成一行）。 */
       const absorbed = absorbedThoughts.byBlock.get(block.steps[0]?.id ?? '')
       const toolGroup = (
-        <StudioOperatorToolGroup
-          {...(absorbed
-            ? { thoughtsBefore: absorbed.before, thoughtsAfter: absorbed.after }
-            : {})}
+        <StudioOperatorLiveToolGroup
+          {...(absorbed ? { thoughtsBefore: absorbed.before } : {})}
+          after={absorbed?.after ?? null}
           total={block.steps.length}
           failed={failed}
           skipped={skipped}
@@ -1943,14 +1951,17 @@ export function StudioOperatorPanel({
           }
         >
           {logItems}
-        </StudioOperatorToolGroup>
+        </StudioOperatorLiveToolGroup>
       )
       /** 跑完过程行不画，但并进来的「想了 N 秒」那一行要留（owner 10-30「只留这个」）。 */
       const keepThoughtRow =
         processHidden &&
         Boolean(
           absorbed &&
-          [...absorbed.before, ...absorbed.after].some(
+          [
+            ...absorbed.before,
+            ...(absorbed.after ? [absorbed.after] : []),
+          ].some(
             (item) =>
               item.thinking ||
               item.thoughts?.length ||
@@ -2097,54 +2108,51 @@ export function StudioOperatorPanel({
         const isLatestChatReply =
           entry.id === latestChatReplyId ||
           Boolean(entry.chat && entry.streaming)
-        const message = (
-          <StudioOperatorMessageBody
-            entry={entry}
-            thoughtAbsorbed={thoughtAbsorbed}
-            compactActions={mobileChatWindow}
-            hideInlineVoice={mobileChatWindow && isLatestChatReply}
-            {...(entry.streaming && !entry.text
-              ? { onSwitchModel: switchModelAndRetry }
-              : {})}
-            references={messageImageReferences.get(entry.id)}
-            findRefs={findRefs.byMessage.get(entry.id)}
-            {...(found
-              ? {
-                  webFinds: (
-                    <div
-                      data-testid="operator-answer-web-finds"
-                      className="flex min-w-0 flex-col gap-3"
-                    >
-                      {orderOperatorWebFinds(found).map(renderWebFind)}
-                    </div>
-                  ),
-                }
-              : {})}
-            {...(answer
-              ? {
-                  sources: answer.sources,
-                  pinned: isPinned(runKey, answer.summary.evidenceRefs),
-                  onTogglePin: () => togglePin(runKey, answer.summary),
-                  /* 「深入调查」= 再跑一轮并加源（§9.1 ③）。⚠ 走的是**普通
-                       一轮**（发一句话），⛔ 不另开一条绕过工具环的检索路径。 */
-                  onDeepResearch: () => submit(t('research.expandPrompt')),
-                }
-              : {})}
-            /* 「用 Grok 搜这一次」：只这一轮用创作者自己的 Grok key（owner
-                 2026-10-14）。跑着时不给：排队那一句带不上这一次的授权。 */
-            {...(answer?.offerGrokForX && !working
-              ? {
-                  onSearchXWithGrok: () =>
-                    send(t('research.xWithGrokPrompt'), [], {
-                      searchWithGrok: true,
-                    }),
-                }
-              : {})}
-          />
-        )
-        const body = (
+        const renderBody = (live: StudioOperatorMessageEntry) => (
           <StreamActivity.Provider value={updateWriters}>
-            {message}
+            <StudioOperatorMessageBody
+              entry={live}
+              thoughtAbsorbed={thoughtAbsorbed}
+              compactActions={mobileChatWindow}
+              hideInlineVoice={mobileChatWindow && isLatestChatReply}
+              {...(entry.streaming && !entry.text
+                ? { onSwitchModel: switchModelAndRetry }
+                : {})}
+              references={messageImageReferences.get(entry.id)}
+              findRefs={findRefs.byMessage.get(entry.id)}
+              {...(found
+                ? {
+                    webFinds: (
+                      <div
+                        data-testid="operator-answer-web-finds"
+                        className="flex min-w-0 flex-col gap-3"
+                      >
+                        {orderOperatorWebFinds(found).map(renderWebFind)}
+                      </div>
+                    ),
+                  }
+                : {})}
+              {...(answer
+                ? {
+                    sources: answer.sources,
+                    pinned: isPinned(runKey, answer.summary.evidenceRefs),
+                    onTogglePin: () => togglePin(runKey, answer.summary),
+                    /* 「深入调查」= 再跑一轮并加源（§9.1 ③）。⚠ 走的是**普通
+                       一轮**（发一句话），⛔ 不另开一条绕过工具环的检索路径。 */
+                    onDeepResearch: () => submit(t('research.expandPrompt')),
+                  }
+                : {})}
+              /* 「用 Grok 搜这一次」：只这一轮用创作者自己的 Grok key（owner
+                 2026-10-14）。跑着时不给：排队那一句带不上这一次的授权。 */
+              {...(answer?.offerGrokForX && !working
+                ? {
+                    onSearchXWithGrok: () =>
+                      send(t('research.xWithGrokPrompt'), [], {
+                        searchWithGrok: true,
+                      }),
+                  }
+                : {})}
+            />
           </StreamActivity.Provider>
         )
         return (
@@ -2153,33 +2161,39 @@ export function StudioOperatorPanel({
             card={STUDIO_OPERATOR_CARD_KINDS.message}
             {...(persona ? { persona } : {})}
           >
-            {isLatestChatReply ? (
-              <StudioOperatorReplyActions
-                entry={entry}
-                busy={working}
-                compact={mobileChatWindow}
-                {...(mobileChatWindow && entry.voice
-                  ? {
-                      voiceSlot: (
-                        <StudioOperatorChatVoice
-                          entryId={entry.id}
-                          voice={entry.voice}
-                          compact
-                        />
-                      ),
+            <LiveMessage entry={entry}>
+              {(live) =>
+                isLatestChatReply ? (
+                  <StudioOperatorReplyActions
+                    entry={live}
+                    busy={working}
+                    compact={mobileChatWindow}
+                    {...(mobileChatWindow && entry.voice
+                      ? {
+                          voiceSlot: (
+                            <StudioOperatorChatVoice
+                              entryId={entry.id}
+                              voice={entry.voice}
+                              compact
+                            />
+                          ),
+                        }
+                      : {})}
+                    onRegenerate={regenerate}
+                    onSelectVersion={(index) =>
+                      selectReplyVersion(entry.id, index)
                     }
-                  : {})}
-                onRegenerate={regenerate}
-                onSelectVersion={(index) => selectReplyVersion(entry.id, index)}
-                onRewrite={(text) =>
-                  rewriteReply(entry.id, text, characterCardId)
-                }
-              >
-                {body}
-              </StudioOperatorReplyActions>
-            ) : (
-              body
-            )}
+                    onRewrite={(text) =>
+                      rewriteReply(entry.id, text, characterCardId)
+                    }
+                  >
+                    {renderBody(live)}
+                  </StudioOperatorReplyActions>
+                ) : (
+                  renderBody(live)
+                )
+              }
+            </LiveMessage>
           </StudioOperatorTimelineRow>
         )
       }
@@ -2215,6 +2229,7 @@ export function StudioOperatorPanel({
                 {entry.steps.map((step, index) => {
                   const state = progress[index] ?? 'pending'
                   const active = index === current
+                  const PlanMark = active ? ChevronRight : PLAN_MARKS[state]
                   return (
                     <li
                       key={`${index}:${step}`}
@@ -2224,20 +2239,13 @@ export function StudioOperatorPanel({
                         'flex items-baseline gap-2',
                         active
                           ? 'font-semibold text-foreground'
-                          : state === 'pending'
-                            ? 'text-muted-foreground/60'
-                            : 'text-muted-foreground',
+                          : 'text-muted-foreground',
                       )}
                     >
-                      <span aria-hidden className="w-3 shrink-0 text-center">
-                        {active
-                          ? '›'
-                          : state === 'done'
-                            ? '✓'
-                            : state === 'failed'
-                              ? '×'
-                              : '○'}
-                      </span>
+                      <PlanMark
+                        className="size-3 shrink-0 translate-y-px"
+                        aria-hidden
+                      />
                       <span className="min-w-0">{step}</span>
                     </li>
                   )
@@ -2332,14 +2340,15 @@ export function StudioOperatorPanel({
               </span>
               {entry.retry ? (
                 <span className="flex shrink-0 items-center gap-1.5">
-                  <button
+                  <Button
                     type="button"
+                    variant="secondary"
+                    size="sm"
                     data-testid="operator-generation-retry"
                     onClick={() => rerunGeneration(entry.retry!)}
-                    className={FAIL_ACTION_CLASS}
                   >
                     {t('error.retry')}
-                  </button>
+                  </Button>
                 </span>
               ) : null}
               {/* 「换个模型」11-18 随确认卡上的旋钮一起删（卡只做摘要）：换模型的路只剩工作台 /
@@ -2354,14 +2363,15 @@ export function StudioOperatorPanel({
               ) : null}
               {/* 收下的设定 / 挂上的图也能退（`p-assistant-undo`）：撤一次就摘掉。 */}
               {entry.cardUndo ? (
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
+                  size="sm"
                   data-testid="operator-card-write-undo"
                   onClick={() => void undoCardWrite(entry.id)}
-                  className={FAIL_ACTION_CLASS}
                 >
                   {t('checkpoint.undo')}
-                </button>
+                </Button>
               ) : null}
             </div>
           </StudioOperatorTimelineRow>
@@ -2435,9 +2445,8 @@ export function StudioOperatorPanel({
             (autoReviewRounds + 1) % (ASSISTANT_AUTO_REVIEW_ROUNDS.max + 1),
           )
         }
-        title={t('autoReview.hint')}
         className={cn(
-          'w-full whitespace-nowrap rounded-full px-2.5 text-left text-2sm text-foreground hover:tint-hover',
+          'touch-target-y w-full whitespace-nowrap rounded-full px-2.5 text-left text-2sm text-foreground hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus',
           isMobile ? 'min-h-11' : 'min-h-9',
         )}
       >
@@ -2512,17 +2521,18 @@ export function StudioOperatorPanel({
       {history.error ? (
         <div
           role="alert"
-          className="flex items-center gap-2 px-3 py-2 text-2sm text-destructive"
+          className="flex items-center gap-2 px-3 py-2 text-2sm text-status-risk"
         >
           {history.error}
           {saveFailed ? (
-            <button
+            <Button
               type="button"
-              className="underline underline-offset-2"
+              variant="secondary"
+              size="sm"
               onClick={() => void history.retrySave()}
             >
               {t('history.retrySave')}
-            </button>
+            </Button>
           ) : null}
         </div>
       ) : null}
@@ -2919,24 +2929,26 @@ export function StudioOperatorPanel({
                           <p className="w-full text-2xs text-muted-foreground">
                             {t('outOfSteps.note')}
                           </p>
-                          <button
+                          <Button
                             type="button"
+                            variant="secondary"
+                            size="sm"
                             data-testid="operator-out-of-steps-continue"
                             onClick={() =>
                               submit(t('outOfSteps.continuePrompt'))
                             }
-                            className="flex h-8 items-center rounded-full border border-border bg-card px-3 text-2sm text-foreground transition-colors duration-fast ease-standard hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
                           >
                             {t('outOfSteps.continue')}
-                          </button>
-                          <button
+                          </Button>
+                          <Button
                             type="button"
+                            variant="ghost"
+                            size="sm"
                             data-testid="operator-out-of-steps-stop"
                             onClick={() => setOperatorOutOfSteps(false)}
-                            className="flex h-8 items-center rounded-full border border-border bg-card px-3 text-2sm text-muted-foreground transition-colors duration-fast ease-standard hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
                           >
                             {t('outOfSteps.stop')}
-                          </button>
+                          </Button>
                         </div>
                       ) : null,
                   },
@@ -2981,7 +2993,13 @@ export function StudioOperatorPanel({
                               {
                                 id: 'switchModel',
                                 label: t('error.switchModel'),
-                                onClick: () => setModelPickerOpen(true),
+                                onClick: () => {
+                                  // 缺 key 那一种没有「重试」：换好就接着跑，⛔ 让他把那句再打一遍。
+                                  if (errorKeySetup) {
+                                    retryOnSwitchRef.current = true
+                                  }
+                                  setModelPickerOpen(true)
+                                },
                               },
                             ]}
                           />
@@ -3010,7 +3028,15 @@ export function StudioOperatorPanel({
                         className="flex min-w-0 flex-col"
                       >
                         {/* P4 第 7 项：居中一颗小按钮（owner 2026-10-16）。 */}
-                        <summary className="mx-auto flex h-8 w-fit cursor-pointer list-none items-center rounded-full border border-border px-3 text-2sm text-muted-foreground transition-colors duration-fast ease-standard hover:bg-muted hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
+                        <summary
+                          className={cn(
+                            buttonVariants({
+                              variant: 'secondary',
+                              size: 'sm',
+                            }),
+                            'mx-auto flex w-fit cursor-pointer list-none',
+                          )}
+                        >
                           {t('history.earlierRounds', { count: historyCutoff })}
                         </summary>
                         <StudioOperatorTurns
@@ -3085,13 +3111,11 @@ export function StudioOperatorPanel({
                     data-progress={item.progress}
                     title={item.error ?? item.fileName}
                     className={cn(
-                      'flex items-center gap-1 rounded-lg border py-0.5 pl-0.5 pr-1.5 text-2sm',
-                      failed
-                        ? 'border-status-risk/40 bg-status-risk-surface text-status-risk'
-                        : 'border-border bg-muted/50 text-muted-foreground',
+                      'flex items-center gap-1.5 rounded-md bg-muted p-1 text-2sm',
+                      failed ? 'text-status-risk' : 'text-muted-foreground',
                     )}
                   >
-                    <span className="relative grid size-5 place-items-center overflow-hidden rounded bg-muted">
+                    <span className="relative grid size-5 place-items-center overflow-hidden rounded-sm bg-background">
                       {/* 本地预览（只有图片有）—— 还没上传完就已经看得见自己加了什么。 */}
                       {item.previewUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element
@@ -3115,31 +3139,36 @@ export function StudioOperatorPanel({
                     <span className="max-w-24 truncate">{item.fileName}</span>
                     {/* 真进度（R2 直传的 XHR 事件），不是假动画。 */}
                     {failed ? null : (
-                      <span className="font-mono tabular-nums">
+                      <span className="tabular-nums">
                         {`${item.progress}%`}
                       </span>
                     )}
                     {failed ? (
-                      <button
-                        type="button"
-                        data-testid="operator-upload-retry"
-                        aria-label={t('attach.upload.retry')}
-                        title={item.error ?? t('attach.upload.retry')}
-                        onClick={() => upload.retryUpload(item.id)}
-                        className="hover:text-foreground"
+                      <IconTooltip
+                        label={item.error ?? t('attach.upload.retry')}
                       >
-                        <RotateCw className="size-2.5" aria-hidden />
-                      </button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          data-testid="operator-upload-retry"
+                          aria-label={t('attach.upload.retry')}
+                          onClick={() => upload.retryUpload(item.id)}
+                        >
+                          <RotateCw aria-hidden />
+                        </Button>
+                      </IconTooltip>
                     ) : null}
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="icon-xs"
                       data-testid="operator-upload-dismiss"
                       aria-label={t('attach.remove')}
                       onClick={() => upload.dismissUpload(item.id)}
-                      className="hover:text-foreground"
                     >
-                      <X className="size-2.5" aria-hidden />
-                    </button>
+                      <X aria-hidden />
+                    </Button>
                   </span>
                 )
               })}
@@ -3150,7 +3179,7 @@ export function StudioOperatorPanel({
           {attachments.length > 0 ? (
             <div className="flex shrink-0 flex-wrap gap-1.5 px-3 pb-1.5">
               {attachments.map((attachment) =>
-                /* 图只放图（u-thumbnails，owner 11-02）：名字退到 title，点开看大图。
+                /* 图只放图（u-thumbnails，owner 11-02）：名字退到悬停提示，点开看大图。
                 图片的 url 本身就是图，没缩略图时直接用它（⛔ 别落回 ▶ 图标 + 名字）。 */
                 attachment.kind === 'image' ? (
                   <span
@@ -3159,23 +3188,24 @@ export function StudioOperatorPanel({
                     data-image-only="true"
                     className="group relative size-10 shrink-0"
                   >
-                    <button
-                      type="button"
-                      title={attachment.label}
-                      aria-label={attachment.label}
-                      onClick={() =>
-                        openOperatorLightbox(attachment.url, attachment.label)
-                      }
-                      className="size-full cursor-zoom-in overflow-hidden rounded-md ring-1 ring-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <Image
-                        src={attachment.thumbnailUrl ?? attachment.url}
-                        alt=""
-                        width={80}
-                        height={80}
-                        className="size-full object-cover"
-                      />
-                    </button>
+                    <IconTooltip label={attachment.label}>
+                      <button
+                        type="button"
+                        aria-label={attachment.label}
+                        onClick={() =>
+                          openOperatorLightbox(attachment.url, attachment.label)
+                        }
+                        className="touch-target size-full cursor-zoom-in overflow-hidden rounded-md bg-muted focus-visible:outline-none focus-visible:shadow-focus"
+                      >
+                        <Image
+                          src={attachment.thumbnailUrl ?? attachment.url}
+                          alt=""
+                          width={80}
+                          height={80}
+                          className="size-full object-cover"
+                        />
+                      </button>
+                    </IconTooltip>
                     <button
                       type="button"
                       aria-label={t('attach.remove')}
@@ -3186,7 +3216,7 @@ export function StudioOperatorPanel({
                           ),
                         )
                       }
-                      className="absolute -right-1.5 -top-1.5 flex size-4.5 items-center justify-center rounded-full bg-card text-ink-2 opacity-0 shadow-soft transition-opacity group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring coarse:opacity-100"
+                      className="touch-target absolute -right-1.5 -top-1.5 flex size-4.5 items-center justify-center rounded-full bg-raise text-ink-2 opacity-0 shadow-soft transition-opacity group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:shadow-focus coarse:opacity-100"
                     >
                       <X className="size-3" aria-hidden />
                     </button>
@@ -3195,7 +3225,7 @@ export function StudioOperatorPanel({
                   <span
                     key={attachment.id}
                     data-testid="operator-attachment-chip"
-                    className="flex items-center gap-1 rounded-lg border border-primary/30 bg-primary/10 py-0.5 pl-0.5 pr-1.5 text-2sm text-primary"
+                    className="flex items-center gap-1.5 rounded-md bg-muted p-1 text-2sm text-foreground"
                   >
                     {/* ⚠ 预览走 `thumbnailUrl`，**不是 `url`** —— 视频 / 音频的 url
                   是媒体文件本身，喂给 `next/image` 得到的是一个碎图标。 */}
@@ -3205,18 +3235,20 @@ export function StudioOperatorPanel({
                         alt={attachment.label}
                         width={40}
                         height={40}
-                        className="size-5 rounded object-cover"
+                        className="size-5 rounded-sm object-cover"
                       />
                     ) : (
-                      <span className="grid size-5 place-items-center rounded bg-primary/15">
+                      <span className="grid size-5 place-items-center rounded-sm bg-background">
                         <AttachKindGlyph kind={attachment.kind} />
                       </span>
                     )}
                     <span className="max-w-24 truncate">
                       {attachment.label}
                     </span>
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="icon-xs"
                       aria-label={t('attach.remove')}
                       onClick={() =>
                         onAttachmentsChange(
@@ -3225,10 +3257,9 @@ export function StudioOperatorPanel({
                           ),
                         )
                       }
-                      className="text-muted-foreground hover:text-foreground"
                     >
-                      <X className="size-2.5" aria-hidden />
-                    </button>
+                      <X aria-hidden />
+                    </Button>
                   </span>
                 ),
               )}
@@ -3251,7 +3282,7 @@ export function StudioOperatorPanel({
                   composer.lookCount > ASSISTANT_MENTION_LIMITS.lookImages
                 }
                 className={cn(
-                  'ml-auto font-mono text-2xs tracking-nav tabular-nums',
+                  'ml-auto text-2xs tabular-nums',
                   composer.lookCount > ASSISTANT_MENTION_LIMITS.lookImages
                     ? 'text-status-warning'
                     : 'text-muted-foreground',
@@ -3283,18 +3314,20 @@ export function StudioOperatorPanel({
                   className="flex shrink-0 flex-wrap gap-1.5 px-3 pb-2"
                 >
                   {libraryPills.map((text, index) => (
-                    <button
+                    <Button
                       key={text}
                       type="button"
+                      variant="secondary"
+                      size="sm"
                       data-testid="operator-suggestion"
                       onClick={() => submit(text)}
                       style={{
                         animationDelay: `${index * STUDIO_OPERATOR_SHELL.pillStaggerMs}ms`,
                       }}
-                      className="flex h-8 items-center rounded-full border border-border bg-card px-3 text-2sm text-foreground transition-colors duration-fast ease-standard animate-in fade-in-0 slide-in-from-bottom-1.5 fill-mode-backwards animation-duration-(--duration-base) hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:animate-none motion-reduce:transition-none"
+                      className="animate-in fade-in-0 slide-in-from-bottom-1.5 fill-mode-backwards animation-duration-(--duration-base) motion-reduce:animate-none"
                     >
                       <span className="min-w-0 truncate">{text}</span>
-                    </button>
+                    </Button>
                   ))}
                 </div>
               ) : !operatorHost.face.specLine ? (
@@ -3353,11 +3386,11 @@ export function StudioOperatorPanel({
                   if (files.length > 0) upload.uploadFiles(files)
                 }}
                 className={cn(
-                  'relative flex shrink-0 flex-col transition-shadow duration-fast ease-standard focus-within:ring-1 focus-within:ring-foreground/20',
+                  'relative flex shrink-0 flex-col',
                   mobileChatWindow
-                    ? 'mx-0 mb-0 gap-1.5 rounded-[28px] bg-card px-2.5 py-2 shadow-lift ring-1 ring-border/75 dark:bg-muted/85 dark:ring-white/10'
+                    ? 'mx-0 mb-0 gap-1.5 rounded-24 bg-card px-2.5 py-2 shadow-lift ring-1 ring-border/75 dark:bg-muted dark:ring-white/10'
                     : cn(
-                        'mx-3 mb-4 gap-2 rounded-20 bg-card px-4 py-3 shadow-card ring-1 ring-border/70',
+                        'mx-3 mb-4 gap-2 rounded-2xl bg-card px-4 py-3 shadow-card',
                         headerAvatar === 'boardStatic' &&
                           'mx-3 mb-2 rounded-24 px-4.5 py-3',
                       ),
@@ -3565,7 +3598,7 @@ export function StudioOperatorPanel({
                               operatorHost.face.inputPlaceholder)
                       }
                       className={cn(
-                        'resize-none overflow-y-auto overscroll-contain bg-transparent text-base outline-none placeholder:text-muted-foreground/60 lg:text-md',
+                        'resize-none overflow-y-auto overscroll-contain bg-transparent text-base outline-none placeholder:text-muted-foreground lg:text-md',
                         mobileChatWindow
                           ? 'max-h-32 min-h-9 min-w-0 flex-1 px-1 py-1.5 leading-6'
                           : 'max-h-40 min-h-9 w-full px-1 py-1 leading-reading',
@@ -3576,51 +3609,56 @@ export function StudioOperatorPanel({
                     draft.trim().length > 0 || attachments.length > 0
                   const sendSizePx = mobileChatWindow ? 36 : SEND_BUTTON_SIZE_PX
                   const sendControl = (
-                    <motion.button
-                      type="button"
-                      data-testid={showStop ? 'operator-stop' : 'operator-send'}
-                      disabled={!showStop && uploading}
-                      title={showStop ? t('stop') : sendLabel}
-                      aria-label={showStop ? t('stop') : sendLabel}
-                      onClick={showStop ? stop : () => submit(draft)}
-                      initial={false}
-                      animate={{
-                        width: showStop ? 'auto' : sendSizePx,
-                      }}
-                      transition={reducedMotion ? { duration: 0 } : SPRING.slot}
-                      className={cn(
-                        'touch-target flex shrink-0 items-center justify-center whitespace-nowrap rounded-full transition-[background-color,color,transform] duration-fast ease-standard active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none disabled:cursor-not-allowed disabled:bg-surface-fill-track disabled:text-muted-foreground',
-                        mobileChatWindow ? 'h-9' : 'h-8',
-                        showStop || hasInput || uploading
-                          ? 'bg-foreground text-background hover:bg-foreground/90'
-                          : 'bg-muted text-muted-foreground/50 hover:bg-fill-strong hover:text-foreground',
-                        showStop && 'px-3.5',
-                      )}
-                    >
-                      <BlurSwap
-                        swapKey={
-                          showStop ? 'stop' : uploading ? 'uploading' : 'send'
+                    <IconTooltip label={showStop ? t('stop') : sendLabel}>
+                      <motion.button
+                        type="button"
+                        data-testid={
+                          showStop ? 'operator-stop' : 'operator-send'
                         }
-                        className="min-w-0 max-w-full gap-1.5 overflow-hidden"
-                      >
-                        {showStop ? (
-                          <>
-                            <Square
-                              weight="fill"
-                              className="size-2.5 shrink-0"
-                              aria-hidden
-                            />
-                            <span className="text-2sm font-semibold">
-                              {t('stopShort')}
-                            </span>
-                          </>
-                        ) : uploading ? (
-                          <Spinner size="sm" className="text-background" />
-                        ) : (
-                          <ArrowUp className="size-4" aria-hidden />
+                        disabled={!showStop && uploading}
+                        aria-label={showStop ? t('stop') : sendLabel}
+                        onClick={showStop ? stop : () => submit(draft)}
+                        initial={false}
+                        animate={{
+                          width: showStop ? 'auto' : sendSizePx,
+                        }}
+                        transition={
+                          reducedMotion ? { duration: 0 } : SPRING.slot
+                        }
+                        className={cn(
+                          'touch-target flex shrink-0 items-center justify-center whitespace-nowrap rounded-full transition-[background-color,color,transform] duration-fast ease-standard active:scale-98 focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none disabled:cursor-not-allowed disabled:bg-surface-fill-track disabled:text-muted-foreground',
+                          mobileChatWindow ? 'h-9' : 'h-8',
+                          showStop || hasInput || uploading
+                            ? 'bg-foreground text-background hover:tint-hover'
+                            : 'bg-muted text-muted-foreground hover:tint-hover hover:text-foreground',
+                          showStop && 'px-3.5',
                         )}
-                      </BlurSwap>
-                    </motion.button>
+                      >
+                        <BlurSwap
+                          swapKey={
+                            showStop ? 'stop' : uploading ? 'uploading' : 'send'
+                          }
+                          className="min-w-0 max-w-full gap-1.5 overflow-hidden"
+                        >
+                          {showStop ? (
+                            <>
+                              <Square
+                                weight="fill"
+                                className="size-2.5 shrink-0"
+                                aria-hidden
+                              />
+                              <span className="text-2sm font-semibold">
+                                {t('stopShort')}
+                              </span>
+                            </>
+                          ) : uploading ? (
+                            <Spinner size="sm" className="text-background" />
+                          ) : (
+                            <ArrowUp className="size-4" aria-hidden />
+                          )}
+                        </BlurSwap>
+                      </motion.button>
+                    </IconTooltip>
                   )
                   if (mobileChatWindow) {
                     /* ChatGPT / Gemini 手机极简浮动药丸：左 ＋ · 自动增高输入 · 右发送键；模型与思考已移进顶栏副标。 */
@@ -3698,8 +3736,8 @@ export function StudioOperatorPanel({
 
       {/*
         缺 key 就地配（Hard Rule 8）：一把都没有 → Gemini（文本模型在 AI Studio 有免费档，
-        2026-10-07 起没有平台兜底）；选定的模型缺 key → 它那一家，配好接着跑刚才那句，
-        ⛔ 不顺手改工作台的出图模型（那是助手的 key，不是这一台的）。
+        2026-10-07 起没有平台兜底）；选定的模型缺 key → 它那一家。两种都是配好就接着跑刚才那句
+        （红条跟着收走），⛔ 不顺手改工作台的出图模型（那是助手的 key，不是这一台的）。
       */}
       {keySetup ? (
         <QuickSetupDialog
@@ -3711,14 +3749,10 @@ export function StudioOperatorPanel({
           modelLabel={keySetup.modelLabel}
           adapterType={keySetup.adapterType}
           optionId={assistantKeySetupOptionId(keySetup.modelId)}
-          {...(keySetup.kind === 'pinnedModel'
-            ? {
-                selectStudioModel: false,
-                onVerified: retry,
-              }
-            : {})}
+          selectStudioModel={false}
+          onVerified={retry}
         />
       ) : null}
     </>
   )
-}
+})

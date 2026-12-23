@@ -79,10 +79,13 @@ vi.mock('@xyflow/react', () => {
         nodeLookup: new Map(),
         updateNodeInternals: () => undefined,
       }),
+      subscribe: () => () => undefined,
     }),
     useEdges: () => [],
     useReactFlow: () => ({
       fitView: vi.fn(),
+      getViewport: () => ({ x: 0, y: 0, zoom: 1 }),
+      setViewport: vi.fn(),
       screenToFlowPosition: (point: { x: number; y: number }) => point,
     }),
     applyNodeChanges: <T,>(

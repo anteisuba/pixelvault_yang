@@ -72,7 +72,7 @@ interface Setup {
 }
 
 function renderRail({
-  modelId = AI_MODELS.SEEDANCE_25,
+  modelId = AI_MODELS.SEEDANCE_25_VOLCENGINE,
   first,
   last,
   references = [],

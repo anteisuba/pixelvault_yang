@@ -12,6 +12,7 @@ import { ChevronDown, ChevronRight, Plus } from '@/components/icons'
 import { ResponsivePopoverContent } from '@/components/ui/responsive-popover'
 import { Spinner } from '@/components/ui/spinner'
 import { Input } from '@/components/ui/input'
+import { studioOutlineChipClass } from '@/components/ui/chip'
 import {
   StudioToolSurface,
   StudioToolSurfaceTrigger,
@@ -44,7 +45,7 @@ export function seedLabel(
 }
 
 const rowClass =
-  'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-2xs transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus'
+  'touch-target-y relative flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-2sm transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus'
 
 /**
  * 「＋ 加角色 ▾」（owner 11-01 定 A 细化，稿 tag-studio-ui/q1b）：一个搜索框同时搜
@@ -52,11 +53,9 @@ const rowClass =
  * 那个角色标签；最下面是空白的女 / 男 / 其他。填进来是**拷贝**，台上改不动角色卡。
  */
 export function StudioTagAddCharacter({
-  disabled,
   full,
   onAdd,
 }: {
-  disabled: boolean
   /** 满了：键变淡、点不开。 */
   full: boolean
   onAdd: (seed: StudioTagCharacterSeed) => void
@@ -73,11 +72,14 @@ export function StudioTagAddCharacter({
       <StudioToolSurfaceTrigger asChild>
         <button
           type="button"
-          disabled={disabled || full}
+          disabled={full}
           aria-label={t('trigger')}
-          className="relative inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-dashed border-border px-2.5 text-2xs whitespace-nowrap text-muted-foreground transition-colors duration-fast ease-standard hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-40 data-[state=open]:bg-muted data-[state=open]:text-foreground"
+          className={cn(
+            studioOutlineChipClass,
+            'gap-1 px-2.5 data-[state=open]:bg-fill-strong',
+          )}
         >
-          <Plus className="size-3.5" aria-hidden />
+          <Plus aria-hidden />
           {t('trigger')}
           <ChevronDown className="size-3" aria-hidden />
         </button>
@@ -161,7 +163,7 @@ function AddCharacterBody({
             <Spinner className="size-4" />
           </span>
         ) : mine.length === 0 ? (
-          <span className="px-2 py-1 text-2xs text-muted-foreground">
+          <span className="px-2 py-1 text-2sm text-muted-foreground">
             {t('mineEmpty')}
           </span>
         ) : (
@@ -244,7 +246,7 @@ function AddCharacterBody({
                 <Spinner className="size-4" />
               </span>
             ) : candidates.length === 0 ? (
-              <span className="px-2 py-1 text-2xs text-muted-foreground">
+              <span className="px-2 py-1 text-2sm text-muted-foreground">
                 {t('libraryEmpty')}
               </span>
             ) : (

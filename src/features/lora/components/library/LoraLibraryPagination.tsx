@@ -41,7 +41,7 @@ export function LoraLibraryPagination({
   return (
     <nav
       aria-label={pageStatus}
-      className="flex w-full shrink-0 items-center justify-between gap-2 rounded-xl border border-border/60 bg-background p-2 lg:mt-1 lg:bg-muted/20"
+      className="flex w-full shrink-0 items-center justify-between gap-2"
     >
       <Button
         type="button"
@@ -49,14 +49,13 @@ export function LoraLibraryPagination({
         size="sm"
         disabled={page <= 1 || isBusy}
         onClick={onPreviousPage}
-        className="h-11 justify-center px-2.5 text-xs sm:min-w-24 sm:px-3"
       >
-        <ChevronLeft className="size-3.5" aria-hidden />
+        <ChevronLeft aria-hidden />
         {t('communityPrevious')}
       </Button>
 
       <span
-        className="inline-flex h-11 shrink-0 items-center justify-center rounded-lg bg-background px-2.5 text-xs font-medium whitespace-nowrap text-foreground ring-1 ring-border/60 sm:px-3"
+        className="min-w-0 truncate text-2sm text-muted-foreground"
         aria-live="polite"
       >
         {pageStatus}
@@ -68,10 +67,9 @@ export function LoraLibraryPagination({
         size="sm"
         disabled={!hasNextPage || isBusy}
         onClick={onNextPage}
-        className="h-11 justify-center px-2.5 text-xs sm:min-w-24 sm:px-3"
       >
         {t('communityNext')}
-        <ChevronRight className="size-3.5" aria-hidden />
+        <ChevronRight aria-hidden />
       </Button>
     </nav>
   )

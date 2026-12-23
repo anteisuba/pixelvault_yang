@@ -7,21 +7,30 @@
  * 点卡面以外的地方 = 打开底部抽屉；生成中卡上走边即进度（与桌面同一件
  * `NodeFrameProgress`）。
  *
- * ⛔ 这张卡不发生成、不写提示词 —— 那些在抽屉里。
+ * 没有片子的镜头不留封面：名字底下写它在哪一步，右下角一颗键写下一步 ——
+ * ⛔ 一块空的 16:9 占半屏。
+ *
+ * ⛔ 这张卡不发生成、不写提示词 —— 那些在抽屉里（右下角那颗也只是打开抽屉）。
  */
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useTranslations } from 'next-intl'
 import { Pause, Play } from '@/components/icons'
 
 import { PROGRESS_TICK_MS } from '@/constants/generation-progress'
+import { DURATION, EASE_STANDARD } from '@/constants/motion'
+import { findV4EmptyContent } from '@/features/canvas/hooks/use-node-media-generation-v4'
+import { getGenerationErrorMessage } from '@/lib/api-error-message'
 import { getGeneratingStageKey } from '@/lib/generation-progress'
 import { formatShotDisplayName } from '@/lib/node-display-name'
 import { getTranslatedModelLabel } from '@/lib/model-options'
 import { cn } from '@/lib/utils'
 import type { NodeV4, NodeV4VideoData } from '@/types/node-workflow'
+import { Button } from '@/components/ui/button'
 
 import { NodeFrameProgress } from '../nodes/v4/chrome'
+import { useNodeV4Canvas } from '../nodes/v4/NodeV4Context'
 import { useVideoRailBinding } from '../nodes/v4/video/use-video-rail-binding'
 import { formatVideoSeconds } from '../nodes/v4/video/video-node-model'
 import { MobileRefStrip } from './MobileRefStrip'
@@ -44,9 +53,13 @@ export function MobileShotCard({
   selected,
   onOpen,
 }: MobileShotCardProps) {
+  const t = useTranslations('StudioNode')
   const tStage = useTranslations('StudioV3')
   const tModels = useTranslations('Models')
-  const tRail = useTranslations('StudioNode.mobileRail')
+  const tErrors = useTranslations('Errors')
+  const canvas = useNodeV4Canvas()
+  const reduce = useReducedMotion()
+  const titleId = useId()
   const videoRef = useRef<HTMLVideoElement>(null)
   const [playing, setPlaying] = useState(false)
 
@@ -78,7 +91,39 @@ export function MobileShotCard({
     ? getTranslatedModelLabel(tModels, modelId)
     : undefined
   const durationSeconds = data.durationSec ?? Number(data.params?.duration ?? 0)
+  const durationLabel =
+    durationSeconds > 0 ? formatVideoSeconds(durationSeconds) : undefined
   const posterUrl = data.videoThumbnailUrl
+  const stageLabel = tStage(
+    `generatingOverlayStages.${getGeneratingStageKey(elapsed)}` as const,
+  )
+
+  const failure =
+    !generating && (data.generationFailure || data.status === 'failed')
+      ? t('v4.generateDesk.failed', {
+          reason: getGenerationErrorMessage(
+            tErrors,
+            data.generationFailure ?? {},
+            tErrors('generation.unknown'),
+          ),
+        })
+      : undefined
+  // 「能不能生成」与发送前那道拦截同一条判据，⛔ 这里另猜一条。
+  const blank =
+    !data.url && !generating && findV4EmptyContent(node.id, canvas) !== null
+  const prompt = data.prompt?.trim()
+  const status =
+    failure ??
+    (data.url || generating
+      ? undefined
+      : blank
+        ? t('mobileRail.emptyShot')
+        : [t('editDesk.continue.pending'), prompt].filter(Boolean).join(' · '))
+  const nextStep = failure
+    ? t('v4.video.rail.retry')
+    : data.url || generating || blank
+      ? undefined
+      : t('editDesk.retake.generate')
 
   const togglePlay = () => {
     const element = videoRef.current
@@ -96,103 +141,156 @@ export function MobileShotCard({
     <article
       data-mobile-shot-card={node.id}
       data-generating={generating ? 'true' : 'false'}
+      aria-labelledby={titleId}
       className={cn(
         'overflow-hidden rounded-node bg-card corner-squircle shadow-node-chrome',
         selected && 'ring-1.5 ring-foreground',
       )}
     >
-      {/* 封面：有片就点着播，没片就是一块虚位（点它进抽屉写词）。 */}
-      <div className="relative aspect-video w-full bg-surface-sunken">
+      {/* 片子到了，封面从 0 长出来；撤掉时缩回去（与桌面画中框同一档）。 */}
+      <AnimatePresence initial={false}>
         {data.url ? (
-          <>
-            <video
-              ref={videoRef}
-              src={data.url}
-              poster={posterUrl}
-              muted
-              playsInline
-              preload="metadata"
-              aria-label={displayName}
-              className="size-full object-cover"
-              onEnded={() => setPlaying(false)}
-            />
-            <button
-              type="button"
-              onClick={togglePlay}
-              aria-label={playing ? tRail('pause') : tRail('play')}
-              data-mobile-shot-play
-              className="absolute inset-0 flex items-center justify-center focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            >
-              <span
-                className={cn(
-                  'flex size-11 items-center justify-center rounded-full surface-glass transition-opacity duration-fast',
-                  playing && 'opacity-0',
-                )}
+          <motion.div
+            key="cover"
+            initial={reduce ? { opacity: 0 } : { opacity: 0, height: 0 }}
+            animate={reduce ? { opacity: 1 } : { opacity: 1, height: 'auto' }}
+            exit={reduce ? { opacity: 0 } : { opacity: 0, height: 0 }}
+            transition={{ duration: DURATION.fast * 2, ease: EASE_STANDARD }}
+            className="overflow-hidden"
+          >
+            <div className="relative aspect-video w-full bg-surface-sunken">
+              <video
+                ref={videoRef}
+                src={data.url}
+                poster={posterUrl}
+                muted
+                playsInline
+                preload="metadata"
+                aria-label={displayName}
+                className="size-full object-cover"
+                onEnded={() => setPlaying(false)}
+              />
+              <button
+                type="button"
+                onClick={togglePlay}
+                aria-label={
+                  playing ? t('mobileRail.pause') : t('mobileRail.play')
+                }
+                aria-describedby={titleId}
+                data-mobile-shot-play
+                className="touch-target absolute inset-0 flex items-center justify-center focus-visible:-outline-offset-2"
               >
-                {playing ? (
-                  <Pause aria-hidden className="size-5" />
-                ) : (
-                  <Play aria-hidden className="size-5" />
-                )}
-              </span>
-            </button>
-          </>
-        ) : (
-          <button
-            type="button"
-            onClick={onOpen}
-            data-mobile-shot-empty
-            className="flex size-full items-center justify-center px-4 text-center text-xs text-muted-foreground"
-          >
-            {tRail('emptyShot')}
-          </button>
-        )}
-        {durationSeconds > 0 && !playing ? (
-          <span
-            data-mobile-shot-duration
-            className="absolute bottom-2 right-2 rounded-full px-1.75 py-0.5 text-3xs tabular-nums surface-glass"
-          >
-            {formatVideoSeconds(durationSeconds)}
-          </span>
+                <span
+                  className={cn(
+                    'flex size-11 items-center justify-center rounded-full surface-glass transition-opacity duration-fast',
+                    playing && 'opacity-0',
+                  )}
+                >
+                  {playing ? (
+                    <Pause aria-hidden className="size-5" />
+                  ) : (
+                    <Play aria-hidden className="size-5" />
+                  )}
+                </span>
+              </button>
+              {durationLabel && !playing ? (
+                <span
+                  data-mobile-shot-duration
+                  className="absolute right-2 bottom-2 rounded-full px-1.75 py-0.5 font-mono text-2xs tabular-nums surface-glass"
+                >
+                  {durationLabel}
+                </span>
+              ) : null}
+              {generating ? (
+                // 整张卡 `overflow-hidden`：线收进封面边内（边外那半圈会被裁掉）。
+                <NodeFrameProgress
+                  elapsedSeconds={elapsed}
+                  stageLabel={stageLabel}
+                  edgePlacement="inside"
+                />
+              ) : null}
+            </div>
+          </motion.div>
         ) : null}
-        {generating ? (
-          // 整张卡 `overflow-hidden`：线收进封面边内（边外那半圈会被裁掉）。
-          <NodeFrameProgress
-            elapsedSeconds={elapsed}
-            stageLabel={tStage(
-              `generatingOverlayStages.${getGeneratingStageKey(elapsed)}` as const,
-            )}
-            edgePlacement="inside"
-          />
-        ) : null}
-      </div>
+      </AnimatePresence>
 
-      {/* 名字 + 模型：整行就是「进抽屉」的命中区（≥ 44px）。 */}
+      {/* 名字 + 模型（没封面时时长也写在这一行）+ 在哪一步：整块就是「进抽屉」的命中区。 */}
       <button
         type="button"
         onClick={onOpen}
         data-mobile-shot-open
-        className="flex min-h-11 w-full items-center gap-2 px-3 pt-2.5 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        className="touch-target-y flex min-h-11 w-full flex-col justify-center gap-0.5 px-3 pt-2.5 text-left focus-visible:-outline-offset-2"
       >
-        <span className="min-w-0 flex-1 truncate text-2sm font-semibold">
-          {displayName}
-        </span>
-        {modelLabel ? (
-          <span className="shrink-0 truncate text-xs text-muted-foreground">
+        <span className="flex w-full items-baseline gap-2">
+          <span
+            id={titleId}
+            className="min-w-0 flex-1 truncate text-2sm font-semibold"
+          >
+            {displayName}
+          </span>
+          <span className="max-w-1/2 shrink-0 truncate text-2xs text-muted-foreground">
             {modelLabel}
+            {durationLabel && !data.url ? (
+              <span className="font-mono tabular-nums">
+                {modelLabel ? ' · ' : null}
+                {durationLabel}
+              </span>
+            ) : null}
+          </span>
+        </span>
+        {status ? (
+          <span
+            data-mobile-shot-status
+            className={cn(
+              'line-clamp-2 text-2xs',
+              failure ? 'text-status-risk' : 'text-muted-foreground',
+            )}
+          >
+            {status}
           </span>
         ) : null}
       </button>
+      {generating && !data.url ? (
+        // 没有封面可描边：和音频矮卡同一条进度线，写在名字底下那一行。
+        <div className="flex items-center gap-3 px-3">
+          <span className="shrink-0 text-2xs text-muted-foreground">
+            {t('shotTable.generating')}
+          </span>
+          <NodeFrameProgress
+            variant="line"
+            elapsedSeconds={elapsed}
+            stageLabel={stageLabel}
+            className="static flex-1 translate-y-0"
+          />
+        </div>
+      ) : null}
 
-      <MobileRefStrip
-        items={rail.items}
-        onRemove={rail.railProps.onRemove}
-        candidatesOf={rail.candidatesOf}
-        onPickFromCanvas={rail.railProps.onPickFromCanvas}
-        onUpload={rail.railProps.onUpload}
-        onLibrary={rail.railProps.onLibrary}
-        disabled={generating}
-      />
+      <div className="flex items-center">
+        <MobileRefStrip
+          items={rail.items}
+          onOpen={onOpen}
+          onRemove={rail.railProps.onRemove}
+          candidatesOf={rail.candidatesOf}
+          onPickFromCanvas={rail.railProps.onPickFromCanvas}
+          onUpload={rail.railProps.onUpload}
+          onLibrary={rail.railProps.onLibrary}
+          disabled={generating}
+        />
+        {nextStep ? (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={onOpen}
+            aria-describedby={titleId}
+            data-mobile-shot-next
+            // `mb-0.5`：参考条上下留白差 2px，补上才与缩略图同一条中线。
+            className="mr-3 mb-0.5"
+          >
+            {nextStep}
+          </Button>
+        ) : null}
+      </div>
       {rail.overlays}
     </article>
   )

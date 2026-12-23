@@ -19,6 +19,7 @@ import { useTranslations } from 'next-intl'
 
 import { ASSISTANT_OPERATOR_CONFIRM_KIND_IDS } from '@/constants/assistant-operator'
 import { STUDIO_OPERATOR_CONFIRM_STATUS_IDS } from '@/constants/studio-assistant-operator'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { AssistantLoraParameters } from '@/types/assistant-operator'
 import type { StudioOperatorConfirmPrompt } from '@/types/studio-assistant-operator'
@@ -233,7 +234,7 @@ export function StudioOperatorLoraSetupCard({
               data-over-budget={overBudget ? 'true' : 'false'}
               className={cn(
                 'text-2sm',
-                overBudget ? 'text-destructive' : 'text-muted-foreground',
+                overBudget ? 'text-status-risk' : 'text-muted-foreground',
               )}
             >
               {t('confirm.loraSetup.tally')}{' '}
@@ -247,28 +248,29 @@ export function StudioOperatorLoraSetupCard({
           )}
 
           <span className="flex shrink-0 items-center gap-1.5">
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               data-testid="operator-lora-setup-dismiss"
               onClick={onDismiss}
               disabled={submitting}
-              className="h-8 rounded-full px-3 text-2sm text-muted-foreground transition-colors duration-fast ease-standard hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 motion-reduce:transition-none"
             >
               {t('confirm.loraSetup.dismiss')}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              size="sm"
               data-testid="operator-lora-setup-apply"
               /* ⚠ 超预算**不禁用**（§5「只提醒不动手」）。 */
               disabled={submitting}
               aria-busy={submitting || undefined}
               onClick={onApply}
-              className="h-8 rounded-full bg-foreground px-3.5 text-2sm font-semibold text-background transition-opacity duration-fast ease-standard hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none"
             >
               {submitting
                 ? t('confirm.loraSetup.applying')
                 : t('confirm.loraSetup.apply')}
-            </button>
+            </Button>
           </span>
         </div>
 
@@ -276,7 +278,7 @@ export function StudioOperatorLoraSetupCard({
         {overBudget && setup.budget ? (
           <p
             data-testid="operator-lora-setup-over-budget"
-            className="text-2xs text-destructive"
+            className="text-2xs text-status-risk"
           >
             {t('confirm.loraSetup.overBudget', {
               limit: formatWeight(setup.budget.limit),

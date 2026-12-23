@@ -63,7 +63,7 @@ vi.mock('@/lib/api-client/node-workflow', async (importOriginal) => ({
 }))
 
 const NO_REFERENCE = AI_MODELS.KLING_O3_PRO
-const WITH_REFERENCE = AI_MODELS.SEEDANCE_25
+const WITH_REFERENCE = AI_MODELS.SEEDANCE_25_VOLCENGINE
 
 function transfer(data: {
   url?: string

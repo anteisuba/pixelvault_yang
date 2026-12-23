@@ -6,6 +6,9 @@ import { useTranslations } from 'next-intl'
 import { CHARACTER_PERSONA_LIMITS } from '@/constants/cards/character-card'
 import type { CharacterCardRecord, UpdateCharacterCardRequest } from '@/types'
 import { Pin, Plus, X } from '@/components/icons'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { IconTooltip } from '@/components/ui/tooltip'
 import {
   draftFromCard,
   updateFromDraft,
@@ -49,34 +52,36 @@ export function CharacterInterests({
   return (
     <section className="flex flex-col gap-2" data-testid="character-interests">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-xs text-muted-foreground">{t('interestsTitle')}</h2>
-        <button
-          type="button"
-          aria-pressed={pinned}
-          aria-label={
-            pinned
-              ? t('unpinField', { field: t('interestsTitle') })
-              : t('pinField', { field: t('interestsTitle') })
-          }
-          title={pinned ? t('pinnedHint') : t('pinHint')}
-          onClick={() =>
-            void save({
-              pinnedFields: pinned
-                ? card.pinnedFields.filter((field) => field !== 'interests')
-                : [...card.pinnedFields, 'interests'],
-            })
-          }
-          className={cn(
-            'grid size-7 place-items-center rounded-full text-muted-foreground transition-colors duration-fast ease-standard hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none',
-            pinned && 'text-foreground',
-          )}
-        >
-          <Pin
-            weight={pinned ? 'fill' : 'regular'}
-            className="size-3.5"
-            aria-hidden
-          />
-        </button>
+        <h2 className="text-2xs text-muted-foreground">
+          {t('interestsTitle')}
+        </h2>
+        <IconTooltip label={pinned ? t('pinnedHint') : t('pinHint')}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-pressed={pinned}
+            aria-label={
+              pinned
+                ? t('unpinField', { field: t('interestsTitle') })
+                : t('pinField', { field: t('interestsTitle') })
+            }
+            onClick={() =>
+              void save({
+                pinnedFields: pinned
+                  ? card.pinnedFields.filter((field) => field !== 'interests')
+                  : [...card.pinnedFields, 'interests'],
+              })
+            }
+            className={cn(pinned && 'text-foreground')}
+          >
+            <Pin
+              weight={pinned ? 'fill' : 'regular'}
+              className="size-3.5"
+              aria-hidden
+            />
+          </Button>
+        </IconTooltip>
       </div>
       {interests.length === 0 && !adding ? (
         <p className="text-2sm text-muted-foreground">{t('interestsEmpty')}</p>
@@ -88,23 +93,25 @@ export function CharacterInterests({
             className="group flex h-7 items-center gap-0.5 rounded-full bg-muted pr-1 pl-3 text-2sm"
           >
             <span className="max-w-40 truncate">{item}</span>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-xs"
               aria-label={t('interestsRemove', { item })}
               onClick={() =>
                 void save({
                   interests: interests.filter((other) => other !== item),
                 })
               }
-              className="grid size-5 place-items-center rounded-full text-muted-foreground opacity-0 transition-opacity duration-fast ease-standard group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none"
+              className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none"
             >
-              <X className="size-3" aria-hidden />
-            </button>
+              <X aria-hidden />
+            </Button>
           </li>
         ))}
         {adding ? (
           <li>
-            <input
+            <Input
               autoFocus
               value={text}
               maxLength={CHARACTER_PERSONA_LIMITS.interestChars}
@@ -127,20 +134,23 @@ export function CharacterInterests({
               onBlur={() => {
                 if (!text.trim()) setAdding(false)
               }}
-              className="h-7 w-32 rounded-full bg-muted px-3 text-base outline-none focus-visible:shadow-focus lg:text-2sm"
+              className="h-7 w-32 px-3 coarse:h-7"
             />
           </li>
         ) : full ? null : (
           <li>
-            <button
-              type="button"
-              aria-label={t('interestsAdd')}
-              title={t('interestsAdd')}
-              onClick={() => setAdding(true)}
-              className="grid size-7 place-items-center rounded-full border border-dashed border-border text-muted-foreground transition-colors duration-fast ease-standard hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none"
-            >
-              <Plus className="size-3.5" aria-hidden />
-            </button>
+            <IconTooltip label={t('interestsAdd')}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label={t('interestsAdd')}
+                onClick={() => setAdding(true)}
+                className="size-7 border border-dashed border-border"
+              >
+                <Plus className="size-3.5" aria-hidden />
+              </Button>
+            </IconTooltip>
           </li>
         )}
       </ul>

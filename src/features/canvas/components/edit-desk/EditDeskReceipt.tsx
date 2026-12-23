@@ -69,9 +69,9 @@ export function EditDeskReceipts({
   return (
     <motion.div
       initial={false}
-      animate={{ bottom: bottomPx }}
+      animate={{ y: -bottomPx }}
       transition={reduceMotion ? { duration: 0 } : EDIT_RECEIPT_MOTION.stack}
-      className="pointer-events-none absolute inset-x-0 z-30 flex justify-center"
+      className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center"
     >
       <div
         className="relative"
@@ -172,7 +172,7 @@ function ReceiptToast({
       className="pointer-events-auto absolute bottom-0 left-0 inline-flex h-9 origin-bottom items-center gap-2 whitespace-nowrap rounded-xl bg-foreground px-3.5 text-2sm text-background ring-1 ring-background/15"
     >
       {receipt.kind === 'error' ? (
-        <span aria-hidden className="w-3.5 text-center font-bold">
+        <span aria-hidden className="w-3.5 text-center font-semibold">
           !
         </span>
       ) : (
@@ -190,7 +190,7 @@ function ReceiptToast({
             type="button"
             data-testid="edit-desk-receipt-action"
             onClick={() => onAction(seq)}
-            className="underline underline-offset-3 transition-opacity duration-fast hover:opacity-80"
+            className="touch-target-y rounded-sm underline decoration-background/50 underline-offset-3 transition-colors duration-fast hover:decoration-background focus-visible:shadow-focus focus-visible:outline-none"
           >
             {action}
           </button>

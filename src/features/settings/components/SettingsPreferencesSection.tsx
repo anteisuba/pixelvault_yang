@@ -12,7 +12,6 @@ import { useLocalPreference } from '@/hooks/use-local-preference'
 import { useMyProfile } from '@/hooks/use-my-profile'
 import { updateProfileAPI } from '@/lib/api-client'
 import { toastError } from '@/lib/toast'
-import { cn } from '@/lib/utils'
 
 import { LocaleSwitcher } from '@/components/layout/LocaleSwitcher'
 import { BlurSwap } from '@/components/ui/blur-swap'
@@ -123,14 +122,11 @@ function NotifyOnCompleteRow() {
     <SettingsRow
       label={t('preferences.notifyOnComplete')}
       description={
-        <span
-          role={denied ? 'alert' : undefined}
-          className={cn(denied && 'text-destructive')}
-        >
-          {denied
-            ? t('preferences.notifyDenied')
-            : t('preferences.notifyOnCompleteHint')}
-        </span>
+        denied ? (
+          <span role="alert" className="text-status-risk">
+            {t('preferences.notifyDenied')}
+          </span>
+        ) : undefined
       }
     >
       <Switch
@@ -203,7 +199,7 @@ function DisplayNameField() {
     <span className="flex items-center gap-2">
       <span
         data-testid="display-name-mark"
-        className="inline-flex min-w-4 items-center justify-end text-xs text-muted-foreground"
+        className="inline-flex min-w-4 items-center justify-end text-2xs text-muted-foreground"
       >
         {mark ? (
           <BlurSwap swapKey={mark} className="gap-1">

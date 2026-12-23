@@ -3,9 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { API_ENDPOINTS } from '@/constants/config'
 import { AI_MODELS } from '@/constants/models'
-import { AI_ADAPTER_TYPES } from '@/constants/providers'
+import { AI_ADAPTER_TYPES, API_KEY_PAGE_URLS } from '@/constants/providers'
 import { ROUTES } from '@/constants/routes'
 import { message as M } from '@/test/app-harness'
+import { text } from '@/test/i18n-text'
 import { fakeStudioServer, renderWithStudio } from '@/test/studio-harness'
 
 import { QuickSetupDialog } from './QuickSetupDialog'
@@ -93,16 +94,100 @@ describe('QuickSetupDialog', () => {
     expect(studio.current.state.selectedOptionId).not.toBe('key:edit-key')
   })
 
-  it('links to the key manager from the footer', () => {
+  it('「管理全部 key」开新标签页，⛔ 把这一页跳走', () => {
     renderDialog()
     const link = screen.getByText(M('QuickSetup.manageAllKeys'))
-    expect(link.getAttribute('href')).toBe(ROUTES.SETTINGS_KEYS)
+    expect(link).toHaveAttribute('href', ROUTES.SETTINGS_KEYS)
+    expect(link).toHaveAttribute('target', '_blank')
   })
 
-  it('closes itself when the footer link is followed', () => {
-    const onOpenChange = renderDialog()
-    fireEvent.click(screen.getByText(M('QuickSetup.manageAllKeys')))
-    expect(onOpenChange).toHaveBeenCalledWith(false)
+  describe('是一张真表单', () => {
+    const keyInput = () => screen.getByLabelText(M('QuickSetup.step2'))
+    const type = (value: string) =>
+      fireEvent.change(keyInput(), { target: { value } })
+    const submit = () =>
+      fireEvent.submit(keyInput().closest('form') as HTMLFormElement)
+
+    it('回车就验证；没粘贴完整时说一句，⛔ 去存', async () => {
+      renderDialog()
+      submit()
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        M('QuickSetup.keyTooShort'),
+      )
+      expect(server.requests.some((r) => r.method === 'POST')).toBe(false)
+
+      type('test-key-value-123')
+      expect(screen.queryByRole('alert')).toBeNull()
+      submit()
+      expect(
+        await screen.findAllByText(M('QuickSetup.saved')),
+      ).not.toHaveLength(0)
+    })
+
+    it('在别的表单里打开：⛔ 把外面那张也提交了', () => {
+      const onSubmit = vi.fn((event: React.FormEvent) => event.preventDefault())
+      renderWithStudio(
+        <form onSubmit={onSubmit}>
+          <QuickSetupDialog
+            open
+            onOpenChange={vi.fn()}
+            modelId="fal-ai/flux-2-pro"
+            modelLabel="fal.ai"
+            adapterType={AI_ADAPTER_TYPES.FAL}
+            optionId="workspace:fal-ai/flux-2-pro"
+          />
+        </form>,
+      )
+      submit()
+      expect(onSubmit).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['HTTP 401', 'rejected', true],
+      ['HTTP 403', 'rejected', true],
+      ['HTTP 402', 'noCredit', false],
+      ['HTTP 429', 'limited', false],
+      ['The operation was aborted due to timeout', 'unreachable', false],
+      ['Region not supported', 'region', false],
+    ])(
+      '验不过说真话：%s → %s（删 key：%s）',
+      async (error, reason, deleted) => {
+        server
+          .on(
+            'POST',
+            `${API_ENDPOINTS.API_KEYS}/:id/verify`,
+            (_request, { params }) =>
+              params.then(({ id }) => ok({ id, status: 'failed', error })),
+          )
+          .on('DELETE', `${API_ENDPOINTS.API_KEYS}/:id`, () => ok(null))
+        renderDialog()
+        type('test-key-value-123')
+        submit()
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+          text(`QuickSetup.failed.${reason}`, { provider: 'fal.ai' }),
+        )
+        expect(server.requests.some((r) => r.method === 'DELETE')).toBe(deleted)
+      },
+    )
+  })
+
+  it('Gemini：给出申请步骤，并说清免费的 key 出不了图', () => {
+    renderWithStudio(
+      <QuickSetupDialog
+        open
+        onOpenChange={vi.fn()}
+        modelId="gemini-any"
+        modelLabel="Gemini"
+        adapterType={AI_ADAPTER_TYPES.GEMINI}
+        optionId="workspace:gemini-any"
+      />,
+    )
+    expect(screen.getByRole('link', { name: 'Gemini' })).toHaveAttribute(
+      'href',
+      API_KEY_PAGE_URLS[AI_ADAPTER_TYPES.GEMINI],
+    )
+    expect(screen.getByText(M('QuickSetup.steps.gemini'))).toBeInTheDocument()
+    expect(screen.getByText(M('QuickSetup.geminiFree'))).toBeInTheDocument()
   })
 
   describe('字节 key', () => {

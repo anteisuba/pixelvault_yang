@@ -15,6 +15,11 @@ const deleteMock = vi.fn()
 const listMock = vi.fn()
 const getMock = vi.fn()
 const upsertMock = vi.fn()
+/** 列表接口回的一页。 */
+const page = (...items: unknown[]) => ({
+  success: true,
+  data: { items, nextCursor: null },
+})
 
 vi.mock('@/lib/api-client', () => ({
   renameAssistantConversationAPI: (...args: unknown[]) => renameMock(...args),
@@ -37,7 +42,7 @@ beforeEach(async () => {
     .mockReset()
     .mockResolvedValue({ success: true, data: { title: 'New title' } })
   deleteMock.mockReset().mockResolvedValue({ success: true, data: null })
-  listMock.mockReset().mockResolvedValue({ success: true, data: [] })
+  listMock.mockReset().mockResolvedValue(page())
   getMock.mockReset().mockResolvedValue({ success: true, data: null })
   upsertMock
     .mockReset()
@@ -171,6 +176,7 @@ describe('会话历史落库', () => {
         surface: 'IMAGE_STUDIO',
         workspaceKey: 'image-natural',
         messages: [{ role: 'user', content: '你好' }],
+        chatCharacter: character,
       },
     })
     const { result } = await mount()
@@ -179,7 +185,6 @@ describe('会话历史落库', () => {
         id: 'conv-chat',
         surface: 'IMAGE_STUDIO',
         workspaceKey: 'image-natural',
-        chatCharacter: character,
       } as never)
       await vi.advanceTimersByTimeAsync(0)
     })
@@ -202,6 +207,35 @@ describe('会话历史落库', () => {
     expect(lastUpsertBody().messages).toHaveLength(3)
     // ⛔ 存进去的是可读痕迹，不是可操作载荷。
     expect(JSON.stringify(lastUpsertBody())).not.toContain('inverse')
+  })
+
+  it('⭐ 流式输出时挂着它的组件不跟着每一帧重画；这一轮照样只存一次', async () => {
+    const renders = vi.fn()
+    renderHook(() => {
+      renders()
+      return historyHook.useStudioOperatorHistory(IMAGE_SCOPE)
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    act(() => say('u1', '画一只猫'))
+    await settleDebounce()
+    upsertMock.mockClear()
+    renders.mockClear()
+
+    // 增量攒到下一帧才通知：一帧一段，共四帧。
+    for (const piece of ['好', '的，', '这就', '画']) {
+      act(() => store.appendOperatorStreamingMessage('run-1:msg-0', piece))
+      act(() => {
+        vi.advanceTimersByTime(16)
+      })
+    }
+    act(() => store.finalizeOperatorMessage('run-1:msg-0', '好的，这就画'))
+    expect(renders).not.toHaveBeenCalled()
+
+    await settleDebounce()
+    expect(upsertMock).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify(lastUpsertBody())).toContain('好的，这就画')
   })
 
   it('⭐ 换台对话不断：同一段线程、同一行接着存，时间线落一条换台线（9d）', async () => {
@@ -241,7 +275,7 @@ describe('会话历史落库', () => {
       updatedAt: '2026-10-26T00:00:00.000Z',
       chatCharacter: null,
     }
-    listMock.mockResolvedValue({ success: true, data: [summary] })
+    listMock.mockResolvedValue(page(summary))
     const rendered = renderHook(
       ({ workspace }: { workspace: AssistantWorkspace }) =>
         historyHook.useStudioOperatorHistory({
@@ -500,7 +534,7 @@ it('载回一条会话时把 `rounds` 那一列一起回填（v2 §7.7，commit 
 
 it('updates a renamed title only after a successful save', async () => {
   const hook = await mount()
-  listMock.mockResolvedValue({ success: true, data: [session] })
+  listMock.mockResolvedValue(page(session))
   await act(async () => hook.result.current.refreshSessions(true))
   await act(async () => {
     expect(
@@ -559,10 +593,12 @@ describe('会话按画布项目分（D12 U7）', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0)
     })
-    expect(listMock).toHaveBeenCalledWith({
-      operatorOnly: true,
-      limit: STUDIO_OPERATOR_HISTORY.listLimit,
-    })
+    expect(listMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        operatorOnly: true,
+        limit: STUDIO_OPERATOR_HISTORY.listLimit,
+      }),
+    )
 
     say('user-1', '把第三镜换成夜景')
     await settleDebounce()
@@ -608,7 +644,7 @@ describe('画布刷新：项目号在水化途中变一次（11-11 真机）', (
             releaseFirst = resolve
           }),
       )
-      .mockResolvedValue({ success: true, data: [] })
+      .mockResolvedValue(page())
     getMock.mockResolvedValue({
       success: true,
       data: {
@@ -630,7 +666,7 @@ describe('画布刷新：项目号在水化途中变一次（11-11 真机）', (
     )
     rendered.rerender({ projectId: 'real-project' })
     await act(async () => {
-      releaseFirst({ success: true, data: [] })
+      releaseFirst(page())
       await vi.advanceTimersByTimeAsync(0)
     })
     expect(getMock).toHaveBeenCalledWith({ id: 'conv-7', operatorOnly: true })

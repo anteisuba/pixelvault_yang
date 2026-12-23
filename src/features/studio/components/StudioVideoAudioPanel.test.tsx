@@ -29,7 +29,7 @@ describe('StudioVideoAudioPanel', () => {
     act(() => {
       studio.current.dispatch({
         type: 'SET_OPTION_ID',
-        payload: `workspace:${AI_MODELS.SEEDANCE_25}`,
+        payload: `workspace:${AI_MODELS.SEEDANCE_25_VOLCENGINE}`,
       })
       studio.current.dispatch({
         type: 'SET_VIDEO_AUDIO_REFS',

@@ -21,7 +21,9 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
 
+import { IconTooltip } from '../../../IconTooltip'
 import type { TextDocFormat } from './TextDocEditor'
 
 const HEADING_FORMATS = ['h1', 'h2', 'h3'] as const
@@ -32,11 +34,7 @@ export interface TextDocFormatBarProps {
   readonly activeFormats: ReadonlySet<TextDocFormat>
 }
 
-const CELL_CLASS = cn(
-  'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-2sm font-semibold text-foreground',
-  'transition-[background-color,transform] duration-spring-press ease-spring-press active:scale-96',
-  'hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus',
-)
+const CELL_CLASS = 'font-semibold text-foreground'
 
 export function TextDocFormatBar({
   onFormat,
@@ -47,19 +45,21 @@ export function TextDocFormatBar({
   const cell = (format: TextDocFormat, label: string, content: ReactNode) => {
     const active = activeFormats.has(format)
     return (
-      <button
-        key={format}
-        type="button"
-        aria-label={label}
-        aria-pressed={active}
-        title={label}
-        data-text-format={format}
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => onFormat(format)}
-        className={cn(CELL_CLASS, active && 'bg-surface-fill-hover')}
-      >
-        {content}
-      </button>
+      <IconTooltip key={format} label={label}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={label}
+          aria-pressed={active}
+          data-text-format={format}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => onFormat(format)}
+          className={cn(CELL_CLASS, active && 'bg-fill-strong')}
+        >
+          {content}
+        </Button>
+      </IconTooltip>
     )
   }
 
@@ -68,20 +68,24 @@ export function TextDocFormatBar({
       role="toolbar"
       aria-label={t('doc.formatAriaLabel')}
       data-text-format-bar
-      className="inline-flex items-center gap-0.5 rounded-node-thumb bg-card p-1 shadow-node-chrome"
+      className="inline-flex items-center gap-0.5 rounded-full bg-card p-1 shadow-lift"
     >
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            aria-label={t('doc.heading')}
-            data-text-format="heading"
-            onMouseDown={(event) => event.preventDefault()}
-            className={CELL_CLASS}
-          >
-            T
-          </button>
-        </DropdownMenuTrigger>
+        <IconTooltip label={t('doc.heading')}>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t('doc.heading')}
+              data-text-format="heading"
+              onMouseDown={(event) => event.preventDefault()}
+              className={CELL_CLASS}
+            >
+              T
+            </Button>
+          </DropdownMenuTrigger>
+        </IconTooltip>
         <DropdownMenuContent align="start" sideOffset={8} className="min-w-32">
           {HEADING_FORMATS.map((format) => (
             <DropdownMenuItem

@@ -87,8 +87,8 @@ export function NovelAiCharacterComposer({
       <div
         ref={stageRef}
         className={cn(
-          'relative aspect-square w-full max-w-full overflow-hidden rounded-xl border border-border bg-background lg:aspect-16/10',
-          disabled && 'pointer-events-none opacity-50',
+          'relative aspect-square w-full max-w-full overflow-hidden rounded-12 border border-border bg-background lg:aspect-16/10',
+          disabled && 'pointer-events-none opacity-45',
         )}
       >
         {/* 网格档：25 个可点的格子。手机上「网格才点得准」就是这一层。 */}
@@ -172,7 +172,7 @@ export function NovelAiCharacterComposer({
               if (ratio) place(index, ratio.x, ratio.y)
             }}
             className={cn(
-              'absolute grid size-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border bg-background font-mono text-xs tabular-nums lg:size-6.5 lg:text-2xs',
+              'absolute grid size-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border bg-background font-mono text-2sm tabular-nums lg:size-7 lg:text-2xs',
               mode === 'free' &&
                 'cursor-grab touch-none active:cursor-grabbing',
               activeIndex === index

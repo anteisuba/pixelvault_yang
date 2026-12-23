@@ -1,0 +1,8 @@
+{
+  "GlobalError": {
+    "title": "Something went wrong",
+    "description": "The page didn't open. We've been notified.",
+    "action": "Try again",
+    "home": "Back to home"
+  }
+}

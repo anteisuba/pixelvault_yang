@@ -38,6 +38,7 @@ import {
   type VideoRailGroupId,
 } from '@/lib/video-node-rail'
 
+import { IconTooltip } from '../../../IconTooltip'
 import { useBrokenThumbs } from '../chrome/NodeMediaMissing'
 import {
   FADE_ONLY,
@@ -187,99 +188,102 @@ export function VideoRefRail({
               {groupItems.map((item) => (
                 <RailCell key={item.edgeId} enter={enter} expanded={expanded}>
                   <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <motion.button
-                        type="button"
-                        disabled={disabled}
-                        data-video-rail-item={item.group}
-                        data-video-rail-index={item.index}
-                        data-video-rail-slot={item.slot}
-                        title={item.sourceName}
-                        aria-label={tVideo('rail.itemLabel', {
-                          group: tVideo(`rail.group.${item.group}`),
-                          index: item.index,
-                          name: item.sourceName,
-                        })}
-                        onKeyDown={(event) => {
-                          if (
-                            event.key !== 'Backspace' &&
-                            event.key !== 'Delete'
-                          ) {
-                            return
-                          }
-                          event.preventDefault()
-                          onRemove(item.edgeId)
-                        }}
-                        animate={{ backgroundColor: 'var(--surface-fill)' }}
-                        whileHover={{
-                          backgroundColor: 'var(--surface-fill-hover)',
-                        }}
-                        transition={hoverTransition}
-                        className={cn(
-                          'nodrag nopan relative shrink-0 bg-surface-fill',
-                          expanded
-                            ? 'size-11 rounded-lg'
-                            : 'size-12 rounded-node-thumb',
-                          ' focus-visible:outline-none focus-visible:shadow-focus',
-                          'disabled:pointer-events-none disabled:opacity-60',
-                        )}
-                      >
-                        {item.group === VIDEO_RAIL_GROUP_IDS.voice ? (
-                          <span className="flex size-full items-center justify-center">
-                            <WaveformGlyph />
-                          </span>
-                        ) : thumbs.usable(item.thumbnailUrl) ? (
-                          <Image
-                            src={item.thumbnailUrl!}
-                            alt=""
-                            width={expanded ? EXPANDED_THUMB_PX : RAIL_THUMB_PX}
-                            height={
-                              expanded ? EXPANDED_THUMB_PX : RAIL_THUMB_PX
-                            }
-                            unoptimized
-                            onError={() =>
-                              thumbs.markBroken(item.thumbnailUrl!)
-                            }
-                            className={cn(
-                              'size-full object-cover',
-                              expanded ? 'rounded-lg' : 'rounded-node-thumb',
-                            )}
-                          />
-                        ) : item.group === VIDEO_RAIL_GROUP_IDS.video ? (
-                          <span className="flex size-full items-center justify-center text-muted-foreground">
-                            <Film aria-hidden className="size-5" />
-                          </span>
-                        ) : (
-                          <span className="flex size-full items-center justify-center text-muted-foreground">
-                            <ImageIcon aria-hidden className="size-5" />
-                          </span>
-                        )}
-                        <span
-                          aria-hidden
-                          data-video-rail-badge
-                          className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-2xs font-semibold text-primary-foreground tabular-nums"
-                        >
-                          {tVideo(`rail.badge.${item.group}`, {
+                    <IconTooltip label={item.sourceName}>
+                      <DropdownMenuTrigger asChild>
+                        <motion.button
+                          type="button"
+                          disabled={disabled}
+                          data-video-rail-item={item.group}
+                          data-video-rail-index={item.index}
+                          data-video-rail-slot={item.slot}
+                          aria-label={tVideo('rail.itemLabel', {
+                            group: tVideo(`rail.group.${item.group}`),
                             index: item.index,
+                            name: item.sourceName,
                           })}
-                        </span>
-                        {item.slot === NODE_SLOT_IDS.firstFrame ||
-                        item.slot === NODE_SLOT_IDS.lastFrame ? (
+                          onKeyDown={(event) => {
+                            if (
+                              event.key !== 'Backspace' &&
+                              event.key !== 'Delete'
+                            ) {
+                              return
+                            }
+                            event.preventDefault()
+                            onRemove(item.edgeId)
+                          }}
+                          animate={{ backgroundColor: 'var(--surface-fill)' }}
+                          whileHover={{
+                            backgroundColor: 'var(--surface-fill-hover)',
+                          }}
+                          transition={hoverTransition}
+                          className={cn(
+                            'nodrag nopan touch-target shrink-0 bg-surface-fill',
+                            expanded
+                              ? 'size-11 rounded-lg'
+                              : 'size-12 rounded-node-thumb',
+                            ' focus-visible:outline-none focus-visible:shadow-focus',
+                            'disabled:pointer-events-none disabled:opacity-45',
+                          )}
+                        >
+                          {item.group === VIDEO_RAIL_GROUP_IDS.voice ? (
+                            <span className="flex size-full items-center justify-center">
+                              <WaveformGlyph />
+                            </span>
+                          ) : thumbs.usable(item.thumbnailUrl) ? (
+                            <Image
+                              src={item.thumbnailUrl!}
+                              alt=""
+                              width={
+                                expanded ? EXPANDED_THUMB_PX : RAIL_THUMB_PX
+                              }
+                              height={
+                                expanded ? EXPANDED_THUMB_PX : RAIL_THUMB_PX
+                              }
+                              unoptimized
+                              onError={() =>
+                                thumbs.markBroken(item.thumbnailUrl!)
+                              }
+                              className={cn(
+                                'size-full object-cover',
+                                expanded ? 'rounded-lg' : 'rounded-node-thumb',
+                              )}
+                            />
+                          ) : item.group === VIDEO_RAIL_GROUP_IDS.video ? (
+                            <span className="flex size-full items-center justify-center text-muted-foreground">
+                              <Film aria-hidden className="size-5" />
+                            </span>
+                          ) : (
+                            <span className="flex size-full items-center justify-center text-muted-foreground">
+                              <ImageIcon aria-hidden className="size-5" />
+                            </span>
+                          )}
                           <span
                             aria-hidden
-                            data-video-rail-role={item.slot}
-                            className={cn(
-                              'absolute bottom-0 left-0 rounded-tr-md bg-black/70 px-1.25 text-2xs text-white',
-                              expanded
-                                ? 'rounded-bl-lg'
-                                : 'rounded-bl-node-thumb',
-                            )}
+                            data-video-rail-badge
+                            className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-2xs font-semibold text-primary-foreground tabular-nums"
                           >
-                            {tVideo(`rail.roleBadge.${item.slot}`)}
+                            {tVideo(`rail.badge.${item.group}`, {
+                              index: item.index,
+                            })}
                           </span>
-                        ) : null}
-                      </motion.button>
-                    </DropdownMenuTrigger>
+                          {item.slot === NODE_SLOT_IDS.firstFrame ||
+                          item.slot === NODE_SLOT_IDS.lastFrame ? (
+                            <span
+                              aria-hidden
+                              data-video-rail-role={item.slot}
+                              className={cn(
+                                'absolute bottom-0 left-0 rounded-tr-md bg-black/70 px-1.25 text-2xs text-white',
+                                expanded
+                                  ? 'rounded-bl-lg'
+                                  : 'rounded-bl-node-thumb',
+                              )}
+                            >
+                              {tVideo(`rail.roleBadge.${item.slot}`)}
+                            </span>
+                          ) : null}
+                        </motion.button>
+                      </DropdownMenuTrigger>
+                    </IconTooltip>
                     <DropdownMenuContent align="start" className="w-42">
                       {item.group === VIDEO_RAIL_GROUP_IDS.image
                         ? IMAGE_ROLE_SLOTS.map((slot) => (
@@ -329,25 +333,26 @@ export function VideoRefRail({
               item.error ? (
                 <RailCell key={item.id} expanded={expanded}>
                   <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <button
-                        type="button"
-                        data-video-rail-pending={item.group}
-                        data-video-rail-pending-state="error"
-                        title={item.error}
-                        aria-label={tVideo('rail.uploadFailed', {
-                          name: item.name,
-                        })}
-                        className={cn(
-                          'nodrag nopan flex shrink-0 items-center justify-center border border-dashed border-destructive text-destructive focus-visible:outline-none focus-visible:shadow-focus',
-                          expanded
-                            ? 'size-11 rounded-lg'
-                            : 'size-12 rounded-node-thumb',
-                        )}
-                      >
-                        <AlertTriangle aria-hidden className="size-4" />
-                      </button>
-                    </DropdownMenuTrigger>
+                    <IconTooltip label={item.error}>
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          type="button"
+                          data-video-rail-pending={item.group}
+                          data-video-rail-pending-state="error"
+                          aria-label={tVideo('rail.uploadFailed', {
+                            name: item.name,
+                          })}
+                          className={cn(
+                            'nodrag nopan touch-target flex shrink-0 items-center justify-center border border-dashed border-destructive text-destructive focus-visible:outline-none focus-visible:shadow-focus',
+                            expanded
+                              ? 'size-11 rounded-lg'
+                              : 'size-12 rounded-node-thumb',
+                          )}
+                        >
+                          <AlertTriangle aria-hidden className="size-4" />
+                        </button>
+                      </DropdownMenuTrigger>
+                    </IconTooltip>
                     <DropdownMenuContent align="start" className="w-42">
                       <DropdownMenuItem
                         data-video-rail-pending-retry

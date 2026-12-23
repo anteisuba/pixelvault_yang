@@ -34,7 +34,7 @@ import {
   getOperatorState,
   nextOperatorEntryId,
   updateOperatorResult,
-  useStudioOperatorState,
+  useStudioOperatorSelector,
   type StudioOperatorState,
 } from '@/hooks/use-studio-operator-store'
 import type { StudioOperatorResultRun } from '@/types/studio-assistant-operator'
@@ -87,8 +87,13 @@ function failPendingResult(id: string, reason?: string): void {
 export function useStudioOperatorResults(
   run: StudioOperatorResultRun | undefined,
 ): void {
-  const { pendingResultId, threadScope, localThreadId } =
-    useStudioOperatorState()
+  const pendingResultId = useStudioOperatorSelector(
+    (state) => state.pendingResultId,
+  )
+  const threadScope = useStudioOperatorSelector((state) => state.threadScope)
+  const localThreadId = useStudioOperatorSelector(
+    (state) => state.localThreadId,
+  )
   const hasCurrentSource =
     run?.owner?.threadScope === threadScope &&
     run?.owner?.localThreadId === localThreadId &&

@@ -4,6 +4,7 @@ import {
   getImagePreviewUrl,
   getVideoFrameUrl,
   getVideoPosterUrl,
+  isOwnStorageUrl,
 } from '@/lib/video-poster'
 
 const CDN = 'https://cdn.test.com'
@@ -15,6 +16,18 @@ afterEach(() => {
 function withCdn(baseUrl: string = CDN) {
   vi.stubEnv('NEXT_PUBLIC_STORAGE_BASE_URL', baseUrl)
 }
+
+describe('isOwnStorageUrl', () => {
+  it('knows our storage from every other address', () => {
+    withCdn()
+
+    expect(isOwnStorageUrl(`${CDN}/generations/u1/cat.png`)).toBe(true)
+    expect(isOwnStorageUrl('https://example.com/cat.png')).toBe(false)
+    expect(isOwnStorageUrl(`${CDN}.example.com/cat.png`)).toBe(false)
+    expect(isOwnStorageUrl('/cat.png')).toBe(false)
+    expect(isOwnStorageUrl(undefined)).toBe(false)
+  })
+})
 
 describe('getVideoPosterUrl', () => {
   it('builds a Media Transformations frame URL for a CDN mp4', () => {

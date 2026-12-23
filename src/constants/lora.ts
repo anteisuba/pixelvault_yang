@@ -64,31 +64,19 @@ export function isLoraLibrarySource(value: string): value is LoraLibrarySource {
 }
 
 // ── 库结果区移动端形制（<768 走封面网格 + 底部详情抽屉）────────────────
-// 列数写在这里而不是散在组件里：2 列是 375 下「封面还看得出效果」的下限
-// （171px 宽 3:4 封面），sm(640) 起放到 3 列。间隙 8px（gap-2）。
-// ⚠ Tailwind 不吃运行期拼出来的类名，所以这里存的是**整串类**，不是数字。
-export const LORA_LIBRARY_MOBILE_GRID_CLASS =
-  'grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6'
 /** 详情抽屉高度：留 8% 视口缺口露出底下的结果网格（几何在 .lora-detail-drawer）。 */
 export const LORA_LIBRARY_DETAIL_DRAWER_CLASS = 'lora-detail-drawer'
 
-// ── 库筛选行移动端形制（<768：桌面那几行控件收成一条 chip 行 + 底部 sheet）──
-// 375 上原来的头部要 256px（应用条 44 + 模式 tab + 搜索/来源/排序换行成 80 +
-// 类型/底模/安全一行），结果区只剩 2 张卡看得全。收成一行 32px chip 后头部
-// ≤180px。chip 行横向可滚、不换行——换行就等于又长回两行。
+// ── 库筛选行移动端形制（<768：桌面那几行控件收成一条药丸行 + 底部 sheet）──
+// 药丸本身就是各个库共用的那一颗（`LIBRARY_PILL_CLASS`）。
+/** 横向可滚、不换行——换行就等于又长回两行，把结果区往下挤。 */
 export const LORA_LIBRARY_MOBILE_CHIP_ROW_CLASS =
-  'flex items-center gap-2 overflow-x-auto whitespace-nowrap'
-/** chip 本体：32px 高（触区靠 touch-target-y 撑到 44），胶囊，单行。 */
-export const LORA_LIBRARY_MOBILE_CHIP_CLASS =
-  'touch-target-y inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-border/60 bg-background px-3 text-xs font-medium text-foreground transition-[background-color,border-color] duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2'
-/**
- * 筛选 sheet 的高度：按内容自撑，只给一个不超出视口的上限。
- * ⚠ 不用 `max-h-[60svh]`（Tailwind arbitrary value 禁用），也不新造 CSS 类。
- */
+  'studio-mobile-chip-row flex items-center gap-2 overflow-x-auto whitespace-nowrap'
+/** 筛选 sheet 的高度：按内容自撑，只给一个不超出视口的上限。 */
 export const LORA_LIBRARY_FILTER_SHEET_CLASS = 'max-h-svh'
-/** sheet 内每个分区里的选项 chip。 */
+/** sheet 内每个分区里的选项药丸。 */
 export const LORA_LIBRARY_SHEET_OPTION_CLASS =
-  'touch-target-y inline-flex h-8 items-center rounded-full border px-3 text-xs transition-[background-color,border-color] duration-150 active:scale-95'
+  'touch-target-y inline-flex h-8 items-center justify-center rounded-full px-3 text-2sm transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus'
 
 // ── 挂载可见性（M2a，配方还原主线，见 docs/references/domains/lora.md）──
 // Studio chip 卡片 48px 缩略图请求宽度，96 覆盖 2x 屏。
@@ -914,16 +902,10 @@ export function parseLoraLibraryFamilyParam(
 
 // 训练预设 — 给「我想训一个 X」的用户一个不用调任何 dial 的入口。点一张卡，
 // 表单的 loraType / baseModel / 默认 triggerWord 一起被填上，用户只需要上传图
-// 和起名字。3 列 × 2 行 = 6 张刚好填满桌面端。
-//
-// id 是稳定 key（i18n 名字按 nameKey 取）。`available: false` 的卡渲染成
-// Coming Soon tooltip，点击不会触发 onSelect — 跟 LORA_TRAINING_BASE_MODELS
-// 同一套门控逻辑。新增 preset 时如果 baseModel 不是 'flux-1-d'，要先把
-// service 层的 trainer 端点接上再 flip available。
+// 和起名字。只列训得了的底模：接上新底模的训练端点之后再加对应的预设。
 export const LORA_TRAINING_PRESETS = [
   {
     id: 'anime-character',
-    available: true,
     loraType: 'subject',
     baseModel: 'flux-1-d',
     suggestedTriggerWord: 'sks_character',
@@ -934,7 +916,6 @@ export const LORA_TRAINING_PRESETS = [
   },
   {
     id: 'realistic-portrait',
-    available: true,
     loraType: 'subject',
     baseModel: 'flux-1-d',
     suggestedTriggerWord: 'sks_person',
@@ -945,7 +926,6 @@ export const LORA_TRAINING_PRESETS = [
   },
   {
     id: 'art-style',
-    available: true,
     loraType: 'style',
     baseModel: 'flux-1-d',
     suggestedTriggerWord: 'sks_style',
@@ -956,7 +936,6 @@ export const LORA_TRAINING_PRESETS = [
   },
   {
     id: 'object',
-    available: true,
     loraType: 'subject',
     baseModel: 'flux-1-d',
     suggestedTriggerWord: 'sks_object',
@@ -965,38 +944,15 @@ export const LORA_TRAINING_PRESETS = [
     explanationKey: 'presetObjectExplanation',
     icon: 'box',
   },
-  {
-    id: 'sdxl-coming-soon',
-    available: false,
-    loraType: 'subject',
-    baseModel: 'sdxl-1.0',
-    suggestedTriggerWord: '',
-    nameKey: 'presetSdxlName',
-    descriptionKey: 'presetSdxlDescription',
-    explanationKey: 'presetSdxlExplanation',
-    icon: 'image',
-  },
-  {
-    id: 'illustrious-coming-soon',
-    available: false,
-    loraType: 'subject',
-    baseModel: 'illustrious',
-    suggestedTriggerWord: '',
-    nameKey: 'presetIllustriousName',
-    descriptionKey: 'presetIllustriousDescription',
-    explanationKey: 'presetIllustriousExplanation',
-    icon: 'wand',
-  },
 ] as const satisfies readonly {
   id: string
-  available: boolean
   loraType: 'subject' | 'style'
   baseModel: LoraTrainingBaseModel
   suggestedTriggerWord: string
   nameKey: string
   descriptionKey: string
   explanationKey: string
-  icon: 'sparkles' | 'user' | 'palette' | 'box' | 'image' | 'wand'
+  icon: 'sparkles' | 'user' | 'palette' | 'box'
 }[]
 
 export type LoraTrainingPreset = (typeof LORA_TRAINING_PRESETS)[number]

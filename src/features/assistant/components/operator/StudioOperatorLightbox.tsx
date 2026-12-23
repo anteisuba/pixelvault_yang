@@ -2,23 +2,24 @@
 
 /**
  * 操作员面板的灯箱（拍板 17）——**参考图缩略图与评价卡证据图共用同一个**。
- * 外壳照 ui-spec §9 查看器：`scrim` 遮罩 + 圆角 24 的 `float` 大卡；只放大一张、
- * 没有配方栏（证据图 / 网图不是生成记录），所以不进 `InPlaceViewer`。
+ * 外壳就是共用的 `Dialog`（ui-spec §9 查看器：`scrim` 遮罩 + 圆角 24 的大卡）：键盘焦点进来、
+ * Esc / 点遮罩关、底下那层不可点都由它管。只放大一张、没有配方栏（证据图 / 网图不是生成
+ * 记录），所以不进 `InPlaceViewer`。
  *
  * ⚠ 状态放模块级而不是某个父组件的 useState：要开它的地方分散在日志条、评价卡、
  * 附件 chip 三处，逐层往下传 `onZoom` 会让每一颗中间组件都多一个与自己无关的
  * prop。灯箱本来就是全屏单例，模块 store 与它的形状一致。
  */
 
-import { useCallback, useEffect, useSyncExternalStore } from 'react'
-import { createPortal } from 'react-dom'
-import { motion, useReducedMotion } from 'motion/react'
+import { useState, useSyncExternalStore } from 'react'
 import Image from 'next/image'
 import { useTranslations } from 'next-intl'
-import { ExternalLink, ImageOff, X } from '@/components/icons'
-import { DURATION, EASE_POP } from '@/constants/motion'
+import { ExternalLink, ImageOff } from '@/components/icons'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { useBackToClose } from '@/hooks/use-back-to-close'
 import { useThirdPartyImage } from '@/hooks/use-third-party-image'
+import { focusUnlessTouch } from '@/lib/touch'
 
 /**
  * 灯箱底下那一排动作（11-18 owner 真机：找到的图点开只有一张大图，什么都做不了）。
@@ -41,6 +42,8 @@ interface LightboxState {
   thirdParty: boolean
   fallbackUrl: string | null
   actions: OperatorLightboxActions | null
+  /** 点开那一刻焦点在哪 —— 关上还给它（radix 只认 `DialogTrigger`，这里没有）。 */
+  opener: HTMLElement | null
 }
 
 const CLOSED: LightboxState = {
@@ -49,6 +52,7 @@ const CLOSED: LightboxState = {
   thirdParty: false,
   fallbackUrl: null,
   actions: null,
+  opener: null,
 }
 
 let state: LightboxState = CLOSED
@@ -88,6 +92,10 @@ export function openOperatorLightbox(
     thirdParty: options?.thirdParty ?? false,
     fallbackUrl: options?.fallbackUrl ?? null,
     actions: options?.actions ?? null,
+    opener:
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null,
   })
 }
 
@@ -96,112 +104,79 @@ export function closeOperatorLightbox(): void {
   emit(CLOSED)
 }
 
+/** 大图按自己的比例放，最高 80svh（与全仓看大图同一档）。 */
+const MEDIA_CLASS = 'image-preview-media h-auto w-auto rounded-12'
+
 export function StudioOperatorLightbox() {
   const t = useTranslations('StudioOperator')
-  const reduceMotion = useReducedMotion()
   const lightbox = useSyncExternalStore(
     subscribe,
     () => state,
     () => CLOSED,
   )
-  const close = useCallback(() => closeOperatorLightbox(), [])
-  const isOpen = lightbox.url !== null
+  const open = lightbox.url !== null
+  /** 关上那一下还画着刚才那张：⛔ 退场时先塌成一张空卡。 */
+  const [shown, setShown] = useState(lightbox)
+  if (open && shown !== lightbox) setShown(lightbox)
+  useBackToClose(open, closeOperatorLightbox)
 
-  useEffect(() => {
-    if (!isOpen) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      event.preventDefault()
-      close()
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
-  }, [close, isOpen])
-
-  if (!lightbox.url || typeof document === 'undefined') return null
-
-  // ⚠ 只做入场，不做退场（同 `StudioOperatorDock` 的那段注释）：隐藏标签页里
-  //    rAF 冻结 → `AnimatePresence` 的退场永远不完成 → 一个 opacity:0 的**全屏**
-  //    遮罩留在 DOM 里吃掉所有点击。灯箱是四处里最危险的一处。
-  return createPortal(
-    <motion.div
-      key="operator-lightbox"
-      role="dialog"
-      aria-modal="true"
-      aria-label={t('lightboxLabel')}
-      onClick={close}
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: reduceMotion ? 0 : DURATION.base }}
-      className="pointer-events-auto fixed inset-0 z-[60] grid cursor-zoom-out place-items-center bg-scrim p-10"
+  const label = shown.caption ?? t('lightboxLabel')
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) closeOperatorLightbox()
+      }}
     >
-      <motion.div
-        initial={reduceMotion ? false : { opacity: 0, scale: 0.86 }}
-        animate={{ opacity: 1, scale: 1 }}
-        /* 时长走脊柱的 slow 档（面板 / 对话框那一类），曲线走 `EASE_POP`
-           —— 过冲是这一拍的语义，⛔ 不退回 `EASE_STANDARD`。 */
-        transition={{
-          duration: reduceMotion ? 0 : DURATION.slow,
-          ease: EASE_POP,
+      <DialogContent
+        aria-describedby={undefined}
+        closeLabel={t('lightboxClose')}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          focusUnlessTouch(shown.opener)
         }}
-        data-float
-        className="relative flex max-h-full w-full max-w-3xl flex-col gap-2 overflow-hidden rounded-24 bg-popover p-3 shadow-pop"
+        className="w-max min-w-72 justify-items-center gap-2 rounded-24 p-3 sm:max-w-3xl"
       >
-        {lightbox.thirdParty ? (
+        <DialogTitle className="sr-only">{label}</DialogTitle>
+        {!shown.url ? null : shown.thirdParty ? (
           <ThirdPartyLightboxImage
-            url={lightbox.url}
-            fallbackUrl={lightbox.fallbackUrl}
-            alt={lightbox.caption ?? t('lightboxLabel')}
+            url={shown.url}
+            fallbackUrl={shown.fallbackUrl}
+            alt={label}
             unavailableLabel={t('web.previewUnavailable')}
           />
         ) : (
           /* ⚠ `unoptimized` 是全局默认（`next.config` 关了优化），这里跟着走 ——
              写 `sizes` / `quality` 在本仓是死配置（台账：next/image 全局关了优化）。 */
           <Image
-            src={lightbox.url}
-            alt={lightbox.caption ?? t('lightboxLabel')}
+            src={shown.url}
+            alt={label}
             width={1024}
             height={1024}
-            className="h-auto max-h-full w-full rounded-12 object-contain"
+            className={MEDIA_CLASS}
           />
         )}
-        {lightbox.caption || lightbox.actions ? (
-          /* ⚠ 这一行点了不关（遮罩那一下才关）：动作键要能点到。 */
-          <div
-            className="flex min-w-0 cursor-default flex-wrap items-center gap-2 px-1"
-            onClick={(event) => event.stopPropagation()}
-          >
-            {lightbox.caption ? (
+        {shown.caption || shown.actions ? (
+          /* `w-0 min-w-full`：图多宽这一行就多宽，⛔ 长图注把卡撑开。 */
+          <div className="flex w-0 min-w-full flex-wrap items-center gap-2 px-1">
+            {shown.caption ? (
               <span
                 data-testid="operator-lightbox-caption"
-                className="min-w-0 flex-1 truncate text-2sm text-muted-foreground"
+                className="min-w-40 flex-1 truncate text-2sm text-muted-foreground"
               >
-                {lightbox.caption}
+                {shown.caption}
               </span>
             ) : null}
-            {lightbox.actions ? (
-              <LightboxActions actions={lightbox.actions} onDone={close} />
+            {shown.actions ? (
+              <LightboxActions
+                actions={shown.actions}
+                onDone={closeOperatorLightbox}
+              />
             ) : null}
           </div>
         ) : null}
-        {/* 看得见的关闭（ui-spec §9 图标键：32 的白圆）—— 点遮罩 / Esc 也照样关。 */}
-        <Button
-          type="button"
-          variant="secondary"
-          size="icon-sm"
-          data-testid="operator-lightbox-close"
-          aria-label={t('lightboxClose')}
-          onClick={(event) => {
-            event.stopPropagation()
-            close()
-          }}
-          className="absolute right-5 top-5 cursor-pointer"
-        >
-          <X aria-hidden />
-        </Button>
-      </motion.div>
-    </motion.div>,
-    document.body,
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -218,7 +193,7 @@ function LightboxActions({
   return (
     <div
       data-testid="operator-lightbox-actions"
-      className="ml-auto flex shrink-0 items-center gap-2"
+      className="ml-auto flex flex-wrap items-center justify-end gap-2"
     >
       {pageUrl ? (
         <Button asChild variant="ghost" size="sm">
@@ -281,7 +256,7 @@ function ThirdPartyLightboxImage({
     return (
       <div
         data-testid="operator-lightbox-unavailable"
-        className="grid aspect-square w-full place-items-center gap-2 rounded-12 bg-muted p-8 text-2sm text-muted-foreground"
+        className="grid aspect-square w-full place-content-center justify-items-center gap-2 rounded-12 bg-muted p-8 text-2sm text-muted-foreground"
       >
         <ImageOff className="size-6" />
         <span>{unavailableLabel}</span>
@@ -297,7 +272,7 @@ function ThirdPartyLightboxImage({
       height={1024}
       referrerPolicy={image.referrerPolicy}
       onError={image.onError}
-      className="h-auto max-h-full w-full rounded-12 object-contain"
+      className={MEDIA_CLASS}
     />
   )
 }

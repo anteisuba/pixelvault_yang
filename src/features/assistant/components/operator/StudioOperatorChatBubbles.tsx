@@ -13,9 +13,9 @@ import { cn } from '@/lib/utils'
 /** 表情包裸图的边长（与 `size-30` 同一个数）。 */
 const STICKER_SIZE_PX = 120
 
-/** 桌面柔影气泡（单层发丝环，不叠双描边）；手机对标 ChatGPT / Claude 采用 16px 全宽无框舒展文本流。 */
+/** 桌面柔影气泡（单层发丝环，不叠双描边）；手机对标 ChatGPT / Claude：全宽、无框。 */
 const BUBBLE_CLASS =
-  'w-fit max-w-full whitespace-pre-wrap rounded-[20px] rounded-tl-md bg-card px-4 py-2.5 text-md leading-reading text-foreground shadow-ring max-md:w-full max-md:max-w-full max-md:rounded-none max-md:bg-transparent max-md:p-0 max-md:text-base max-md:leading-[1.75] max-md:tracking-[-0.005em] max-md:shadow-none dark:max-md:bg-transparent'
+  'w-fit max-w-full whitespace-pre-wrap rounded-2xl rounded-tl-md bg-card px-4 py-2.5 text-md leading-reading text-foreground shadow-ring max-md:w-full max-md:max-w-full max-md:rounded-none max-md:bg-transparent max-md:p-0 max-md:shadow-none dark:max-md:bg-transparent'
 
 /**
  * 她在聊天时的回复：一行一个气泡，字按词由糊变清地写进去（`useStreamText`）。

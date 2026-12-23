@@ -34,7 +34,7 @@ export function useSiteName() {
 }
 
 const chipClass =
-  'ml-1 inline-flex h-5 items-center gap-0.5 rounded-full bg-background px-2 align-middle text-xs text-muted-foreground'
+  'ml-1 inline-flex h-5 items-center gap-0.5 rounded-full bg-background px-2 align-middle text-2xs text-muted-foreground'
 
 export function OutingDigest({ lines }: { lines: Digest['lines'] }) {
   const siteName = useSiteName()
@@ -61,7 +61,6 @@ export function OutingDigest({ lines }: { lines: Digest['lines'] }) {
                 href={url}
                 target="_blank"
                 rel="noopener noreferrer"
-                title={url}
                 className={`${chipClass} transition-colors duration-fast hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus`}
               >
                 {name}

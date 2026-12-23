@@ -105,7 +105,11 @@ export function loraWorkbenchServer() {
     )
     // 助手面板：没有过对话。
     .on('GET', API_ENDPOINTS.ASSISTANT_CONVERSATION, (request) =>
-      json(request.nextUrl.searchParams.get('list') ? [] : null),
+      json(
+        request.nextUrl.searchParams.get('list')
+          ? { items: [], nextCursor: null }
+          : null,
+      ),
     )
     .on('GET', API_ENDPOINTS.RUNNER_USAGE, () =>
       bench.runnerUsage

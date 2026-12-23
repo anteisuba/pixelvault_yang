@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react'
 import { useTranslations } from 'next-intl'
 
 import { Pause, Play } from '@/components/icons'
+import { Button } from '@/components/ui/button'
 import { Slider } from '@/components/ui/slider'
 import { cn } from '@/lib/utils'
 
@@ -97,26 +98,22 @@ export function VideoFramePickPanel({
         }
       }}
     >
-      <button
+      <Button
         type="button"
+        variant="secondary"
+        size="icon-sm"
         data-video-frame-pick-play
         data-playing={playing ? 'true' : 'false'}
         aria-label={t(playing ? 'player.pause' : 'player.play')}
         disabled={total <= 0 || busy}
         onClick={onTogglePlay}
-        className={cn(
-          'flex size-7.5 shrink-0 items-center justify-center rounded-full',
-          'bg-surface-fill text-foreground transition-colors duration-fast hover:tint-hover',
-          ' focus-visible:outline-none focus-visible:shadow-focus',
-          'disabled:pointer-events-none disabled:opacity-50',
-        )}
       >
         {playing ? (
           <Pause aria-hidden className="size-3.5" />
         ) : (
           <Play aria-hidden className="size-3.5" />
         )}
-      </button>
+      </Button>
       <Slider
         look="thumb"
         data-video-frame-pick-scrub
@@ -151,15 +148,15 @@ export function VideoFramePickPanel({
       <kbd className="shrink-0 rounded-sm border border-border px-1.5 py-px text-2xs font-normal text-muted-foreground">
         {tPick('keyEsc')}
       </kbd>
-      <button
+      <Button
         type="button"
+        size="sm"
         data-video-frame-pick-confirm
         disabled={busy || total <= 0}
         onClick={onConfirm}
-        className="flex h-8 shrink-0 items-center rounded-full bg-primary px-4.5 text-2sm font-semibold text-primary-foreground transition-opacity duration-fast hover:opacity-90 focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50"
       >
         {busy ? tPick('confirming') : tPick('confirm')}
-      </button>
+      </Button>
     </div>
   )
 }

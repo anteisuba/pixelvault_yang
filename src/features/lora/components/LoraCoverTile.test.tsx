@@ -54,34 +54,17 @@ describe('LoraCoverTile — shared LoRA card base (B8)', () => {
     expect(onClick).toHaveBeenCalledTimes(1)
   })
 
-  it('renders a skeleton instead of the fallback icon while isLoadingCover is true', () => {
+  it('renders the top-right slot', () => {
     render(
-      <LoraCoverTile
-        coverUrl={null}
-        alt=""
-        fallbackIcon={<span data-testid="fallback" />}
-        badgeLabel="Style"
-        isLoadingCover
-      />,
-    )
-
-    expect(screen.queryByTestId('fallback')).not.toBeInTheDocument()
-    expect(screen.queryByRole('img')).not.toBeInTheDocument()
-  })
-
-  it('renders the top-right slot and applies the selection ring', () => {
-    const { container } = render(
       <LoraCoverTile
         coverUrl={null}
         alt=""
         fallbackIcon={null}
         badgeLabel="X"
-        selected
-        topRight={<button type="button">heart</button>}
+        topRight={<button type="button">more</button>}
       />,
     )
 
-    expect(screen.getByRole('button', { name: 'heart' })).toBeInTheDocument()
-    expect(container.querySelector('.ring-primary')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'more' })).toBeInTheDocument()
   })
 })

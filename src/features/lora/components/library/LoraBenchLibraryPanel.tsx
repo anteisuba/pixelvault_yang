@@ -305,7 +305,7 @@ function LoraBenchLibraryBody({
               aria-labelledby="lora-bench-library-title"
               className={cn(
                 'domain-lora lora-library relative flex min-h-0 flex-1 flex-col gap-2.5',
-                sheet ? 'px-3 pt-1.5 pb-4' : 'px-4 pt-3 pb-0 lg:px-5',
+                sheet ? 'px-3 pt-1.5 pb-4' : 'px-5 pt-3 pb-0',
               )}
               onKeyDown={(event) => {
                 if (event.defaultPrevented || event.key !== 'Escape') return
@@ -324,7 +324,7 @@ function LoraBenchLibraryBody({
                 <h2
                   id="lora-bench-library-title"
                   tabIndex={-1}
-                  className="shrink-0 text-base font-semibold outline-none lg:text-md"
+                  className="shrink-0 text-md font-semibold outline-none"
                 >
                   {t('title')}
                 </h2>
@@ -352,14 +352,16 @@ function LoraBenchLibraryBody({
                   </Button>
                 ) : null}
                 {sheet ? (
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon-sm"
                     aria-label={t('close')}
                     onClick={onClose}
-                    className="touch-target grid size-8 shrink-0 place-items-center rounded-full bg-muted text-foreground/80 transition-colors duration-fast active:bg-fill-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="bg-muted"
                   >
-                    <X className="size-4" aria-hidden />
-                  </button>
+                    <X aria-hidden />
+                  </Button>
                 ) : (
                   <Button
                     type="button"

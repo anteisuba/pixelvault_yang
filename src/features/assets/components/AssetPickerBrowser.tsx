@@ -1,14 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import {
-  CheckCircle2,
-  Lock,
-  PanelLeft,
-  Search,
-  UploadCloud,
-  X,
-} from '@/components/icons'
+import { Lock, PanelLeft, UploadCloud, X } from '@/components/icons'
 import { useAuth } from '@clerk/nextjs'
 import { useTranslations } from 'next-intl'
 
@@ -37,7 +30,8 @@ import {
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { BlurSwap } from '@/components/ui/blur-swap'
 import { Spinner } from '@/components/ui/spinner'
-import { Input } from '@/components/ui/input'
+import { Button } from '@/components/ui/button'
+import { SearchField } from '@/components/ui/search-field'
 import {
   ASSET_BROWSER_PAGE_SIZE,
   ASSET_GRID_AUDIO_ASPECT_RATIO,
@@ -501,8 +495,8 @@ function AssetPickerBrowserContent({
                   style={{ width: box.width, height: box.height }}
                   className={
                     isMobile
-                      ? 'flex shrink-0 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-border/60 bg-muted/20 text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground'
-                      : 'flex shrink-0 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-12 border border-dashed border-input text-xs text-ink-2 transition-colors duration-fast ease-standard hover:tint-hover focus-within:shadow-focus'
+                      ? 'flex shrink-0 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-input text-2xs text-ink-2 transition-colors duration-fast ease-standard hover:tint-hover focus-within:shadow-focus'
+                      : 'flex shrink-0 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-12 border border-dashed border-input text-2sm text-ink-2 transition-colors duration-fast ease-standard hover:tint-hover focus-within:shadow-focus'
                   }
                 >
                   {isUploading ? (
@@ -510,17 +504,15 @@ function AssetPickerBrowserContent({
                   ) : (
                     <UploadCloud className={isMobile ? 'size-4' : 'size-4.5'} />
                   )}
-                  <span className={isMobile ? 'text-3xs font-medium' : ''}>
-                    <BlurSwap
-                      swapKey={
-                        isUploading
-                          ? `${uploadProgress.done}/${uploadProgress.total}`
-                          : 'idle'
-                      }
-                    >
-                      {uploadLabel}
-                    </BlurSwap>
-                  </span>
+                  <BlurSwap
+                    swapKey={
+                      isUploading
+                        ? `${uploadProgress.done}/${uploadProgress.total}`
+                        : 'idle'
+                    }
+                  >
+                    {uploadLabel}
+                  </BlurSwap>
                   {uploadInput}
                 </label>
               )
@@ -662,15 +654,17 @@ function AssetPickerBrowserContent({
           closeLabel={tCommon('close')}
           onClose={onCancel}
           start={
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-sm"
               onClick={toggleNav}
               aria-label={t('pickerNavToggle')}
               aria-expanded={navOpen}
-              className="-ml-1.5 grid size-8 shrink-0 place-items-center rounded-full text-ink-2 transition-colors duration-fast ease-standard hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
+              className="-ml-1.5"
             >
-              <PanelLeft className="size-4" />
-            </button>
+              <PanelLeft />
+            </Button>
           }
         />
         <div className="flex min-h-0 flex-1">
@@ -686,7 +680,7 @@ function AssetPickerBrowserContent({
                   <LibrarySearch
                     value={searchDraft}
                     onChange={setSearchDraft}
-                    placeholder={t('search')}
+                    placeholder={t('phone.searchPlaceholder')}
                     label={t('search')}
                     onKeyDown={(event) => {
                       if (event.key !== 'Enter') return
@@ -736,35 +730,37 @@ function AssetPickerBrowserContent({
   return (
     <div className="flex size-full flex-col">
       <header className="flex shrink-0 items-center gap-2 border-b border-border/60 px-3 py-2">
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="icon-sm"
           onClick={() => setScopeSheetOpen(true)}
           aria-label={t('pickerNavToggle')}
-          className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground"
         >
-          <PanelLeft className="size-3.5" />
-        </button>
-        <span className="min-w-0 truncate text-xs font-medium text-foreground">
+          <PanelLeft />
+        </Button>
+        <span className="min-w-0 truncate text-md font-semibold text-foreground">
           {title}
         </span>
-        <span className="shrink-0 rounded-md border border-border/60 px-1.5 py-0.5 text-3xs text-muted-foreground">
+        <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-2xs text-muted-foreground">
           {scopeLabel}
         </span>
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {lockLabel && (
-            <span className="flex items-center gap-1 rounded-md border border-border/60 px-1.5 py-0.5 text-3xs text-muted-foreground">
+            <span className="flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-2xs text-muted-foreground">
               <Lock className="size-2.5" />
               {lockLabel}
             </span>
           )}
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon-sm"
             onClick={onCancel}
             aria-label={tCommon('close')}
-            className="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
           >
-            <X className="size-3.5" />
-          </button>
+            <X />
+          </Button>
         </div>
       </header>
 
@@ -773,22 +769,18 @@ function AssetPickerBrowserContent({
           {/* 顶部搜索只搜**素材内容**（提示词/模型）；搜文件夹在导航栏自己的
               搜索框里，两者不混（§8.2）。排序药丸跟在搜索框右边。 */}
           <div className="mb-2 flex shrink-0 items-center gap-2">
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                type="search"
-                value={searchDraft}
-                onChange={(event) => setSearchDraft(event.target.value)}
-                placeholder={t('search')}
-                aria-label={t('search')}
-                onKeyDown={(event) => {
-                  if (event.key !== 'Enter') return
-                  event.preventDefault()
-                  applySearch(searchDraft)
-                }}
-                className="h-8 pl-8 pr-2"
-              />
-            </div>
+            <SearchField
+              value={searchDraft}
+              onChange={setSearchDraft}
+              placeholder={t('phone.searchPlaceholder')}
+              label={t('search')}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter') return
+                event.preventDefault()
+                applySearch(searchDraft)
+              }}
+              className="flex-1"
+            />
             {sortSelect}
           </div>
 
@@ -802,7 +794,7 @@ function AssetPickerBrowserContent({
       <footer className="flex shrink-0 items-center gap-2 border-t border-border/60 px-3 py-2">
         {mode === 'multi' ? (
           <>
-            <span className="text-xs tabular-nums text-foreground">
+            <span className="text-2sm tabular-nums text-foreground">
               {maxSelection != null
                 ? t('pickerSelectedWithMax', {
                     count: selectedIds.length,
@@ -811,36 +803,39 @@ function AssetPickerBrowserContent({
                 : t('selectedCount', { count: selectedIds.length })}
             </span>
             {limitWarning && maxSelection != null && (
-              <span className="min-w-0 truncate text-2xs text-destructive">
+              <span className="min-w-0 truncate text-2xs text-status-risk">
                 {t('pickerMaxReachedInline', { max: maxSelection })}
               </span>
             )}
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={onCancel}
-              className="ml-auto rounded-lg px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+              className="ml-auto"
             >
               {t('selectExit')}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              size="sm"
               disabled={selectedIds.length === 0}
               onClick={() => onConfirmMany?.(selectedGenerations())}
-              className="flex items-center gap-1.5 rounded-lg bg-foreground px-3 py-1.5 text-xs font-medium text-background transition-opacity hover:opacity-90 disabled:opacity-40"
             >
-              <CheckCircle2 className="size-3.5" />
               {t('pickerConfirmAdd', { count: selectedIds.length })}
-            </button>
+            </Button>
           </>
         ) : (
           // 单选：底部**只有「取消」**（点瓦片就返回了，没有确认步骤）。
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={onCancel}
-            className="ml-auto rounded-lg px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+            className="ml-auto"
           >
             {t('selectExit')}
-          </button>
+          </Button>
         )}
       </footer>
 

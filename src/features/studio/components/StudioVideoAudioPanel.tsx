@@ -20,6 +20,7 @@ import { AudioOwnerPicker } from '@/components/business/studio-shared/primitives
 import { AudioPlayer } from '@/components/ui/audio-player'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
+import { IconTooltip } from '@/components/ui/tooltip'
 import type { GenerationRecord } from '@/types'
 import { useErrorText } from '@/hooks/use-error-text'
 
@@ -141,7 +142,7 @@ export function StudioVideoAudioPanel() {
 
   if (audioSlots === 0) {
     return (
-      <p className="rounded-lg border border-dashed border-border/60 px-4 py-6 text-center text-xs text-muted-foreground">
+      <p className="rounded-12 bg-muted px-4 py-6 text-center text-2sm text-muted-foreground">
         {selectedModel ? t('unsupported') : t('pickModelFirst')}
       </p>
     )
@@ -150,7 +151,7 @@ export function StudioVideoAudioPanel() {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs text-muted-foreground">{t('hint')}</p>
+        <p className="text-2xs text-muted-foreground">{t('hint')}</p>
         <span className="shrink-0 text-2xs tabular-nums text-muted-foreground">
           {t('count', { used: refs.length, max: audioSlots })}
         </span>
@@ -164,11 +165,7 @@ export function StudioVideoAudioPanel() {
           disabled={isFull || isUploading}
           onClick={() => fileInputRef.current?.click()}
         >
-          {isUploading ? (
-            <Spinner size="sm" className="mr-2" />
-          ) : (
-            <Upload className="mr-2 size-4" />
-          )}
+          {isUploading ? <Spinner size="sm" /> : <Upload aria-hidden />}
           {t('upload')}
         </Button>
         <Button
@@ -178,7 +175,7 @@ export function StudioVideoAudioPanel() {
           disabled={isFull}
           onClick={() => setAssetDialogOpen(true)}
         >
-          <Library className="mr-2 size-4" />
+          <Library aria-hidden />
           {t('fromAssets')}
         </Button>
         <input
@@ -192,13 +189,13 @@ export function StudioVideoAudioPanel() {
       </div>
 
       {isFull ? (
-        <p role="status" className="text-xs text-muted-foreground">
+        <p role="status" className="text-2xs text-muted-foreground">
           {t('limitReached', { max: audioSlots })}
         </p>
       ) : null}
 
       {refs.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-border/60 px-4 py-6 text-center text-xs text-muted-foreground">
+        <p className="rounded-12 bg-muted px-4 py-6 text-center text-2sm text-muted-foreground">
           {t('empty')}
         </p>
       ) : (
@@ -206,7 +203,7 @@ export function StudioVideoAudioPanel() {
           {refs.map((ref, index) => (
             <li
               key={ref.id}
-              className="flex flex-col gap-2 rounded-lg border border-border/60 p-2"
+              className="flex flex-col gap-2 rounded-12 bg-muted p-2"
             >
               <div className="flex items-center gap-2">
                 <Music2 className="size-4 shrink-0 text-muted-foreground" />
@@ -215,17 +212,19 @@ export function StudioVideoAudioPanel() {
                       对得上，所以序号必须显示出来。 */}
                   {t('slotBadge', { index: index + 1 })} · {ref.fileName}
                 </span>
-                <button
-                  type="button"
-                  aria-label={t('remove')}
-                  title={t('remove')}
-                  onClick={() =>
-                    setRefs(refs.filter((entry) => entry.id !== ref.id))
-                  }
-                  className="shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                >
-                  <Trash2 className="size-3.5" />
-                </button>
+                <IconTooltip label={t('remove')}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t('remove')}
+                    onClick={() =>
+                      setRefs(refs.filter((entry) => entry.id !== ref.id))
+                    }
+                  >
+                    <Trash2 aria-hidden />
+                  </Button>
+                </IconTooltip>
               </div>
               <AudioPlayer src={ref.url} />
               <div className="flex items-center gap-2">
@@ -248,7 +247,7 @@ export function StudioVideoAudioPanel() {
                     customPlaceholder: t('ownerPlaceholder'),
                     ariaLabel: t('ownerLabel'),
                   }}
-                  className="h-8 rounded-md border border-border/60 bg-background px-2 text-xs"
+                  className="h-8 bg-card"
                 />
               </div>
             </li>

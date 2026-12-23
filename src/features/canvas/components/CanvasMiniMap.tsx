@@ -8,6 +8,9 @@ import { motion, useReducedMotion } from 'motion/react'
 import { useTranslations } from 'next-intl'
 import { motionTransition } from '@/constants/motion'
 import { studioShellPullAnchorProps } from '@/constants/studio-shell'
+import { cn } from '@/lib/utils'
+
+import { IconTooltip } from './IconTooltip'
 
 /**
  * 画布右下的小地图（S7 §7：**常显可收**）。
@@ -40,23 +43,26 @@ export function CanvasMiniMap({
           : 'pointer-events-auto absolute right-4 bottom-18 @5xl:bottom-4'
       }
     >
-      <button
-        type="button"
-        aria-label={expanded ? tShell('collapse') : tShell('expand')}
-        aria-expanded={expanded}
-        onClick={() => setExpanded((value) => !value)}
-        className={
-          expanded
-            ? 'absolute right-1 top-1 z-10 flex size-7 items-center justify-center rounded-md text-node-foreground canvas-glass'
-            : 'flex h-8 items-center gap-1 rounded-lg border border-node-panel-inner px-2 text-node-foreground canvas-glass'
-        }
-      >
-        {!expanded ? <Map className="size-4" aria-hidden /> : null}
-        <ChevronDown
-          className={expanded ? 'size-3' : 'size-3 rotate-180'}
-          aria-hidden
-        />
-      </button>
+      <IconTooltip label={expanded ? tShell('collapse') : tShell('expand')}>
+        <button
+          type="button"
+          aria-label={expanded ? tShell('collapse') : tShell('expand')}
+          aria-expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
+          className={cn(
+            'touch-target flex items-center justify-center rounded-full text-node-foreground canvas-glass hover:tint-hover focus-visible:shadow-focus focus-visible:outline-none',
+            expanded
+              ? 'absolute right-1 top-1 z-10 size-7'
+              : 'h-8 gap-1 px-2.5',
+          )}
+        >
+          {!expanded ? <Map className="size-4" aria-hidden /> : null}
+          <ChevronDown
+            className={expanded ? 'size-3' : 'size-3 rotate-180'}
+            aria-hidden
+          />
+        </button>
+      </IconTooltip>
       {expanded ? (
         <MiniMap
           ariaLabel={t('minimapTitle')}

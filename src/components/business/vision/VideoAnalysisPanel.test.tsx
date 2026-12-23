@@ -79,11 +79,10 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 describe('VideoAnalysisPanel', () => {
-  it('空态：只有说明 + 分析按钮，没有回执', () => {
+  it('空态：只有标题 + 分析按钮，没有回执', () => {
     renderPanel()
 
     expect(screen.getByText(T('title'))).toBeInTheDocument()
-    expect(screen.getByText(T('description', { count: 8 }))).toBeInTheDocument()
     expect(screen.getByRole('button', { name: T('run') })).toBeInTheDocument()
     expect(screen.queryByText(/读了抽出来的/)).not.toBeInTheDocument()
   })

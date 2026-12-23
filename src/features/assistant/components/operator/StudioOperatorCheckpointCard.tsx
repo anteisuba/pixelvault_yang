@@ -13,7 +13,7 @@
 import { useState, type ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 
-import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
 
 interface StudioOperatorCheckpointCardProps {
   /** 这一轮的 token —— 撤销认它，⛔ 不去劈条目 id。 */
@@ -37,9 +37,6 @@ export function StudioOperatorCheckpointCard({
 }: StudioOperatorCheckpointCardProps) {
   const t = useTranslations('StudioOperator')
   const [reverted, setReverted] = useState(false)
-
-  const link =
-    'rounded-sm text-muted-foreground transition-colors duration-fast ease-standard hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none'
 
   /**
    * ⭐ D12 P5：**不再是一张绿边薄卡**，而是过程那一行的后半句 ——
@@ -65,17 +62,19 @@ export function StudioOperatorCheckpointCard({
           · {t('checkpoint.reverted')}
         </span>
       ) : (
-        <button
+        <Button
           type="button"
+          variant="link"
+          size="xs"
           data-testid="operator-checkpoint-undo"
           onClick={() => {
             onRevert(runKey)
             setReverted(true)
           }}
-          className={cn('shrink-0 text-foreground/80', link)}
+          className="h-auto px-0 text-ink-2"
         >
           · {t('checkpoint.undo')}
-        </button>
+        </Button>
       )}
 
       {details ? (

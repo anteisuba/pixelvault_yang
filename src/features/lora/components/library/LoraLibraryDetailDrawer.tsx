@@ -6,8 +6,8 @@ import { LORA_LIBRARY_DETAIL_DRAWER_CLASS } from '@/constants/lora'
 import { cn } from '@/lib/utils'
 import { Drawer, DrawerContent, DrawerTitle } from '@/components/ui/drawer'
 
-// 库结果区移动端（<1024）的详情宿主：封面网格里点一格 → 这个抽屉从底部升起，
-// 装 LoraLibraryRowDetail 的 `layout="drawer"` 形态。
+// 库结果区移动端（<768）的详情宿主：封面网格里点一格 → 这个抽屉从底部升起，
+// 装 LoraLibraryRowDetail。
 //
 // 为什么是抽屉而不是原位展开：网格里「原位展开」会把同排的卡挤走、并让用户的
 // 阅读位置跳动；抽屉盖在上面，关掉就回到原来的滚动位置（列表根本没动）。

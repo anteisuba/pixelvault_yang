@@ -303,7 +303,7 @@ describe('StudioOperatorUserText 引用', () => {
     expect(bubble.textContent).not.toMatch(/[「」@]/)
     expect(bubble.textContent).not.toContain('图1')
     expect(bubble.querySelectorAll('img').length).toBe(2)
-    expect(bubble.querySelector('button')?.getAttribute('title')).toBe('图1')
+    expect(bubble.querySelector('button')).toHaveAccessibleName('图1')
     expect(screen.queryByTestId('operator-user-thumbs')).toBeNull()
   })
 

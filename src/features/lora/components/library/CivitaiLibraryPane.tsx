@@ -1,9 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useAuth } from '@clerk/nextjs'
-import { AlertCircle, History, Search } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 import { toast } from 'sonner'
 
@@ -13,7 +11,6 @@ import {
   DEFAULT_LORA_NSFW_FILTER,
   LORA_CONTENT_TYPE_VALUES_BY_SOURCE,
   LORA_LIBRARY_FAMILY_VALUES_BY_SOURCE,
-  LORA_LIBRARY_MOBILE_GRID_CLASS,
   LORA_LIBRARY_SOURCES,
   LORA_NSFW_FILTER_VALUES,
   LORA_TOAST_DURATION_MS,
@@ -36,24 +33,23 @@ import { useActiveLoraStack } from '@/features/lora/hooks/use-active-lora-stack'
 import { useCivitaiDownloadGate } from '@/features/lora/hooks/use-civitai-download-gate'
 import { useCivitaiLoraLibraryWithUrl } from '@/features/lora/hooks/use-civitai-lora-library-url'
 import { useCivitaiMinedPrompts } from '@/features/lora/hooks/use-civitai-mined-prompts'
+import { useLoraSearchHistory } from '@/features/lora/hooks/use-lora-search-history'
 import { useReportLibraryItem } from '@/hooks/use-library-view'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Spinner } from '@/components/ui/spinner'
-import { ImagePreviewDialog } from '@/components/business/ImagePreviewDialog'
 import {
-  clearSearchHistory,
-  readSearchHistory,
-  recordSearchTerm,
-} from '@/features/lora/lib/civitai-search-history'
+  LibraryGrid,
+  LibraryNoResults,
+  LibraryTileSkeletonGrid,
+} from '@/components/ui/library-kit'
+import { ImagePreviewDialog } from '@/components/business/ImagePreviewDialog'
+import { PageLoadError } from '@/components/business/PageLoadError'
 import { civitaiDisplayImageUrl } from '@/features/lora/lib/civitai-image-url'
-import { deferEffectTask } from '@/lib/defer-effect-task'
 import { cn } from '@/lib/utils'
 import { LoraSourceRecipeModal } from '@/features/lora/components/LoraSourceRecipeModal'
 import { LoraLibraryGridCard } from './LoraLibraryCard'
 import { LoraLibraryDetailDrawer } from './LoraLibraryDetailDrawer'
 import { LoraLibraryMobileFilters } from './LoraLibraryMobileFilters'
 import { LoraLibraryPagination } from './LoraLibraryPagination'
+import { LoraLibrarySearchBox } from './LoraLibrarySearchBox'
 import {
   LoraLibraryRowDetail,
   type LoraLibrarySampleImage,
@@ -90,6 +86,10 @@ const NSFW_FILTER_LABEL_KEYS: Record<LoraNsfwFilter, string> = {
   safe: 'nsfwFilterSafe',
 }
 
+/**
+ * 手机（<768）的 Civitai 库：封面网格 + 底部详情抽屉 + 翻页（lora-library.md §8）。
+ * 桌面是库 B（`LoraLibraryBrowse`），不走这里。
+ */
 export function CivitaiCommunityBranch({
   onFavorite,
   onUnfavoriteByUrl,
@@ -119,40 +119,10 @@ export function CivitaiCommunityBranch({
   // R2 共享来源配方 modal：非空 = 打开并定位到该逐图配方下标（走
   // minedPrompts.recipes）；prev/next 更新它，关闭置 null。
   const [recipeModalIndex, setRecipeModalIndex] = useState<number | null>(null)
-  const [history, setHistory] = useState<string[]>([])
-  const [historyOpen, setHistoryOpen] = useState(false)
-  // R1 库聚焦浏览：详情从按需抽屉改成「原位置展开」。单展开：同一时刻只有一行
-  // 的详情渲染，点另一行即切换；`null` = 全部收起。
-  //
-  // ⚠ 这里**必须存展开项自己的 id**，不能写成「detailOpen 布尔 + 比对
-  // library.selectedItem」。hook 里 `selectedItem` 是
-  // `items.find(...) ?? items[0]`——带兜底：一旦列表变了（换排序/筛选/翻页/
-  // 重拉），旧的 selectedItemId 对不上任何一项，selectedItem 就悄悄回落到**第
-  // 一项**；此时若 detailOpen 还是 true，第一行就凭空变成展开态，用户点它反而
-  // 是收起 → 表现为「第一下点不开」（owner 2026-08-07 实拍）。
-  // 与 HuggingFaceLoraLibrary 的写法对齐（那边本来就是局部 state、无兜底）。
+  const searchHistory = useLoraSearchHistory()
+  // 详情抽屉开着哪一个。⚠ 存它自己的 id，⛔「布尔 + library.selectedItem」：列表一变
+  // （换排序 / 筛选 / 翻页 / 重拉）选中项就会换人，抽屉跟着静默换成另一把的详情。
   const [expandedItemId, setExpandedItemId] = useState<string | null>(null)
-  // 手机（<1024）：封面网格，详情走底部抽屉（ui-defaults.md §6「LoRA 降级」）。
-  const searchWrapperRef = useRef<HTMLDivElement>(null)
-  const { isLoaded, userId } = useAuth()
-  const activeClerkId: string | null = isLoaded ? userId : null
-
-  useEffect(() => {
-    return deferEffectTask(() => {
-      setHistory(readSearchHistory(activeClerkId))
-    })
-  }, [activeClerkId])
-
-  useEffect(() => {
-    if (!historyOpen) return
-    const handler = (e: MouseEvent) => {
-      if (!searchWrapperRef.current?.contains(e.target as Node)) {
-        setHistoryOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [historyOpen])
 
   const handleUse = useCallback(
     async (item: CivitaiLoraLibraryItem) => {
@@ -226,14 +196,9 @@ export function CivitaiCommunityBranch({
     [library],
   )
 
-  const hasActiveFilters =
-    library.baseModel !== 'all' ||
-    library.debouncedSearch !== '' ||
-    library.nsfwFilter !== DEFAULT_LORA_NSFW_FILTER ||
-    library.contentType !== DEFAULT_LORA_CONTENT_TYPE
+  // 只清筛选，⛔ 顺手清掉正在搜的词（那是另一颗「清除搜索」）。
   const handleClearFilters = useCallback(() => {
     library.setBaseModel('all')
-    library.setSearch('')
     library.setNsfwFilter(DEFAULT_LORA_NSFW_FILTER)
     library.setContentType(DEFAULT_LORA_CONTENT_TYPE)
   }, [library])
@@ -247,17 +212,8 @@ export function CivitaiCommunityBranch({
     library.contentType !== 'all'
       ? getLoraContentTypeDefinition(library.contentType).searchFallbackTerm
       : null
-  // 历史只记「真的搜过的词」。旧行为是敲字 800ms 后就记一条，于是
-  // "detail tw" 这种半截词也进了历史。记在提交这个事件上，不放 effect——
-  // effect 内同步 setState 会引发级联渲染（react-hooks/set-state-in-effect）。
-  const rememberSearch = useCallback(
-    (term: string) => {
-      const trimmed = term.trim()
-      if (trimmed.length < 2) return
-      setHistory(recordSearchTerm(trimmed, activeClerkId))
-    },
-    [activeClerkId],
-  )
+  // 历史只记「真的搜过的词」，所以记在提交这个事件上（⛔ 半截词进历史）。
+  const { remember: rememberSearch } = searchHistory
 
   const handleTypeSearchFallback = useCallback(() => {
     if (!activeTypeSearchFallbackTerm) return
@@ -267,16 +223,21 @@ export function CivitaiCommunityBranch({
     library.setContentType(DEFAULT_LORA_CONTENT_TYPE)
   }, [activeTypeSearchFallbackTerm, library, rememberSearch])
 
-  // 输入框里的字 ≠ 正在搜的词 = 还有一次没提交的检索。按钮据此从 ghost 变
-  // 实心，把「回车才生效」这件事变成看得见的状态而不是要用户猜。
+  // 输入框里的字 ≠ 正在搜的词 = 还有一次没提交的检索：放大镜变黑，把「回车才
+  // 生效」变成看得见的状态而不是要用户猜。
   const hasPendingSearch =
     library.search.trim() !== library.debouncedSearch.trim()
 
   const handleSearchSubmit = useCallback(() => {
     library.submitSearch()
     rememberSearch(library.search)
-    setHistoryOpen(false)
   }, [library, rememberSearch])
+
+  // 框里还有没提交的字时 `refresh` 不动：重试就按框里那个词搜。
+  const handleRetry = useCallback(() => {
+    if (hasPendingSearch) handleSearchSubmit()
+    else void library.refresh()
+  }, [handleSearchSubmit, hasPendingSearch, library])
 
   const handleHistoryPick = useCallback(
     (term: string) => {
@@ -285,15 +246,9 @@ export function CivitaiCommunityBranch({
       library.commitSearchTerm(term)
       // 重记一次把它顶到历史最前面。
       rememberSearch(term)
-      setHistoryOpen(false)
     },
     [library, rememberSearch],
   )
-
-  const handleHistoryClear = useCallback(() => {
-    setHistory(clearSearchHistory(activeClerkId))
-    setHistoryOpen(false)
-  }, [activeClerkId])
 
   const typeOptions = useMemo(
     () =>
@@ -398,206 +353,113 @@ export function CivitaiCommunityBranch({
   )
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col lg:block lg:space-y-3">
-      {/* 结果区：单列宽幅效果流 + 原位展开详情 + 真实分页。
-          顶栏（portal 进 LoraWorkbench）只留「在哪 / 找什么 / 怎么排」＝
-          搜索 + 来源 + 排序；这一行是「筛到什么」＝类型 / 底模 / 安全，末尾跟
-          刷新（按当前条件重拉）。
-          ⚠ owner 2026-08-07：安全（NSFW 分级）本来在顶栏和排序并列，但它**是
-          筛选**——缩小结果集，和类型/底模同类；排序不缩小只重排，两者混在一行
-          读不出层次。 */}
-      <div className="flex min-h-0 flex-1 flex-col gap-4 lg:gap-3">
-        {/* 这块面板只剩手机（<1024）在用——桌面是库 B（LoraLibraryBrowse）：
-            类型 / 底模 / 安全 / 来源 / 排序全部收成一行 chip + 底部 sheet。375 上
-            原来这些要 256px 头部，只剩 2 张卡看得全（owner 2026-09-03）。 */}
-        <LoraLibraryMobileFilters
-          source={source}
-          onSourceChange={onSourceChange}
-          sortValue={library.sort}
-          sortOptions={sortOptions}
-          onSortChange={handleSortChange}
-          contentType={library.contentType}
-          typeOptions={typeOptions}
-          onContentTypeChange={library.setContentType}
-          familySlug={civitaiBaseModelToFamilySlug(library.baseModel)}
-          familyOptions={familyOptions}
-          onFamilyChange={(slug) =>
-            handleBaseModelChange(familySlugToCivitaiBaseModel(slug))
-          }
-          nsfwFilter={library.nsfwFilter}
-          nsfwOptions={nsfwOptions}
-          onNsfwFilterChange={library.setNsfwFilter}
-          total={library.total}
-          totalCapped={library.totalCapped}
-          activeFilterCount={activeFilterCount}
-          onClearFilters={handleClearFilters}
-          onRefresh={() => void library.refresh()}
-        />
+    <section className="flex min-h-0 flex-1 flex-col gap-4">
+      {/* 类型 / 底模 / 安全 / 来源 / 排序收成一行药丸 + 底部 sheet：375 上原来这些要
+          256px 头部，只剩 2 张卡看得全（owner 2026-09-03）。 */}
+      <LoraLibraryMobileFilters
+        source={source}
+        onSourceChange={onSourceChange}
+        sortValue={library.sort}
+        sortOptions={sortOptions}
+        onSortChange={handleSortChange}
+        contentType={library.contentType}
+        typeOptions={typeOptions}
+        onContentTypeChange={library.setContentType}
+        familySlug={civitaiBaseModelToFamilySlug(library.baseModel)}
+        familyOptions={familyOptions}
+        onFamilyChange={(slug) =>
+          handleBaseModelChange(familySlugToCivitaiBaseModel(slug))
+        }
+        nsfwFilter={library.nsfwFilter}
+        nsfwOptions={nsfwOptions}
+        onNsfwFilterChange={library.setNsfwFilter}
+        total={library.total}
+        totalCapped={library.totalCapped}
+        activeFilterCount={activeFilterCount}
+        onClearFilters={handleClearFilters}
+        onRefresh={handleRetry}
+      />
 
-        <div
-          className={cn(
-            'min-h-0 flex-1 overflow-y-auto overscroll-contain transition-opacity lg:flex-none lg:overflow-visible',
-            library.isRevalidating && library.items.length > 0
-              ? 'opacity-60'
-              : 'opacity-100',
-          )}
-          aria-busy={library.isRevalidating}
-        >
-          {library.isLoading ? (
-            <div className="flex items-center justify-center py-12">
-              <Spinner size="lg" className="text-muted-foreground" />
-            </div>
-          ) : library.error && library.items.length === 0 ? (
-            <div className="flex flex-col gap-2 rounded-lg border border-status-risk/30 bg-status-risk-surface px-3 py-3 text-xs text-status-risk sm:flex-row sm:items-center sm:justify-between">
-              <span className="flex items-start gap-2">
-                <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
-                {t('communityLoadFailed')}
-              </span>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => void library.refresh()}
-              >
-                {t('refresh')}
-              </Button>
-            </div>
-          ) : library.items.length === 0 && isTypeOnlyFilter ? (
-            <LoraLibraryTypeEmptyState
-              onSearchFallback={handleTypeSearchFallback}
-              onClearType={handleClearFilters}
-            />
-          ) : library.items.length === 0 ? (
-            <div className="flex flex-col items-center gap-3 py-12 text-center text-xs text-muted-foreground">
-              <span>{t('communityEmpty')}</span>
-              {hasActiveFilters ? (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={handleClearFilters}
-                  className="h-8 text-xs"
-                >
-                  {t('clearFilters')}
-                </Button>
-              ) : null}
-            </div>
-          ) : (
-            <div className="flex flex-col gap-3">
-              <div className={LORA_LIBRARY_MOBILE_GRID_CLASS}>
-                {library.items.map((item) => (
-                  <LoraLibraryGridCard
-                    key={item.id}
-                    source="civitai"
-                    item={item}
-                    onOpen={() => handleOpenItem(item)}
-                  />
-                ))}
-              </div>
-              {library.contentType !== 'all' &&
-              library.items.length <= 5 &&
-              activeTypeSearchFallbackTerm ? (
-                <LoraLibraryTypeSparseCard
-                  source={LORA_LIBRARY_SOURCES.CIVITAI}
-                  searchFallbackTerm={activeTypeSearchFallbackTerm}
-                  onSearchFallback={handleTypeSearchFallback}
+      <div
+        className={cn(
+          'min-h-0 flex-1 overflow-y-auto overscroll-contain transition-opacity duration-base ease-standard',
+          library.isRevalidating && library.items.length > 0 && 'opacity-42',
+        )}
+        aria-busy={library.isRevalidating}
+      >
+        {library.isLoading ? (
+          <LibraryTileSkeletonGrid />
+        ) : library.error ? (
+          // 翻到的那一页没拿到也走这里：⛔ 留着上一页的卡冒充这一页（下面照样能翻回去）。
+          <PageLoadError
+            title={t('communityLoadFailed')}
+            onRetry={handleRetry}
+            retrying={library.isRevalidating}
+          />
+        ) : library.items.length === 0 && isTypeOnlyFilter ? (
+          <LoraLibraryTypeEmptyState
+            onSearchFallback={handleTypeSearchFallback}
+            onClearType={handleClearFilters}
+          />
+        ) : library.items.length === 0 ? (
+          <LibraryNoResults
+            query={library.debouncedSearch}
+            onClearSearch={() => library.setSearch('')}
+            onClearFilters={
+              activeFilterCount > 0 ? handleClearFilters : undefined
+            }
+          />
+        ) : (
+          <div className="flex flex-col gap-3">
+            <LibraryGrid>
+              {library.items.map((item) => (
+                <LoraLibraryGridCard
+                  key={item.id}
+                  source="civitai"
+                  item={item}
+                  onOpen={() => handleOpenItem(item)}
                 />
-              ) : null}
-            </div>
-          )}
-        </div>
-
-        <LoraLibraryPagination
-          page={library.page}
-          total={library.total}
-          totalCapped={library.totalCapped}
-          hasNextPage={library.hasNextPage}
-          isBusy={library.isRevalidating}
-          onPreviousPage={library.previousPage}
-          onNextPage={library.nextPage}
-        />
+              ))}
+            </LibraryGrid>
+            {library.contentType !== 'all' &&
+            library.items.length <= 5 &&
+            activeTypeSearchFallbackTerm ? (
+              <LoraLibraryTypeSparseCard
+                source={LORA_LIBRARY_SOURCES.CIVITAI}
+                searchFallbackTerm={activeTypeSearchFallbackTerm}
+                onSearchFallback={handleTypeSearchFallback}
+              />
+            ) : null}
+          </div>
+        )}
       </div>
 
-      {/* 搜索框：portal 进 LoraWorkbench 顶栏的搜索槽（占左侧主位）。历史下拉
-          锚定在这个 wrapper 内，随 portal 一起搬家、逻辑不变。 */}
+      <LoraLibraryPagination
+        page={library.page}
+        total={library.total}
+        totalCapped={library.totalCapped}
+        hasNextPage={library.hasNextPage}
+        isBusy={library.isRevalidating}
+        onPreviousPage={library.previousPage}
+        onNextPage={library.nextPage}
+      />
+
+      {/* 搜索框：portal 进 LoraWorkbench 卡内那一格（换来源时这一格不闪）。 */}
       {searchSlotNode
         ? createPortal(
-            <div ref={searchWrapperRef} className="relative w-full min-w-0">
-              <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={library.search}
-                onChange={(event) => library.setSearch(event.target.value)}
-                onFocus={() => setHistoryOpen(true)}
-                onKeyDown={(event) => {
-                  if (event.key !== 'Enter') return
-                  event.preventDefault()
-                  handleSearchSubmit()
-                }}
-                // 触屏键盘把回车键渲染成「搜索」，配合右侧按钮两条路都通。
-                // 不用 type="search"：Chrome 会画一个原生清除叉，正好压在
-                // 右侧那颗搜索按钮上。
-                enterKeyHint="search"
-                placeholder={t('communitySearch')}
-                className="h-9 pl-9 pr-16"
-              />
-              {library.isRevalidating ? (
-                <Spinner
-                  size="sm"
-                  className="pointer-events-none absolute right-11 top-1/2 -translate-y-1/2 text-muted-foreground"
-                  aria-hidden
-                />
-              ) : null}
-              {/* 移动端没有回车键可按，必须有个能点的入口。桌面端它也是
-                  「输入不等于已搜」的可见提示——不然改成显式提交之后，用户
-                  敲完字盯着没变的列表会以为卡住了。 */}
-              <Button
-                type="button"
-                size="sm"
-                variant={hasPendingSearch ? 'default' : 'ghost'}
-                onClick={handleSearchSubmit}
-                aria-label={t('communitySearchSubmit')}
-                className="absolute right-1 top-1/2 h-7 -translate-y-1/2 px-2"
-              >
-                <Search className="size-3.5" aria-hidden />
-              </Button>
-              {historyOpen && history.length > 0 ? (
-                <div className="absolute left-0 right-0 top-full z-30 mt-1 rounded-12 bg-popover p-1 text-xs shadow-pop">
-                  <div className="flex items-center justify-between px-2 py-1 text-2xs uppercase tracking-wide text-muted-foreground">
-                    <span className="inline-flex items-center gap-1">
-                      <History className="size-3" aria-hidden />
-                      {t('searchHistoryTitle')}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleHistoryClear}
-                      className="text-2xs text-muted-foreground hover:text-foreground"
-                    >
-                      {t('searchHistoryClear')}
-                    </button>
-                  </div>
-                  <ul className="max-h-48 overflow-y-auto">
-                    {history.map((entry) => (
-                      <li key={entry}>
-                        <button
-                          type="button"
-                          onMouseDown={(e) => {
-                            e.preventDefault()
-                            handleHistoryPick(entry)
-                          }}
-                          className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-muted"
-                        >
-                          <Search
-                            className="size-3 shrink-0 text-muted-foreground"
-                            aria-hidden
-                          />
-                          <span className="truncate">{entry}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-            </div>,
+            <LoraLibrarySearchBox
+              value={library.search}
+              onChange={library.setSearch}
+              onSubmit={handleSearchSubmit}
+              onPickHistory={handleHistoryPick}
+              history={searchHistory.history}
+              onClearHistory={searchHistory.clear}
+              pending={hasPendingSearch}
+              searching={
+                library.debouncedSearch !== '' && library.isRevalidating
+              }
+              placeholder={t('communitySearch')}
+            />,
             searchSlotNode,
           )
         : null}
@@ -612,12 +474,10 @@ export function CivitaiCommunityBranch({
         {drawerItem ? (
           <LoraLibraryRowDetail
             source="civitai"
-            layout="drawer"
             item={drawerItem}
             isFavorited={isFavorited(drawerItem.loraUrl)}
             onUse={(target) => void handleUse(target)}
             onFavorite={handleFavoriteToggle}
-            onCollapse={() => setExpandedItemId(null)}
             sampleImages={sampleImages}
             onSampleClick={handleSampleClick}
             onPreviewCover={(target) => {

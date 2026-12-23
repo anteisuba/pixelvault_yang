@@ -85,7 +85,7 @@ export function SettingsShell({ section, children }: SettingsShellProps) {
             <Link
               href={settingsPath(ROUTES.SETTINGS, from)}
               aria-label={t('backToList')}
-              className="touch-target grid size-9 shrink-0 place-items-center rounded-lg text-foreground transition-colors duration-fast active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="touch-target grid size-9 shrink-0 place-items-center rounded-full text-foreground transition-colors duration-fast active:bg-muted focus-visible:outline-none focus-visible:shadow-focus"
             >
               <ArrowLeft className="size-5" />
             </Link>
@@ -204,22 +204,18 @@ function SettingsNav({
           current ? { ...current, visible: false } : current,
         )
       }
-      className="relative hidden w-settings-nav shrink-0 flex-col gap-0.5 border-r border-border/70 bg-surface-companion/75 px-3.5 py-6 lg:flex"
+      className="relative hidden w-settings-nav shrink-0 flex-col gap-0.5 border-r border-border/70 bg-muted px-3.5 py-6 lg:flex"
     >
       {hover ? (
         <motion.span
           aria-hidden
           data-testid="settings-nav-hover"
-          className="pointer-events-none absolute inset-x-3.5 top-0 rounded-lg bg-fill-strong/60"
+          className="pointer-events-none absolute inset-x-3.5 top-0 rounded-lg bg-fill-strong"
+          style={{ height: hover.rect.height }}
           initial={false}
-          animate={{
-            y: hover.rect.top,
-            height: hover.rect.height,
-            opacity: hover.visible ? 1 : 0,
-          }}
+          animate={{ y: hover.rect.top, opacity: hover.visible ? 1 : 0 }}
           transition={{
             y: hover.jumped ? { duration: 0 } : follow,
-            height: hover.jumped ? { duration: 0 } : follow,
             opacity: fade,
           }}
         />
@@ -229,12 +225,13 @@ function SettingsNav({
           aria-hidden
           data-testid="settings-nav-active"
           className="pointer-events-none absolute inset-x-3.5 top-0 rounded-lg bg-background shadow-ring dark:bg-raise"
+          style={{ height: active.height }}
           initial={false}
-          animate={{ y: active.top, height: active.height }}
+          animate={{ y: active.top }}
           transition={slide}
         />
       ) : null}
-      <h1 className="relative px-2.5 pb-4 text-lg font-semibold tracking-tight">
+      <h1 className="relative px-2.5 pb-4 text-md font-semibold">
         {t('title')}
       </h1>
       {SETTINGS_SECTIONS.map((item, index) => {
@@ -251,7 +248,7 @@ function SettingsNav({
             aria-current={item === section ? 'page' : undefined}
             onKeyDown={(event) => onKeyDown(event, index)}
             className={cn(
-              'relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-2sm transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              'relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-2sm transition-colors duration-fast focus-visible:outline-none focus-visible:shadow-focus',
               item === section
                 ? 'font-semibold text-foreground'
                 : 'text-ink-2 hover:text-foreground',
@@ -296,7 +293,7 @@ export function SettingsSignOutButton({ className }: { className?: string }) {
         handleSignOut()
       }}
       className={cn(
-        'inline-flex items-center gap-2 self-start rounded-md text-sm text-muted-foreground transition-colors duration-fast hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default data-[feedback]:rounded-full',
+        'inline-flex items-center gap-2 self-start rounded-md text-2sm text-ink-2 transition-colors duration-fast hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:cursor-default data-[feedback]:rounded-full',
         className,
       )}
     >

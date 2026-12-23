@@ -11,7 +11,7 @@ import type { StudioModelOption } from '@/types/model-option'
 import { useApiKeysContext } from '@/contexts/api-keys-context'
 import {
   buildSavedModelOptionsForModels,
-  findSelectedModel,
+  findOptionById,
   mergeModelOptionsWithPreferredSavedRoutes,
   withProviderKeyCoverage,
 } from '@/lib/model-options'
@@ -61,11 +61,10 @@ export function useVideoModelOptions(
     )
   }, [healthMap, videoModels, keys])
 
+  // 名单里没有的 id（图片台带过来的型号、key 名单还没回来）= 没选中。⛔ 兜成第一条：
+  // 规格会被收窄成别的型号的，发出去的也不是界面上写的那个。
   const selectedModel = useMemo(
-    () =>
-      selectedOptionId
-        ? findSelectedModel(modelOptions, selectedOptionId)
-        : undefined,
+    () => findOptionById(modelOptions, selectedOptionId),
     [modelOptions, selectedOptionId],
   )
 

@@ -68,7 +68,7 @@ export function CharacterRecentCards({
               type="button"
               onClick={() => onOpen(card.id)}
               data-testid="character-recent-card"
-              className="flex min-w-0 items-center gap-3 rounded-12 bg-muted px-3 py-2.5 text-left transition-transform duration-fast ease-standard hover:tint-hover active:scale-[.98] focus-visible:outline-none focus-visible:shadow-focus"
+              className="touch-target-y flex min-w-0 items-center gap-3 rounded-12 bg-muted px-3 py-2.5 text-left transition-transform duration-fast ease-standard hover:tint-hover active:scale-98 focus-visible:outline-none focus-visible:shadow-focus"
             >
               <span className="relative grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-fill-strong text-2sm font-semibold text-ink-2">
                 {cover ? (

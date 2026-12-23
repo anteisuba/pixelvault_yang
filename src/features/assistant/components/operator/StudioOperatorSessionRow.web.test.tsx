@@ -239,13 +239,13 @@ describe('StudioOperatorSessionRow — 长相', () => {
   it('⭐ 当前那一行常驻选中底色 + 字重 + `aria-current`；非当前行只有 hover 那一档', () => {
     renderRow({ current: true })
     const row = screen.getByTestId('operator-session-row')
-    expect(row.className).toContain('bg-surface-fill ')
+    expect(row.className).toContain('bg-row-selected')
     expect(row).toHaveAttribute('aria-current', 'true')
     expect(row.innerHTML).toContain('font-semibold')
     cleanup()
     renderRow()
     const other = screen.getByTestId('operator-session-row')
-    expect(other.className).not.toContain('bg-surface-fill ')
+    expect(other.className).not.toContain('bg-row-selected')
     expect(other).not.toHaveAttribute('aria-current')
   })
 

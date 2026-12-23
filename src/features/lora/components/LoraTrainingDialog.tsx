@@ -12,8 +12,8 @@ import {
   Upload,
   X,
   XCircle,
-  Copy,
 } from '@/components/icons'
+import { AnimatePresence } from 'motion/react'
 import { useTranslations } from 'next-intl'
 
 import {
@@ -41,7 +41,8 @@ import {
 } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Badge } from '@/components/ui/badge'
+import { CopyButton } from '@/components/ui/copy-button'
+import { LiquidSegmented } from '@/components/ui/liquid-segmented'
 import { Spinner } from '@/components/ui/spinner'
 import { AssetSelectorDialog } from '@/features/assets'
 import { useApiKeysContext } from '@/contexts/api-keys-context'
@@ -61,6 +62,7 @@ import {
 } from '@/constants/lora'
 import { AI_MODELS } from '@/constants/models'
 import { AI_ADAPTER_TYPES } from '@/constants/providers'
+import { KeyTip } from '@/features/lora/components/KeyTip'
 import { QuickSetupDialog } from '@/components/business/studio-shared/setup/QuickSetupDialog'
 import { SubmitSummaryCard } from '@/features/lora/components/training/SubmitSummaryCard'
 import { CompletionCelebration } from '@/features/lora/components/training/CompletionCelebration'
@@ -100,12 +102,6 @@ interface LoraTrainingFormProps {
   /** 先放进训练图的几张（这套造型的参考图），用户再自己增删。 */
   initialImageUrls?: readonly string[]
   onSubmitted?: () => void
-  showHeading?: boolean
-  /** Hide the in-form recent-jobs list. The Studio /lora?section=train page
-   *  surfaces the same data in its left sidebar via LoraTrainingHistorySidebar,
-   *  so we don't want it duplicated below the submit button there. The dialog
-   *  variant (no sidebar) keeps the default so users still see job status. */
-  hideRecentJobs?: boolean
   /**
    * Currently-selected preset. When this changes (non-null), the form
    * auto-fills loraType / baseModel / suggestedTriggerWord. The parent
@@ -125,23 +121,15 @@ interface LoraTrainingFormProps {
   onRequestPreset?: () => void
 }
 
-/**
- * 训练表单里的单选（训练类型 · 基础模型 · 渠道）= 切换条（ui-spec §9「切换条」）：浅灰轨道，
- * 选中的是浮起来的白格（owner 2026-11-11 训练页平铺，小样 6 选 B），⛔ 描边按钮。
- */
-const TRAINING_SEG_TRACK = 'flex rounded-full bg-fill-strong p-0.75'
-const TRAINING_SEG_ITEM =
-  'flex-1 rounded-full px-3 py-1.5 text-2sm transition-[background-color,color,box-shadow] duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus'
-const TRAINING_SEG_ON = 'bg-raise font-semibold text-foreground shadow-seg'
-const TRAINING_SEG_OFF = 'text-ink-2 hover:text-foreground'
+const UNAVAILABLE_BASE_MODELS = LORA_TRAINING_BASE_MODELS.filter(
+  (model) => !model.available,
+).map((model) => model.id)
 
 export function LoraTrainingForm({
   characterCardId,
   characterLookId,
   initialImageUrls,
   onSubmitted,
-  showHeading = false,
-  hideRecentJobs = false,
   selectedPresetId = null,
   onPresetClear,
   showEmptyState = false,
@@ -219,8 +207,7 @@ export function LoraTrainingForm({
     const preset = getLoraTrainingPreset(selectedPresetId)
     if (!preset) return
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (preset.available) setBaseModel(preset.baseModel)
-
+    setBaseModel(preset.baseModel)
     setLoraType(preset.loraType)
     if (preset.suggestedTriggerWord) {
       setTriggerWord(preset.suggestedTriggerWord)
@@ -251,11 +238,14 @@ export function LoraTrainingForm({
   )
   const selectedKeyId = providerKeys[0]?.id
 
-  const hasReplicateKey = keys.some(
-    (k) => k.adapterType === 'replicate' && k.isActive,
-  )
-  const hasFalKey = keys.some((k) => k.adapterType === 'fal' && k.isActive)
-  const hasAnyKey = hasReplicateKey || hasFalKey
+  const hasProviderKey = (id: 'replicate' | 'fal') =>
+    keys.some((k) => k.adapterType === id && k.isActive)
+  const hasAnyKey = hasProviderKey('replicate') || hasProviderKey('fal')
+  // 没配 key 的渠道先不选中，就地弹配置（Hard Rule 8）。
+  const chooseProvider = (next: 'replicate' | 'fal') => {
+    if (hasProviderKey(next)) setProvider(next)
+    else setQuickSetup({ open: true, ...TRAINING_PROVIDER_QUICK_SETUP[next] })
+  }
 
   const gate = useTrainingSubmitGate({
     name,
@@ -468,8 +458,6 @@ export function LoraTrainingForm({
     fileInputRef.current?.click()
   })
 
-  const recentJobs = jobs.slice(0, 5)
-
   // CD② 空态：页面模式首次进来只给插画 + 双 CTA，点任一个才摊开表单。走提前
   // return 而不是把整张表包进条件 —— 空态成立时 jobs 必为空，仪式卡/状态卡本
   // 来也渲染不出来，提前 return 表达得更直白（也不必给几百行表单加一层缩进）。
@@ -498,10 +486,6 @@ export function LoraTrainingForm({
             'max-md:rounded-2xl max-md:bg-card max-md:p-3.5 max-md:shadow-ring',
         )}
       >
-        {showHeading ? (
-          <h2 className="text-lg font-semibold tracking-tight">{t('title')}</h2>
-        ) : null}
-
         {showCelebration && latestCompletedJob && !finishingJob ? (
           <CompletionCelebration
             job={latestCompletedJob}
@@ -518,28 +502,36 @@ export function LoraTrainingForm({
 
         {/* CD② 状态矩阵：排队中 / 训练中 / 失败三态搬到主列，不再只是右栏
             历史里的一行小徽章。完成态仍归上面的绿色仪式卡。 */}
-        {statusCardJob ? (
-          <TrainingStatusCard
-            job={statusCardJob}
-            onRestoreConfig={handleRestoreFailedConfig}
-            onDismiss={() => setDismissedFailedId(statusCardJob.id)}
-          />
-        ) : null}
+        <AnimatePresence initial={false}>
+          {statusCardJob ? (
+            <TrainingStatusCard
+              key="training-status"
+              job={statusCardJob}
+              onRestoreConfig={handleRestoreFailedConfig}
+              onDismiss={() => setDismissedFailedId(statusCardJob.id)}
+            />
+          ) : null}
+        </AnimatePresence>
 
         {activePreset ? (
-          <div className="flex items-center gap-2 rounded-full bg-muted px-3 py-1.5 text-2xs">
-            <Sparkles className="size-3 text-primary" aria-hidden />
-            <span className=" text-foreground">
+          <div className="flex h-8 items-center gap-1.5 rounded-full bg-muted pr-1 pl-3 text-2sm">
+            <Sparkles
+              className="size-3.75 shrink-0 text-muted-foreground"
+              aria-hidden
+            />
+            <span className="min-w-0 truncate text-foreground">
               {t('presetSelectedLabel', { name: t(activePreset.nameKey) })}
             </span>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-xs"
               onClick={() => onPresetClear?.()}
-              className="ml-auto text-muted-foreground hover:text-foreground"
+              className="ml-auto"
               aria-label={t('presetClear')}
             >
-              <X className="size-3" />
-            </button>
+              <X aria-hidden />
+            </Button>
           </div>
         ) : null}
 
@@ -574,139 +566,75 @@ export function LoraTrainingForm({
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-2sm font-semibold">{t('loraType')}</label>
-          <div className={TRAINING_SEG_TRACK}>
-            <button
-              type="button"
-              onClick={() => setLoraType('subject')}
-              className={cn(
-                TRAINING_SEG_ITEM,
-                loraType === 'subject' ? TRAINING_SEG_ON : TRAINING_SEG_OFF,
-              )}
-            >
-              {t('subject')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setLoraType('style')}
-              className={cn(
-                TRAINING_SEG_ITEM,
-                loraType === 'style' ? TRAINING_SEG_ON : TRAINING_SEG_OFF,
-              )}
-            >
-              {t('style')}
-            </button>
-          </div>
+          <p className="text-2sm font-semibold">{t('loraType')}</p>
+          <LiquidSegmented
+            fill
+            size="md"
+            semantics="radio"
+            ariaLabel={t('loraType')}
+            value={loraType}
+            onChange={setLoraType}
+            items={[
+              { value: 'subject', label: t('subject') },
+              { value: 'style', label: t('style') },
+            ]}
+          />
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-2sm font-semibold">{t('baseModel')}</label>
-          <div className="grid grid-cols-3 rounded-12 bg-fill-strong p-0.75">
-            {LORA_TRAINING_BASE_MODELS.map((option) => {
-              const isActive = baseModel === option.id
-              const isComingSoon = !option.available
-              const baseButton = (
-                <button
-                  key={option.id}
-                  type="button"
-                  onClick={() => {
-                    if (option.available) setBaseModel(option.id)
-                  }}
-                  disabled={isComingSoon}
-                  className={cn(
-                    'flex w-full flex-col items-center justify-center gap-0.5 rounded-lg px-2 py-1.5 text-2sm transition-[background-color,color,box-shadow] duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus',
-                    isActive ? TRAINING_SEG_ON : TRAINING_SEG_OFF,
-                    isComingSoon && 'cursor-not-allowed opacity-45',
-                  )}
-                >
-                  <span className="">{option.label}</span>
-                  {isComingSoon && (
-                    <span className="text-2xs text-muted-foreground">
-                      {t('baseModelComingSoonBadge')}
-                    </span>
-                  )}
-                </button>
-              )
-              if (isComingSoon) {
-                return (
-                  <Tooltip key={option.id}>
-                    <TooltipTrigger asChild>
-                      <span>{baseButton}</span>
-                    </TooltipTrigger>
-                    <TooltipContent side="top" className="max-w-xs">
-                      {t('baseModelComingSoon')}
-                    </TooltipContent>
-                  </Tooltip>
-                )
+          <p className="text-2sm font-semibold">{t('baseModel')}</p>
+          <LiquidSegmented
+            fill
+            size="md"
+            semantics="radio"
+            ariaLabel={t('baseModel')}
+            value={baseModel}
+            onChange={setBaseModel}
+            disabledValues={UNAVAILABLE_BASE_MODELS}
+            items={LORA_TRAINING_BASE_MODELS.map((model) => ({
+              value: model.id,
+              label: model.label,
+              hint: model.available ? undefined : t('baseModelComingSoon'),
+            }))}
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <p className="text-2sm font-semibold">{t('selectApiKey')}</p>
+          <LiquidSegmented
+            fill
+            reselect
+            size="md"
+            semantics="radio"
+            ariaLabel={t('selectApiKey')}
+            value={provider}
+            onChange={chooseProvider}
+            items={(['replicate', 'fal'] as const).map((id) => {
+              const name = TRAINING_PROVIDER_QUICK_SETUP[id].modelLabel
+              return {
+                value: id,
+                label: hasProviderKey(id)
+                  ? name
+                  : `${name} · ${t('configureApiKey')}`,
               }
-              return baseButton
             })}
-          </div>
-        </div>
-
-        <div className="space-y-1.5">
-          <label className="text-2sm font-semibold">{t('selectApiKey')}</label>
-          <div className={TRAINING_SEG_TRACK}>
-            <button
-              type="button"
-              onClick={() => {
-                if (hasReplicateKey) {
-                  setProvider('replicate')
-                } else {
-                  setQuickSetup({
-                    open: true,
-                    ...TRAINING_PROVIDER_QUICK_SETUP.replicate,
-                  })
-                }
-              }}
-              className={cn(
-                TRAINING_SEG_ITEM,
-                provider === 'replicate' && hasReplicateKey
-                  ? TRAINING_SEG_ON
-                  : TRAINING_SEG_OFF,
-              )}
-            >
-              Replicate
-              {!hasReplicateKey && (
-                <span className="ml-1 text-2xs text-primary">
-                  {t('configureApiKey')}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (hasFalKey) {
-                  setProvider('fal')
-                } else {
-                  setQuickSetup({
-                    open: true,
-                    ...TRAINING_PROVIDER_QUICK_SETUP.fal,
-                  })
-                }
-              }}
-              className={cn(
-                TRAINING_SEG_ITEM,
-                provider === 'fal' && hasFalKey
-                  ? TRAINING_SEG_ON
-                  : TRAINING_SEG_OFF,
-              )}
-            >
-              fal.ai
-              {!hasFalKey && (
-                <span className="ml-1 text-2xs text-primary">
-                  {t('configureApiKey')}
-                </span>
-              )}
-            </button>
-          </div>
+          />
+          {hasAnyKey ? null : (
+            <p className="flex items-center gap-1.5 text-2xs text-ink-2">
+              <AlertTriangle
+                className="size-3.5 shrink-0 text-status-warning"
+                aria-hidden
+              />
+              {t('noApiKey', {
+                provider: TRAINING_PROVIDER_QUICK_SETUP[provider].modelLabel,
+              })}
+            </p>
+          )}
         </div>
 
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <label className="text-2sm font-semibold">
-              {t('uploadImages')}
-            </label>
+            <p className="text-2sm font-semibold">{t('uploadImages')}</p>
             {(() => {
               // Real-time progress hint — green inside the recommended 15-30
               // range, amber too few, blue plenty. Drives "is my dataset
@@ -747,8 +675,8 @@ export function LoraTrainingForm({
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
             className={cn(
-              'flex flex-col items-center gap-3 rounded-lg border-2 border-dashed px-4 transition-colors',
-              isDragOver ? 'border-foreground bg-muted' : 'border-border',
+              'flex flex-col items-center gap-3 rounded-16 border border-dashed px-4 transition-colors duration-fast ease-standard',
+              isDragOver ? 'border-foreground bg-muted' : 'border-input',
               imageUrls.length === 0 ? 'py-6' : 'py-3',
             )}
           >
@@ -764,39 +692,40 @@ export function LoraTrainingForm({
               </div>
             )}
             <div className="flex w-full gap-2">
-              <button
+              <Button
                 type="button"
+                variant="secondary"
+                size="sm"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={
                   imageUrls.length >= LORA_TRAINING.MAX_IMAGES ||
                   uploadsInFlight > 0
                 }
-                className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-full bg-raise px-3 text-2sm text-foreground shadow-soft transition-colors duration-fast hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-45"
+                className="min-w-0 flex-1"
               >
                 {uploadsInFlight > 0 ? (
                   <Spinner size="sm" />
                 ) : (
-                  <Upload className="size-3.5" />
+                  <Upload aria-hidden />
                 )}
                 {uploadsInFlight > 0
                   ? t('uploadInProgress', { count: uploadsInFlight })
                   : t('uploadFromLocal')}
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="secondary"
+                size="sm"
                 onClick={() => setAssetSelectorOpen(true)}
                 disabled={imageUrls.length >= LORA_TRAINING.MAX_IMAGES}
-                className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-full bg-raise px-3 text-2sm text-foreground shadow-soft transition-colors duration-fast hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-45"
+                className="min-w-0 flex-1"
               >
-                <ImagePlus className="size-3.5" />
+                <ImagePlus aria-hidden />
                 {t('uploadFromAssetLibrary')}
-              </button>
+              </Button>
             </div>
           </div>
 
-          {/* Drag-to-reorder hint lives on tile hover (title attribute on
-              the cover star + sortable handle) so we don't burn a row of
-              vertical space on copy the user only needs to learn once. */}
           <DndContext
             sensors={dndSensors}
             collisionDetection={closestCenter}
@@ -834,60 +763,49 @@ export function LoraTrainingForm({
         </div>
 
         {failed.length > 0 ? (
-          <div className="space-y-1.5 rounded-lg border border-status-risk/30 bg-status-risk-surface px-3 py-2.5">
-            <div className="flex items-center gap-1.5 text-2xs text-destructive">
-              <AlertTriangle className="size-3.5" aria-hidden />
+          <div className="space-y-1.5 rounded-12 bg-muted px-3 py-2.5">
+            <div className="flex items-center gap-1.5 text-2sm text-foreground">
+              <AlertTriangle
+                className="size-4 shrink-0 text-status-risk"
+                aria-hidden
+              />
               {t('failedUploadsTitle', { count: failed.length })}
             </div>
             <ul className="space-y-1.5">
               {failed.map((entry) => (
-                <li
-                  key={entry.id}
-                  className="flex items-center gap-2 text-2xs text-foreground"
-                >
-                  <span className="min-w-0 flex-1 truncate" title={entry.error}>
-                    {entry.filename}
+                <li key={entry.id} className="flex items-center gap-2">
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-2sm text-foreground">
+                      {entry.filename}
+                    </span>
+                    <span className="truncate text-2xs text-muted-foreground">
+                      {entry.error}
+                    </span>
                   </span>
-                  <button
+                  <Button
                     type="button"
+                    variant="secondary"
+                    size="sm"
                     onClick={() => void retryFailedUpload(entry.id)}
                     disabled={uploadsInFlight > 0}
-                    className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-background px-2 py-0.5 text-foreground hover:border-primary/40 disabled:opacity-40"
                   >
-                    <RefreshCw className="size-3" aria-hidden />
+                    <RefreshCw aria-hidden />
                     {t('failedUploadRetry')}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon-sm"
                     onClick={() => dismissFailed(entry.id)}
-                    className="text-muted-foreground hover:text-foreground"
                     aria-label={t('failedUploadDismiss')}
                   >
-                    <X className="size-3" aria-hidden />
-                  </button>
+                    <X aria-hidden />
+                  </Button>
                 </li>
               ))}
             </ul>
           </div>
         ) : null}
-
-        {/* P1-2: text must not point at "the sidebar" — this UI doesn't
-            have one. Points at the provider buttons above instead, and
-            makes clear Submit itself also opens the same setup dialog. */}
-        {!hasAnyKey && (
-          <div className="rounded-lg border border-dashed border-status-warning/40 bg-status-warning-surface px-3 py-2">
-            <p className="text-2xs text-status-warning">
-              {t('noApiKey', {
-                provider: TRAINING_PROVIDER_QUICK_SETUP[provider].modelLabel,
-              })}
-            </p>
-            <p className="text-2xs text-muted-foreground">
-              {t('addApiKeyHint', {
-                provider: TRAINING_PROVIDER_QUICK_SETUP[provider].modelLabel,
-              })}
-            </p>
-          </div>
-        )}
 
         {!gate.disabled ? (
           <SubmitSummaryCard
@@ -897,92 +815,13 @@ export function LoraTrainingForm({
           />
         ) : null}
 
-        {!hideRecentJobs && recentJobs.length > 0 && (
-          <div className="space-y-2">
-            <p className="text-2xs text-muted-foreground">{t('viewJobs')}</p>
-            {recentJobs.map((job) => (
-              <div
-                key={job.id}
-                className={cn(
-                  'rounded-lg border px-3 py-2.5 space-y-1.5',
-                  job.status === 'COMPLETED'
-                    ? 'border-status-applied/40 bg-status-applied-surface'
-                    : job.status === 'FAILED'
-                      ? 'border-status-risk/30 bg-status-risk-surface'
-                      : 'border-primary/20 bg-primary/5',
-                )}
-              >
-                <div className="flex items-center gap-2">
-                  {job.status === 'COMPLETED' && (
-                    <CheckCircle2 className="size-3.5 text-status-applied" />
-                  )}
-                  {(job.status === 'QUEUED' || job.status === 'TRAINING') && (
-                    <Spinner size="sm" className="text-primary" />
-                  )}
-                  {job.status === 'FAILED' && (
-                    <XCircle className="size-3.5 text-destructive" />
-                  )}
-                  {job.status === 'CANCELED' && (
-                    <Clock className="size-3.5 text-muted-foreground" />
-                  )}
-                  <span className="flex-1 text-2xs">{job.name}</span>
-                  <Badge variant="secondary" className="text-2xs">
-                    {job.status === 'COMPLETED'
-                      ? t('statusCompleted')
-                      : job.status === 'FAILED'
-                        ? t('statusFailed')
-                        : job.status === 'CANCELED'
-                          ? t('statusCanceled')
-                          : job.status === 'QUEUED'
-                            ? t('statusQueued')
-                            : t('statusTraining')}
-                  </Badge>
-                </div>
-
-                {job.status === 'COMPLETED' && (
-                  <div className="space-y-1 rounded-md bg-background/60 p-2">
-                    <p className="text-2xs text-status-applied">
-                      {t('trainedLoraReady')}
-                    </p>
-                    <p className="text-2xs text-muted-foreground">
-                      {t('usageHint', { triggerWord: job.triggerWord })}
-                    </p>
-                    {job.loraUrl && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void navigator.clipboard.writeText(job.loraUrl!)
-                        }}
-                        className="flex items-center gap-1 text-2xs text-primary hover:underline"
-                      >
-                        <Copy className="size-3" />
-                        {t('copyLoraUrl')}
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                {job.status === 'FAILED' && job.errorMessage && (
-                  <p className="text-2xs text-destructive">
-                    {job.errorMessage}
-                  </p>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-
         <div className="space-y-1.5">
           {gate.disabled ? (
             <Tooltip>
               <TooltipTrigger asChild>
                 <span className="block w-full">
-                  <Button
-                    onClick={handleSubmit}
-                    disabled
-                    className="w-full gap-2"
-                  >
-                    <Upload className="size-4" />
+                  <Button onClick={handleSubmit} disabled className="w-full">
+                    <Upload aria-hidden />
                     {t('submit')}
                   </Button>
                 </span>
@@ -997,7 +836,7 @@ export function LoraTrainingForm({
             <Button
               onClick={handleSubmit}
               disabled={isSubmitting}
-              className="w-full gap-2"
+              className="w-full"
             >
               {isSubmitting ? (
                 <>
@@ -1006,7 +845,7 @@ export function LoraTrainingForm({
                 </>
               ) : (
                 <>
-                  <Upload className="size-4" />
+                  <Upload aria-hidden />
                   {t('submit')}
                 </>
               )}
@@ -1033,8 +872,7 @@ export function LoraTrainingForm({
 
         {/* API key gate — opened by either provider button when the user
             has no saved key for that provider. After QuickSetup verifies
-            and refreshes useApiKeysContext, hasReplicateKey/hasFalKey
-            flip true on the next render and the form unlocks. */}
+            and refreshes useApiKeysContext the form unlocks. */}
         {quickSetup && (
           <QuickSetupDialog
             open={quickSetup.open}
@@ -1058,10 +896,6 @@ export function LoraTrainingForm({
  * persistent left rail instead of below the form. Shares useLoraTraining
  * with the adjacent LoraTrainingForm; both hooks talk to the same API
  * and the small list payload makes the extra fetch a non-issue.
- *
- * Dataset reuse is a placeholder until the backend exposes a "saved
- * dataset" concept (PixAI ships this; we don't yet — punted from this
- * UI revamp).
  */
 export function LoraTrainingHistorySidebar() {
   const t = useTranslations('LoraTraining')
@@ -1114,29 +948,23 @@ export function LoraTrainingHistorySidebar() {
                         : t('statusTraining')}
               </span>
               {job.status === 'COMPLETED' && job.loraUrl && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    void navigator.clipboard.writeText(job.loraUrl!)
-                  }}
-                  className="inline-flex shrink-0 items-center gap-1 text-2xs text-muted-foreground transition-colors duration-fast hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
-                  title={t('copyLoraUrl')}
-                >
-                  <Copy className="size-3" />
-                  {t('copyLoraUrl')}
-                </button>
+                <CopyButton
+                  text={job.loraUrl}
+                  label={t('copyLoraUrl')}
+                  variant="ghost"
+                />
               )}
             </div>
           ))
         )}
       </div>
-
-      {/* Dataset reuse placeholder removed — it was a "coming soon" card
-          that ate vertical space without doing anything actionable. See
-          TODOS.md for the real feature. */}
     </aside>
   )
 }
+
+/** 图上的键（ui-spec §5：28）。触屏没有悬停，一直露着。 */
+const TILE_KEY =
+  'absolute top-1.5 size-7 bg-black/55 text-white opacity-0 hover:text-white focus-visible:opacity-100 group-hover:opacity-100 coarse:opacity-100'
 
 interface TrainingImageTileProps {
   url: string
@@ -1188,10 +1016,7 @@ function TrainingImageTile({
       {...attributes}
       {...listeners}
       className={cn(
-        'group relative aspect-square cursor-grab overflow-hidden rounded-md border bg-muted active:cursor-grabbing',
-        isCover
-          ? 'border-primary/50 ring-1 ring-primary/30'
-          : 'border-border/40',
+        'group relative aspect-square cursor-grab overflow-hidden rounded-12 bg-muted focus-visible:outline-none focus-visible:shadow-focus active:cursor-grabbing',
       )}
     >
       {/* eslint-disable-next-line @next/next/no-img-element -- mixed base64 + R2 URLs */}
@@ -1203,7 +1028,7 @@ function TrainingImageTile({
       />
       {isCover && (
         <span
-          className="pointer-events-none absolute left-1 top-1 inline-flex items-center gap-0.5 rounded-full bg-primary/90 px-1.5 py-0.5 text-2xs font-semibold text-primary-foreground"
+          className="pointer-events-none absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 rounded-full bg-black/55 px-1.5 py-0.5 text-2xs text-white"
           aria-label={coverBadgeLabel}
         >
           <Star weight="fill" className="size-2.5" aria-hidden />
@@ -1211,35 +1036,41 @@ function TrainingImageTile({
         </span>
       )}
       {!isCover && (
-        <button
+        <KeyTip label={setAsCoverLabel}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            // Stop propagation so the dnd-kit pointer listener doesn't claim
+            // the click as a drag-start gesture.
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation()
+              onSetAsCover()
+            }}
+            aria-label={setAsCoverLabel}
+            className={cn(TILE_KEY, 'left-1.5')}
+          >
+            <Star className="size-3.5" aria-hidden />
+          </Button>
+        </KeyTip>
+      )}
+      <KeyTip label={removeLabel}>
+        <Button
           type="button"
-          // Stop propagation so the dnd-kit pointer listener doesn't claim
-          // the click as a drag-start gesture.
+          variant="ghost"
+          size="icon-xs"
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation()
-            onSetAsCover()
+            onRemove()
           }}
-          aria-label={setAsCoverLabel}
-          title={setAsCoverLabel}
-          className="absolute left-1 top-1 flex size-5 items-center justify-center rounded-full bg-black/60 text-white opacity-0 transition-opacity hover:tint-hover group-hover:opacity-100"
+          aria-label={removeLabel}
+          className={cn(TILE_KEY, 'right-1.5')}
         >
-          <Star className="size-3" />
-        </button>
-      )}
-      <button
-        type="button"
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => {
-          e.stopPropagation()
-          onRemove()
-        }}
-        aria-label={removeLabel}
-        title={removeLabel}
-        className="absolute right-1 top-1 flex size-5 items-center justify-center rounded-full bg-black/60 text-white opacity-0 transition-opacity hover:tint-hover group-hover:opacity-100"
-      >
-        <X className="size-3" />
-      </button>
+          <X className="size-3.5" aria-hidden />
+        </Button>
+      </KeyTip>
     </div>
   )
 }

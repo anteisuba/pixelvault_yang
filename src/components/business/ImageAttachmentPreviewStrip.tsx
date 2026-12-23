@@ -6,6 +6,7 @@ import { Image as ImageIcon, X } from '@/components/icons'
 import type { ReferenceImageEntry } from '@/hooks/use-image-upload'
 import { cn } from '@/lib/utils'
 import { ImagePreviewDialog } from '@/components/business/ImagePreviewDialog'
+import { Button } from '@/components/ui/button'
 
 interface ImageAttachmentPreviewStripProps {
   entries: ReadonlyArray<ReferenceImageEntry>
@@ -127,11 +128,11 @@ export function ImageAttachmentPreviewStrip({
               url={entry.url}
               title={tooltip}
               className={cn(
-                'group relative flex size-16 shrink-0 rounded-xl border border-border/65 bg-muted/35 shadow-sm',
+                'group relative flex size-16 shrink-0 rounded-xl border border-border/65 bg-muted',
                 variant !== 'composer' && 'overflow-hidden',
                 variant === 'composer' &&
-                  'size-12 rounded-md border-0 bg-muted shadow-none ring-1 ring-border ring-inset',
-                variant === 'tabs' && 'size-7 rounded-md shadow-none',
+                  'size-12 rounded-md border-0 ring-1 ring-border ring-inset',
+                variant === 'tabs' && 'size-7 rounded-md',
                 isDisabled && 'opacity-55',
               )}
             >
@@ -144,7 +145,8 @@ export function ImageAttachmentPreviewStrip({
                     previewTriggerRef.current = event.currentTarget
                     setPreviewIndex(index)
                   }}
-                  className="size-full cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60"
+                  // 外壳会裁掉探出去的焦点圈，圈往里收 2px。
+                  className="touch-target size-full cursor-zoom-in focus-visible:-outline-offset-2"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
@@ -153,7 +155,7 @@ export function ImageAttachmentPreviewStrip({
                     // 图天生可拖，会抢走外壳的拖拽（拖出去的就成了裸图）。
                     draggable={dragMime ? false : undefined}
                     className={cn(
-                      'size-full object-cover transition-transform duration-200 group-hover:scale-105',
+                      'size-full object-cover transition-transform duration-base group-hover:scale-105',
                       variant === 'composer' &&
                         'rounded-md group-hover:scale-100',
                       isDisabled && 'grayscale',
@@ -167,7 +169,7 @@ export function ImageAttachmentPreviewStrip({
                   alt={imageAlt}
                   draggable={dragMime ? false : undefined}
                   className={cn(
-                    'size-full object-cover transition-transform duration-200 group-hover:scale-105',
+                    'size-full object-cover transition-transform duration-base group-hover:scale-105',
                     variant === 'composer' &&
                       'rounded-md group-hover:scale-100',
                     isDisabled && 'grayscale',
@@ -179,27 +181,24 @@ export function ImageAttachmentPreviewStrip({
                   <ImageIcon className="size-4" />
                 </span>
               ) : null}
-              <button
+              <Button
                 type="button"
+                variant="secondary"
+                size="icon-xs"
                 onClick={(event) => {
                   event.stopPropagation()
                   onRemove(index)
                 }}
                 aria-label={removeLabel(index + 1)}
                 className={cn(
-                  'absolute right-1 top-1 z-10 flex size-5 items-center justify-center rounded-full opacity-0 shadow-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
-                  variant === 'tabs' && 'right-0 top-0 size-3.5',
+                  'absolute top-1 right-1 z-10 size-5 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 coarse:opacity-100',
+                  variant === 'tabs' && 'top-0 right-0 size-3.5',
                   variant === 'composer' &&
-                    '-top-1.5 -right-1.5 size-4.5 bg-card text-ink-2 shadow-soft hover:text-foreground',
-                  variant === 'tabs'
-                    ? 'border border-black/10 bg-white/90 text-neutral-800 hover:bg-white'
-                    : variant === 'panel'
-                      ? 'bg-background/92 text-foreground hover:bg-background'
-                      : null,
+                    '-top-1.5 -right-1.5 size-4.5 bg-card text-ink-2 hover:text-foreground',
                 )}
               >
                 <X className="size-3" />
-              </button>
+              </Button>
             </StripEntryShell>
           )
         })}

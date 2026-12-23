@@ -22,13 +22,13 @@ import {
   type StudioOperatorField,
 } from '@/constants/studio-assistant-operator'
 import { useStudioOperatorHost } from '@/contexts/studio-operator-host'
+import { useStudioOperatorThread } from '@/features/assistant/hooks/use-studio-operator-thread'
 import {
   appendOperatorEntry,
   clearOperatorChange,
   getOperatorState,
   markOperatorStepUndone,
   nextOperatorEntryId,
-  useStudioOperatorState,
 } from '@/hooks/use-studio-operator-store'
 import {
   getOperatorStepField,
@@ -101,7 +101,7 @@ function isRevertableStepEntry(entry: StudioOperatorThreadEntry): boolean {
 
 export function useStudioOperatorRevert(): UseStudioOperatorRevertResult {
   const applyContext = useStudioOperatorApplyContext()
-  const operatorState = useStudioOperatorState()
+  const operatorState = useStudioOperatorThread()
   const revertingRounds = useRef(new Set<string>())
   const { threadScope, localThreadId } = operatorState
   const isCurrentThread = useCallback(() => {

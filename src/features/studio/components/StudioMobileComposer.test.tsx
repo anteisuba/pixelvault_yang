@@ -25,8 +25,10 @@ import { StudioMobileComposer } from './StudioMobileComposer'
  * `selectedOptionIds`），换成真选择器后没有可看的结果，没有迁。
  */
 
+// key 名单按账号缓存在模块里：要另一份名单的那一例换一个 userId。
+const auth = vi.hoisted(() => ({ userId: 'user-mobile' }))
 vi.mock('@clerk/nextjs', () => ({
-  useAuth: () => ({ isLoaded: true, isSignedIn: true, userId: 'user-mobile' }),
+  useAuth: () => ({ isLoaded: true, isSignedIn: true, userId: auth.userId }),
 }))
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
@@ -49,6 +51,7 @@ const REFERENCE = 'https://cdn.example.com/reference.png'
 
 let server: ReturnType<typeof fakeStudioServer>
 beforeEach(() => {
+  auth.userId = 'user-mobile'
   stubBrowserLayout()
   setViewportWidth(MOBILE_WIDTH)
   Element.prototype.scrollIntoView = vi.fn()
@@ -232,19 +235,42 @@ describe('StudioMobileComposer', () => {
     ).toHaveLength(0)
   })
 
-  it('圆键走的是共用的生成动作：真提交一次', async () => {
+  it('圆键走的是共用的生成动作：真提交一次；跑着时同一颗键是停止，字照样能改', async () => {
     server.on(
       'POST',
       API_ENDPOINTS.STUDIO_GENERATE,
       () => new Promise<Response>(() => {}),
     )
-    await renderComposer({ prompt: 'a cat' })
+    const studio = await renderComposer({ prompt: 'a cat' })
     expect(generateKey()).toHaveAttribute('aria-disabled', 'false')
     fireEvent.click(generateKey())
     await settle()
+    const submitted = () =>
+      server.requests.filter((r) => r.path === API_ENDPOINTS.STUDIO_GENERATE)
+    expect(submitted()).toHaveLength(1)
+    expect(studio.current.generation.isGenerating).toBe(true)
+
+    expect(generateKey()).toBeEnabled()
+    expect(generateKey()).toHaveAccessibleName(
+      text('GenerationCancel.cancelAll'),
+    )
     expect(
-      server.requests.filter((r) => r.path === API_ENDPOINTS.STUDIO_GENERATE),
-    ).toHaveLength(1)
+      screen.getByRole('textbox', { name: text('StudioForm.promptLabel') }),
+    ).not.toHaveAttribute('aria-disabled', 'true')
+
+    fireEvent.click(generateKey())
+    await settle()
+    expect(submitted()).toHaveLength(1)
+    expect(studio.current.generation.isGenerating).toBe(false)
+    expect(generateKey()).toHaveAccessibleName(M('generate'))
+  })
+
+  it('只列这一台能用的型号：标签台的型号不在名单里', async () => {
+    await renderComposer()
+    fireEvent.click(within(modelChip()).getByRole('button'))
+    const sheet = await screen.findByRole('dialog')
+    expect(within(sheet).getAllByText(/GPT Image/)[0]).toBeInTheDocument()
+    expect(within(sheet).queryByText(/NovelAI/)).toBeNull()
   })
 })
 
@@ -295,6 +321,13 @@ describe('StudioMobileComposer · 视频档', () => {
   })
 
   it('⭐ 没选模型：规格 chip 整颗不渲染，模型 chip 写自己的占位（⛔ 禁用原因那句）', async () => {
+    // 默认型号要等 key 名单回来才挑，名单没回来 = 还没有模型的那一刻。
+    auth.userId = 'user-mobile-keys-pending'
+    server.on(
+      'GET',
+      API_ENDPOINTS.API_KEYS,
+      () => new Promise<Response>(() => {}),
+    )
     await renderComposer({ video: true, model: null })
     expect(screen.queryByTestId('studio-spec-chip')).toBeNull()
     expect(modelChip()).toHaveTextContent(M('modelChipEmpty'))

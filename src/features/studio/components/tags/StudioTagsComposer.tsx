@@ -53,7 +53,7 @@ import {
   ScanText,
   Search,
   SlidersHorizontal,
-  Star,
+  Bookmark,
   X,
 } from '@/components/icons'
 import { STUDIO_TEMPLATES_PANEL_ID } from '@/constants/studio'
@@ -90,6 +90,7 @@ import {
   StudioTagCharacterExtras,
   StudioTagCountHint,
   StudioTagSceneTexts,
+  tagToolClass,
 } from './StudioTagCast'
 import { StudioTagCarryNote } from './StudioTagCarryNote'
 import { StudioTagTextField } from './StudioTagTextField'
@@ -109,7 +110,8 @@ const WHOLE = 'whole'
  * - 第一行：**整体 / 角色 1 / 角色 2 …** 分页 +「加人」—— 同一对正负两栏，换页只换
  *   编辑的是谁；正在编辑的角色与角色构图面板里点中的那一位是同一份状态
  *   （`activeTagCharacterIndex`）。
- * - 正向 · 负向（UC）两栏，行内排，⛔ 不再各套一个框。角色页下面是「互动」
+ * - 正向 · 负向（UC）两栏，行内排，⛔ 不再各套一个框。正在出图时照样能写（改的是
+ *   下一张），只锁模型 · 规格 · 专属 · 预设 · 参考图。角色页下面是「互动」
  *   「台词」两行，整体页下面是「画面文字」（`StudioTagCast`，2026-10-07 C）；
  *   人数提示挂在正向栏正下方。
  * - 工具行：左 = 参考图 · 模板 · 查资料 · 角色构图（查资料与构图在舞台上开面板）；
@@ -273,7 +275,7 @@ export function StudioTagsComposer({
     },
     {
       key: 'favorites',
-      icon: <Star className="size-4" />,
+      icon: <Bookmark className="size-4" />,
       label: t('favoritesPanel.title'),
       onSelect: () => onOpenPanel('favorites'),
     },
@@ -358,8 +360,7 @@ export function StudioTagsComposer({
                   <div className="scrollbar-none flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
                     <LiquidSegmented
                       ariaLabel={t('characterTitle')}
-                      size="sm"
-                      disabled={isGenerating}
+                      size="row"
                       value={activeIndex === null ? WHOLE : String(activeIndex)}
                       items={[
                         { value: WHOLE, label: t('wholeTab') },
@@ -377,19 +378,13 @@ export function StudioTagsComposer({
                     />
                     <button
                       type="button"
-                      disabled={
-                        isGenerating ||
-                        characters.characters.length >= characters.max
-                      }
+                      disabled={characters.characters.length >= characters.max}
                       onClick={() => characters.add()}
                       // 与 PC 同一档（owner 2026-10-04：手机上那颗 44 高的黑丸太重）；触屏命中区
                       // 由 `touch-target-y` 补到 44，⛔ 不把丸画大。
-                      className={cn(
-                        studioOutlineChipClass,
-                        'touch-target-y shrink-0 border-dashed px-2.5 text-muted-foreground',
-                      )}
+                      className={cn(studioOutlineChipClass, 'gap-1 px-2.5')}
                     >
-                      <Plus className="size-3.5" aria-hidden />
+                      <Plus aria-hidden />
                       {t('addCharacter')}
                     </button>
                     {activeIndex !== null ? (
@@ -399,24 +394,21 @@ export function StudioTagsComposer({
                             number: activeIndex + 1,
                           })}
                           checked={!characterDisabled}
-                          disabled={isGenerating}
                           onCheckedChange={(enabled) =>
                             characters.update(activeIndex, { enabled })
                           }
                         />
-                        <button
+                        <Button
                           type="button"
-                          disabled={isGenerating}
+                          variant="ghost"
+                          size="icon-sm"
                           aria-label={t('removeCharacter', {
                             number: activeIndex + 1,
                           })}
                           onClick={() => characters.remove(activeIndex)}
-                          className={cn(
-                            'touch-target-y grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors duration-fast ease-standard hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-50',
-                          )}
                         >
-                          <X className="size-3.5" aria-hidden />
-                        </button>
+                          <X aria-hidden />
+                        </Button>
                       </span>
                     ) : null}
                   </div>
@@ -424,15 +416,15 @@ export function StudioTagsComposer({
                   <span className="flex-1" />
                 )}
                 {onCollapse ? (
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon-sm"
                     onClick={onCollapse}
                     aria-label={t('compactCollapse')}
-                    title={t('compactCollapse')}
-                    className="touch-target grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors duration-fast ease-standard hover:bg-muted hover:text-foreground active:bg-accent focus-visible:outline-none focus-visible:shadow-focus"
                   >
-                    <ChevronDown className="size-4" aria-hidden />
-                  </button>
+                    <ChevronDown aria-hidden />
+                  </Button>
                 ) : null}
               </div>
             ) : null}
@@ -462,7 +454,6 @@ export function StudioTagsComposer({
                     target="positive"
                     position="prefix"
                     variant="inline"
-                    disabled={isGenerating}
                     onOpenBlocks={openBlocks}
                   />
                 ) : null}
@@ -476,7 +467,7 @@ export function StudioTagsComposer({
                   }
                   polarity="positive"
                   chips={positive}
-                  disabled={isGenerating || characterDisabled}
+                  disabled={characterDisabled}
                   onChange={(chips) => setChips('positive', chips)}
                   status={
                     activeIndex === null ? (
@@ -493,7 +484,6 @@ export function StudioTagsComposer({
                     target="positive"
                     position="suffix"
                     variant="inline"
-                    disabled={isGenerating}
                     onOpenBlocks={openBlocks}
                   />
                 ) : null}
@@ -508,17 +498,19 @@ export function StudioTagsComposer({
                 <StudioTagCountHint
                   activeIndex={activeIndex}
                   mobile
-                  disabled={isGenerating || characterDisabled}
+                  disabled={characterDisabled}
                 />
               ) : null}
               {/* 额度那一句挂在这一行右端（手机工具行只剩一行，放不下它）。 */}
               <div className="flex items-center justify-between gap-2">
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   aria-expanded={negativeOpen}
                   aria-controls={negativeOpen ? negativeId : undefined}
                   onClick={() => setNegativeOpen((open) => !open)}
-                  className="flex min-h-11 items-center gap-2 rounded-md text-2sm text-muted-foreground focus-visible:outline-none focus-visible:shadow-focus"
+                  className="relative -ml-2 px-2 has-[>svg]:px-2"
                 >
                   <ChevronDown
                     aria-hidden
@@ -531,7 +523,7 @@ export function StudioTagsComposer({
                   {negative.length > 0 ? (
                     <span className="tabular-nums">{negative.length}</span>
                   ) : null}
-                </button>
+                </Button>
                 <TagQuotaLine runModels={runModels} />
               </div>
               {negativeOpen ? (
@@ -546,7 +538,6 @@ export function StudioTagsComposer({
                       target="negative"
                       position="prefix"
                       variant="inline"
-                      disabled={isGenerating}
                       onOpenBlocks={openBlocks}
                     />
                   ) : null}
@@ -554,10 +545,9 @@ export function StudioTagsComposer({
                     variant="composer"
                     modelId={tagModelId}
                     label={t('negativeLabel')}
-                    note={t('negativeNote')}
                     polarity="negative"
                     chips={negative}
-                    disabled={isGenerating || characterDisabled}
+                    disabled={characterDisabled}
                     onChange={(chips) => setChips('negative', chips)}
                   />
                   {activeIndex === null ? (
@@ -565,7 +555,6 @@ export function StudioTagsComposer({
                       target="negative"
                       position="suffix"
                       variant="inline"
-                      disabled={isGenerating}
                       onOpenBlocks={openBlocks}
                     />
                   ) : null}
@@ -582,10 +571,10 @@ export function StudioTagsComposer({
                   <StudioTagCharacterExtras
                     index={activeIndex}
                     mobile
-                    disabled={isGenerating || characterDisabled}
+                    disabled={characterDisabled}
                   />
                 ) : (
-                  <StudioTagSceneTexts mobile disabled={isGenerating} />
+                  <StudioTagSceneTexts mobile />
                 )
               ) : null}
             </motion.div>
@@ -606,51 +595,47 @@ export function StudioTagsComposer({
             }
             secondaryActions={
               <>
-                <button
+                <Button
                   type="button"
-                  aria-label={tRecipe('button')}
-                  title={tRecipe('button')}
+                  variant="ghost"
+                  size="sm"
                   disabled={isGenerating}
                   onClick={openImageRecipePicker}
-                  className="touch-target-y inline-flex h-6.5 shrink-0 items-center gap-1 rounded-md px-1.5 text-2xs font-medium text-muted-foreground transition-colors duration-fast ease-standard hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45"
+                  className={tagToolClass}
                 >
-                  <ScanText className="size-3.5 shrink-0" aria-hidden />
-                  <span>{tRecipe('button')}</span>
-                </button>
+                  <ScanText className="size-3.75" aria-hidden />
+                  {tRecipe('button')}
+                </Button>
                 {onEditImage ? (
-                  <button
+                  <Button
                     type="button"
-                    aria-label={tImageEdit('toolChip')}
-                    title={tImageEdit('toolChip')}
+                    variant="ghost"
+                    size="sm"
                     disabled={isGenerating}
                     onClick={onEditImage}
-                    className="touch-target-y inline-flex h-6.5 shrink-0 items-center gap-1 rounded-md px-1.5 text-2xs font-medium text-muted-foreground transition-colors duration-fast ease-standard hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45"
+                    className={tagToolClass}
                   >
-                    <PenTool className="size-3.5 shrink-0" aria-hidden />
-                    <span>{tImageEdit('toolChip')}</span>
-                  </button>
+                    <PenTool className="size-3.75" aria-hidden />
+                    {tImageEdit('toolChip')}
+                  </Button>
                 ) : null}
                 {characters.mode ? (
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="sm"
                     aria-label={t('workbench.composition')}
-                    title={t('workbench.composition')}
                     aria-pressed={activePanel === 'composition'}
                     onClick={() =>
                       onOpenPanel(
                         activePanel === 'composition' ? null : 'composition',
                       )
                     }
-                    className={cn(
-                      'touch-target-y inline-flex h-6.5 shrink-0 items-center gap-1 rounded-md px-1.5 text-2xs font-medium transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus',
-                      activePanel === 'composition'
-                        ? 'bg-fill-strong text-foreground'
-                        : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                    )}
+                    className={tagToolClass}
                   >
-                    <Grid2x2 className="size-3.5 shrink-0" aria-hidden />
-                    <span>{t('workbench.compositionShort')}</span>
-                  </button>
+                    <Grid2x2 className="size-3.75" aria-hidden />
+                    {t('workbench.compositionShort')}
+                  </Button>
                 ) : null}
               </>
             }
@@ -663,7 +648,7 @@ export function StudioTagsComposer({
 
         {mobile ? (
           // 手机一行（owner 2026-10-04「和图片台一样」）：＋（图像 · 模板 · 查资料 ·
-          // 角色构图 · 画中文字）· 模型 · 规格 · 参数 ……… 生成；无边幽灵丸，模型只写一行。
+          // 角色构图 · 画中文字）· 模型 · 规格 · 参数 ……… 生成；药丸同桌面，模型只写一行。
           <div className="flex shrink-0 flex-col gap-1 pb-2">
             {hintVisible && blockedReason ? (
               <span
@@ -673,151 +658,147 @@ export function StudioTagsComposer({
                 {blockedReason.message}
               </span>
             ) : null}
-            <div className="flex min-w-0 items-center gap-2">
-              <div className="studio-mobile-chip-row flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-                <StudioMobileAddSheet disabled={isGenerating} rows={addRows} />
-                <span
-                  data-assistant-field="model"
-                  className="flex min-w-0 shrink"
-                >
-                  {/* 这一台只能单选（owner 2026-09-27）：点一行 = 换成它，弹层随即收起。 */}
-                  <MainModelPicker
-                    modality="image"
-                    memoryScope="image-tags"
-                    value={runModels[0]?.optionId ?? null}
-                    onChange={handleReplaceRunModel}
-                    filterOption={filterModelByDialect}
-                    renderSearchFallback={(query, close) => (
-                      <StudioDialectJumpHint query={query} close={close} />
-                    )}
-                    triggerEmptyLabel={modelSummary}
-                    searchPlaceholder={tForm('modelSelector.searchPlaceholder')}
-                    emptySearchText={tForm('modelSelector.emptySearch')}
-                    popoverSide="top"
-                    popoverAlign="start"
-                    contentClassName="w-80"
+            <StudioChipLookProvider value="outline">
+              <div className="flex min-w-0 items-center gap-2">
+                <div className="studio-mobile-chip-row flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+                  <StudioMobileAddSheet
                     disabled={isGenerating}
-                    triggerVariantOnly
-                    className="h-8 max-w-40 gap-1 border-transparent bg-transparent pr-2 pl-2.5 hover:border-transparent active:bg-muted data-[active=true]:bg-muted"
+                    rows={addRows}
                   />
-                </span>
-                <span data-assistant-field="specs" className="shrink-0">
-                  {/* 与图片台手机同一颗：只写比例，张数在生成键角标上。 */}
-                  <StudioSpecChip
+                  <span
+                    data-assistant-field="model"
+                    className="flex min-w-0 shrink"
+                  >
+                    {/* 这一台只能单选（owner 2026-09-27）：点一行 = 换成它，弹层随即收起。 */}
+                    <MainModelPicker
+                      modality="image"
+                      memoryScope="image-tags"
+                      value={runModels[0]?.optionId ?? null}
+                      onChange={handleReplaceRunModel}
+                      filterOption={filterModelByDialect}
+                      renderSearchFallback={(query, close) => (
+                        <StudioDialectJumpHint query={query} close={close} />
+                      )}
+                      triggerEmptyLabel={modelSummary}
+                      searchPlaceholder={tForm(
+                        'modelSelector.searchPlaceholder',
+                      )}
+                      emptySearchText={tForm('modelSelector.emptySearch')}
+                      popoverSide="top"
+                      popoverAlign="start"
+                      contentClassName="w-80"
+                      disabled={isGenerating}
+                      triggerVariantOnly
+                      className="max-w-40"
+                    />
+                  </span>
+                  <span data-assistant-field="specs" className="shrink-0">
+                    {/* 与图片台手机同一颗：只写比例，张数在生成键角标上。 */}
+                    <StudioSpecChip
+                      disabled={isGenerating}
+                      popoverAlign="end"
+                    />
+                  </span>
+                  <TagCapabilityChip
+                    mobile
+                    runModels={runModels}
                     disabled={isGenerating}
-                    triggerClassName="border-transparent px-2.5 hover:border-transparent active:bg-muted"
-                    popoverAlign="end"
                   />
-                </span>
-                <TagCapabilityChip
-                  mobile
-                  runModels={runModels}
-                  disabled={isGenerating}
+                </div>
+                <StudioGenerateButton
+                  variant="round"
+                  className="size-9"
+                  count={imageCount}
+                  ariaLabel={tStudio('generate')}
+                  isGenerating={isGenerating}
+                  elapsedSeconds={elapsedSeconds}
+                  canGenerate={canGenerate}
+                  disabled={isGenerating || isImagePromptOverLimit}
+                  blockedMessage={blockedReason?.message}
+                  busyLabel={tStudio('generating')}
+                  label={tStudio('generateCount', { count: imageCount })}
+                  onGenerate={submit}
+                  onStop={cancelAllRunItems}
+                  stopLabel={tCancel('cancelAll')}
                 />
               </div>
-              <StudioGenerateButton
-                variant="round"
-                className="size-9"
-                count={imageCount}
-                ariaLabel={tStudio('generate')}
-                isGenerating={isGenerating}
-                elapsedSeconds={elapsedSeconds}
-                canGenerate={canGenerate}
-                disabled={isGenerating || isImagePromptOverLimit}
-                blockedMessage={blockedReason?.message}
-                busyLabel={tStudio('generating')}
-                label={tStudio('generateCount', { count: imageCount })}
-                onGenerate={submit}
-                onStop={cancelAllRunItems}
-                stopLabel={tCancel('cancelAll')}
-              />
-            </div>
+            </StudioChipLookProvider>
           </div>
         ) : (
           /* 与 LoRA 台 1:1 统一的 Option 2 紧凑双层底栏：无框微工具条（词库资源 + 比例/参数微控件）+ 44px 单行吸底栏（幽灵模型下拉 + 紧凑药丸生成键）。 */
           <StudioChipLookProvider value="outline">
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3.5 pt-1 pb-2">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 px-3.5 pt-1 pb-2">
               <Toolbar.Root
                 aria-label={t('dialect.tags')}
-                className="flex shrink-0 items-center gap-0.5 text-muted-foreground"
+                className="flex shrink-0 items-center gap-0.5"
               >
-                <Toolbar.Button
-                  type="button"
-                  disabled={isGenerating}
-                  aria-label={tTemplates('templatePicker')}
-                  title={tTemplates('templatePicker')}
-                  aria-expanded={activePanel === 'templates'}
-                  aria-controls={
-                    activePanel === 'templates'
-                      ? STUDIO_TEMPLATES_PANEL_ID
-                      : undefined
-                  }
-                  onClick={() =>
-                    onOpenPanel(
-                      activePanel === 'templates' ? null : 'templates',
-                    )
-                  }
-                  className={cn(
-                    'touch-target-y inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45',
-                    activePanel === 'templates'
-                      ? 'bg-fill-strong text-foreground'
-                      : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                  )}
-                >
-                  <FileText className="size-3.5 shrink-0" aria-hidden />
-                  <span>{tTemplates('templatePicker')}</span>
+                <Toolbar.Button asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={isGenerating}
+                    aria-expanded={activePanel === 'templates'}
+                    aria-controls={
+                      activePanel === 'templates'
+                        ? STUDIO_TEMPLATES_PANEL_ID
+                        : undefined
+                    }
+                    onClick={() =>
+                      onOpenPanel(
+                        activePanel === 'templates' ? null : 'templates',
+                      )
+                    }
+                    className={tagToolClass}
+                  >
+                    <FileText className="size-3.75" aria-hidden />
+                    {tTemplates('templatePicker')}
+                  </Button>
                 </Toolbar.Button>
-                <Toolbar.Button
-                  type="button"
-                  aria-label={t('workbench.lookup')}
-                  title={t('workbench.lookup')}
-                  aria-pressed={activePanel === 'catalog'}
-                  onClick={openLookup}
-                  className={cn(
-                    'touch-target-y inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus',
-                    activePanel === 'catalog'
-                      ? 'bg-fill-strong text-foreground'
-                      : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                  )}
-                >
-                  <Search className="size-3.5 shrink-0" aria-hidden />
-                  <span>{t('workbench.lookup')}</span>
+                <Toolbar.Button asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-pressed={activePanel === 'catalog'}
+                    onClick={openLookup}
+                    className={tagToolClass}
+                  >
+                    <Search className="size-3.75" aria-hidden />
+                    {t('workbench.lookup')}
+                  </Button>
                 </Toolbar.Button>
-                <Toolbar.Button
-                  type="button"
-                  aria-label={t('favoritesPanel.title')}
-                  title={t('favoritesPanel.title')}
-                  aria-pressed={activePanel === 'favorites'}
-                  onClick={openFavorites}
-                  className={cn(
-                    'touch-target-y inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus',
-                    activePanel === 'favorites'
-                      ? 'bg-fill-strong text-foreground'
-                      : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                  )}
-                >
-                  <Star className="size-3.5 shrink-0" aria-hidden />
-                  <span>{t('favoritesPanel.title')}</span>
+                <Toolbar.Button asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-pressed={activePanel === 'favorites'}
+                    onClick={openFavorites}
+                    className={tagToolClass}
+                  >
+                    <Bookmark className="size-3.75" aria-hidden />
+                    {t('favoritesPanel.title')}
+                  </Button>
                 </Toolbar.Button>
-                <Toolbar.Button
-                  type="button"
-                  aria-label={t('blocksPanel.title')}
-                  title={t('blocksPanel.title')}
-                  aria-pressed={activePanel === 'blocks'}
-                  onClick={openBlocks}
-                  className={cn(
-                    'touch-target-y inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus',
-                    activePanel === 'blocks' || activeBlocks.length > 0
-                      ? 'bg-fill-strong text-foreground'
-                      : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                  )}
-                >
-                  <Blocks className="size-3.5 shrink-0" aria-hidden />
-                  <span>
+                <Toolbar.Button asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label={t('blocksPanel.title')}
+                    aria-pressed={activePanel === 'blocks'}
+                    onClick={openBlocks}
+                    className={cn(
+                      tagToolClass,
+                      activeBlocks.length > 0 && 'text-foreground',
+                    )}
+                  >
+                    <Blocks className="size-3.75" aria-hidden />
                     {activeBlocks.length > 0
                       ? `${t('blocksPanel.shortTitle')} · ${activeBlocks.length}`
                       : t('blocksPanel.shortTitle')}
-                  </span>
+                  </Button>
                 </Toolbar.Button>
               </Toolbar.Root>
 
@@ -830,7 +811,10 @@ export function StudioTagsComposer({
                     popoverAlign="end"
                   />
                 </span>
-                <span aria-hidden className="select-none px-0.5 text-border">
+                <span
+                  aria-hidden
+                  className="px-0.5 text-muted-foreground select-none"
+                >
                   ·
                 </span>
                 <TagCapabilityChip
@@ -853,7 +837,7 @@ export function StudioTagsComposer({
               </div>
             </div>
 
-            <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-t border-border/50 bg-card px-4">
+            <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-t border-border bg-card px-4.5">
               <div data-assistant-field="model" className="min-w-0 flex-1">
                 <MainModelPicker
                   modality="image"
@@ -871,7 +855,7 @@ export function StudioTagsComposer({
                   popoverAlign="start"
                   contentClassName="w-80"
                   disabled={isGenerating}
-                  className="h-8 max-w-full justify-start gap-1.5 rounded-full border-0 bg-transparent px-2.5 text-2sm font-medium text-foreground shadow-none hover:bg-muted data-[state=open]:bg-fill-strong"
+                  className="-ml-2.5 h-8 max-w-full justify-start gap-1.5 rounded-full border-0 bg-transparent px-2.5 text-2sm text-foreground shadow-none hover:tint-hover data-[state=open]:bg-fill-strong"
                 />
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
@@ -881,14 +865,13 @@ export function StudioTagsComposer({
                     variant="secondary"
                     size="sm"
                     onClick={cancelAllRunItems}
-                    className="h-8 shrink-0 rounded-full px-3.5 text-2sm font-medium"
                   >
                     {tCancel('cancelAll')}
                   </Button>
                 ) : null}
                 <StudioGenerateButton
                   variant="pill"
-                  className="h-8 px-4 text-2sm font-medium"
+                  className="h-8 px-4 text-2sm font-semibold"
                   count={imageCount}
                   ariaLabel={tStudio('generate')}
                   isGenerating={isGenerating}
@@ -1000,29 +983,28 @@ function TagCapabilityChip({
           type="button"
           disabled={disabled}
           data-assistant-field="capabilities"
-          title={mobile ? t('parameters') : tCapability('singleChipLabel')}
-          aria-label={mobile ? t('parameters') : undefined}
+          aria-label={
+            mobile
+              ? t('parameters')
+              : facts.length > 0
+                ? `${tCapability('singleChipLabel')} · ${summary}`
+                : undefined
+          }
           className={cn(
             micro
               ? cn(
-                  'touch-target-y relative inline-flex h-7 min-w-0 max-w-44 items-center gap-1.5 rounded-full px-2 text-xs text-foreground/80 transition-colors duration-fast ease-standard hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45 data-[state=open]:bg-fill-strong data-[state=open]:text-foreground',
+                  'touch-target-y relative inline-flex h-7 min-w-0 max-w-44 items-center gap-1.5 rounded-full px-2 text-2sm text-ink-2 transition-colors duration-fast ease-standard hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45',
                   anySet && 'text-foreground',
                 )
               : cn(
                   chipClasses.trigger,
-                  'max-w-64',
-                  // 手机：与图片台「专属」同一副无边幽灵丸。
-                  mobile &&
-                    'h-8 gap-1 border-transparent px-2.5 hover:border-transparent active:bg-muted',
+                  'max-w-64 px-2.5',
                   anySet && chipClasses.set,
-                  'data-[state=open]:border-foreground data-[state=open]:ring-3 data-[state=open]:ring-muted',
                 ),
+            'data-[state=open]:bg-fill-strong data-[state=open]:text-foreground',
           )}
         >
-          <SlidersHorizontal
-            className={cn(micro ? 'size-3.5 shrink-0' : 'size-4 shrink-0')}
-            aria-hidden
-          />
+          <SlidersHorizontal className="size-3.75 shrink-0" aria-hidden />
           {/* 手机只留图标（名字在 aria-label 里），把那一行让给模型名（2026-11-12 英文实测）。 */}
           {mobile ? null : (
             <span className="truncate">
@@ -1078,7 +1060,6 @@ function TagQuotaLine({
   if (!novelAi) {
     return (
       <StudioCostPreview
-        variant="line"
         models={[...runModels]}
         basis={{
           kind: 'image',

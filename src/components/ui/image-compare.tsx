@@ -304,7 +304,7 @@ export function ImageCompare({
         />
         <span
           aria-hidden
-          className="absolute top-1/2 left-1/2 grid size-8 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-border bg-background text-foreground/60 shadow-sm transition-transform duration-fast ease-tactile group-hover:scale-105 group-focus-visible:ring-2 group-focus-visible:ring-ring"
+          className="absolute top-1/2 left-1/2 grid size-8 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-raise text-ink-2 shadow-soft transition-transform duration-fast ease-tactile group-hover:scale-105 group-focus-visible:shadow-focus"
         >
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
             <path
@@ -318,10 +318,10 @@ export function ImageCompare({
         </span>
       </motion.div>
 
-      <span className="pointer-events-none absolute top-3 left-3 rounded-full bg-black/70 px-2.5 py-1 text-3xs font-semibold text-white">
+      <span className="pointer-events-none absolute top-3 left-3 rounded-full bg-black/70 px-2.5 py-1 text-2xs font-semibold text-white">
         {beforeLabel}
       </span>
-      <span className="pointer-events-none absolute top-3 right-3 rounded-full bg-black/70 px-2.5 py-1 text-3xs font-semibold text-white">
+      <span className="pointer-events-none absolute top-3 right-3 rounded-full bg-black/70 px-2.5 py-1 text-2xs font-semibold text-white">
         {afterLabel}
       </span>
     </div>

@@ -5,6 +5,7 @@ import { NextIntlClientProvider } from 'next-intl'
 import { PrivateProfileView } from '@/components/business/PrivateProfileView'
 
 const MESSAGES = {
+  ImageDetail: { backToGallery: 'Back to gallery' },
   CreatorProfile: {
     privateProfile: 'This profile is private',
     privateProfileHint:
@@ -13,19 +14,20 @@ const MESSAGES = {
 }
 
 describe('PrivateProfileView', () => {
-  it('says the profile is private, without a picture', () => {
+  it('says the profile is private, without a name or a picture, and offers a way out', () => {
     render(
       <NextIntlClientProvider locale="en" messages={MESSAGES}>
         <PrivateProfileView />
       </NextIntlClientProvider>,
     )
 
-    expect(
-      screen.getByRole('heading', { name: 'This profile is private' }),
-    ).toBeInTheDocument()
+    expect(screen.getByText('This profile is private')).toBeInTheDocument()
     expect(
       screen.getByText(MESSAGES.CreatorProfile.privateProfileHint),
     ).toBeInTheDocument()
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Back to gallery' }),
+    ).toBeInTheDocument()
   })
 })

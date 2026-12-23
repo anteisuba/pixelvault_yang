@@ -60,6 +60,7 @@ export const VoiceTrainer = memo(function VoiceTrainer({
   onCreated,
 }: VoiceTrainerProps) {
   const t = useTranslations('StudioPage')
+  const tVoices = useTranslations('VoicesPage')
   const errText = useErrorText()
   const voiceCards = useVoiceCards()
 
@@ -206,11 +207,9 @@ export const VoiceTrainer = memo(function VoiceTrainer({
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-xs text-muted-foreground">{t('voiceTrainDesc')}</p>
-
       {/* Voice name */}
       <div className="flex flex-col gap-1.5">
-        <label className="text-2xs font-medium uppercase tracking-wider text-muted-foreground">
+        <label className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
           {t('voiceTrainName')}
         </label>
         <Input
@@ -223,7 +222,7 @@ export const VoiceTrainer = memo(function VoiceTrainer({
 
       {/* Audio upload */}
       <div className="flex flex-col gap-1.5">
-        <label className="text-2xs font-medium uppercase tracking-wider text-muted-foreground">
+        <label className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
           {t('voiceTrainAudio')}
         </label>
 
@@ -244,19 +243,23 @@ export const VoiceTrainer = memo(function VoiceTrainer({
                 className="flex items-center gap-2 rounded-lg border border-border/60 bg-background/60 px-3 py-2"
               >
                 <Mic className="size-3.5 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 flex-1 truncate text-xs text-foreground">
+                <span className="min-w-0 flex-1 truncate text-2sm text-foreground">
                   {f.name}
                 </span>
                 <span className="shrink-0 text-2xs text-muted-foreground">
                   {(f.file.size / 1024).toFixed(0)} KB
                 </span>
-                <button
+                {/* 键 24、这一行仍按字高排（上下各收 4）。 */}
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={tVoices('delete')}
                   onClick={() => removeFile(i)}
-                  className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-destructive"
+                  className="-my-1 -mr-1"
                 >
-                  <Trash2 className="size-3" />
-                </button>
+                  <Trash2 aria-hidden />
+                </Button>
               </div>
             ))}
           </div>
@@ -265,10 +268,7 @@ export const VoiceTrainer = memo(function VoiceTrainer({
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
-          className={cn(
-            'flex items-center justify-center gap-2 rounded-lg border-2 border-dashed py-6 text-xs transition-colors',
-            'border-border/60 text-muted-foreground hover:border-primary/30 hover:text-primary',
-          )}
+          className="touch-target-y flex items-center justify-center gap-2 rounded-lg border-2 border-dashed border-border/60 py-6 text-2sm text-muted-foreground hover:tint-hover hover:text-foreground"
         >
           <Upload className="size-4" />
           {t('voiceTrainUpload')}
@@ -280,9 +280,9 @@ export const VoiceTrainer = memo(function VoiceTrainer({
 
       {/* Optional transcript */}
       <div className="flex flex-col gap-1.5">
-        <label className="text-2xs font-medium uppercase tracking-wider text-muted-foreground">
+        <label className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
           {t('voiceTrainTranscript')}{' '}
-          <span className="normal-case tracking-normal text-muted-foreground/60">
+          <span className="normal-case tracking-normal text-muted-foreground">
             ({t('voiceTrainOptional')})
           </span>
         </label>
@@ -292,16 +292,13 @@ export const VoiceTrainer = memo(function VoiceTrainer({
           placeholder={t('voiceTrainTranscriptPlaceholder')}
           className="min-h-20 resize-y"
         />
-        <p className="text-2xs text-muted-foreground">
-          {t('voiceTrainTranscriptHint')}
-        </p>
         <FeedbackButton
           feedback={transcribeFeedback.feedback}
           onClick={handleTranscribe}
           disabled={!canTranscribe}
           className={cn(
             buttonVariants({ variant: 'secondary', size: 'sm' }),
-            'h-8 w-fit gap-2 text-xs',
+            'w-fit gap-2',
           )}
         >
           {isTranscribing && <Spinner size="sm" />}
@@ -315,18 +312,19 @@ export const VoiceTrainer = memo(function VoiceTrainer({
           type="checkbox"
           checked={enhance}
           onChange={(e) => setEnhance(e.target.checked)}
-          className="size-4 rounded border-border accent-primary"
+          className="size-4 rounded-sm border-border accent-primary"
         />
-        <span className="text-xs text-foreground">
+        <span className="text-2sm text-foreground">
           {t('voiceTrainEnhance')}
         </span>
       </label>
 
       {/* Train button */}
       <Button
+        size="lg"
         onClick={handleTrain}
         disabled={!canTrain}
-        className="h-10 gap-2 rounded-xl text-sm font-medium"
+        className="gap-2"
       >
         {trainStage === 'idle' ? (
           <>

@@ -275,7 +275,7 @@ describe('AssetTile 音频卡标题（11-17 内部标记泄漏）', () => {
     expect(container).not.toHaveTextContent('[curious]')
     expect(
       screen.getByRole('button', { name: '我现在在画室' }),
-    ).toHaveAttribute('title', '我现在在画室')
+    ).toBeInTheDocument()
     unmount()
 
     const second = renderTile(audioGeneration('<thought> 她要的是冷色调'))

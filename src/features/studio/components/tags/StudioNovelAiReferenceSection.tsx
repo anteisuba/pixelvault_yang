@@ -19,6 +19,7 @@ import {
   ImageAccordion,
   type ImageAccordionItem,
 } from '@/components/ui/image-accordion'
+import { LiquidSegmented } from '@/components/ui/liquid-segmented'
 import { Slider } from '@/components/ui/slider'
 import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
@@ -70,6 +71,10 @@ function createPreciseRefId(): string {
   }
   return `pref-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 }
+
+/** 两块并排的槽（底图 / 精确参考）同一副灰底行，有图没图只换里面的字。 */
+const slotClass =
+  'relative flex min-w-0 items-center justify-between gap-2 rounded-12 bg-muted px-3 py-2 text-left transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45'
 
 function formatStrengthValue(value: number): string {
   return String(Number(value.toFixed(2)))
@@ -322,19 +327,13 @@ export function StudioNovelAiReferenceSection({
               type="button"
               disabled={disabled}
               aria-label={t('addBaseCanvas')}
-              title={t('baseCanvasTitle')}
-              className={cn(
-                'touch-target-y flex min-w-0 items-center justify-between gap-2 rounded-12 border px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-50',
-                baseEntry
-                  ? 'border-foreground/15 bg-muted/80 hover:bg-muted'
-                  : 'border-dashed border-border bg-muted/40 hover:border-foreground/25 hover:bg-muted/70',
-              )}
+              className={cn('touch-target-y', slotClass)}
             >
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-2xs font-semibold text-foreground">
+                <span className="block truncate text-2sm font-semibold text-foreground">
                   {t('baseSlotTitle')}
                 </span>
-                <span className="block truncate text-[11px] text-muted-foreground">
+                <span className="block truncate text-2xs text-muted-foreground">
                   {baseEntry
                     ? hasInpaintMask
                       ? t('baseInpaintLabel')
@@ -376,22 +375,16 @@ export function StudioNovelAiReferenceSection({
                 type="button"
                 disabled={disabled || isPreciseFull || uploadingPrecise}
                 aria-label={t('addPrecise')}
-                title={t('preciseEmptyHint')}
-                className={cn(
-                  'touch-target-y flex min-w-0 items-center justify-between gap-2 rounded-12 border px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-50',
-                  totalPreciseCount > 0
-                    ? 'border-foreground/15 bg-muted/80 hover:bg-muted'
-                    : 'border-dashed border-border bg-muted/40 hover:border-foreground/25 hover:bg-muted/70',
-                )}
+                className={cn('touch-target-y', slotClass)}
               >
                 <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-1.5 text-2xs font-semibold text-foreground">
+                  <span className="flex items-center gap-1.5 text-2sm font-semibold text-foreground">
                     <span className="truncate">{t('preciseTitle')}</span>
-                    <span className="shrink-0 font-mono text-[11px] font-normal tabular-nums text-muted-foreground">
+                    <span className="shrink-0 font-mono text-2xs font-normal tabular-nums text-muted-foreground">
                       {totalPreciseCount}/{maxPrecise}
                     </span>
                   </span>
-                  <span className="flex items-center gap-1 truncate text-[11px] text-muted-foreground">
+                  <span className="flex items-center gap-1 truncate text-2xs text-muted-foreground">
                     {anlasCost > 0 ? (
                       <span className="font-mono font-semibold tabular-nums text-foreground">
                         +{anlasCost} Anlas
@@ -418,6 +411,9 @@ export function StudioNovelAiReferenceSection({
               className="max-h-96 overflow-y-auto overscroll-contain p-3.5"
               label={t('addPrecise')}
             >
+              <p className="mb-3 text-2xs text-muted-foreground">
+                {t('preciseEmptyHint')}
+              </p>
               <input
                 ref={preciseFileInputRef}
                 type="file"
@@ -460,7 +456,7 @@ export function StudioNovelAiReferenceSection({
 
       {/* 2. 已挂底图卡片 */}
       {baseEntry ? (
-        <div className="flex items-center gap-2 rounded-12 bg-muted/60 p-2">
+        <div className="flex items-center gap-2 rounded-12 bg-muted p-2">
           <img
             src={baseEntry.url}
             alt={t('baseCanvasTitle')}
@@ -469,9 +465,6 @@ export function StudioNovelAiReferenceSection({
           <div className="min-w-0 flex-1">
             <div className="truncate text-2sm font-semibold text-foreground">
               {hasInpaintMask ? t('baseInpaintLabel') : t('baseImg2ImgLabel')}
-            </div>
-            <div className="text-2xs text-muted-foreground">
-              {t('baseCanvasHint')}
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
@@ -501,7 +494,7 @@ export function StudioNovelAiReferenceSection({
             {hasV5InpaintConflict ? (
               <div
                 role="status"
-                className="flex items-start gap-2 rounded-12 bg-status-risk/10 px-2.5 py-2 text-2xs text-foreground"
+                className="flex items-start gap-2 rounded-12 bg-status-risk-surface px-3 py-2 text-2sm text-foreground"
               >
                 <AlertTriangle
                   className="mt-0.5 size-3.5 shrink-0 text-status-risk"
@@ -509,31 +502,33 @@ export function StudioNovelAiReferenceSection({
                 />
                 <div className="min-w-0 flex-1 space-y-1">
                   <p>{t('v5InpaintConflict')}</p>
-                  <button
+                  <Button
                     type="button"
+                    variant="secondary"
+                    size="xs"
                     disabled={disabled}
                     onClick={clearInpaintMask}
-                    className="touch-target-y font-semibold underline underline-offset-2"
                   >
                     {t('clearInpaintToUsePrecise')}
-                  </button>
+                  </Button>
                 </div>
               </div>
             ) : null}
 
             {hasInactiveCards ? (
-              <div className="flex items-center justify-between gap-2 rounded-12 bg-muted/40 px-2.5 py-1.5 text-2xs text-muted-foreground">
+              <div className="flex items-center justify-between gap-2 rounded-12 bg-muted px-3 py-1.5 text-2sm text-muted-foreground">
                 <span className="truncate">
                   {t('characterCardsPausedHint')}
                 </span>
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
+                  size="xs"
                   disabled={disabled}
                   onClick={() => characters.setNovelAiPreciseReference(true)}
-                  className="touch-target-y shrink-0 font-semibold text-foreground underline underline-offset-2"
                 >
                   {t('enableCharacterCardsPrecise')}
-                </button>
+                </Button>
               </div>
             ) : null}
 
@@ -606,7 +601,7 @@ export function StudioNovelAiReferenceSection({
                           reducedMotion ? { duration: 0 } : SPRING.slot
                         }
                         data-testid="novelai-precise-ref-card"
-                        className="rounded-12 bg-muted/60 p-2"
+                        className="rounded-12 bg-muted p-2"
                       >
                         <div className="flex items-center gap-2">
                           <button
@@ -616,7 +611,7 @@ export function StudioNovelAiReferenceSection({
                             onClick={() =>
                               setExpandedRefId(isExpanded ? null : key)
                             }
-                            className="touch-target-y flex min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-none focus-visible:shadow-focus"
+                            className="touch-target-y relative flex min-w-0 flex-1 items-center gap-2 rounded-lg text-left focus-visible:outline-none focus-visible:shadow-focus"
                           >
                             <img
                               src={ref.url}
@@ -674,47 +669,34 @@ export function StudioNovelAiReferenceSection({
                         {isExpanded ? (
                           <div className="mt-2.5 flex flex-col gap-2.5 border-t border-border pt-2.5">
                             {/* Kind Selector */}
-                            <div className="flex flex-col gap-1">
-                              <span className="text-2xs text-muted-foreground">
-                                {t('kindLabel')}
-                              </span>
-                              <div className="flex flex-wrap gap-1 rounded-full bg-fill-strong p-1">
-                                {preciseContract.kinds.map((kind) => {
-                                  const active = ref.kind === kind
-                                  return (
-                                    <button
-                                      key={kind}
-                                      type="button"
-                                      disabled={disabled}
-                                      aria-pressed={active}
-                                      onClick={() =>
-                                        patchManualRef(key, {
-                                          kind,
-                                          ...(kind === 'character&style'
-                                            ? { preferSameOutfit: true }
-                                            : {}),
-                                        })
-                                      }
-                                      className={cn(
-                                        'touch-target-y h-7 flex-1 rounded-full px-2 text-2xs transition-colors focus-visible:outline-none focus-visible:shadow-focus',
-                                        active
-                                          ? 'bg-card font-semibold text-foreground shadow-seg'
-                                          : 'text-muted-foreground hover:text-foreground',
-                                      )}
-                                    >
-                                      {kindLabel(kind)}
-                                    </button>
-                                  )
-                                })}
-                              </div>
+                            <div className="flex flex-col gap-1.5">
+                              <span className="text-2sm">{t('kindLabel')}</span>
+                              <LiquidSegmented
+                                semantics="radio"
+                                size="xs"
+                                fill
+                                ariaLabel={t('kindLabel')}
+                                disabled={disabled}
+                                value={ref.kind}
+                                items={preciseContract.kinds.map((kind) => ({
+                                  value: kind,
+                                  label: kindLabel(kind),
+                                }))}
+                                onChange={(kind) =>
+                                  patchManualRef(key, {
+                                    kind,
+                                    ...(kind === 'character&style'
+                                      ? { preferSameOutfit: true }
+                                      : {}),
+                                  })
+                                }
+                              />
                             </div>
 
                             {/* Strength Fat Slider */}
                             <div className="flex flex-col gap-1">
-                              <div className="flex items-center justify-between text-2xs">
-                                <span className="text-muted-foreground">
-                                  {t('strengthLabel')}
-                                </span>
+                              <div className="flex items-center justify-between text-2sm">
+                                <span>{t('strengthLabel')}</span>
                                 <span className="font-mono font-semibold tabular-nums text-foreground">
                                   {formatStrengthValue(effectiveStrength)} /{' '}
                                   {preciseContract.strength.max}
@@ -740,10 +722,8 @@ export function StudioNovelAiReferenceSection({
                             {/* Fidelity Fat Slider (V4.5 only) */}
                             {fidelityRange ? (
                               <div className="flex flex-col gap-1">
-                                <div className="flex items-center justify-between text-2xs">
-                                  <span className="text-muted-foreground">
-                                    {t('fidelityLabel')}
-                                  </span>
+                                <div className="flex items-center justify-between text-2sm">
+                                  <span>{t('fidelityLabel')}</span>
                                   <span className="font-mono font-semibold tabular-nums text-foreground">
                                     {formatStrengthValue(effectiveFidelity)}
                                   </span>
@@ -768,7 +748,7 @@ export function StudioNovelAiReferenceSection({
 
                             {/* Prefer Same Outfit Switch (V5 character / character&style only) */}
                             {showPreferSameOutfit ? (
-                              <label className="flex items-center justify-between gap-2 text-2sm text-foreground">
+                              <label className="flex h-9 cursor-pointer items-center justify-between gap-2 text-2sm text-foreground coarse:h-11">
                                 <span>{t('preferSameOutfit')}</span>
                                 <Switch
                                   checked={preferSameOutfit}
@@ -792,7 +772,7 @@ export function StudioNovelAiReferenceSection({
           </div>
         ) : null
       ) : manualRefs.length > 0 ? (
-        <p className="rounded-12 bg-muted/40 px-2.5 py-2 text-2xs text-muted-foreground">
+        <p className="rounded-12 bg-muted px-3 py-2 text-2sm text-muted-foreground">
           {t('preciseUnsupportedOnModel', { count: manualRefs.length })}
         </p>
       ) : null}
@@ -860,7 +840,7 @@ function CharacterCardPreciseRefRows({
           <div
             key={`${card.id}:${key}`}
             data-testid="novelai-card-precise-ref"
-            className="flex items-center gap-2 rounded-12 bg-muted/60 p-2"
+            className="flex items-center gap-2 rounded-12 bg-muted p-2"
           >
             <div className="relative size-9 shrink-0 overflow-hidden rounded-lg bg-muted ring-1 ring-border ring-inset">
               {url ? (
@@ -874,10 +854,7 @@ function CharacterCardPreciseRefRows({
                   <ImageIcon className="size-4" aria-hidden />
                 </div>
               )}
-              <span
-                title={t('fromCharacterCard')}
-                className="absolute right-0 bottom-0 grid size-4 place-items-center rounded-tl bg-foreground text-background"
-              >
+              <span className="absolute right-0 bottom-0 grid size-4 place-items-center rounded-tl-md bg-foreground text-background">
                 <UserRound className="size-2.5" aria-hidden />
               </span>
             </div>

@@ -13,8 +13,23 @@ import {
   NOVELAI_DEFAULT_QUALITY_PRESET,
   NOVELAI_DEFAULT_UC_PRESET,
 } from '@/constants/novelai'
+import { getRunnerCheckpointById } from '@/constants/runner-checkpoints'
 
 describe('provider-capabilities', () => {
+  it('Z-Image 的步数 / CFG 缺省就是检查点推荐值，也不摆不起作用的负面词', () => {
+    const config = getCapabilityConfig(
+      AI_ADAPTER_TYPES.RUNNER,
+      AI_MODELS.Z_IMAGE_TURBO_RUNNER,
+    )
+    const checkpoint = getRunnerCheckpointById('zImageTurbo_bf16')
+    expect(config.steps?.default).toBe(checkpoint?.recommendedSteps)
+    expect(config.guidanceScale?.default).toBe(checkpoint?.recommendedCfg)
+    expect(config.capabilities).not.toContain('negativePrompt')
+    // LoRA 台读的几格照旧来自 adapter 默认。
+    expect(config.loraScale).toBeDefined()
+    expect(config.referenceStrength).toBeDefined()
+  })
+
   it('Nano Banana 人物参考上限按官方（Pro 5 / Flash 4 / 2.1 4），合计仍 14；Lite 不另设', () => {
     const gemini = AI_ADAPTER_TYPES.GEMINI
     expect(getMaxReferenceImages(gemini, AI_MODELS.GEMINI_PRO_IMAGE)).toBe(14)

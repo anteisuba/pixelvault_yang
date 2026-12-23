@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { UpdateAssistantConversationRoundRequestSchema } from '@/types/assistant-conversation'
+import {
+  AssistantConversationMessageSchema,
+  ListAssistantConversationsQuerySchema,
+  SharedAssistantConversationMessageSchema,
+  UpdateAssistantConversationRoundRequestSchema,
+} from '@/types/assistant-conversation'
 
 /**
  * `PATCH /api/assistant/conversation` 的**入口闸**（v2 §7.7，commit #13）。
@@ -68,5 +73,72 @@ describe('UpdateAssistantConversationRoundRequestSchema', () => {
     expect(parsed.success).toBe(true)
     expect(parsed.success && 'evidenceRefs' in parsed.data).toBe(false)
     expect(parsed.success && 'editedByUser' in parsed.data).toBe(false)
+  })
+})
+
+describe('ListAssistantConversationsQuerySchema', () => {
+  const id = '11111111-1111-4111-8111-111111111111'
+
+  it('地址栏里的一页：页长转成数、书签拆成时间与编号、搜索词去掉两头空格', () => {
+    expect(
+      ListAssistantConversationsQuerySchema.parse({
+        limit: '20',
+        q: ' 冬装 ',
+        cursor: `2026-12-01T00:00:00.123Z_${id}`,
+      }),
+    ).toEqual({
+      limit: 20,
+      q: '冬装',
+      cursor: { updatedAt: new Date('2026-12-01T00:00:00.123Z'), id },
+    })
+  })
+
+  it.each(['', id, `昨天_${id}`, '2026-12-01T00:00:00.123Z_1'])(
+    '认不出的书签不收：%s',
+    (cursor) => {
+      expect(
+        ListAssistantConversationsQuerySchema.safeParse({ cursor }).success,
+      ).toBe(false)
+    },
+  )
+})
+
+describe('SharedAssistantConversationMessageSchema', () => {
+  it('只留分享页画的那几格', () => {
+    const stored = AssistantConversationMessageSchema.parse({
+      id: 'm1',
+      role: 'user',
+      content: '照这张再来一版',
+      createdAt: '2026-12-01T00:00:00.000Z',
+      mediaReferences: [
+        {
+          id: 'ref-1',
+          nodeId: 'node-1',
+          source: 'canvas',
+          kind: 'image',
+          url: 'https://cdn.example.test/a.png',
+          label: '图1',
+        },
+      ],
+      researchRunId: 'run-1',
+      workspaceKey: 'image-natural',
+      chatCharacterId: '11111111-1111-4111-8111-111111111111',
+      operator: { kind: 'user' },
+    })
+
+    expect(SharedAssistantConversationMessageSchema.parse(stored)).toEqual({
+      id: 'm1',
+      role: 'user',
+      content: '照这张再来一版',
+      createdAt: '2026-12-01T00:00:00.000Z',
+      mediaReferences: [
+        {
+          id: 'ref-1',
+          kind: 'image',
+          url: 'https://cdn.example.test/a.png',
+          label: '图1',
+        },
+      ],
+    })
   })
 })

@@ -580,6 +580,19 @@ export const MODEL_CAPABILITY_OVERRIDES: Partial<
     maxReferenceImages: 10,
     referenceImageMode: 'native',
   },
+  // 步数蒸馏档：缺省照检查点推荐值（`runner-checkpoints.ts`），不是 SDXL 那套 30 步 / 7.5。
+  // CFG 1 下负面词不起作用，不摆出来。
+  [AI_MODELS.Z_IMAGE_TURBO_RUNNER]: {
+    capabilities: [
+      'guidanceScale',
+      'steps',
+      'seed',
+      'lora',
+      'referenceStrength',
+    ],
+    guidanceScale: { min: 1, max: 15, step: 0.5, default: 1 },
+    steps: { min: 1, max: 60, step: 1, default: 9 },
+  },
   [AI_MODELS.NOVELAI_V45_FULL]: {
     capabilities: [
       ...ADAPTER_CAPABILITIES[AI_ADAPTER_TYPES.NOVELAI].capabilities,

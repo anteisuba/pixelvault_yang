@@ -27,6 +27,8 @@ import {
   Square,
 } from '@/components/icons'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { LiquidSegmented } from '@/components/ui/liquid-segmented'
 import { Spinner } from '@/components/ui/spinner'
 import {
   ResponsiveMenu,
@@ -120,7 +122,7 @@ export function CharacterDetailHeader({
         onClick={onBack}
         aria-label={title ? t('title') : undefined}
         className={cn(
-          'flex shrink-0 items-center gap-0.5 rounded-full py-1 text-2sm text-muted-foreground outline-none transition-colors duration-fast hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
+          'flex shrink-0 items-center gap-0.5 rounded-full py-1 text-2sm text-muted-foreground outline-none transition-colors duration-fast hover:text-foreground focus-visible:shadow-focus',
           title
             ? 'touch-target -ml-1.5 grid size-9 place-items-center text-foreground active:bg-muted'
             : 'coarse:min-h-11 pr-2',
@@ -152,15 +154,15 @@ export function CharacterDraftBody({
     <div className="h-full overflow-y-auto px-5 pb-12 pt-6 sm:px-8 sm:pt-7">
       <section className="mb-7 flex h-5/12 min-h-60 flex-col gap-2.5">
         <div className="flex items-center gap-2.5">
-          <h3 className="text-base font-semibold">{t('imagesTitle')}</h3>
-          <span className="font-mono text-xs tabular-nums text-muted-foreground">
+          <h3 className="text-md font-semibold">{t('imagesTitle')}</h3>
+          <span className="font-mono text-2xs tabular-nums text-muted-foreground">
             0
           </span>
         </div>
         <div className="flex min-h-0 flex-1 pb-1.5">
           <div
             aria-disabled
-            className="flex aspect-4/5 h-full shrink-0 flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-border text-xs text-muted-foreground opacity-60"
+            className="flex aspect-4/5 h-full shrink-0 flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-border text-2sm text-muted-foreground opacity-60"
           >
             <Plus className="size-5" aria-hidden />
             {t('addImage')}
@@ -174,9 +176,8 @@ export function CharacterDraftBody({
           label={t('fieldName')}
           placeholder={t('fieldName')}
           onCommit={onCreate}
-          className="text-3xl font-semibold tracking-tight"
+          className="text-xl font-semibold tracking-tight"
         />
-        <p className="text-xs text-muted-foreground">{t('draftHint')}</p>
       </div>
     </div>
   )
@@ -242,7 +243,7 @@ export function CharacterDetailBody({
             onCommit={(name) => save({ name })}
             className="text-xl font-semibold tracking-tight"
           />
-          <p className="text-xs text-muted-foreground">
+          <p className="text-2xs text-muted-foreground">
             {t('tileMeta', {
               work: work.label ?? t('workOriginal'),
               images: characterImageCount(card),
@@ -257,7 +258,7 @@ export function CharacterDetailBody({
             limit={CHARACTER_CARD.DESCRIPTION_MAX_LENGTH}
             clamp={false}
             onSave={(description) => saveLook({ description })}
-            textClassName="text-sm leading-relaxed"
+            textClassName="text-2sm leading-relaxed"
           />
         </div>
       </section>
@@ -310,13 +311,13 @@ export function CharacterPersonPane(props: CharacterPaneProps) {
   return (
     <div>
       <div className="mb-6 flex flex-col gap-1">
-        <p className="text-xs text-muted-foreground">{t('fieldName')}</p>
+        <p className="text-2xs text-muted-foreground">{t('fieldName')}</p>
         <CharacterInlineField
           value={card.name}
           label={t('fieldName')}
           placeholder={t('fieldName')}
           onCommit={(name) => save({ name })}
-          className="text-base lg:text-sm"
+          className="text-base lg:text-2sm"
         />
       </div>
       <CharacterSettingModule card={card} save={save} />
@@ -395,9 +396,9 @@ export function CharacterTemplatesPane(props: CharacterPaneProps) {
           />
         </SettingGroup>
         <section className="flex flex-col gap-2.5">
-          <h3 className="flex items-baseline gap-2 text-sm font-semibold">
+          <h3 className="flex items-baseline gap-2 text-2sm font-semibold">
             {t('templates.title')}
-            <span className="font-mono text-xs font-normal tabular-nums text-muted-foreground">
+            <span className="font-mono text-2xs font-normal tabular-nums text-muted-foreground">
               {byLook.get(look.id)?.length ?? 0}
             </span>
           </h3>
@@ -437,10 +438,10 @@ function ImageBand({
   const slots = look.referenceSlots
   const remaining = CHARACTER_CARD.MAX_REFERENCE_SLOTS - slots.length
 
-  const scopes: { id: ImageScope; label: string }[] = [
-    { id: 'all', label: t('imagesAll') },
-    { id: 'card', label: t('imagesOnCard', { count: slots.length }) },
-    { id: 'made', label: t('imagesMade', { count: madeCount }) },
+  const scopes: { value: ImageScope; label: string }[] = [
+    { value: 'all', label: t('imagesAll') },
+    { value: 'card', label: t('imagesOnCard', { count: slots.length }) },
+    { value: 'made', label: t('imagesMade', { count: madeCount }) },
   ]
   const showCard = scope !== 'made'
   const menuSlot = slots.find((slot) => slot.id === menuSlotId) ?? null
@@ -450,33 +451,18 @@ function ImageBand({
     <section className="flex flex-col gap-2.5 rounded-2xl bg-card p-3.5 shadow-ring">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-baseline gap-1.5">
-          <h3 className="text-sm font-semibold">{t('imagesTitle')}</h3>
-          <span className="font-mono text-xs tabular-nums text-muted-foreground">
+          <h3 className="text-2sm font-semibold">{t('imagesTitle')}</h3>
+          <span className="font-mono text-2xs tabular-nums text-muted-foreground">
             {characterImageCount(card)}
           </span>
         </div>
-        <div
-          role="group"
-          aria-label={t('imagesTitle')}
-          className="flex gap-0.5 rounded-full bg-fill-strong/85 p-0.5"
-        >
-          {scopes.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              aria-pressed={scope === item.id}
-              onClick={() => setScope(item.id)}
-              className={cn(
-                'touch-target-y h-6.5 truncate rounded-full px-2.5 text-2xs font-medium outline-none transition-colors duration-fast focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-                scope === item.id
-                  ? 'bg-raise font-semibold text-foreground shadow-seg'
-                  : 'text-ink-2 hover:text-foreground',
-              )}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
+        <LiquidSegmented
+          items={scopes}
+          value={scope}
+          onChange={setScope}
+          ariaLabel={t('imagesTitle')}
+          size="row"
+        />
       </div>
 
       <div className="scrollbar-none -mx-3.5 flex h-56 gap-2.5 overflow-x-auto overflow-y-hidden px-3.5">
@@ -491,7 +477,7 @@ function ImageBand({
                 aria-label={t('imageActions', {
                   label: slot.isPrimary ? t('primary') : t('onCard'),
                 })}
-                className="relative aspect-4/5 h-full shrink-0 overflow-hidden rounded-xl bg-muted ring-1 ring-inset ring-foreground/8 outline-none transition-transform duration-fast ease-standard active:scale-98 focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+                className="touch-target relative aspect-4/5 h-full shrink-0 overflow-hidden rounded-xl bg-muted ring-1 ring-inset ring-foreground/8 outline-none transition-transform duration-fast ease-standard active:scale-98 focus-visible:shadow-focus motion-reduce:transition-none"
               >
                 <Image
                   src={slot.url}
@@ -500,7 +486,7 @@ function ImageBand({
                   sizes="(min-width: 1024px) 280px, 45vw"
                   className="object-cover object-top"
                 />
-                <span className="absolute left-2 top-2 rounded-full bg-black/55 px-2 py-0.5 text-2xs font-medium text-white backdrop-blur-md">
+                <span className="absolute left-2 top-2 rounded-full bg-black/55 px-2 py-0.5 text-2xs text-white backdrop-blur-md">
                   {slot.isPrimary ? t('primary') : t('onCard')}
                 </span>
               </button>
@@ -524,7 +510,7 @@ function ImageBand({
           <button
             type="button"
             onClick={() => setPicking({ kind: 'add' })}
-            className="flex aspect-4/5 h-full shrink-0 flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-border bg-muted/40 text-xs text-muted-foreground outline-none transition-colors duration-fast hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            className="touch-target flex aspect-4/5 h-full shrink-0 flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-border bg-muted text-2sm text-ink-2 outline-none transition-colors duration-fast hover:tint-hover hover:text-foreground focus-visible:shadow-focus"
           >
             <Plus className="size-5" aria-hidden />
             {t('addImage')}
@@ -537,7 +523,7 @@ function ImageBand({
         ) : null}
       </div>
       {scope !== 'card' && usage.total && usage.total > madeImages.length ? (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-2xs text-muted-foreground">
           {t('imagesMore', { count: usage.total - madeImages.length })}
         </p>
       ) : null}
@@ -625,9 +611,9 @@ function SettingGroup({
   action?: ReactNode
 }) {
   return (
-    <div className="flex flex-col gap-4 rounded-2xl bg-muted/60 px-4 py-4 max-md:bg-card max-md:p-3.5 max-md:shadow-ring sm:px-5">
+    <div className="flex flex-col gap-4 rounded-2xl bg-muted px-4 py-4 max-md:bg-card max-md:p-3.5 max-md:shadow-ring sm:px-5">
       <div className="flex items-center justify-between gap-3">
-        <p className="text-sm font-semibold">{title}</p>
+        <p className="text-2sm font-semibold">{title}</p>
         {action}
       </div>
       {children}
@@ -676,14 +662,14 @@ function CharacterVoiceField({
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <div className="flex min-h-7 items-center gap-1.5 text-xs text-muted-foreground">
+      <div className="flex min-h-7 items-center gap-1.5 text-2xs text-muted-foreground">
         <p>{t('fieldVoice')}</p>
         <span className="flex-1" />
         <button
           type="button"
           data-testid="character-voice-pick"
           onClick={() => setPicking(true)}
-          className="touch-target-y h-7 rounded-full px-2 transition-colors duration-fast ease-standard hover:bg-background/70 hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none"
+          className="touch-target-y h-7 rounded-full px-2 transition-colors duration-fast ease-standard hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none"
         >
           {card.voiceCardId ? t('voiceChange') : t('voicePick')}
         </button>
@@ -703,15 +689,16 @@ function CharacterVoiceField({
               <Mic className="size-4" aria-hidden />
             )}
           </span>
-          <span className="min-w-0 truncate text-base lg:text-sm">
+          <span className="min-w-0 truncate text-md lg:text-2sm">
             {voice?.name ?? t('voiceLoading')}
           </span>
           {target && canPreviewVoiceSample(target) ? (
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
               aria-pressed={playing}
               onClick={() => preview.toggle(target)}
-              className="flex h-7 shrink-0 items-center gap-1 rounded-full bg-background px-2.5 text-xs text-foreground transition-colors duration-fast ease-standard hover:bg-surface-fill focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none"
             >
               {preview.loadingId === target.id ? (
                 <Spinner size="sm" />
@@ -721,11 +708,11 @@ function CharacterVoiceField({
                 <Play className="size-3" aria-hidden />
               )}
               {playing ? t('voiceStop') : t('voicePreview')}
-            </button>
+            </Button>
           ) : null}
         </div>
       ) : (
-        <p className="text-base leading-relaxed text-muted-foreground lg:text-sm">
+        <p className="text-md leading-relaxed text-muted-foreground lg:text-2sm">
           {t('voiceEmpty')}
         </p>
       )}
@@ -763,8 +750,10 @@ export function CharacterSettingModule({
 
   const draftButton = (kind: CharacterDialogueDraftKind) => (
     <div className="flex flex-col gap-1.5">
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="sm"
         onClick={() =>
           void drafting.run(kind).then((result) => {
             if (!result) return
@@ -774,15 +763,15 @@ export function CharacterSettingModule({
           })
         }
         disabled={drafting.running !== null}
-        className="flex w-fit items-center gap-2 text-sm text-muted-foreground transition-colors duration-fast hover:text-foreground"
+        className="-ml-3.5 self-start"
       >
         {drafting.running === kind ? <Spinner size="sm" /> : null}
         {drafting.failed === kind
           ? t('draftFailed')
           : t(kind === 'examples' ? 'draftExamples' : 'draftOpening')}
-      </button>
+      </Button>
       {drafting.failed === kind && drafting.reason ? (
-        <p role="status" className="text-xs text-muted-foreground">
+        <p role="status" className="text-2xs text-muted-foreground">
           {getApiErrorMessage(tErrors, drafting.reason, t('draftFailed'))}
         </p>
       ) : null}
@@ -793,7 +782,7 @@ export function CharacterSettingModule({
     // 阅读态里 `{{char}}` / `{{user}}` 换成名字（编辑框里仍是原样的宏）。
     <CardMacroNamesProvider char={card.name}>
       <section className="mb-8 flex flex-col gap-3 max-md:mb-0">
-        <h3 className="text-base font-semibold max-md:px-1 max-md:text-xs max-md:font-medium max-md:text-muted-foreground">
+        <h3 className="text-md font-semibold max-md:px-1 max-md:text-2xs max-md:font-normal max-md:text-muted-foreground">
           {t('setting')}
         </h3>
         <SettingGroup title={t('settingCore')}>
@@ -805,7 +794,6 @@ export function CharacterSettingModule({
                 label={t(label)}
                 value={persona?.[key] ?? ''}
                 limit={CHARACTER_PERSONA_LIMITS[key]}
-                hint={key === 'behavior' ? t('behaviorHint') : undefined}
                 onSave={(text) => save({ [key]: text })}
                 {...pin(key)}
                 {...(key === 'speech'
@@ -831,7 +819,6 @@ export function CharacterSettingModule({
               label={t('fieldRelationship')}
               value={draft.relationship}
               limit={CHARACTER_PERSONA_LIMITS.relationship}
-              hint={t('relationshipHint')}
               onSave={(text) => save({ relationship: text })}
               {...pin('relationship')}
             />
@@ -842,10 +829,10 @@ export function CharacterSettingModule({
             没写设定时只是看不见、点不到（`invisible` + `inert`），高度不变。 */}
           {written && reading.lines ? (
             <div className="flex max-w-2xl flex-col gap-2.5">
-              <p className="text-xs text-muted-foreground">
+              <p className="text-2xs text-muted-foreground">
                 {t('readingTitle', { name: card.name })}
               </p>
-              <div className="rounded-2xl rounded-tl-sm bg-muted px-3.5 py-3 text-sm leading-7">
+              <div className="rounded-2xl rounded-tl-sm bg-fill-strong px-3.5 py-3 text-md leading-reading">
                 {reading.lines.map((line) => (
                   <p key={line}>{line}</p>
                 ))}
@@ -890,18 +877,20 @@ export function CharacterSettingModule({
               inert={!written}
               className={cn('flex flex-col gap-1.5', !written && 'invisible')}
             >
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 onClick={() => void reading.run()}
                 disabled={reading.isLoading}
-                className="flex w-fit items-center gap-2 text-sm text-muted-foreground transition-colors duration-fast hover:text-foreground"
+                className="-ml-3.5 self-start"
               >
                 {reading.isLoading ? <Spinner size="sm" /> : null}
                 {reading.error ? t('readingFailed') : t('readingTry')}
-              </button>
+              </Button>
               {/* 助手那一家跑不了就照实说（owner 2026-10-15「全跟助手」），⛔ 不悄悄换一家。 */}
               {reading.reason && !reading.isLoading ? (
-                <p role="status" className="text-xs text-muted-foreground">
+                <p role="status" className="text-2xs text-muted-foreground">
                   {getApiErrorMessage(
                     tErrors,
                     reading.reason,
@@ -967,18 +956,18 @@ function SettingOptionalLoreGroup({
   ].filter(Boolean).length
 
   return (
-    <div className="flex flex-col rounded-2xl bg-muted/60 max-md:bg-card max-md:shadow-ring">
+    <div className="flex flex-col rounded-2xl bg-muted max-md:bg-card max-md:shadow-ring">
       <button
         type="button"
         data-testid="character-setting-more-toggle"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors duration-fast hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus sm:px-5"
+        className="touch-target-y flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3.5 text-left transition-colors duration-fast hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus sm:px-5"
       >
-        <span className="flex items-center gap-2 text-sm font-semibold">
+        <span className="flex items-center gap-2 text-2sm font-semibold">
           {t('settingMoreLore')}
           {filledCount > 0 ? (
-            <span className="font-normal text-xs text-muted-foreground">
+            <span className="text-2xs font-normal text-muted-foreground">
               {t('settingMoreLoreCount', { count: filledCount })}
             </span>
           ) : null}
@@ -1023,7 +1012,6 @@ function SettingOptionalLoreGroup({
             <CharacterTextField
               label={t('fieldLearnedPhrases')}
               value={draft.learnedPhrases}
-              hint={t('learnedPhrasesHint')}
               onSave={(text) => save({ learnedPhrases: text })}
               {...pin('learnedPhrases')}
             />
@@ -1047,14 +1035,16 @@ function SettingOptionalLoreGroup({
                 />
               ))}
               {greetings.length < TAVERN_CARD.MAX_ALTERNATE_GREETINGS ? (
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={() => setAdding(true)}
-                  className="flex w-fit items-center gap-1 text-xs text-muted-foreground transition-colors duration-fast hover:text-foreground"
+                  className="-ml-3 self-start"
                 >
                   <Plus className="size-3.5" aria-hidden />
                   {t('alternateGreetingAdd')}
-                </button>
+                </Button>
               ) : null}
               <CharacterFieldEditor
                 open={adding}
@@ -1089,13 +1079,13 @@ function SettingOptionalLoreGroup({
               onSave={(text) => save({ postHistoryInstructions: text })}
             />
             <div className="flex min-w-0 flex-col gap-1">
-              <p className="flex min-h-7 items-center text-xs text-muted-foreground">
+              <p className="flex min-h-7 items-center text-2xs text-muted-foreground">
                 {t('fieldLorebook')}
               </p>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-2xs text-muted-foreground">
                 {t('lorebookWhat')}
               </p>
-              <p className="text-base leading-relaxed lg:text-sm">
+              <p className="text-md leading-relaxed lg:text-2sm">
                 {lorebook
                   ? t('lorebookCount', { count: lorebook })
                   : t('emptyField')}
@@ -1136,7 +1126,7 @@ function TagsModule({
       )}
     >
       <div className="flex flex-col gap-1.5">
-        <p className="text-xs text-muted-foreground">{t('fieldTags')}</p>
+        <p className="text-2xs text-muted-foreground">{t('fieldTags')}</p>
         {/* 标签是一段逗号隔开的字（owner 2026-10-24 ㉘），与标签台同一个写法。 */}
         <CharacterInlineField
           multiline
@@ -1144,12 +1134,12 @@ function TagsModule({
           label={t('fieldTags')}
           placeholder={t('tagsTitle')}
           onCommit={(text) => saveLook({ tags: splitCharacterTags(text) })}
-          className="font-mono text-base lg:text-xs"
+          className="font-mono text-base lg:text-2sm"
         />
       </div>
       <div className="grid max-w-3xl gap-x-11 gap-y-4 sm:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-1">
-          <p className="text-xs text-muted-foreground">{t('fieldWork')}</p>
+          <p className="text-2xs text-muted-foreground">{t('fieldWork')}</p>
           <CharacterInlineField
             value={card.workOverride ?? ''}
             label={t('fieldWork')}
@@ -1159,7 +1149,7 @@ function TagsModule({
                 : t('workNoTag')
             }
             onCommit={(work) => save({ work })}
-            className="text-base lg:text-sm"
+            className="text-base lg:text-2sm"
           />
         </div>
       </div>
@@ -1185,19 +1175,17 @@ function LorasModule({ card }: { card: CharacterCardRecord }) {
   }
   return (
     <section className="mb-8 flex flex-col gap-3 border-t border-border pt-6 max-md:mb-0 max-md:rounded-2xl max-md:border-0 max-md:bg-card max-md:p-3.5 max-md:shadow-ring">
-      <p className="text-xs font-medium text-muted-foreground">
-        {t('fieldLoras')}
-      </p>
+      <p className="text-2xs text-muted-foreground">{t('fieldLoras')}</p>
       {isLoading && loras.length === 0 ? (
         <Spinner />
       ) : loras.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t('lorasEmpty')}</p>
+        <p className="text-2sm text-muted-foreground">{t('lorasEmpty')}</p>
       ) : (
         <ul className="flex max-w-3xl flex-wrap gap-2">
           {loras.map((lora) => (
             <li
               key={lora.id}
-              className="flex min-w-0 items-center gap-2 rounded-lg bg-muted/60 py-1 pl-1 pr-3 text-sm"
+              className="flex min-w-0 items-center gap-2 rounded-lg bg-muted py-1 pl-1 pr-3 text-2sm"
             >
               {lora.coverImageUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -1210,7 +1198,7 @@ function LorasModule({ card }: { card: CharacterCardRecord }) {
                 />
               ) : null}
               <span className="min-w-0 truncate">{lora.name}</span>
-              <span className="shrink-0 text-xs text-muted-foreground">
+              <span className="shrink-0 text-2xs text-muted-foreground">
                 {[lookName(lora.lookId), lora.baseModelFamily]
                   .filter(Boolean)
                   .join(' · ')}
@@ -1232,37 +1220,27 @@ function DeleteCharacter({
 }) {
   const t = useTranslations('CharacterRoster')
   const [confirming, setConfirming] = useState(false)
-  return confirming ? (
-    <div className="flex flex-col gap-2.5 max-md:rounded-2xl max-md:bg-card max-md:p-3.5 max-md:shadow-ring">
-      <p className="text-sm">{t('deleteConfirm', { name })}</p>
-      <div className="flex gap-2.5">
-        <Button
-          type="button"
-          variant="destructive"
-          size="sm"
-          className="rounded-full"
-          onClick={() => void onDelete()}
-        >
-          {t('delete')}
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="rounded-full"
-          onClick={() => setConfirming(false)}
-        >
-          {t('cancel')}
-        </Button>
-      </div>
-    </div>
-  ) : (
-    <button
-      type="button"
-      onClick={() => setConfirming(true)}
-      className="touch-target-y text-sm text-muted-foreground outline-none transition-colors duration-fast hover:text-status-risk focus-visible:ring-2 focus-visible:ring-ring max-md:w-full max-md:rounded-2xl max-md:bg-card max-md:py-3 max-md:text-center max-md:font-medium max-md:text-status-risk max-md:shadow-ring max-md:active:bg-muted"
-    >
-      {t('deleteCharacter')}
-    </button>
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setConfirming(true)}
+        className="touch-target-y text-2sm text-muted-foreground outline-none transition-colors duration-fast hover:text-status-risk focus-visible:shadow-focus max-md:w-full max-md:rounded-2xl max-md:bg-card max-md:py-3 max-md:text-center max-md:text-status-risk max-md:shadow-ring max-md:active:bg-muted"
+      >
+        {t('deleteCharacter')}
+      </button>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={t('deleteCharacter')}
+        description={t('deleteConfirm', { name })}
+        cancelLabel={t('cancel')}
+        confirmLabel={t('delete')}
+        onConfirm={() => {
+          setConfirming(false)
+          void onDelete()
+        }}
+      />
+    </>
   )
 }

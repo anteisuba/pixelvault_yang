@@ -70,7 +70,7 @@ export function StudioOperatorEmptyState({
       {/* 一句话就是一句话（D7b ③）：⛔ 不再是「标题 + 说明」两段。 */}
       <p
         data-testid="operator-empty-line"
-        className="mt-3.5 max-w-95 shrink-0 text-md leading-relaxed text-foreground/85"
+        className="mt-3.5 max-w-95 shrink-0 text-md leading-reading text-ink-2"
       >
         {face.emptyLine}
       </p>

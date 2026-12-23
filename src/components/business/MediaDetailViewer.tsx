@@ -232,7 +232,7 @@ export function MediaDetailViewer({
                   variant="secondary"
                   size="icon"
                   aria-label={closeLabel}
-                  className="size-10 rounded-full border-border/70 bg-background/88 shadow-sm backdrop-blur-xl hover:bg-muted/70"
+                  className="size-10 rounded-full border-border/70 bg-background/88 shadow-sm backdrop-blur-xl"
                 >
                   <X className="size-4" />
                 </Button>
@@ -284,7 +284,7 @@ export function MediaDetailViewer({
                   aria-label={navigation.previousLabel}
                   disabled={!navigation.canGoPrevious}
                   onClick={navigation.onPrevious}
-                  className="pointer-events-auto size-11 rounded-full border-border/70 bg-background/88 shadow-sm backdrop-blur-xl hover:bg-muted/70 disabled:opacity-30"
+                  className="pointer-events-auto size-11 rounded-full border-border/70 bg-background/88 shadow-sm backdrop-blur-xl disabled:opacity-30"
                 >
                   <ChevronLeft className="size-5" />
                 </Button>
@@ -296,7 +296,7 @@ export function MediaDetailViewer({
                   aria-label={navigation.nextLabel}
                   disabled={!navigation.canGoNext}
                   onClick={navigation.onNext}
-                  className="pointer-events-auto size-11 rounded-full border-border/70 bg-background/88 shadow-sm backdrop-blur-xl hover:bg-muted/70 disabled:opacity-30"
+                  className="pointer-events-auto size-11 rounded-full border-border/70 bg-background/88 shadow-sm backdrop-blur-xl disabled:opacity-30"
                 >
                   <ChevronRight className="size-5" />
                 </Button>

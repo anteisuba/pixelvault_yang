@@ -5,13 +5,18 @@ vi.mock('server-only', () => ({}))
 import type { Prisma } from '@/lib/generated/prisma/client'
 import { ASSISTANT_ROUND_SUMMARY_LIMITS } from '@/constants/assistant-operator'
 import { db } from '@/lib/db'
-import type { AssistantConversationRoundStored } from '@/types/assistant-conversation'
+import {
+  ListAssistantConversationsQuerySchema,
+  type AssistantConversationRoundStored,
+} from '@/types/assistant-conversation'
 import { createTestUser, resetDatabase } from '@/test/int/db'
 
 import {
   appendAssistantConversationRound,
+  createAssistantConversationShare,
   deleteAssistantConversation,
   getAssistantConversation,
+  getSharedAssistantConversation,
   listAssistantConversationRounds,
   listAssistantConversations,
   renameAssistantConversation,
@@ -162,11 +167,12 @@ describe('会话列表（真库）', () => {
     })
     await conversation({ userId: strangerId, messages: OPERATOR_MESSAGES })
 
-    const result = await listAssistantConversations(clerkId, {
-      operatorOnly: true,
-      limit: 20,
-    })
+    const { items: result, nextCursor } = await listAssistantConversations(
+      clerkId,
+      { operatorOnly: true, limit: 20 },
+    )
 
+    expect(nextCursor).toBeNull()
     expect(result.map((row) => row.id)).toEqual([video.id, image.id])
     expect(result[1]).toMatchObject({
       title: 'Name',
@@ -177,12 +183,58 @@ describe('会话列表（真库）', () => {
     })
     expect(result[1]).not.toHaveProperty('messages')
     expect(result[1]).not.toHaveProperty('stamp')
-    expect(
-      await listAssistantConversations(clerkId, {
-        operatorOnly: true,
-        limit: 1,
+  })
+
+  it('一页一页往下翻：同一时刻的两段不漏也不重，翻到底没有书签', async () => {
+    const at = new Date(Date.UTC(2026, 8, 9, 1))
+    const rows = [
+      await conversation({ title: '最早' }),
+      await conversation({ title: '同时一', updatedAt: at }),
+      await conversation({ title: '同时二', updatedAt: at }),
+      await conversation({
+        title: '最近',
+        updatedAt: new Date(Date.UTC(2026, 8, 9, 2)),
       }),
-    ).toHaveLength(1)
+    ]
+
+    const seen: string[] = []
+    let next: string | null = null
+    do {
+      const page = await listAssistantConversations(
+        clerkId,
+        ListAssistantConversationsQuerySchema.parse({
+          limit: '1',
+          ...(next ? { cursor: next } : {}),
+        }),
+      )
+      expect(page.items).toHaveLength(1)
+      seen.push(page.items[0]!.id)
+      next = page.nextCursor
+    } while (next)
+
+    expect(seen).toHaveLength(rows.length)
+    expect(seen[0]).toBe(rows[3]!.id)
+    expect(new Set(seen.slice(1, 3))).toEqual(
+      new Set([rows[1]!.id, rows[2]!.id]),
+    )
+    expect(seen[3]).toBe(rows[0]!.id)
+  })
+
+  it('按标题搜全部对话，不分大小写；% 和 _ 照字面搜', async () => {
+    await conversation({ title: '冬装 Lookbook 四张' })
+    await conversation({ title: '100% 棉' })
+    await conversation({ title: '雪地' })
+    await conversation({ title: null })
+    await conversation({ userId: strangerId, title: 'lookbook' })
+
+    const titles = async (q: string) =>
+      (await listAssistantConversations(clerkId, { q })).items.map(
+        (row) => row.title,
+      )
+    expect(await titles('lookbook')).toEqual(['冬装 Lookbook 四张'])
+    expect(await titles('雪')).toEqual(['雪地'])
+    expect(await titles('%')).toEqual(['100% 棉'])
+    expect(await titles('_')).toEqual([])
   })
 
   it('unstamped image conversations belong to the natural workbench, never to the tag one', async () => {
@@ -191,7 +243,7 @@ describe('会话列表（真库）', () => {
       messages: [{ role: 'user', content: 'Hi' }],
     })
     const natural = await listAssistantConversations(clerkId, {})
-    expect(natural[0]?.workspaceKey).toBe('image-natural')
+    expect(natural.items[0]?.workspaceKey).toBe('image-natural')
   })
 
   it('derives the workspace of video, lora and canvas rows from the row itself', async () => {
@@ -206,7 +258,7 @@ describe('会话列表（真库）', () => {
 
     const result = await listAssistantConversations(clerkId, {})
 
-    expect(result.map((row) => row.workspaceKey)).toEqual([
+    expect(result.items.map((row) => row.workspaceKey)).toEqual([
       `canvas:${canvas.id}`,
       'lora',
       'video',
@@ -218,7 +270,7 @@ describe('会话列表（真库）', () => {
     const legacy = await conversation()
 
     const ids = async (operatorOnly: boolean | undefined) =>
-      (await listAssistantConversations(clerkId, { operatorOnly })).map(
+      (await listAssistantConversations(clerkId, { operatorOnly })).items.map(
         (row) => row.id,
       )
     expect(await ids(true)).toEqual([operator.id])
@@ -251,9 +303,9 @@ describe('会话列表（真库）', () => {
       })
     await chat(theirs.id, '别人的卡')
     await chat(gone.id, '旧聊天')
-    await chat(rin.id, '你好')
+    const withRin = await chat(rin.id, '你好')
 
-    const result = await listAssistantConversations(clerkId, {
+    const { items: result } = await listAssistantConversations(clerkId, {
       operatorOnly: true,
     })
 
@@ -263,6 +315,11 @@ describe('会话列表（真库）', () => {
       ['别人的卡', null],
     ])
     expect(result[0]).not.toHaveProperty('chatCharacterName')
+
+    // 单独读这一段（地址里直接打开、不在最近那一页）也认得是和谁聊。
+    const opened = await getAssistantConversation(clerkId, { id: withRin.id })
+    expect(opened?.chatCharacter).toEqual(result[0]?.chatCharacter)
+    expect(opened).not.toHaveProperty('chatCharacterName')
   })
 })
 
@@ -775,5 +832,60 @@ describe('保存（真库）', () => {
     expect(saved[0]?.chatCharacterId).toBe(chatCharacterId)
     expect(saved[1]).not.toHaveProperty('chatCharacterId')
     expect(record.chatCharacterId).toBe(chatCharacterId)
+  })
+})
+
+describe('分享（真库）', () => {
+  it('拿链接的人只看得到页面上画的那几格', async () => {
+    const row = await conversation({
+      title: '冬装四张',
+      messages: [
+        {
+          id: 'm1',
+          role: 'user',
+          content: '画她在雪地里',
+          createdAt: '2026-12-01T00:00:00.000Z',
+          workspaceKey: 'image-natural',
+          operator: { kind: 'user' },
+        },
+        {
+          id: 'm2',
+          role: 'assistant',
+          content: '好了',
+          researchRunId: 'run-1',
+        },
+      ],
+    })
+    const { token } = await createAssistantConversationShare(clerkId, row.id)
+
+    const shared = await getSharedAssistantConversation(token)
+
+    expect(shared).toEqual({
+      id: row.id,
+      surface: 'IMAGE_STUDIO',
+      title: '冬装四张',
+      messages: [
+        {
+          id: 'm1',
+          role: 'user',
+          content: '画她在雪地里',
+          createdAt: '2026-12-01T00:00:00.000Z',
+        },
+        { id: 'm2', role: 'assistant', content: '好了' },
+      ],
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    })
+  })
+
+  it('再分享一次，之前那条链接就失效', async () => {
+    const row = await conversation()
+    const first = await createAssistantConversationShare(clerkId, row.id)
+    const second = await createAssistantConversationShare(clerkId, row.id)
+
+    expect(await getSharedAssistantConversation(first.token)).toBeNull()
+    expect((await getSharedAssistantConversation(second.token))?.id).toBe(
+      row.id,
+    )
   })
 })

@@ -28,6 +28,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react'
@@ -220,5 +221,5 @@ export function useStudioOperatorWebImport({
     [patch, saveOne, scopeKey],
   )
 
-  return { states, saveCandidates }
+  return useMemo(() => ({ states, saveCandidates }), [states, saveCandidates])
 }

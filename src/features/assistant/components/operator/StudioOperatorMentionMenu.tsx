@@ -52,13 +52,13 @@ function Thumb({ candidate }: { candidate: AssistantMentionCandidate }) {
         src={candidate.thumb}
         alt=""
         draggable={false}
-        className="size-9 shrink-0 rounded object-cover"
+        className="size-9 shrink-0 rounded-md object-cover"
       />
     )
   return (
     <span
       aria-hidden
-      className="flex size-9 shrink-0 items-center justify-center rounded bg-muted text-2xs text-muted-foreground"
+      className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-2xs text-muted-foreground"
     >
       {candidate.label.slice(0, 1)}
     </span>
@@ -120,8 +120,8 @@ export function StudioOperatorMentionMenu({
           data-mention-key={`${candidate.kind}:${candidate.id}`}
           className={cn(
             ROW_CLASS,
-            'cursor-pointer hover:bg-accent',
-            active && 'bg-accent text-accent-foreground',
+            'cursor-pointer hover:tint-hover',
+            active && 'bg-muted',
           )}
         >
           <Thumb candidate={candidate} />
@@ -134,7 +134,7 @@ export function StudioOperatorMentionMenu({
             ) : null}
           </span>
           {typeof candidate.seq === 'number' ? (
-            <span className="shrink-0 font-mono text-2xs text-muted-foreground">
+            <span className="shrink-0 text-2xs tabular-nums text-muted-foreground">
               #{candidate.seq}
             </span>
           ) : null}
@@ -158,8 +158,8 @@ export function StudioOperatorMentionMenu({
         data-testid={`operator-mention-${row.type}`}
         className={cn(
           ROW_CLASS,
-          'cursor-pointer text-muted-foreground hover:bg-accent hover:text-foreground',
-          active && 'bg-accent text-foreground',
+          'cursor-pointer text-muted-foreground hover:tint-hover hover:text-foreground',
+          active && 'bg-muted text-foreground',
         )}
       >
         <span
@@ -226,10 +226,6 @@ export function StudioOperatorMentionMenu({
             ) : (
               t('libraryHint')
             )}
-          </p>
-        ) : !searching && !menu.folder && !menu.expanded ? (
-          <p className="px-2 pb-1 pt-1.5 text-2xs text-muted-foreground">
-            {t('libraryHint')}
           </p>
         ) : null}
         <span className="sr-only" aria-live="polite">

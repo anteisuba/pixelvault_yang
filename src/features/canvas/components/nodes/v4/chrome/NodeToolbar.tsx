@@ -106,9 +106,9 @@ const ToolbarCell = forwardRef<
         action.onSelect()
       }}
       className={cn(
-        'nodrag nopan flex items-center transition-[background-color,transform] duration-spring-press ease-spring-press active:scale-96',
-        ' focus-visible:outline-none focus-visible:shadow-focus',
-        'disabled:pointer-events-none disabled:opacity-50',
+        'nodrag nopan touch-target flex items-center transition-[background-color,scale] duration-spring-press ease-spring-press active:scale-98 motion-reduce:active:scale-100',
+        'focus-visible:outline-none focus-visible:shadow-focus',
+        'disabled:pointer-events-none disabled:opacity-45',
         action.primary
           ? // 带字的黑胶囊：与 32 格同高，字 13、图标 16。
             'mr-1 h-8 gap-1.5 rounded-full bg-foreground pr-3.25 pl-2.75 text-2sm font-semibold text-background hover:tint-hover'

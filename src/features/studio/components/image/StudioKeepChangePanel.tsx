@@ -22,7 +22,11 @@ interface StudioKeepChangePanelProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   currentIntent: ImageIntent | null
-  onSubmit: (keepTags: string[], changeTags: string[], freeText: string) => void
+  onSubmit: (
+    keepTags: Dimension[],
+    changeTags: Dimension[],
+    freeText: string,
+  ) => void
   /**
    * 「改变」一行先勾上的维度（结果下方点「主体偏差」等进来）。宿主每次打开给一份
    * 新数组；引用变了 = 新的一次打开，按它重新预选。

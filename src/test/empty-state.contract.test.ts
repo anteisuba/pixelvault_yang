@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest'
  *
  *  1. **落点名册**是写死的。新长出一个空态，测试红 —— 逼着作者要么用原语，
  *     要么把它连同「为什么是例外」一起写进这张表（见 EXCEPTIONS）。
- *  2. 每个落点都**给了一句话和一个动作**，且主动作是黑丸（`rounded-full`）。
+ *  2. 每个落点都**给了一句话和一个动作**，且主动作是黑丸（`Button`，默认圆丸）。
  *     §7 的原话是「一句说明 + 一个可点动作；不留白板」——只给标题不算空态，
  *     那是白板加了行字。
  *
@@ -23,13 +23,19 @@ const PRIMITIVE = 'src/components/ui/empty-state.tsx'
 /** 用了原语的落点。改这张表 = 改全站空态的名册，要连文档一起改。 */
 const LANDING_POINTS = [
   'src/app/[locale]/(main)/dev/ui-states/UiStateGallery.tsx',
+  // 分享出去的助手对话：链接过期了。
+  'src/components/business/AssistantShareView.tsx',
   // 404 与出错也走同一个模板（owner 2026-10-08「提示与弹窗」第 3 题 B）。
-  'src/app/[locale]/not-found.tsx',
+  'src/components/business/NotFoundState.tsx',
   'src/components/business/RouteErrorState.tsx',
+  // 根布局都坏了的最后一层：没有任何 Provider，只有这一张卡。
+  'src/app/global-error.tsx',
   // 整页加载失败（画廊 / 素材库共用，owner 2026-10-08 加载中）。
   'src/components/business/PageLoadError.tsx',
   // 我的主页作品格：还没有公开作品（骨架对齐，u-audit-skeleton）。
   'src/components/business/PolaroidGrid.tsx',
+  // 别人的主页没公开。
+  'src/components/business/PrivateProfileView.tsx',
   'src/components/business/studio-shared/chrome/StudioErrorBoundary.tsx',
   'src/features/gallery/components/GalleryGrid.tsx',
   'src/features/gallery/components/GalleryPromptList.tsx',
@@ -133,9 +139,8 @@ describe('空态 · 全站只有一种长相', () => {
       const pillSource = delegate
         ? readFileSync(join(process.cwd(), delegate), 'utf8')
         : source
-      const hasPill = delegate
-        ? /<Button[^>]*className="[^"]*rounded-full/.test(pillSource)
-        : /rounded-full/.test(pillSource)
+      // `Button` 默认就是圆丸（`button.tsx` 的基类带 `rounded-full`），不必再手写一遍。
+      const hasPill = /<Button\b/.test(pillSource)
       if (!hasDescription || !hasAction || !hasPill) thin.push(point)
     }
 

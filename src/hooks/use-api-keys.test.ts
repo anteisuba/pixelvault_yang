@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ApiKeysResponse, UserApiKeyRecord } from '@/types'
@@ -14,6 +14,7 @@ vi.mock('@clerk/nextjs', () => ({ useAuth: () => auth }))
 // ⚠ `t` 必须是同一个引用：它在加载 effect 的依赖里，每次渲染换一个会反复重启加载。
 const t = vi.hoisted(() => (key: string) => key)
 vi.mock('next-intl', () => ({ useTranslations: () => t }))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 // 浏览器「空闲时」回调（真 `deferToIdle` 用它）：默认**同步**立刻跑；`manual` = 攒着，由用例放行。
 const idle = vi.hoisted(() => ({
@@ -39,7 +40,7 @@ vi.mock('@/lib/api-client', () => ({
   verifyApiKey: vi.fn(),
 }))
 
-import { listApiKeys } from '@/lib/api-client'
+import { deleteApiKey, listApiKeys, verifyApiKey } from '@/lib/api-client'
 import {
   AI_ADAPTER_TYPES,
   getDefaultProviderConfig,
@@ -198,5 +199,67 @@ describe('useApiKeys · 首次加载的两条入口', () => {
     expect(idle.pending).toBeNull()
     await waitFor(() => expect(result.current.hasLoaded).toBe(true))
     expect(listApiKeys).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('useApiKeys · 校验没过的原因', () => {
+  async function withKey(id: string) {
+    auth.userId = `user-${id}`
+    vi.mocked(listApiKeys).mockResolvedValue({
+      success: true,
+      data: [keyRecord(id)],
+    })
+    const view = renderHook(() => useApiKeys())
+    await waitFor(() => expect(view.result.current.hasLoaded).toBe(true))
+    return view.result
+  }
+
+  it('没过：把服务端说的原因按 key 记下来，重新进页面还在', async () => {
+    const result = await withKey('k-rejected')
+    vi.mocked(verifyApiKey).mockResolvedValueOnce({
+      success: true,
+      data: { id: 'k-rejected', status: 'failed', error: 'HTTP 401' },
+    })
+    await act(() => result.current.verify('k-rejected'))
+
+    expect(result.current.healthMap['k-rejected']).toBe('failed')
+    expect(result.current.verifyErrorMap['k-rejected']).toBe('HTTP 401')
+    expect(
+      JSON.parse(localStorage.getItem('pixelvault:api-key-verify-error')!),
+    ).toMatchObject({ 'k-rejected': 'HTTP 401' })
+  })
+
+  it('我们自己的接口没应声：记下来的是那句网络错误', async () => {
+    const result = await withKey('k-offline')
+    vi.mocked(verifyApiKey).mockResolvedValueOnce({
+      success: false,
+      error: 'Failed to fetch',
+    })
+    await act(() => result.current.verify('k-offline'))
+    expect(result.current.verifyErrorMap['k-offline']).toBe('Failed to fetch')
+  })
+
+  it('再校验过了、或者删掉了：原因跟着抹掉', async () => {
+    const result = await withKey('k-back')
+    const fail = () =>
+      vi.mocked(verifyApiKey).mockResolvedValueOnce({
+        success: true,
+        data: { id: 'k-back', status: 'failed', error: 'HTTP 403' },
+      })
+    fail()
+    await act(() => result.current.verify('k-back'))
+    vi.mocked(verifyApiKey).mockResolvedValueOnce({
+      success: true,
+      data: { id: 'k-back', status: 'available' },
+    })
+    await act(() => result.current.verify('k-back'))
+    expect(result.current.verifyErrorMap).not.toHaveProperty('k-back')
+
+    fail()
+    await act(() => result.current.verify('k-back'))
+    vi.mocked(deleteApiKey).mockResolvedValueOnce({ success: true })
+    await act(() => result.current.remove('k-back'))
+    expect(result.current.verifyErrorMap).not.toHaveProperty('k-back')
+    expect(result.current.verifiedAtMap).not.toHaveProperty('k-back')
   })
 })

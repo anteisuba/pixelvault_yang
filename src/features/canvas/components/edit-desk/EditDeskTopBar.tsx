@@ -10,7 +10,7 @@
  * 片子，⛔ 不把外壳的东西再摆一遍。
  */
 
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronLeft, Keyboard, Undo2 } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 
@@ -24,6 +24,7 @@ import {
 } from '@/constants/edit-desk'
 import { formatEditDurationShort } from '@/lib/edit-project'
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
 import type { EditProject } from '@/types/node-workflow'
 
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
@@ -35,6 +36,7 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover'
 
+import { IconTooltip } from '../IconTooltip'
 import { EditDeskIconButton } from './EditDeskIconButton'
 
 export interface EditDeskTopBarProps {
@@ -97,15 +99,17 @@ export function EditDeskTopBar({
         reserveAssistantSlot && 'pr-16',
       )}
     >
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="sm"
         data-testid="edit-desk-back"
         onClick={onBack}
-        className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg pl-1.5 pr-3 text-2sm text-muted-foreground transition-colors duration-fast hover:tint-hover hover:text-foreground"
+        className="gap-1 pl-1.5 pr-3 has-[>svg]:pl-1.5"
       >
-        <ChevronLeft className="size-4 shrink-0" aria-hidden />
+        <ChevronLeft aria-hidden />
         <span>{t('back')}</span>
-      </button>
+      </Button>
 
       <div className="flex min-w-0 shrink items-center gap-2.5">
         {editing ? (
@@ -124,7 +128,7 @@ export function EditDeskTopBar({
               }
               event.stopPropagation()
             }}
-            className="h-7 max-w-56 px-2.5 font-semibold"
+            className="h-8 max-w-56 px-2.5 font-semibold"
           />
         ) : (
           <button
@@ -134,7 +138,7 @@ export function EditDeskTopBar({
               setDraft(project.name)
               setEditing(true)
             }}
-            className="max-w-56 truncate rounded-md px-1 text-md font-semibold text-foreground transition-colors duration-fast hover:tint-hover"
+            className="touch-target-y max-w-56 truncate rounded-md px-1 text-md font-semibold text-foreground transition-colors duration-fast hover:tint-hover focus-visible:shadow-focus focus-visible:outline-none"
           >
             {project.name}
           </button>
@@ -170,14 +174,15 @@ export function EditDeskTopBar({
           preset={shortcutPreset}
           onPresetChange={onShortcutPresetChange}
         />
-        <button
+        <Button
           type="button"
+          size="sm"
           data-testid="edit-desk-export"
           onClick={onExport}
-          className="ml-1.5 inline-flex h-8 items-center rounded-full bg-primary px-4 text-2sm font-semibold text-primary-foreground transition-transform duration-fast active:scale-[.98] motion-reduce:transition-none"
+          className="ml-1.5"
         >
           {t('export')}
-        </button>
+        </Button>
       </div>
     </div>
   )
@@ -202,17 +207,19 @@ function ShortcutPresetPopover({
 
   return (
     <Popover>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          aria-label={t('title')}
-          title={t('title')}
-          data-testid="edit-desk-shortcuts"
-          className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-fast hover:tint-hover hover:text-foreground"
-        >
-          <Keyboard className="size-4" aria-hidden />
-        </button>
-      </PopoverTrigger>
+      <IconTooltip label={t('title')} side="bottom">
+        <PopoverTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t('title')}
+            data-testid="edit-desk-shortcuts"
+          >
+            <Keyboard aria-hidden />
+          </Button>
+        </PopoverTrigger>
+      </IconTooltip>
       <PopoverContent
         align="end"
         data-testid="edit-desk-shortcuts-popover"
@@ -230,20 +237,22 @@ function ShortcutPresetPopover({
             label: t(`presets.${candidate}`),
           }))}
         />
-        <dl className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5 text-2xs">
+        <dl className="flex flex-col gap-1.5 text-2sm">
           {EDIT_SHORTCUT_ACTIONS.map((action) => (
-            <Fragment key={action}>
+            <div
+              key={action}
+              className="flex items-center justify-between gap-3"
+            >
               <dt className="text-foreground">{t(`actions.${action}`)}</dt>
               <dd
                 data-testid={`edit-desk-shortcut-${action}`}
-                className="justify-self-end rounded-md border border-border px-1.5 py-px font-mono text-2xs text-muted-foreground"
+                className="rounded-md border border-border px-1.5 py-px font-mono text-2xs text-muted-foreground"
               >
                 {keys[action]}
               </dd>
-            </Fragment>
+            </div>
           ))}
         </dl>
-        <p className="text-2xs text-muted-foreground">{t('finalCutHint')}</p>
       </PopoverContent>
     </Popover>
   )

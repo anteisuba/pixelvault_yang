@@ -22,6 +22,11 @@ import {
   type ProviderKeyState,
 } from '@/features/settings/hooks/use-provider-key-rows'
 import { useMonthlyUsage } from '@/features/settings/hooks/use-monthly-usage'
+import {
+  isCheckInconclusive,
+  keyCheckReason,
+  type KeyCheckReason,
+} from '@/lib/key-check-reason'
 import { useSlowLoadingNotice } from '@/hooks/use-slow-loading-notice'
 import { pickDefaultApiKey } from '@/lib/pick-default-api-key'
 import { usePathname, useRouter } from '@/i18n/navigation'
@@ -29,6 +34,7 @@ import type { ApiKeyHealthStatus } from '@/types'
 import { cn } from '@/lib/utils'
 
 import { QuickSetupDialog } from '@/components/business/studio-shared/setup/QuickSetupDialog'
+import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { LoadReveal, useArrivedAfterWait } from '@/components/ui/load-reveal'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -40,7 +46,7 @@ import { Spinner } from '@/components/ui/spinner'
  * 行 = 健康点 · provider 名 · 解锁 N 模型 · 状态一句 · 本月花费 · 动作。
  * 排序：失效 → 已配 → 未配置（`useProviderKeyRows`）。未配置行「配置」与失效行
  * 「换一把」打开的都是**面 1**（`QuickSetupDialog`）—— ⛔ 这一页不自带第二个
- * 录入表单。
+ * 录入表单。失效行照样能展开：那把 key 能重新校验、能删，没过的原因写在行上。
  *
  * 动效（owner 2026-10-08 设置页原型 v1）：展开 / 收起走高度弹簧；配好一把之后这一行
  * 按新的排序 FLIP 滑到它该在的组（`layout="position"`），健康点由灰变绿；删掉的那把
@@ -63,9 +69,8 @@ export function SettingsKeysSection() {
       ),
     [providers],
   )
-  const { rows, healthMap, verifiedAtMap, isLoading } = useProviderKeyRows({
-    succeededAdapterTypes,
-  })
+  const { rows, healthMap, verifiedAtMap, verifyErrorMap, isLoading } =
+    useProviderKeyRows({ succeededAdapterTypes })
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -117,36 +122,37 @@ export function SettingsKeysSection() {
           role="status"
           aria-label={t('keys.loading')}
           data-testid="settings-keys-skeleton"
-          className="mt-4 flex flex-col overflow-hidden rounded-16 border border-border/70 bg-card shadow-ring"
+          className="mt-4 flex flex-col overflow-hidden rounded-16 bg-card shadow-ring"
         >
           {rows.map((row) => (
             <li
               key={row.adapterType}
               aria-hidden
-              className="flex items-center gap-3 border-t border-border/60 px-4 py-3.5 first:border-t-0"
+              className="flex items-center gap-3 border-t border-border px-4 py-3.5 first:border-t-0"
             >
               <Skeleton className="size-2 shrink-0 rounded-full" />
               <Skeleton className="h-3.5 w-28 rounded-sm" />
               <Skeleton className="h-3 w-16 rounded-sm" />
               <Skeleton className="h-3 flex-1 rounded-sm" />
-              <Skeleton className="h-7 w-16 rounded-full" />
+              <Skeleton className="h-8 w-16 rounded-full" />
             </li>
           ))}
         </ul>
       ) : (
-        <ul className="mt-4 flex flex-col overflow-hidden rounded-16 border border-border/70 bg-card shadow-ring">
+        <ul className="mt-4 flex flex-col overflow-hidden rounded-16 bg-card shadow-ring">
           {rows.map((row, index) => (
             <motion.li
               key={row.adapterType}
               layout="position"
               transition={springTransition('slot', reduceMotion)}
-              className="border-t border-border/60 first:border-t-0"
+              className="border-t border-border first:border-t-0"
             >
               <LoadReveal play={arrived} step={index}>
                 <ProviderRow
                   row={row}
                   healthMap={healthMap}
                   verifiedAtMap={verifiedAtMap}
+                  verifyErrorMap={verifyErrorMap}
                   spendUsd={rowSpendUsd(row, providers)}
                   isExpanded={expanded === row.adapterType}
                   onToggleExpanded={() =>
@@ -209,17 +215,27 @@ function rowSpendUsd(
   return spends.reduce((sum, amount) => sum + amount, 0)
 }
 
+/** 「余额不足 · 2 小时前校验」；没有时间戳就只写原因。 */
+function useFailureText() {
+  const t = useTranslations('Settings')
+  return (reason: KeyCheckReason, stamp: string | null) => {
+    const text = t(`keys.failed.${reason}`)
+    return stamp ? t('keys.failedWithStamp', { reason: text, stamp }) : text
+  }
+}
+
 const STATE_DOT: Record<ProviderKeyState, string> = {
   healthy: 'bg-status-applied',
-  invalid: 'bg-destructive',
-  unverified: 'bg-muted-foreground/40',
-  unconfigured: 'bg-muted-foreground/25',
+  invalid: 'bg-status-risk',
+  unverified: 'bg-muted-foreground',
+  unconfigured: 'bg-border',
 }
 
 interface ProviderRowProps {
   row: ProviderKeyRow
   healthMap: Record<string, ApiKeyHealthStatus>
   verifiedAtMap: Record<string, number>
+  verifyErrorMap: Record<string, string>
   spendUsd: number | null
   isExpanded: boolean
   onToggleExpanded: () => void
@@ -230,6 +246,7 @@ function ProviderRow({
   row,
   healthMap,
   verifiedAtMap,
+  verifyErrorMap,
   spendUsd,
   isExpanded,
   onToggleExpanded,
@@ -237,6 +254,7 @@ function ProviderRow({
 }: ProviderRowProps) {
   const t = useTranslations('Settings')
   const tCommon = useTranslations('Common')
+  const failureText = useFailureText()
   const format = useFormatter()
   const reduceMotion = useReducedMotion()
   const grow = springTransition('slot', reduceMotion)
@@ -257,20 +275,19 @@ function ProviderRow({
       ? null
       : format.relativeTime(new Date(lastVerifiedAt), new Date())
 
-  const statusText =
-    row.state === 'unconfigured'
-      ? t('keys.status.unconfigured')
-      : row.state === 'unverified'
-        ? t('keys.status.unverified')
-        : row.healthySource === 'usage'
-          ? t('keys.status.healthyByUsage')
-          : stamp
-            ? t(`keys.status.${row.state}WithStamp`, { stamp })
-            : t(`keys.status.${row.state}`)
+  const statusText = row.failure
+    ? failureText(row.failure, stamp)
+    : row.state === 'unconfigured' || row.state === 'unverified'
+      ? t(`keys.status.${row.state}`)
+      : row.healthySource === 'usage'
+        ? t('keys.status.healthyByUsage')
+        : stamp
+          ? t('keys.status.healthyWithStamp', { stamp })
+          : t('keys.status.healthy')
 
   return (
     <div>
-      <div className="flex items-center gap-3 px-4 py-3.5 text-sm transition-colors duration-fast ease-standard hover:bg-surface-companion/70 dark:hover:bg-muted/60">
+      <div className="flex items-center gap-3 px-4 py-3.5">
         <span
           data-testid="provider-state-dot"
           data-state={row.state}
@@ -283,19 +300,19 @@ function ProviderRow({
         {/* 桌面一行排成几列；手机名字独占一行，型号数 · 状态 · 本月花费排在下面一行
             （⛔ 挤成几根窄列、「已配置 · 未校验」折成两行）。 */}
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5">
-          <span className="min-w-28 font-semibold text-foreground max-lg:basis-full">
+          <span className="min-w-28 text-2sm font-semibold text-foreground max-lg:basis-full">
             {row.label}
           </span>
           {row.modelCount > 0 ? (
-            <span className="min-w-16 text-xs text-muted-foreground max-lg:min-w-0">
+            <span className="min-w-16 text-2xs text-muted-foreground max-lg:min-w-0">
               {tCommon('modelCount', { count: row.modelCount })}
             </span>
           ) : null}
           <span
             className={cn(
-              'text-xs lg:flex-1',
+              'text-2xs lg:flex-1',
               row.state === 'invalid'
-                ? 'font-medium text-destructive'
+                ? 'text-status-risk'
                 : 'text-muted-foreground',
             )}
           >
@@ -322,67 +339,79 @@ function ProviderRow({
         {isExpanded && row.keys.length > 0 ? (
           <motion.div
             key="keys"
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
+            initial={{ gridTemplateRows: '0fr', opacity: 0 }}
+            animate={{ gridTemplateRows: '1fr', opacity: 1 }}
+            exit={{ gridTemplateRows: '0fr', opacity: 0 }}
             transition={{
-              height: grow,
+              gridTemplateRows: grow,
               opacity: {
                 duration: reduceMotion ? 0 : DURATION.fast,
                 ease: EASE_STANDARD,
               },
             }}
-            className="overflow-hidden"
+            className="grid"
           >
-            <div className="mx-3 mb-3 flex flex-col gap-2 rounded-12 border border-border/60 bg-surface-companion py-3 pr-3.5 pl-6 dark:bg-muted/80">
-              <AnimatePresence initial={false}>
-                {row.keys.map((key) => (
-                  <motion.div
-                    key={key.id}
-                    exit={{ height: 0, opacity: 0, filter: 'blur(4px)' }}
-                    transition={{
-                      duration: reduceMotion ? 0 : DURATION.base,
-                      ease: EASE_STANDARD,
-                    }}
-                    className="overflow-hidden"
-                  >
-                    <KeyLine
-                      id={key.id}
-                      label={key.label}
-                      station={
-                        isBytedanceArkAdapter(key.adapterType)
-                          ? t(`keys.station.${key.adapterType}`)
-                          : key.adapterType === AI_ADAPTER_TYPES.SAND_AI
-                            ? t(
-                                `keys.station.${
-                                  getSandAiStation(
-                                    key.providerConfig.baseUrl,
-                                  ) === 'cn'
-                                    ? 'sand_ai_cn'
-                                    : 'sand_ai_global'
-                                }`,
-                              )
-                            : undefined
-                      }
-                      isDefault={
-                        defaultKeyId === undefined
-                          ? undefined
-                          : defaultKeyId === key.id
-                      }
-                      status={healthMap[key.id]}
-                      verifiedAt={verifiedAtMap[key.id]}
-                    />
-                  </motion.div>
-                ))}
-              </AnimatePresence>
-              <button
-                type="button"
-                onClick={onQuickSetup}
-                className="inline-flex min-h-8 items-center coarse:min-h-11 gap-1.5 self-start text-xs text-muted-foreground transition-colors duration-fast hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <Plus className="size-3.5" />
-                {t('keys.addAnother')}
-              </button>
+            <div className="min-h-0 overflow-hidden">
+              <div className="mx-3 mb-3 flex flex-col gap-2 rounded-12 bg-muted py-3 pr-3.5 pl-6">
+                <AnimatePresence initial={false}>
+                  {row.keys.map((key) => (
+                    <motion.div
+                      key={key.id}
+                      animate={{ gridTemplateRows: '1fr' }}
+                      exit={{
+                        gridTemplateRows: '0fr',
+                        opacity: 0,
+                        filter: 'blur(4px)',
+                      }}
+                      transition={{
+                        duration: reduceMotion ? 0 : DURATION.base,
+                        ease: EASE_STANDARD,
+                      }}
+                      className="grid"
+                    >
+                      <div className="min-h-0 overflow-hidden">
+                        <KeyLine
+                          id={key.id}
+                          label={key.label}
+                          station={
+                            isBytedanceArkAdapter(key.adapterType)
+                              ? t(`keys.station.${key.adapterType}`)
+                              : key.adapterType === AI_ADAPTER_TYPES.SAND_AI
+                                ? t(
+                                    `keys.station.${
+                                      getSandAiStation(
+                                        key.providerConfig.baseUrl,
+                                      ) === 'cn'
+                                        ? 'sand_ai_cn'
+                                        : 'sand_ai_global'
+                                    }`,
+                                  )
+                                : undefined
+                          }
+                          isDefault={
+                            defaultKeyId === undefined
+                              ? undefined
+                              : defaultKeyId === key.id
+                          }
+                          status={healthMap[key.id]}
+                          verifiedAt={verifiedAtMap[key.id]}
+                          verifyError={verifyErrorMap[key.id]}
+                        />
+                      </div>
+                    </motion.div>
+                  ))}
+                </AnimatePresence>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={onQuickSetup}
+                  className="-ml-3 self-start"
+                >
+                  <Plus />
+                  {t('keys.addAnother')}
+                </Button>
+              </div>
             </div>
           </motion.div>
         ) : null}
@@ -406,33 +435,36 @@ function RowAction({
 }) {
   const t = useTranslations('Settings')
 
-  if (state === 'unconfigured' || state === 'invalid') {
-    return (
-      <button
-        type="button"
-        onClick={onQuickSetup}
-        className="inline-flex h-8 items-center coarse:h-11 rounded-full border border-border px-3 text-xs font-medium transition-colors duration-fast hover:bg-accent active:scale-[.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        {state === 'invalid' ? t('keys.replaceKey') : t('keys.configure')}
-      </button>
-    )
-  }
-
   return (
-    <button
-      type="button"
-      onClick={onToggleExpanded}
-      aria-expanded={isExpanded}
-      aria-label={t('keys.toggleKeys', { provider: providerLabel })}
-      className="inline-flex size-8 items-center coarse:size-11 justify-center rounded-md text-muted-foreground transition-colors duration-fast hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <ChevronRight
-        className={cn(
-          'size-4 transition-transform duration-spring-slot ease-spring-slot motion-reduce:transition-none',
-          isExpanded && 'rotate-90',
-        )}
-      />
-    </button>
+    <div className="flex shrink-0 items-center gap-1">
+      {state === 'unconfigured' || state === 'invalid' ? (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={onQuickSetup}
+        >
+          {state === 'invalid' ? t('keys.replaceKey') : t('keys.configure')}
+        </Button>
+      ) : null}
+      {state === 'unconfigured' ? null : (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          onClick={onToggleExpanded}
+          aria-expanded={isExpanded}
+          aria-label={t('keys.toggleKeys', { provider: providerLabel })}
+        >
+          <ChevronRight
+            className={cn(
+              'transition-transform duration-spring-slot ease-spring-slot motion-reduce:transition-none',
+              isExpanded && 'rotate-90',
+            )}
+          />
+        </Button>
+      )}
+    </div>
   )
 }
 
@@ -443,6 +475,7 @@ function KeyLine({
   isDefault,
   status,
   verifiedAt,
+  verifyError,
 }: {
   id: string
   label: string
@@ -452,58 +485,72 @@ function KeyLine({
   isDefault?: boolean
   status: ApiKeyHealthStatus | undefined
   verifiedAt: number | undefined
+  /** 上次没过的原话；过了 / 没查过 = undefined。 */
+  verifyError: string | undefined
 }) {
   const t = useTranslations('Settings')
+  const failureText = useFailureText()
   const format = useFormatter()
   const reduceMotion = useReducedMotion()
   const { remove, verify, setDefault } = useApiKeysContext()
-  const [isBusy, setIsBusy] = useState(false)
+  const [busy, setBusy] = useState<'default' | 'verify' | 'delete' | null>(null)
   const [defaultFailed, setDefaultFailed] = useState(false)
 
   const handleSetDefault = useCallback(async () => {
-    setIsBusy(true)
+    setBusy('default')
     setDefaultFailed(false)
     const ok = await setDefault(id)
     setDefaultFailed(!ok)
-    setIsBusy(false)
+    setBusy(null)
   }, [id, setDefault])
 
   const handleVerify = useCallback(async () => {
-    setIsBusy(true)
+    setBusy('verify')
     await verify(id)
-    setIsBusy(false)
+    setBusy(null)
   }, [id, verify])
 
   const handleDelete = useCallback(async () => {
-    setIsBusy(true)
+    setBusy('delete')
     await remove(id)
-    setIsBusy(false)
+    setBusy(null)
   }, [id, remove])
 
+  const failure = status === 'failed' ? keyCheckReason(verifyError) : null
+  const isAtFault = failure !== null && !isCheckInconclusive(failure)
+  const stamp =
+    verifiedAt === undefined
+      ? null
+      : format.relativeTime(new Date(verifiedAt), new Date())
+  const checkText = failure
+    ? failureText(failure, stamp)
+    : stamp
+      ? t('keys.lastVerified', { stamp })
+      : t('keys.neverVerified')
+
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-muted-foreground">
       <span
         className={cn(
           'size-1.5 shrink-0 rounded-full transition-colors duration-slow ease-standard',
           status === 'available'
             ? 'bg-status-applied'
-            : status === 'failed'
-              ? 'bg-destructive'
-              : 'bg-muted-foreground/40',
+            : isAtFault
+              ? 'bg-status-risk'
+              : 'bg-muted-foreground',
         )}
         aria-hidden
       />
-      <span className="min-w-16 font-medium">{label}</span>
-      {station ? (
-        <span className="text-muted-foreground">{station}</span>
-      ) : null}
-      <span className="font-mono text-muted-foreground">{API_KEY_MASK}</span>
-      <span className="flex-1 text-muted-foreground">
-        {verifiedAt === undefined
-          ? t('keys.neverVerified')
-          : t('keys.lastVerified', {
-              stamp: format.relativeTime(new Date(verifiedAt), new Date()),
-            })}
+      <span className="min-w-16 text-2sm font-semibold text-foreground">
+        {label}
+      </span>
+      {station ? <span>{station}</span> : null}
+      <span className="font-mono">{API_KEY_MASK}</span>
+      <span
+        aria-live="polite"
+        className={cn('flex-1', isAtFault && 'text-status-risk')}
+      >
+        {checkText}
       </span>
       {isDefault === true ? (
         <motion.span
@@ -514,38 +561,44 @@ function KeyLine({
             duration: reduceMotion ? 0 : DURATION.fast,
             ease: EASE_STANDARD,
           }}
-          className="rounded-full bg-foreground px-2 py-0.5 text-2xs font-semibold text-background"
+          className="inline-flex h-4 items-center rounded-full bg-fill-strong px-1.5 font-semibold text-foreground"
         >
           {t('keys.defaultBadge')}
         </motion.span>
       ) : isDefault === false ? (
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           onClick={() => void handleSetDefault()}
-          disabled={isBusy}
-          className="inline-flex min-h-8 items-center coarse:min-h-11 font-mono text-muted-foreground transition-colors duration-fast hover:text-foreground disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          disabled={busy !== null}
         >
+          {busy === 'default' ? <Spinner size="sm" /> : null}
           {t('keys.setDefault')}
-        </button>
+        </Button>
       ) : null}
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="sm"
         onClick={() => void handleVerify()}
-        disabled={isBusy}
-        className="inline-flex min-h-8 items-center coarse:min-h-11 font-mono text-muted-foreground transition-colors duration-fast hover:text-foreground disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        disabled={busy !== null}
       >
-        {isBusy ? <Spinner size="sm" /> : t('keys.reverify')}
-      </button>
+        {busy === 'verify' ? <Spinner size="sm" /> : null}
+        {t('keys.reverify')}
+      </Button>
       <ConfirmDialog
         trigger={
-          <button
+          <Button
             type="button"
-            disabled={isBusy}
+            variant="ghost"
+            size="icon-sm"
+            disabled={busy !== null}
             aria-label={t('keys.deleteKey', { label })}
-            className="inline-flex size-8 items-center coarse:size-11 justify-center rounded-md text-muted-foreground transition-colors duration-fast hover:text-destructive disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="hover:text-status-risk"
           >
-            <Trash2 className="size-3.5" />
-          </button>
+            {busy === 'delete' ? <Spinner size="sm" /> : <Trash2 />}
+          </Button>
         }
         title={t('keys.deleteDialog.title')}
         description={t('keys.deleteDialog.description', { label })}
@@ -554,7 +607,7 @@ function KeyLine({
         onConfirm={handleDelete}
       />
       {defaultFailed ? (
-        <p role="alert" className="basis-full pl-4.5 text-destructive">
+        <p role="alert" className="basis-full pl-4.5 text-status-risk">
           {t('keys.setDefaultFailed')}
         </p>
       ) : null}

@@ -112,7 +112,7 @@ describe('/assets/[id] detail page', () => {
     await expect(
       generateMetadata({ params: params(theirs.id) }),
     ).resolves.toEqual({
-      title: 'Not Found',
+      title: message('NotFound.title', 'en'),
       robots: 'noindex, nofollow',
     })
   })

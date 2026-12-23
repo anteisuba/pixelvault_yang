@@ -1,7 +1,8 @@
 import { API_ENDPOINTS } from '@/constants/config'
 import type {
+  AssistantConversationDetail,
+  AssistantConversationPage,
   AssistantConversationRecord,
-  AssistantConversationSummary,
   SharedAssistantConversationRecord,
   AssistantConversationRoundStored,
   UpdateAssistantConversationRoundRequest,
@@ -25,12 +26,18 @@ type ApiResult<T> =
 export async function listAssistantConversationsAPI(args: {
   operatorOnly?: boolean
   limit?: number
-}): Promise<ApiResult<AssistantConversationSummary[]>> {
+  /** 搜标题。 */
+  q?: string
+  /** 上一页给的 `nextCursor`。 */
+  cursor?: string | null
+}): Promise<ApiResult<AssistantConversationPage>> {
   try {
     const params = new URLSearchParams({ list: '1' })
     if (args.operatorOnly !== undefined)
       params.set('operatorOnly', args.operatorOnly ? '1' : '0')
     if (args.limit) params.set('limit', String(args.limit))
+    if (args.q) params.set('q', args.q)
+    if (args.cursor) params.set('cursor', args.cursor)
 
     const response = await apiFetch(
       `${API_ENDPOINTS.ASSISTANT_CONVERSATION}?${params.toString()}`,
@@ -48,7 +55,7 @@ export async function listAssistantConversationsAPI(args: {
 export async function getAssistantConversationAPI(args: {
   id?: string
   operatorOnly?: boolean
-}): Promise<ApiResult<AssistantConversationRecord | null>> {
+}): Promise<ApiResult<AssistantConversationDetail | null>> {
   try {
     const params = new URLSearchParams()
     if (args.id) params.set('id', args.id)
@@ -135,8 +142,11 @@ export async function renameAssistantConversationAPI(
       },
     )
     return parseApiResult(response)
-  } catch {
-    return { success: false, error: 'Failed to rename conversation' }
+  } catch (error) {
+    return {
+      success: false,
+      ...getThrownErrorFields(error),
+    }
   }
 }
 

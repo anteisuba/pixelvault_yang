@@ -696,6 +696,12 @@ export const MODERATION_STAGE_I18N_KEYS = {
   output: 'errors.provider.moderationBlockedOutput',
 } as const
 
+/**
+ * Gemini 免费额度里出图类模型的上限写死是 0（`…free_tier_requests, limit: 0`）：
+ * 不是用完了，等多久都一样，⛔ 说成「余额不足」。上限大于 0 的那种照旧。
+ */
+const GEMINI_FREE_KEY_NO_IMAGES_RE = /free_tier[\s\S]*?limit:\s*0\b/i
+
 export function getGenerationErrorI18nKeyForCode(
   errorCode: GenerationErrorCode,
   errorMessage: string,
@@ -744,6 +750,9 @@ export function getGenerationErrorI18nKeyForCode(
     return 'errors.provider.invalidReferenceImageDimensions'
   }
   if (errorCode === GENERATION_ERROR_CODES.PROVIDER_INSUFFICIENT_BALANCE) {
+    if (GEMINI_FREE_KEY_NO_IMAGES_RE.test(errorMessage)) {
+      return 'errors.provider.freeKeyNoImages'
+    }
     return 'errors.provider.insufficientBalance'
   }
   if (errorCode === GENERATION_ERROR_CODES.PROVIDER_ACCOUNT_LIMIT_REACHED) {

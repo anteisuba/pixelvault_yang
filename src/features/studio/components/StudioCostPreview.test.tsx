@@ -73,6 +73,9 @@ const [BASE_ONLY_VIDEO, BASE_ONLY_MISSING_TIER] = (() => {
 const amountOf = (modelId: string) =>
   getModelUnitPriceByStringId(modelId)?.amount ?? 0
 
+/** 那一行（视频后半段还带「时长 × 每秒单价」）。 */
+const line = () => screen.getByTestId('studio-mobile-cost-line')
+
 describe('StudioCostPreview', () => {
   it('一个模型都没选时不占位', () => {
     const { container } = render(
@@ -94,38 +97,32 @@ describe('StudioCostPreview', () => {
     expect(
       screen.getByText(`costApprox:{"amount":"${expected}"}`),
     ).toBeInTheDocument()
-    expect(screen.queryByText(/costUnpriced/)).not.toBeInTheDocument()
   })
 
-  it.each(['stack', 'line'] as const)(
-    '%s: Ideogram 高质量挂上参考图后按编辑单价重算',
-    (variant) => {
-      const models = [model(AI_MODELS.IDEOGRAM_45)]
-      const basis = {
-        kind: 'image' as const,
-        perModelCount: 2,
-        quality: 'high',
-        hasReferenceImage: false,
-      }
-      const { rerender } = render(
-        <StudioCostPreview models={models} basis={basis} variant={variant} />,
-      )
-      expect(
-        screen.getByText('costApprox:{"amount":"$0.20"}'),
-      ).toBeInTheDocument()
-      rerender(
-        <StudioCostPreview
-          models={models}
-          basis={{ ...basis, hasReferenceImage: true }}
-          variant={variant}
-        />,
-      )
-      expect(
-        screen.getByText('costApprox:{"amount":"$0.44"}'),
-      ).toBeInTheDocument()
-      expect(screen.queryByText(/costUnpriced/)).not.toBeInTheDocument()
-    },
-  )
+  it('Ideogram 高质量挂上参考图后按编辑单价重算', () => {
+    const models = [model(AI_MODELS.IDEOGRAM_45)]
+    const basis = {
+      kind: 'image' as const,
+      perModelCount: 2,
+      quality: 'high',
+      hasReferenceImage: false,
+    }
+    const { rerender } = render(
+      <StudioCostPreview models={models} basis={basis} />,
+    )
+    expect(
+      screen.getByText('costApprox:{"amount":"$0.20"}'),
+    ).toBeInTheDocument()
+    rerender(
+      <StudioCostPreview
+        models={models}
+        basis={{ ...basis, hasReferenceImage: true }}
+      />,
+    )
+    expect(
+      screen.getByText('costApprox:{"amount":"$0.44"}'),
+    ).toBeInTheDocument()
+  })
 
   it('Ideogram 最低画质没有源图时不退回标准画质价格', () => {
     const models = [model(AI_MODELS.IDEOGRAM_45)]
@@ -134,11 +131,10 @@ describe('StudioCostPreview', () => {
       perModelCount: 1,
       quality: 'very_low',
     }
-    const { rerender } = render(
+    const { container, rerender } = render(
       <StudioCostPreview models={models} basis={basis} />,
     )
-    expect(screen.queryByText(/costApprox/)).not.toBeInTheDocument()
-    expect(screen.getByText('costUnpriced:{"count":1}')).toBeInTheDocument()
+    expect(container).toBeEmptyDOMElement()
     rerender(
       <StudioCostPreview
         models={models}
@@ -150,7 +146,7 @@ describe('StudioCostPreview', () => {
     ).toBeInTheDocument()
   })
 
-  it('卡片可能附图时显示高画质区间，不套用 OpenAI 输入另计说明', () => {
+  it('卡片可能附图时显示高画质区间', () => {
     render(
       <StudioCostPreview
         models={[model(AI_MODELS.IDEOGRAM_45)]}
@@ -158,36 +154,28 @@ describe('StudioCostPreview', () => {
       />,
     )
     expect(
-      screen.getByText('costRange:{"min":"$0.20","max":"$0.44"}'),
+      screen.getByText('costApproxRange:{"min":"$0.20","max":"$0.44"}'),
     ).toBeInTheDocument()
-    expect(screen.getByText('costImageReferenceRangeBasis')).toBeInTheDocument()
-    expect(screen.queryByText('costRangeBasis')).not.toBeInTheDocument()
-    expect(screen.queryByText(/costUnpriced/)).not.toBeInTheDocument()
-    expect(screen.queryByText(/^costApprox:/)).not.toBeInTheDocument()
   })
 
-  it('一行版将固定费用与区间相加，缺价模型仍标明起价', () => {
+  it('固定费用与区间相加，有缺价模型时标明起价', () => {
     const models = [model(AI_MODELS.IDEOGRAM_45), model(PRICED_A)]
     const basis = { kind: 'image' as const, perModelCount: 1, quality: 'high' }
     const { rerender } = render(
-      <StudioCostPreview models={models} basis={basis} variant="line" />,
+      <StudioCostPreview models={models} basis={basis} />,
     )
     expect(
       screen.getByText('costApproxRange:{"min":"$0.13","max":"$0.25"}'),
     ).toBeInTheDocument()
     rerender(
-      <StudioCostPreview
-        models={[...models, model(UNPRICED)]}
-        basis={basis}
-        variant="line"
-      />,
+      <StudioCostPreview models={[...models, model(UNPRICED)]} basis={basis} />,
     )
     expect(
       screen.getByText('costApproxRangeFrom:{"min":"$0.13","max":"$0.25"}'),
     ).toBeInTheDocument()
   })
 
-  it('混选：缺价的不折进合计，合计降级成「起」并单独报条数', () => {
+  it('混选：缺价的不折进合计，合计降级成「起」', () => {
     render(
       <StudioCostPreview
         models={[model(PRICED_A), model(UNPRICED)]}
@@ -200,7 +188,6 @@ describe('StudioCostPreview', () => {
       screen.getByText(`costApproxFrom:{"amount":"${expected}"}`),
     ).toBeInTheDocument()
     expect(screen.queryByText(/^costApprox:/)).not.toBeInTheDocument()
-    expect(screen.getByText('costUnpriced:{"count":1}')).toBeInTheDocument()
   })
 
   it('⚠ 按秒计价的条目当缺价处理，不当 0 也不加进按张的合计', () => {
@@ -215,15 +202,13 @@ describe('StudioCostPreview', () => {
     expect(
       screen.getByText(`costApproxFrom:{"amount":"${expected}"}`),
     ).toBeInTheDocument()
-    expect(screen.getByText('costUnpriced:{"count":1}')).toBeInTheDocument()
   })
 
-  it('全部缺价：不印任何金额，只报条数', () => {
-    render(
+  it('全部缺价：整行不渲染，⛔ 印一个假的数', () => {
+    const { container } = render(
       <StudioCostPreview models={[model(UNPRICED)]} basis={imageBasis(4)} />,
     )
-    expect(screen.queryByText(/costApprox/)).not.toBeInTheDocument()
-    expect(screen.getByText('costUnpriced:{"count":1}')).toBeInTheDocument()
+    expect(container).toBeEmptyDOMElement()
   })
 
   describe('视频档', () => {
@@ -236,11 +221,9 @@ describe('StudioCostPreview', () => {
       )
       const perSecond = getVideoUnitPricePerSecond(TIERED_VIDEO, '720p')
       expect(perSecond).not.toBeNull()
-      expect(
-        screen.getByText(
-          `costApprox:{"amount":"${formatUnitPriceAmount((perSecond ?? 0) * 10)}"}`,
-        ),
-      ).toBeInTheDocument()
+      expect(line()).toHaveTextContent(
+        `costApprox:{"amount":"${formatUnitPriceAmount((perSecond ?? 0) * 10)}"}`,
+      )
     })
 
     it('⭐ 换档要跟着变价：1080p 是 480p 的四倍，不是同一个数', () => {
@@ -253,9 +236,7 @@ describe('StudioCostPreview', () => {
       const cheap = formatUnitPriceAmount(
         (getVideoUnitPricePerSecond(TIERED_VIDEO, '480p') ?? 0) * 5,
       )
-      expect(
-        screen.getByText(`costApprox:{"amount":"${cheap}"}`),
-      ).toBeInTheDocument()
+      expect(line()).toHaveTextContent(`costApprox:{"amount":"${cheap}"}`)
       unmount()
 
       render(
@@ -267,14 +248,12 @@ describe('StudioCostPreview', () => {
       const pricey = formatUnitPriceAmount(
         (getVideoUnitPricePerSecond(TIERED_VIDEO, '1080p') ?? 0) * 5,
       )
-      expect(
-        screen.getByText(`costApprox:{"amount":"${pricey}"}`),
-      ).toBeInTheDocument()
+      expect(line()).toHaveTextContent(`costApprox:{"amount":"${pricey}"}`)
       expect(cheap).not.toBe(pricey)
     })
 
     it('⚠ 没填逐档的模型：非基准档当缺价，绝不拿 720p 的数去顶', () => {
-      render(
+      const { container } = render(
         <StudioCostPreview
           models={[model(BASE_ONLY_VIDEO)]}
           basis={videoBasis(5, BASE_ONLY_MISSING_TIER)}
@@ -283,8 +262,7 @@ describe('StudioCostPreview', () => {
       expect(
         getModelUnitPriceByStringId(BASE_ONLY_VIDEO)?.resolutionAmounts,
       ).toBeUndefined()
-      expect(screen.queryByText(/costApprox/)).not.toBeInTheDocument()
-      expect(screen.getByText('costUnpriced:{"count":1}')).toBeInTheDocument()
+      expect(container).toBeEmptyDOMElement()
     })
 
     it('没填逐档的模型在基准档 720p 上照常报价', () => {
@@ -295,9 +273,7 @@ describe('StudioCostPreview', () => {
         />,
       )
       const expected = formatUnitPriceAmount(amountOf(BASE_ONLY_VIDEO) * 5)
-      expect(
-        screen.getByText(`costApprox:{"amount":"${expected}"}`),
-      ).toBeInTheDocument()
+      expect(line()).toHaveTextContent(`costApprox:{"amount":"${expected}"}`)
     })
 
     it('⚠ 按张计价的图片条目在视频档里当缺价', () => {
@@ -310,10 +286,9 @@ describe('StudioCostPreview', () => {
       const expected = formatUnitPriceAmount(
         (getVideoUnitPricePerSecond(TIERED_VIDEO, '720p') ?? 0) * 5,
       )
-      expect(
-        screen.getByText(`costApproxFrom:{"amount":"${expected}"}`),
-      ).toBeInTheDocument()
-      expect(screen.getByText('costUnpriced:{"count":1}')).toBeInTheDocument()
+      expect(line()).toHaveTextContent(
+        `costApproxFrom:{"amount":"${expected}"}`,
+      )
     })
   })
 
@@ -323,35 +298,33 @@ describe('StudioCostPreview', () => {
    * 只是「auto 落哪档」的映射。报区间是诚实的，报「未标价」是把已知信息也藏了。
    */
   describe('钉不死一个数、但边界已知的（台账 M）', () => {
-    it('报上下界，而不是算进「未标价」条数', () => {
+    it('报上下界，而不是当成没价', () => {
       render(
         <StudioCostPreview models={[model(RANGED)]} basis={imageBasis(1)} />,
       )
       const range = getModelUnitPriceRangeByStringId(RANGED)!
-      expect(
-        screen.getByText(
-          `costRange:${JSON.stringify({
-            min: formatUnitPriceAmount(range.min),
-            max: formatUnitPriceAmount(range.max),
-          })}`,
-        ),
-      ).toBeInTheDocument()
-      expect(screen.queryByText(/costUnpriced/)).not.toBeInTheDocument()
-      expect(screen.getByText('costRangeBasis')).toBeInTheDocument()
+      expect(line()).toHaveTextContent(
+        `costApproxRange:${JSON.stringify({
+          min: formatUnitPriceAmount(range.min),
+          max: formatUnitPriceAmount(range.max),
+        })}`,
+      )
     })
 
-    it('⭐ 区间**不折进合计** —— 累加上界会报一个用户几乎不会付的数', () => {
+    it('和有确价的混选：两头都加上确价那一份', () => {
       render(
         <StudioCostPreview
           models={[model(PRICED_A), model(RANGED)]}
           basis={imageBasis(1)}
         />,
       )
-      // 合计只含有确价的那条，且因为还有别的条目而降级成「起」。
-      const expected = formatUnitPriceAmount(amountOf(PRICED_A))
-      expect(
-        screen.getByText(`costApproxFrom:{"amount":"${expected}"}`),
-      ).toBeInTheDocument()
+      const range = getModelUnitPriceRangeByStringId(RANGED)!
+      expect(line()).toHaveTextContent(
+        `costApproxRange:${JSON.stringify({
+          min: formatUnitPriceAmount(amountOf(PRICED_A) + range.min),
+          max: formatUnitPriceAmount(amountOf(PRICED_A) + range.max),
+        })}`,
+      )
     })
 
     it('区间随张数放大 —— 一次出 4 张，上下界都乘 4', () => {
@@ -359,14 +332,12 @@ describe('StudioCostPreview', () => {
         <StudioCostPreview models={[model(RANGED)]} basis={imageBasis(4)} />,
       )
       const range = getModelUnitPriceRangeByStringId(RANGED)!
-      expect(
-        screen.getByText(
-          `costRange:${JSON.stringify({
-            min: formatUnitPriceAmount(range.min * 4),
-            max: formatUnitPriceAmount(range.max * 4),
-          })}`,
-        ),
-      ).toBeInTheDocument()
+      expect(line()).toHaveTextContent(
+        `costApproxRange:${JSON.stringify({
+          min: formatUnitPriceAmount(range.min * 4),
+          max: formatUnitPriceAmount(range.max * 4),
+        })}`,
+      )
     })
   })
 })

@@ -1,16 +1,8 @@
 'use client'
 
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type RefObject,
-} from 'react'
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { useAnimate, useReducedMotion } from 'motion/react'
 
-import { BlurSwap } from '@/components/ui/blur-swap'
 import { SPRING } from '@/constants/motion'
 import { cn } from '@/lib/utils'
 
@@ -109,7 +101,9 @@ export function AssetSelectionMorph({
         className={cn(
           'absolute inset-y-0 right-0 flex items-center gap-0.5 pl-3.5 pr-0.5 whitespace-nowrap',
           'transition-[opacity,filter] duration-base ease-standard motion-reduce:transition-none',
-          open ? 'opacity-100 blur-none delay-200' : 'opacity-0 blur-xs',
+          open
+            ? 'opacity-100 blur-none delay-(--duration-base)'
+            : 'opacity-0 blur-xs',
         )}
       >
         {children}
@@ -129,64 +123,14 @@ export function SelectionLink({
       type="button"
       {...props}
       className={cn(
-        'inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-2sm text-muted-foreground',
+        'touch-target-y inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-2sm text-ink-2 outline-none',
         'transition-[color,background-color,opacity] duration-fast ease-standard motion-reduce:transition-none',
-        'hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-35',
-        'data-[state=open]:bg-muted data-[state=open]:text-foreground',
+        'hover:tint-hover hover:text-foreground focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45',
+        'data-[state=open]:bg-fill-strong data-[state=open]:text-foreground',
         className,
       )}
     >
       {children}
     </button>
-  )
-}
-
-/** 拉长成确认还没再点，就自己缩回去。 */
-const ARM_TIMEOUT_MS = 3000
-
-/**
- * 删除要点两次（原型 J）：第一次原地变成黑底「确认删除 N 张」，再点才删；
- * 3 秒不点、选中数变了、或条收起都缩回「删除」。⛔ 不弹框。
- */
-export function SelectionArmButton({
-  label,
-  armedLabel,
-  disabled,
-  resetKey,
-  onConfirm,
-}: {
-  label: string
-  armedLabel: string
-  disabled?: boolean
-  /** 一换就缩回未确认（选中数、条的开合）。 */
-  resetKey: string
-  onConfirm: () => void
-}) {
-  const [armed, setArmed] = useState<string | null>(null)
-  const isArmed = armed === resetKey
-
-  useEffect(() => {
-    if (!isArmed) return
-    const timer = window.setTimeout(() => setArmed(null), ARM_TIMEOUT_MS)
-    return () => window.clearTimeout(timer)
-  }, [isArmed])
-
-  const text = isArmed ? armedLabel : label
-  return (
-    <SelectionLink
-      disabled={disabled}
-      data-armed={isArmed || undefined}
-      onClick={() => {
-        if (!isArmed) {
-          setArmed(resetKey)
-          return
-        }
-        setArmed(null)
-        onConfirm()
-      }}
-      className="data-[armed]:bg-foreground data-[armed]:text-background data-[armed]:hover:bg-foreground data-[armed]:hover:text-background"
-    >
-      <BlurSwap swapKey={text}>{text}</BlurSwap>
-    </SelectionLink>
   )
 }

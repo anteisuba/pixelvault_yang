@@ -244,6 +244,13 @@
     }
   },
   "Metadata": {
+    "assistantShare": {
+      "title": "共有された会話",
+      "user": "相手",
+      "assistant": "アシスタント",
+      "expiredTitle": "このリンクは使えなくなりました",
+      "expiredHint": "もう一度送ってもらってください。"
+    },
     "chat": { "title": "チャット — ANTEI" },
     "loraLibrary": { "title": "LoRA モデル — ANTEI" },
     "tagLibrary": { "title": "タグ辞典 — ANTEI" },

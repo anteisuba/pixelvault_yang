@@ -27,9 +27,11 @@ import {
   useReportLibraryScreen,
 } from '@/hooks/use-library-view'
 import { useIsMobile, useIsTablet } from '@/hooks/use-mobile'
+import { useMyLikes } from '@/hooks/use-my-likes'
 import { useSamePromptWorks } from '@/hooks/use-same-prompt-works'
+import { useSignInGate } from '@/hooks/use-sign-in-gate'
 import { useSlowLoadingNotice } from '@/hooks/use-slow-loading-notice'
-import { toggleLikeAPI } from '@/lib/api-client'
+import { setLikeAPI } from '@/lib/api-client'
 import type { GenerationRecord } from '@/types'
 import { ASSISTANT_LIBRARY_SCREEN_LIMIT } from '@/types/assistant-operator'
 
@@ -51,8 +53,11 @@ export function GalleryFeed({
   initialFilters,
 }: GalleryFeedProps) {
   const t = useTranslations('GalleryPage')
+  const tCard = useTranslations('GalleryCard')
+  const { isSignedIn } = useAuth()
+  const { ensureSignedIn, reportFailure } = useSignInGate()
   const {
-    generations,
+    generations: listed,
     isLoading,
     hasMore,
     error,
@@ -88,8 +93,19 @@ export function GalleryFeed({
    * ⛔ 翻到列表里别的提示词的图（owner 2026-10-23）。
    */
   const [promptAnchorId, setPromptAnchorId] = useState<string | null>(null)
-  const { works: promptWorks, updateWork: updatePromptWork } =
+  const { works: samePrompt, updateWork: updatePromptWork } =
     useSamePromptWorks(promptAnchorId)
+  // 页对所有人是同一份：登录的人那颗 ♥ 另问一次再贴上来，两组作品共用一份记录。
+  const allWorks = useMemo(
+    () => (samePrompt.length > 0 ? [...listed, ...samePrompt] : listed),
+    [listed, samePrompt],
+  )
+  const { withMyLikes, setMyLike } = useMyLikes(allWorks, isSignedIn === true)
+  const generations = useMemo(() => withMyLikes(listed), [withMyLikes, listed])
+  const promptWorks = useMemo(
+    () => withMyLikes(samePrompt),
+    [withMyLikes, samePrompt],
+  )
   const viewing =
     !isTablet && viewerId
       ? (promptWorks.find((work) => work.id === viewerId) ??
@@ -164,7 +180,6 @@ export function GalleryFeed({
   }, [emptyKind, filters, handleFiltersChange])
   // 登录的人搜不到自己刚出的图：画廊只有公开作品，私有的在素材里（11-19 库走查）——
   // 空态说清这一句，并给一颗带着关键词去素材里搜的键。访客没有素材，不说。
-  const { isSignedIn } = useAuth()
   const searchQuery = filters.search.trim()
   const narrowedEmpty =
     emptyKind === 'search'
@@ -211,48 +226,35 @@ export function GalleryFeed({
 
   /**
    * ♥ 由画廊统一记：卡片与查看器看同一个数。先改（数字跳一下），请求没落库就
-   * 退回原样；同一张在飞时不接第二下。
+   * 退回原样并说一句为什么；同一张在飞时不接第二下。没登录先去登录页，⛔ 先亮一下再灭。
    */
   const likePendingRef = useRef(new Set<string>())
-  const patchWork = useCallback(
-    (id: string, patch: Partial<GenerationRecord>) => {
-      updateGeneration(id, patch)
-      updatePromptWork(id, patch)
+  const showLike = useCallback(
+    (id: string, liked: boolean, likeCount: number) => {
+      setMyLike(id, liked)
+      updateGeneration(id, { likeCount })
+      updatePromptWork(id, { likeCount })
     },
-    [updateGeneration, updatePromptWork],
+    [setMyLike, updateGeneration, updatePromptWork],
   )
   const toggleLike = useCallback(
     async (generation: GenerationRecord) => {
       const id = generation.id
-      if (likePendingRef.current.has(id)) return
+      if (likePendingRef.current.has(id) || !ensureSignedIn()) return
       likePendingRef.current.add(id)
-      const previous = {
-        isLiked: Boolean(generation.isLiked),
-        likeCount: generation.likeCount ?? 0,
+      const wasLiked = Boolean(generation.isLiked)
+      const count = generation.likeCount ?? 0
+      showLike(id, !wasLiked, Math.max(count + (wasLiked ? -1 : 1), 0))
+      const response = await setLikeAPI(id, !wasLiked)
+      if (response.success && response.data) {
+        showLike(id, response.data.liked, response.data.likeCount)
+      } else {
+        showLike(id, wasLiked, count)
+        reportFailure(response, tCard('likeFailed'))
       }
-      patchWork(id, {
-        isLiked: !previous.isLiked,
-        likeCount: previous.isLiked
-          ? Math.max(previous.likeCount - 1, 0)
-          : previous.likeCount + 1,
-      })
-      try {
-        const response = await toggleLikeAPI(id)
-        if (response.success && response.data) {
-          patchWork(id, {
-            isLiked: response.data.liked,
-            likeCount: response.data.likeCount,
-          })
-        } else {
-          patchWork(id, previous)
-        }
-      } catch {
-        patchWork(id, previous)
-      } finally {
-        likePendingRef.current.delete(id)
-      }
+      likePendingRef.current.delete(id)
     },
-    [patchWork],
+    [ensureSignedIn, reportFailure, showLike, tCard],
   )
   const handleToggleLike = useCallback(
     (generation: GenerationRecord) => void toggleLike(generation),

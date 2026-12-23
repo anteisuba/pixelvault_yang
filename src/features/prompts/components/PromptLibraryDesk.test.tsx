@@ -2,8 +2,10 @@ import type { ReactNode } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { PromptTemplateListItem } from './PromptTemplateList'
-import { PromptLibraryDesk } from './PromptLibraryDesk'
+import {
+  PromptLibraryDesk,
+  type PromptTemplateListItem,
+} from './PromptLibraryDesk'
 
 /** 提示词库桌面（ui-spec §9）：左栏全部 / 收藏、切换条、收藏落库。 */
 

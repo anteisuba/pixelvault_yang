@@ -21,9 +21,10 @@ import { Fragment, useCallback, useState, type RefObject } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import { useTranslations } from 'next-intl'
 import { toast } from 'sonner'
-import { Mic, Search } from '@/components/icons'
+import { Mic } from '@/components/icons'
 
-import { Input } from '@/components/ui/input'
+import { Button } from '@/components/ui/button'
+import { SearchField } from '@/components/ui/search-field'
 import { Spinner } from '@/components/ui/spinner'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
 import {
@@ -47,7 +48,6 @@ import {
 } from '@/hooks/use-voice-sample-preview'
 import { getApiErrorMessage } from '@/lib/api-error-message'
 import { clampCodeUnits } from '@/lib/node-display-name'
-import { cn } from '@/lib/utils'
 
 import { NodeFrame } from '../nodes/v4/chrome'
 import { VoiceCloneDialog } from '@/components/business/voices/VoiceCloneDialog'
@@ -187,32 +187,29 @@ export function VoiceLibraryPanel({
         <span className="w-9 shrink-0 text-right text-2xs tabular-nums text-muted-foreground">
           {duration ?? t('durationUnknown')}
         </span>
-        <button
+        <Button
           type="button"
+          variant="secondary"
+          size="sm"
           data-voice-library-use={clip.id}
           disabled={landingId !== null}
           aria-busy={landingId === clip.id}
           onClick={() => landClip(clip)}
-          className="flex min-h-7 shrink-0 items-center gap-1.5 rounded-full bg-primary px-3 text-2sm font-semibold text-primary-foreground transition-[opacity,transform] duration-fast hover:opacity-90 active:scale-96 focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-60"
         >
           {landingId === clip.id ? <Spinner size="sm" /> : null}
           {t('use')}
-        </button>
+        </Button>
         {onSetVoice ? (
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             data-voice-library-set-voice={clip.id}
             disabled={!clip.voiceId}
             onClick={() => onSetVoice(clip)}
-            className={cn(
-              'flex min-h-7 shrink-0 items-center rounded-full border border-border px-3 text-2sm text-foreground',
-              'transition-[border-color,transform] duration-fast hover:border-foreground/40 active:scale-96',
-              ' focus-visible:outline-none focus-visible:shadow-focus',
-              'disabled:pointer-events-none disabled:opacity-40',
-            )}
           >
             {t('setVoice')}
-          </button>
+          </Button>
         ) : null}
       </div>
     )
@@ -233,35 +230,29 @@ export function VoiceLibraryPanel({
             className="flex items-center justify-between gap-3"
           >
             <p className="text-2xs text-muted-foreground">{t('footerHint')}</p>
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
               data-voice-library-clone
               onClick={() => setCloneOpen(true)}
-              className="flex min-h-8.5 shrink-0 items-center gap-2 rounded-lg bg-surface-fill px-3 text-2sm text-foreground transition-colors duration-fast hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
             >
-              <Mic aria-hidden className="size-4" />
+              <Mic aria-hidden />
               {t('clone')}
-            </button>
+            </Button>
           </div>
         }
       >
         <div className="flex flex-col gap-3">
           <div className="flex items-center gap-3">
-            <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg bg-surface-fill px-3">
-              <Search
-                aria-hidden
-                className="size-4 shrink-0 text-muted-foreground"
-              />
-              <Input
-                value={search}
-                data-voice-library-search
-                aria-label={t('searchLabel')}
-                placeholder={t('searchPlaceholder')}
-                onChange={(event) => setSearch(event.target.value)}
-                bare
-                className="h-9"
-              />
-            </div>
+            <SearchField
+              value={search}
+              data-voice-library-search
+              label={t('searchLabel')}
+              placeholder={t('searchPlaceholder')}
+              onChange={setSearch}
+              className="flex-1"
+            />
             <LiquidSegmented<VoiceLibraryTabId>
               size="row"
               ariaLabel={t('tabsLabel')}
@@ -289,7 +280,7 @@ export function VoiceLibraryPanel({
             {clips.length === 0 ? (
               <p
                 data-voice-library-empty
-                className="px-2 py-6 text-2xs text-muted-foreground"
+                className="px-2 py-6 text-2sm text-muted-foreground"
               >
                 {isLoading
                   ? t('loading')

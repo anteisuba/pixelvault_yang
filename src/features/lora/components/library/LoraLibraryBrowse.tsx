@@ -524,6 +524,14 @@ export function LoraLibraryBrowse({
     library.debouncedSearch !== '' && (library.isReplacing || library.isLoading)
   const hasPendingSearch =
     library.search.trim() !== library.debouncedSearch.trim()
+  // 换了词 / 筛选却没拿到：旧结果不是这次的答案，⛔ 留在屏上冒充（接下一段失败走尾巴）。
+  const loadFailed =
+    library.error !== null && (library.items.length === 0 || library.page === 1)
+  // 框里还有没提交的字时 `refresh` 不动：重试就按框里那个词搜。
+  const handleRetry = () => {
+    if (hasPendingSearch) handleSearchSubmit()
+    else void library.refresh()
+  }
   const typeFallbackTerm =
     library.contentType !== 'all'
       ? getLoraContentTypeDefinition(library.contentType).searchFallbackTerm
@@ -699,10 +707,10 @@ export function LoraLibraryBrowse({
       >
         {library.isLoading ? (
           <LibraryTileSkeletonGrid />
-        ) : library.error && library.items.length === 0 ? (
+        ) : loadFailed ? (
           <PageLoadError
             title={t('communityLoadFailed')}
-            onRetry={() => void library.refresh()}
+            onRetry={handleRetry}
             retrying={library.isRevalidating}
             className="mt-10"
           />
@@ -741,20 +749,20 @@ export function LoraLibraryBrowse({
             {resultGroups.map((group) => (
               <section key={group.key} className="contents">
                 {group.label ? (
-                  <p className="flex items-center gap-2.5 pb-3 pt-5 text-xs text-muted-foreground before:h-px before:w-6 before:bg-border after:h-px after:flex-1 after:bg-border">
+                  <p className="flex items-center gap-2.5 pt-5 pb-3 text-2xs text-muted-foreground before:h-px before:w-6 before:bg-border after:h-px after:flex-1 after:bg-border">
                     {group.label}
                   </p>
                 ) : null}
                 <LibraryGrid
                   className={cn(
-                    'transition-opacity duration-base ease-linear',
+                    'transition-opacity duration-base ease-standard',
                     library.isReplacing && 'opacity-42',
                   )}
                 >
                   {group.items.map((item) => (
                     <div
                       key={item.id}
-                      className="animate-in fade-in duration-base ease-linear motion-reduce:animate-none"
+                      className="animate-in fade-in duration-base ease-standard motion-reduce:animate-none"
                     >
                       {renderTile(item)}
                     </div>
@@ -781,7 +789,7 @@ export function LoraLibraryBrowse({
             {/* 尾巴（画廊 / 素材同一份）：接一排灰块 · 这批没拿到 · 重试 · 没有更多了。 */}
             <FeedTail
               loading={library.isLoadingMore}
-              error={library.items.length > 0 ? library.error : null}
+              error={library.error}
               ended={!library.hasNextPage}
               onRetry={() => void library.refresh()}
               placeholder={<LibraryTileSkeletonGrid count={4} />}

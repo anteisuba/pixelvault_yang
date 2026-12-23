@@ -27,8 +27,9 @@
 
 import { Position } from '@xyflow/react'
 import type { NodeProps } from '@xyflow/react'
-import { AnimatePresence } from 'motion/react'
+import { AnimatePresence, motion } from 'motion/react'
 import { useTranslations } from 'next-intl'
+import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 
 import { useModelChannelGate } from '@/hooks/use-model-channel-gate'
@@ -96,6 +97,7 @@ import type {
   NodeWorkflowNodeData,
 } from '@/types/node-workflow'
 
+import { IconTooltip } from '../../IconTooltip'
 import { useKeySettingsAction } from '../../workbench-v4/shell/ShellKeySettings'
 import { CanvasImageEditWorkspace } from '../../CanvasImageEditWorkspace'
 import {
@@ -117,6 +119,7 @@ import {
   type NodeCornerAction,
   type NodeToolbarGroup,
 } from './chrome'
+import { FADE_ONLY } from './chrome/chrome-motion'
 import { ImageAdvancedChip } from './image/ImageAdvancedChip'
 import { ImageFrameChip } from './image/ImageFrameChip'
 import {
@@ -696,22 +699,23 @@ export function ImageNodeV4({ id, data, selected }: NodeProps) {
   const templateChip = promptTemplate ? (
     <span
       data-prompt-template-chip={promptTemplate}
-      className="inline-flex h-5 items-center gap-0.5 rounded-md bg-surface-fill-track pr-0.5 pl-1.5 text-2xs text-foreground"
+      className="inline-flex h-5 items-center gap-0.5 rounded-full bg-surface-fill-track pr-0.5 pl-1.5 text-2xs text-foreground"
     >
       {tImage(`template.${promptTemplate}.name`)}
-      <button
-        type="button"
-        aria-label={tImage('template.remove')}
-        title={tImage('template.remove')}
-        disabled={generating}
-        onClick={() => {
-          setPromptTemplate(undefined)
-          promptInputRef.current?.focus()
-        }}
-        className="nodrag nopan flex size-4 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none"
-      >
-        <X aria-hidden className="size-3" />
-      </button>
+      <IconTooltip label={tImage('template.remove')}>
+        <button
+          type="button"
+          aria-label={tImage('template.remove')}
+          disabled={generating}
+          onClick={() => {
+            setPromptTemplate(undefined)
+            promptInputRef.current?.focus()
+          }}
+          className="nodrag nopan touch-target flex size-4 items-center justify-center rounded-full text-muted-foreground hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45"
+        >
+          <X aria-hidden className="size-3" />
+        </button>
+      </IconTooltip>
     </span>
   ) : null
 
@@ -1310,7 +1314,7 @@ export function ImageNodeV4({ id, data, selected }: NodeProps) {
                 type="button"
                 data-node-empty-upload
                 onClick={() => fileRef.current?.click()}
-                className="nodrag nopan inline-flex h-7 items-center justify-center gap-1.25 rounded-full bg-surface-fill-hover px-2.75 text-2sm text-foreground transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
+                className="nodrag nopan touch-target-y inline-flex h-7 items-center justify-center gap-1.25 rounded-full bg-surface-fill-hover px-2.75 text-2sm text-foreground transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
               >
                 <Upload aria-hidden className="size-3.5" />
                 {t('chrome.emptyUpload')}
@@ -1319,7 +1323,7 @@ export function ImageNodeV4({ id, data, selected }: NodeProps) {
                 type="button"
                 data-node-empty-library
                 onClick={() => setAssetPicker(true)}
-                className="nodrag nopan inline-flex h-7 items-center justify-center gap-1.25 rounded-full bg-surface-fill-hover px-2.75 text-2sm text-foreground transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
+                className="nodrag nopan touch-target-y inline-flex h-7 items-center justify-center gap-1.25 rounded-full bg-surface-fill-hover px-2.75 text-2sm text-foreground transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
               >
                 <ImageIcon aria-hidden className="size-3.5" />
                 {t('chrome.emptyLibrary')}
@@ -1384,97 +1388,110 @@ export function ImageNodeV4({ id, data, selected }: NodeProps) {
                 }}
               />
             )}
-            {showBatchPick && batchPick ? (
-              <div
-                role="radiogroup"
-                aria-label={tImage('batchPick.label', {
-                  count: pickUrls.length,
-                })}
-                data-image-batch-pick
-                className="nodrag nopan absolute inset-0 grid grid-cols-2 gap-1 rounded-node bg-background p-1 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-base"
-                onDoubleClick={(event) => event.stopPropagation()}
-                onKeyDown={(event) => {
-                  if (event.key !== 'Escape') return
-                  event.stopPropagation()
-                  setBatchPick(null)
-                }}
-              >
-                {pickUrls.map((url, index) => {
-                  const version = batchPick.from + index
-                  return (
-                    <button
-                      key={version}
-                      type="button"
-                      role="radio"
-                      aria-checked={version === versionIndex}
-                      aria-label={tImage('batchPick.option', { n: index + 1 })}
-                      data-image-batch-pick-option={version}
-                      autoFocus={index === 0}
-                      onClick={() => {
-                        selectVersion(version)
-                        setBatchPick(null)
-                      }}
-                      className="relative overflow-hidden rounded-lg ring-1 ring-border transition-[box-shadow,transform] duration-fast ease-standard hover:ring-2 hover:ring-foreground focus-visible:outline-none focus-visible:shadow-focus active:scale-96"
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={url}
-                        alt=""
-                        draggable={false}
-                        className="size-full object-cover"
-                      />
-                    </button>
-                  )
-                })}
-              </div>
-            ) : null}
-            {storyboardBusy ? (
-              <div
-                role="status"
-                data-storyboard-splitting
-                className="absolute inset-0 flex items-center justify-center gap-2 bg-background/60 text-2xs text-foreground motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-base"
-              >
-                <Spinner className="size-4" aria-hidden />
-                {tImage('storyboard.splitting')}
-              </div>
-            ) : null}
-            {storyboardIssue === 'notDetected' && storyboard ? (
-              <div
-                role="status"
-                data-storyboard-issue
-                className="absolute inset-x-2 bottom-2 flex flex-wrap items-center gap-1.5 rounded-xl border border-border/60 bg-popover px-2.5 py-1.5 text-2xs text-foreground shadow-float motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-base"
-                onDoubleClick={(event) => event.stopPropagation()}
-              >
-                <span className="mr-auto">
-                  {tImage('storyboard.notDetected')}
-                </span>
-                <span className="text-muted-foreground">
-                  {tImage('storyboard.manualSplit')}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => storyboard.split(id, 3)}
-                  className="h-7 rounded-lg border border-border px-2 text-2sm transition-colors duration-fast hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus active:scale-96"
+            <AnimatePresence>
+              {showBatchPick && batchPick ? (
+                <motion.div
+                  key="batch-pick"
+                  {...FADE_ONLY}
+                  role="radiogroup"
+                  aria-label={tImage('batchPick.label', {
+                    count: pickUrls.length,
+                  })}
+                  data-image-batch-pick
+                  className="nodrag nopan absolute inset-0 grid grid-cols-2 gap-1 rounded-node bg-background p-1"
+                  onDoubleClick={(event) => event.stopPropagation()}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Escape') return
+                    event.stopPropagation()
+                    setBatchPick(null)
+                  }}
                 >
-                  3×3
-                </button>
-                <button
-                  type="button"
-                  onClick={() => storyboard.split(id, 2)}
-                  className="h-7 rounded-lg border border-border px-2 text-2sm transition-colors duration-fast hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus active:scale-96"
+                  {pickUrls.map((url, index) => {
+                    const version = batchPick.from + index
+                    return (
+                      <button
+                        key={version}
+                        type="button"
+                        role="radio"
+                        aria-checked={version === versionIndex}
+                        aria-label={tImage('batchPick.option', {
+                          n: index + 1,
+                        })}
+                        data-image-batch-pick-option={version}
+                        autoFocus={index === 0}
+                        onClick={() => {
+                          selectVersion(version)
+                          setBatchPick(null)
+                        }}
+                        className="touch-target overflow-hidden rounded-lg ring-1 ring-border transition-[box-shadow,scale] duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus active:scale-98 motion-reduce:active:scale-100"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={url}
+                          alt=""
+                          draggable={false}
+                          className="size-full object-cover"
+                        />
+                      </button>
+                    )
+                  })}
+                </motion.div>
+              ) : null}
+              {storyboardBusy ? (
+                <motion.div
+                  key="splitting"
+                  {...FADE_ONLY}
+                  role="status"
+                  data-storyboard-splitting
+                  className="absolute inset-0 flex items-center justify-center gap-2 bg-background/60 text-2sm text-foreground"
                 >
-                  2×2
-                </button>
-                <button
-                  type="button"
-                  aria-label={tImage('storyboard.dismiss')}
-                  onClick={() => storyboard.dismissIssue(id)}
-                  className="grid size-7 place-items-center rounded-lg text-muted-foreground transition-colors duration-fast hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
+                  <Spinner aria-hidden />
+                  {tImage('storyboard.splitting')}
+                </motion.div>
+              ) : null}
+              {storyboardIssue === 'notDetected' && storyboard ? (
+                <motion.div
+                  key="storyboard-issue"
+                  {...FADE_ONLY}
+                  role="status"
+                  data-storyboard-issue
+                  className="absolute inset-x-2 bottom-2 flex flex-wrap items-center gap-1.5 rounded-xl bg-popover px-2.5 py-1.5 text-2xs text-foreground shadow-lift"
+                  onDoubleClick={(event) => event.stopPropagation()}
                 >
-                  <X className="size-3.5" aria-hidden />
-                </button>
-              </div>
-            ) : null}
+                  <span className="mr-auto">
+                    {tImage('storyboard.notDetected')}
+                  </span>
+                  <span className="text-muted-foreground">
+                    {tImage('storyboard.manualSplit')}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="xs"
+                    onClick={() => storyboard.split(id, 3)}
+                  >
+                    3×3
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="xs"
+                    onClick={() => storyboard.split(id, 2)}
+                  >
+                    2×2
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={tImage('storyboard.dismiss')}
+                    onClick={() => storyboard.dismissIssue(id)}
+                  >
+                    <X aria-hidden />
+                  </Button>
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
             {/* 重画 / 出图那一拍 / 失败：图留着，盖一层白纱（加载态 A）；线、原因与
                 「重试」在卡边那一层。出图时白纱跟着线一起淡掉。 */}
             {generating || genFinish.completing || failed ? (
@@ -1494,7 +1511,7 @@ export function ImageNodeV4({ id, data, selected }: NodeProps) {
             className="flex flex-col items-center justify-center gap-2 rounded-node bg-surface-fill-track text-2sm text-muted-foreground"
             style={{ height: emptyCardHeight(width) }}
           >
-            <Spinner className="size-5" aria-hidden />
+            <Spinner aria-hidden />
             <span>{tImage('uploading')}</span>
           </div>
         ) : generating ? (

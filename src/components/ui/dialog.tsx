@@ -98,7 +98,7 @@ function DialogContent({
          */
         aria-modal="true"
         className={cn(
-          'fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-2xl bg-popover p-5 text-popover-foreground shadow-pop outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 duration-base ease-standard data-[state=closed]:duration-fast data-[state=closed]:ease-in sm:max-w-lg',
+          'fixed top-1/2 left-1/2 z-50 grid w-full max-w-gutter -translate-x-1/2 -translate-y-1/2 gap-4 rounded-2xl bg-popover p-5 text-popover-foreground shadow-pop outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 duration-base ease-standard data-[state=closed]:duration-fast data-[state=closed]:ease-in sm:max-w-lg',
           growFromPointer && GROW_FROM_POINTER_CLASS,
           className,
         )}
@@ -196,7 +196,7 @@ function DialogDescription({
   return (
     <DialogPrimitive.Description
       data-slot="dialog-description"
-      className={cn('text-sm text-muted-foreground', className)}
+      className={cn('text-2sm text-muted-foreground', className)}
       {...props}
     />
   )

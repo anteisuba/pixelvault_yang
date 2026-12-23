@@ -66,7 +66,7 @@ export function StudioDialectJumpHint({
         close()
         router.push(PROMPT_DIALECT_ROUTES[targetDialect])
       }}
-      className="mt-1 flex w-full items-center gap-2 rounded-md border-t border-border px-2.5 pb-1 pt-2 text-left text-2xs text-muted-foreground transition-colors duration-fast ease-standard hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
+      className="touch-target-y relative mt-1 flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-2sm text-muted-foreground transition-colors duration-fast ease-standard hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
     >
       <span className="min-w-0 flex-1 truncate">
         {t(targetDialect === 'tags' ? 'jumpToTags' : 'jumpToNatural', {

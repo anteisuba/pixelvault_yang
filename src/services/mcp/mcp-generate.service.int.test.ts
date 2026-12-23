@@ -16,6 +16,7 @@ import {
   createGenerationRequest,
   decideGenerationRequest,
   getGenerationForMcp,
+  listModelsForMcp,
 } from '@/services/mcp/mcp-generate.service'
 import { createTestUser, resetDatabase, seedAssistantKey } from '@/test/int/db'
 import {
@@ -68,6 +69,30 @@ afterEach(() => {
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+})
+
+describe('listModelsForMcp', () => {
+  it('平台自己跑的免费模型不标缺 key；要她自己 key 的照旧标', async () => {
+    // 平台自己跑的那几个由环境开关控制，测试环境里是关的：在库里把它配成可用。
+    await db.modelConfig.create({
+      data: {
+        modelId: AI_MODELS.Z_IMAGE_TURBO_RUNNER,
+        externalModelId: 'z-image-turbo',
+        adapterType: AI_ADAPTER_TYPES.RUNNER,
+        outputType: 'IMAGE',
+        providerConfig: { label: 'Runner', baseUrl: 'https://runner.test' },
+      },
+    })
+
+    const lines = (await listModelsForMcp(owner)).split('\n')
+    const lineOf = (modelId: string) =>
+      lines.find((line) => line.startsWith(`${modelId} · `))
+
+    expect(lineOf(AI_MODELS.Z_IMAGE_TURBO_RUNNER)).toBe(
+      `${AI_MODELS.Z_IMAGE_TURBO_RUNNER} · ${AI_ADAPTER_TYPES.RUNNER}`,
+    )
+    expect(lineOf(MODEL)).toContain('no key of theirs yet')
+  })
 })
 
 describe('createGenerationRequest', () => {

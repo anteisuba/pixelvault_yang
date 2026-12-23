@@ -44,7 +44,7 @@ function PresetPanel({
   return (
     <section className="flex flex-col gap-2.5">
       <h3 className="text-md font-semibold">{t('presetRailTitle')}</h3>
-      <PresetGrid layout="wide" selectedId={presetId} onSelect={onSelect} />
+      <PresetGrid selectedId={presetId} onSelect={onSelect} />
     </section>
   )
 }
@@ -63,7 +63,6 @@ function PresetPanel({
  */
 export function TrainWizard() {
   const isMobile = useIsMobile()
-  const tTraining = useTranslations('LoraTraining')
   const tUpload = useTranslations('LoraWorkbench.localUpload')
   const { jobs } = useLoraTraining()
   const stack = useOptionalActiveLoraStack()
@@ -71,7 +70,7 @@ export function TrainWizard() {
   const { presetId, presetPanelRef, selectPreset, clearPreset, requestPreset } =
     useLoraTrainWizard()
 
-  // 主列：预设在上（一键填好类型 / 底模 / 触发词）、表单在下；右栏只留训练记录 + 产物去向。
+  // 主列：预设在上（一键填好类型 / 底模 / 触发词）、表单在下；右栏只留训练记录。
   // 手机 S1 暖石地台上包纯白 Inset Grouped 分组卡，避免灰底控件融进暖石背景；桌面保持平铺白板。
   const formColumn = (
     <div className="space-y-7 max-md:space-y-3">
@@ -82,7 +81,6 @@ export function TrainWizard() {
         <PresetPanel presetId={presetId} onSelect={selectPreset} />
       </div>
       <LoraTrainingForm
-        hideRecentJobs
         showEmptyState
         selectedPresetId={presetId}
         onPresetClear={clearPreset}
@@ -93,31 +91,21 @@ export function TrainWizard() {
 
   const sideColumn = (
     <aside className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-3 rounded-xl border border-border/70 bg-muted/35 px-3.5 py-2.5">
-        <div className="min-w-0">
-          <p className="text-xs font-medium text-foreground">
-            {tUpload('trainEntryTitle')}
-          </p>
-          <p className="text-2xs text-muted-foreground">
-            {tUpload('trainEntryHint')}
-          </p>
-        </div>
+      <div className="flex items-center justify-between gap-3 rounded-12 bg-muted px-3.5 py-2.5">
+        <p className="min-w-0 text-2sm text-foreground">
+          {tUpload('trainEntryTitle')}
+        </p>
         <Button
           type="button"
           variant="secondary"
           size="sm"
-          className="shrink-0 gap-1.5 rounded-full"
           onClick={() => setUploadOpen(true)}
         >
-          <Upload className="size-3.5" aria-hidden />
+          <Upload aria-hidden />
           {tUpload('tileLabel')}
         </Button>
       </div>
       <LoraTrainingHistorySidebar />
-      {/* CD：训练产物去向——完成的 LoRA 进「我的资源」，在库里可挂载（把训练与生成两侧连起来）。 */}
-      <p className="text-2xs leading-relaxed text-muted-foreground">
-        {tTraining('historyOutputHint')}
-      </p>
     </aside>
   )
 
@@ -141,15 +129,11 @@ export function TrainWizard() {
             type="button"
             variant="secondary"
             size="sm"
-            className="gap-1.5 rounded-full"
             onClick={() => setUploadOpen(true)}
           >
-            <Upload className="size-3.5" aria-hidden />
+            <Upload aria-hidden />
             {tUpload('tileLabel')}
           </Button>
-          <p className="text-2xs leading-relaxed text-muted-foreground">
-            {tTraining('historyOutputHint')}
-          </p>
           {uploadDialog}
         </section>
       )

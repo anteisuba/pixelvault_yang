@@ -403,23 +403,15 @@ function emitSlice(patch: Partial<StudioOperatorWorkbenchFields>): void {
   emit({ ...state, ...patch })
 }
 
-function subscribe(listener: () => void): () => void {
+/**
+ * 不经渲染地听整份状态：给「变了就做一件事」的副作用用（如落库防抖），读值走
+ * `getOperatorState()`。组件里要画的那一格用 `useStudioOperatorSelector`。
+ */
+export function subscribeOperatorState(listener: () => void): () => void {
   listeners.add(listener)
   return () => {
     listeners.delete(listener)
   }
-}
-
-function getSnapshot(): StudioOperatorState {
-  return state
-}
-
-function getServerSnapshot(): StudioOperatorState {
-  return INITIAL_STATE
-}
-
-export function useStudioOperatorState(): StudioOperatorState {
-  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
 }
 
 /**
@@ -430,7 +422,7 @@ export function useStudioOperatorSelector<T>(
   select: (state: StudioOperatorState) => T,
 ): T {
   return useSyncExternalStore(
-    subscribe,
+    subscribeOperatorState,
     () => select(state),
     () => select(INITIAL_STATE),
   )

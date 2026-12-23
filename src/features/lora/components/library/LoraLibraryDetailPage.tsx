@@ -14,9 +14,19 @@ import {
   Check,
   ChevronLeft,
   Copy,
+  Download,
+  Heart,
   MoreHorizontal,
   Plus,
 } from '@/components/icons'
+import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import {
   LORA_CARD_SOURCE_IMAGE_WIDTH,
   LORA_CHIP_THUMBNAIL_WIDTH,
@@ -58,6 +68,7 @@ import type {
   LoraCandidateLicense,
 } from '@/types'
 
+import { KeyTip } from '../KeyTip'
 import { LoraOftenMountedWithList } from '../LoraOftenMountedWithList'
 import { LoraCharactersSection } from './LoraCharactersSection'
 import { LoraSampleVideo } from './LoraSampleVideo'
@@ -76,6 +87,21 @@ export interface LoraLibraryDetailMenuItem {
  * 自训（自带预览图，没有来源、许可与收藏）。
  */
 export type LoraLibraryDetailOrigin = 'civitai' | 'huggingface' | 'trained'
+
+/** 复制键上的记号：复制图标，点了换成勾（ui-spec §9「复制」㉑）。 */
+function CopyMark({ done }: { done: boolean }) {
+  const tb = useTranslations('LoraWorkbench.browse')
+  return done ? (
+    <>
+      <Check className="size-4 shrink-0" aria-hidden />
+      <span role="status" className="sr-only">
+        {tb('copied')}
+      </span>
+    </>
+  ) : (
+    <Copy className="size-4 shrink-0" aria-hidden />
+  )
+}
 
 /** 版本的身份：Civitai 按版本号认（收藏记录与取回的条目 id 不是一套），其余按 id。 */
 function versionKey(version: CivitaiLoraLibraryItem): string {
@@ -171,7 +197,7 @@ interface Sample {
  *
  * ⭐ 左边样例当主角（三列瀑布），右边 300 窄栏补齐判断信息；⛔ 底部通栏黑条。
  * ⭐ 版本来自同一次模型请求（`useCivitaiModelDetail`），切到哪个版本、挂的就是哪个。
- * ⚠ 复制成功只在那颗键上写「已复制」1.2 秒，⛔ toast。
+ * ⚠ 复制成功只在那颗键上打一个勾，⛔ toast。
  */
 export function LoraLibraryDetailPage({
   item,
@@ -223,7 +249,6 @@ export function LoraLibraryDetailPage({
   const license = licenseFacts(current, origin)
 
   const pageRef = useRef<HTMLDivElement>(null)
-  const [menuOpen, setMenuOpen] = useState(false)
   const [copied, setCopied] = useState<string | null>(null)
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [aboutOpen, setAboutOpen] = useState(false)
@@ -261,21 +286,17 @@ export function LoraLibraryDetailPage({
     }
   }, [titleName])
 
-  // Esc：大图 / 菜单开着时它们自己收，这里只在最外层时关整页。
+  // Esc：大图 / 菜单开着时它们自己收（菜单会吞掉这一下），这里只在最外层时关整页。
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.key !== 'Escape') return
       if (viewer.open) return
-      if (menuOpen) {
-        setMenuOpen(false)
-        return
-      }
       event.preventDefault()
       onClose()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [menuOpen, onClose, viewer.open])
+  }, [onClose, viewer.open])
 
   const copy = async (key: string, text: string) => {
     try {
@@ -442,12 +463,12 @@ export function LoraLibraryDetailPage({
     ? { duration: DURATION.fast, ease: 'linear' }
     : { duration: DURATION.base, ease: EASE_STANDARD }
 
-  const ghost =
-    'inline-flex h-8.5 items-center coarse:h-11 gap-1.5 rounded-full border border-border px-3.5 text-2sm text-foreground transition-colors duration-fast ease-linear hover:border-foreground/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-  const blockTitle = 'text-xs font-semibold text-muted-foreground'
-  const chip = 'rounded-full bg-muted px-2 py-0.5 text-foreground/80'
-  const menuItem =
-    'flex h-8.5 items-center coarse:h-11 gap-2 rounded-lg px-2.5 text-left text-2sm text-foreground transition-colors duration-fast ease-linear hover:bg-muted focus-visible:bg-muted focus-visible:outline-none'
+  const blockTitle = 'text-2sm font-semibold text-foreground'
+  const chip = 'shrink-0 rounded-full bg-muted px-2 py-0.5 text-2xs text-ink-2'
+  const textKey =
+    'touch-target-y self-start rounded-sm text-2sm text-muted-foreground transition-colors duration-fast ease-standard hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus'
+  // 收藏记录没有热度（取回模型详情后才有）：没有就不写，⛔ 写个 0。
+  const hasCounts = current.downloadCount > 0 || current.thumbsUpCount > 0
 
   return (
     <motion.div
@@ -466,237 +487,178 @@ export function LoraLibraryDetailPage({
     >
       {/* 手机上一行放不下：名字一行，动作换到下面一整行（主钮撑满），⛔ 挤出屏幕右边（2026-11-12）。 */}
       <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border/70 py-3 pl-3 pr-5 max-md:gap-y-2.5 max-md:pr-3">
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="icon-sm"
           autoFocus
           onClick={onClose}
           aria-label={tb('back')}
-          className="grid size-8.5 shrink-0 coarse:size-11 place-items-center rounded-full text-foreground/75 transition-colors duration-fast ease-linear hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <ChevronLeft className="size-4" aria-hidden />
-        </button>
+          <ChevronLeft aria-hidden />
+        </Button>
         <div className="flex min-w-0 flex-col gap-1 max-md:flex-1">
-          <h2 className="truncate text-lg font-semibold leading-5.5 text-foreground">
+          <h2 className="truncate text-xl leading-snug font-semibold text-foreground">
             {displayName}
           </h2>
-          <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-            <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-foreground/80">
-              {current.baseModelFamily}
-            </span>
-            <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-foreground/80">
+          <div className="flex min-w-0 items-center gap-1.5 text-2xs text-muted-foreground">
+            <span className={chip}>{current.baseModelFamily}</span>
+            <span className={chip}>
               {origin === 'huggingface'
                 ? t('librarySourceHuggingFace')
                 : origin === 'trained'
                   ? t('myLorasTrainedSection')
                   : t('librarySourceCivitai')}
             </span>
-            <span className="truncate font-mono">
-              {[
-                // 收藏记录没有热度（取回模型详情后才有）：没有就不写，⛔ 写个 0。
-                current.downloadCount > 0 || current.thumbsUpCount > 0
-                  ? `↓ ${formatCompactNumber(current.downloadCount)} · ♥ ${formatCompactNumber(current.thumbsUpCount)}`
-                  : null,
-                publishedAt
-                  ? tb('updatedOn', {
-                      date: format.dateTime(publishedAt, {
-                        month: 'short',
-                        day: 'numeric',
-                      }),
-                    })
-                  : null,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </span>
+            {hasCounts ? (
+              <span className="inline-flex shrink-0 items-center gap-2 font-mono tabular-nums">
+                <span className="inline-flex items-center gap-1">
+                  <Download className="size-3" aria-hidden />
+                  {formatCompactNumber(current.downloadCount)}
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <Heart className="size-3" aria-hidden />
+                  {formatCompactNumber(current.thumbsUpCount)}
+                </span>
+              </span>
+            ) : null}
+            {publishedAt ? (
+              <span className="truncate">
+                {tb('updatedOn', {
+                  date: format.dateTime(publishedAt, {
+                    month: 'short',
+                    day: 'numeric',
+                  }),
+                })}
+              </span>
+            ) : null}
           </div>
         </div>
-        <div className="relative ml-auto flex shrink-0 items-center gap-2 max-md:ml-0 max-md:w-full">
+        <div className="ml-auto flex shrink-0 items-center gap-2 max-md:ml-0 max-md:w-full">
           {mounted && !handoff ? (
             onUnmount ? (
-              <button
-                type="button"
-                onClick={() => onUnmount(current)}
-                aria-label={t('benchLibrary.quickUnmount', {
-                  name: displayName,
-                })}
-                title={t('benchLibrary.unmount')}
-                className={cn(
-                  ghost,
-                  'touch-target-y bg-muted text-foreground hover:bg-fill-strong',
-                )}
-              >
-                <Check className="size-3.5 text-status-applied" aria-hidden />
-                {tb('mounted')}
-              </button>
+              <KeyTip label={t('benchLibrary.unmount')}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => onUnmount(current)}
+                  aria-label={t('benchLibrary.quickUnmount', {
+                    name: displayName,
+                  })}
+                  className="max-md:flex-1"
+                >
+                  <Check className="text-status-applied" aria-hidden />
+                  {tb('mounted')}
+                </Button>
+              </KeyTip>
             ) : (
-              <span
-                aria-disabled="true"
-                className={cn(ghost, 'cursor-default bg-muted text-foreground')}
-              >
-                <Check className="size-3.5" aria-hidden />
+              <span className="inline-flex h-8 items-center justify-center gap-1.5 rounded-full bg-muted px-3 text-2sm text-foreground max-md:flex-1">
+                <Check className="size-4 text-status-applied" aria-hidden />
                 {tb('mounted')}
               </span>
             )
           ) : (
-            <button
+            <Button
               type="button"
+              size="sm"
               onClick={() => onMount(current)}
               aria-busy={mountingId === current.id || undefined}
               className={cn(
-                'inline-flex h-8.5 items-center justify-center coarse:h-11 gap-1.5 whitespace-nowrap rounded-full bg-foreground px-4 text-2sm font-semibold text-background max-md:flex-1 transition-opacity duration-fast ease-linear hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
-                mountingId === current.id && 'opacity-70',
+                'max-md:flex-1',
+                mountingId === current.id && 'opacity-45',
               )}
             >
-              {handoff ? (
-                <ArrowUpRight className="size-3.5" aria-hidden />
-              ) : (
-                <Plus className="size-3.5" aria-hidden />
-              )}
+              {handoff ? <ArrowUpRight aria-hidden /> : <Plus aria-hidden />}
               {handoff ? tb('useOnBench') : tb('mount')}
-            </button>
+            </Button>
           )}
           {canFavorite ? (
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
               aria-pressed={favorited}
               onClick={() => onToggleFavorite(current)}
-              className={cn(
-                ghost,
-                // 手机只留书签（名字给读屏）：日文「お気に入り」会把主钮挤成两行（2026-11-12）。
-                'max-md:w-11 max-md:justify-center max-md:px-0',
-                favorited && 'border-transparent bg-muted',
-              )}
+              // 手机只留书签（名字给读屏）：日文「お気に入り」会把主钮挤成两行（2026-11-12）。
+              className="max-md:w-8 max-md:px-0 max-md:has-[>svg]:px-0"
             >
               {/* 收藏一律是书签（ui-spec §9 ⑳），⛔ 心。 */}
-              <FavoriteBookmark saved={favorited} className="size-3.5" />
+              <FavoriteBookmark saved={favorited} className="size-4" />
               <span className="max-md:sr-only">
                 {favorited ? t('favorited') : t('favorite')}
               </span>
-            </button>
+            </Button>
           ) : null}
           {current.modelPageUrl ? (
-            <a
-              href={current.modelPageUrl}
-              target="_blank"
-              rel="noreferrer"
-              aria-label={tb('openSource')}
-              title={tb('openSource')}
-              className="grid size-8.5 place-items-center coarse:size-11 rounded-full border border-border text-foreground/75 transition-colors duration-fast ease-linear hover:border-foreground/30 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <ArrowUpRight className="size-3.5" aria-hidden />
-            </a>
-          ) : null}
-          <button
-            type="button"
-            aria-label={tb('more')}
-            aria-expanded={menuOpen}
-            onClick={() => setMenuOpen((open) => !open)}
-            className="grid size-8.5 place-items-center coarse:size-11 rounded-full border border-border text-foreground/75 transition-colors duration-fast ease-linear hover:border-foreground/30 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <MoreHorizontal className="size-4" aria-hidden />
-          </button>
-          <AnimatePresence>
-            {menuOpen ? (
-              <motion.div
-                role="menu"
-                initial={
-                  reducedMotion
-                    ? { opacity: 0 }
-                    : { opacity: 0, scale: 0.72, filter: 'blur(4px)' }
-                }
-                animate={{
-                  opacity: 1,
-                  scale: 1,
-                  filter: 'blur(0px)',
-                  transition: reducedMotion
-                    ? { duration: DURATION.fast }
-                    : { duration: DURATION.base, ease: EASE_STANDARD },
-                }}
-                exit={
-                  reducedMotion
-                    ? { opacity: 0, transition: { duration: DURATION.fast } }
-                    : {
-                        opacity: 0,
-                        scale: 0.72,
-                        filter: 'blur(4px)',
-                        transition: { duration: DURATION.fast, ease: 'linear' },
-                      }
-                }
-                style={{ transformOrigin: 'calc(100% - 17px) 0' }}
-                className="absolute right-0 top-11 z-30 coarse:top-13.5 flex w-47 flex-col rounded-12 bg-popover p-1.5 shadow-pop"
-              >
-                {/* 风格码是收进来以后才有的（Hugging Face 列表条目还没有）。 */}
-                {current.styleCode ? (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => void copy('styleCode', current.styleCode)}
-                    className={menuItem}
-                  >
-                    <Copy
-                      className="size-3.5 text-muted-foreground"
-                      aria-hidden
-                    />
-                    {copied === 'styleCode'
-                      ? tb('copied')
-                      : tb('copyStyleCode')}
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => void copy('downloadLink', current.loraUrl)}
-                  className={menuItem}
+            <KeyTip label={tb('openSource')}>
+              <Button asChild variant="secondary" size="icon-sm">
+                <a
+                  href={current.modelPageUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={tb('openSource')}
                 >
-                  <Copy
-                    className="size-3.5 text-muted-foreground"
-                    aria-hidden
-                  />
-                  {copied === 'downloadLink'
-                    ? tb('copied')
-                    : tb('copyDownloadLink')}
-                </button>
-                {extraMenu.length > 0 ? (
-                  <>
-                    <hr className="mx-1.5 my-1 border-0 border-t border-border" />
-                    {extraMenu.map((entry) => (
-                      <button
-                        key={entry.key}
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setMenuOpen(false)
-                          entry.onSelect()
-                        }}
-                        className={cn(
-                          menuItem,
-                          entry.danger && 'text-status-risk',
-                        )}
-                      >
-                        {entry.label}
-                      </button>
-                    ))}
-                  </>
-                ) : null}
-                {favorited ? (
-                  <>
-                    <hr className="mx-1.5 my-1 border-0 border-t border-border" />
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setMenuOpen(false)
-                        onToggleFavorite(current)
-                      }}
-                      className="flex h-8.5 items-center coarse:h-11 rounded-lg px-2.5 text-left text-2sm text-status-risk transition-colors duration-fast ease-linear hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
-                    >
-                      {t('unfavorite')}
-                    </button>
-                  </>
-                ) : null}
-              </motion.div>
-            ) : null}
-          </AnimatePresence>
+                  <ArrowUpRight aria-hidden />
+                </a>
+              </Button>
+            </KeyTip>
+          ) : null}
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="secondary"
+                size="icon-sm"
+                aria-label={tb('more')}
+              >
+                <MoreHorizontal aria-hidden />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-44">
+              {/* 复制完菜单留着：结果就写在那一行。
+                  风格码是收进来以后才有的（Hugging Face 列表条目还没有）。 */}
+              {current.styleCode ? (
+                <DropdownMenuItem
+                  onSelect={(event) => {
+                    event.preventDefault()
+                    void copy('styleCode', current.styleCode)
+                  }}
+                >
+                  <CopyMark done={copied === 'styleCode'} />
+                  {copied === 'styleCode' ? tb('copied') : tb('copyStyleCode')}
+                </DropdownMenuItem>
+              ) : null}
+              <DropdownMenuItem
+                onSelect={(event) => {
+                  event.preventDefault()
+                  void copy('downloadLink', current.loraUrl)
+                }}
+              >
+                <CopyMark done={copied === 'downloadLink'} />
+                {copied === 'downloadLink'
+                  ? tb('copied')
+                  : tb('copyDownloadLink')}
+              </DropdownMenuItem>
+              {extraMenu.length > 0 || favorited ? (
+                <DropdownMenuSeparator />
+              ) : null}
+              {extraMenu.map((entry) => (
+                <DropdownMenuItem
+                  key={entry.key}
+                  variant={entry.danger ? 'destructive' : 'default'}
+                  onSelect={entry.onSelect}
+                >
+                  {entry.label}
+                </DropdownMenuItem>
+              ))}
+              {favorited ? (
+                <DropdownMenuItem onSelect={() => onToggleFavorite(current)}>
+                  {t('unfavorite')}
+                </DropdownMenuItem>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </header>
 
@@ -749,7 +711,7 @@ export function LoraLibraryDetailPage({
                       style={
                         sample.ratio ? { aspectRatio: sample.ratio } : undefined
                       }
-                      className="group/sample relative mb-3 block w-full cursor-zoom-in break-inside-avoid overflow-hidden rounded-xl bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="group/sample relative mb-3 block w-full touch-target cursor-zoom-in break-inside-avoid overflow-hidden rounded-xl bg-muted focus-visible:outline-none focus-visible:shadow-focus"
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
@@ -766,7 +728,7 @@ export function LoraLibraryDetailPage({
                       {sample.videoUrl ? (
                         <LoraSampleVideo src={sample.videoUrl} />
                       ) : (
-                        <span className="absolute bottom-2 left-2 h-5 rounded-md bg-black/55 px-1.75 font-mono text-2xs leading-5 text-white opacity-0 transition-opacity duration-fast ease-linear group-hover/sample:opacity-100 group-focus-visible/sample:opacity-100">
+                        <span className="absolute bottom-2 left-2 inline-flex h-5 items-center rounded-full bg-black/55 px-2 text-2xs text-white opacity-0 transition-opacity duration-fast ease-standard group-hover/sample:opacity-100 group-focus-visible/sample:opacity-100">
                           {sample.hasRecipe
                             ? tb('sampleHasRecipe')
                             : tb('sampleNoRecipe')}
@@ -783,9 +745,9 @@ export function LoraLibraryDetailPage({
               className="flex w-full shrink-0 flex-col gap-4.5 @2xl:w-75"
             >
               <section className="flex flex-col gap-2">
-                <h5 className={blockTitle}>
+                <h3 className={blockTitle}>
                   {origin === 'huggingface' ? tb('files') : tb('versions')}
-                </h5>
+                </h3>
                 <div className="flex flex-col gap-0.5">
                   {versions.map((version) => {
                     const fits = stage.base
@@ -809,8 +771,8 @@ export function LoraLibraryDetailPage({
                         aria-pressed={key === currentKey}
                         onClick={() => setSelectedKey(key)}
                         className={cn(
-                          'flex h-9 coarse:h-11 items-center gap-2 rounded-lg px-2.5 text-left text-2sm transition-colors duration-fast ease-linear focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                          key === currentKey ? 'bg-muted' : 'hover:bg-muted/50',
+                          'touch-target-y flex h-9 items-center gap-2 rounded-lg px-2.5 text-left text-2sm transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus coarse:h-11',
+                          key === currentKey && 'bg-row-selected',
                         )}
                       >
                         {fits !== null ? (
@@ -826,7 +788,12 @@ export function LoraLibraryDetailPage({
                         ) : null}
                         <b
                           title={version.versionName}
-                          className="min-w-0 truncate font-semibold text-foreground"
+                          className={cn(
+                            'min-w-0 truncate text-foreground',
+                            key === currentKey
+                              ? 'font-semibold'
+                              : 'font-normal',
+                          )}
                         >
                           {version.versionName}
                         </b>
@@ -866,17 +833,19 @@ export function LoraLibraryDetailPage({
                             base: baseLabel,
                           })}{' '}
                       {compatibleVersion ? (
-                        <button
+                        <Button
                           type="button"
+                          variant="link"
+                          size="sm"
                           onClick={() =>
                             setSelectedKey(versionKey(compatibleVersion))
                           }
-                          className="whitespace-nowrap font-semibold hover:underline"
+                          className="h-auto max-w-full p-0 text-left font-semibold whitespace-normal"
                         >
                           {tb('switchVersion', {
                             version: `${compatibleVersion.versionName} · ${compatibleVersion.baseModelFamily}`,
                           })}
-                        </button>
+                        </Button>
                       ) : null}
                     </span>
                   </p>
@@ -884,7 +853,7 @@ export function LoraLibraryDetailPage({
               </section>
 
               <section className="flex flex-col gap-2">
-                <h5 className={blockTitle}>{tb('triggers')}</h5>
+                <h3 className={blockTitle}>{tb('triggers')}</h3>
                 {triggers.length > 0 ? (
                   <>
                     <div className="flex flex-wrap gap-1.5">
@@ -893,15 +862,10 @@ export function LoraLibraryDetailPage({
                           key={word}
                           type="button"
                           onClick={() => void copy(`trigger:${word}`, word)}
-                          className="touch-target-y inline-flex h-7 max-w-full cursor-copy items-center gap-1.5 rounded-full bg-muted px-2.5 font-mono text-xs text-foreground transition-colors duration-fast ease-linear hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="touch-target-y inline-flex h-8 max-w-full cursor-copy items-center gap-1.5 rounded-full bg-muted px-3 font-mono text-2sm text-foreground transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
                         >
-                          <span className="truncate">
-                            {copied === `trigger:${word}` ? tb('copied') : word}
-                          </span>
-                          <Copy
-                            className="size-3 shrink-0 text-muted-foreground"
-                            aria-hidden
-                          />
+                          <span className="truncate">{word}</span>
+                          <CopyMark done={copied === `trigger:${word}`} />
                         </button>
                       ))}
                     </div>
@@ -911,7 +875,7 @@ export function LoraLibraryDetailPage({
                         onClick={() =>
                           void copy('triggers', triggers.join(', '))
                         }
-                        className="touch-target-y self-start text-xs text-muted-foreground transition-colors duration-fast ease-linear hover:text-foreground"
+                        className={textKey}
                       >
                         {copied === 'triggers' ? tb('copied') : tb('copyAll')}
                       </button>
@@ -939,10 +903,10 @@ export function LoraLibraryDetailPage({
 
               {rating !== null || license ? (
                 <section className="flex flex-col gap-2">
-                  <h5 className={blockTitle}>
+                  <h3 className={blockTitle}>
                     {rating !== null ? tb('ratingLicense') : tb('license')}
-                  </h5>
-                  <div className="flex flex-wrap gap-1.5 text-xs">
+                  </h3>
+                  <div className="flex flex-wrap gap-1.5">
                     {rating !== null ? (
                       <span className={chip}>
                         {rating === 'mature'
@@ -976,7 +940,7 @@ export function LoraLibraryDetailPage({
 
               {current.creatorName ? (
                 <section className="flex flex-col gap-2">
-                  <h5 className={blockTitle}>{tb('author')}</h5>
+                  <h3 className={blockTitle}>{tb('author')}</h3>
                   <div className="flex items-center gap-2.5 text-2sm">
                     {current.creatorAvatarUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
@@ -1005,7 +969,7 @@ export function LoraLibraryDetailPage({
                       }
                       target="_blank"
                       rel="noreferrer"
-                      className="touch-target-y ml-auto shrink-0 text-xs text-muted-foreground transition-colors duration-fast ease-linear hover:text-foreground"
+                      className={cn(textKey, 'ml-auto shrink-0 self-center')}
                     >
                       {tb('authorHome')}
                     </a>
@@ -1015,10 +979,10 @@ export function LoraLibraryDetailPage({
 
               {detail.descriptionText ? (
                 <section className="flex flex-col gap-2">
-                  <h5 className={blockTitle}>{tb('about')}</h5>
+                  <h3 className={blockTitle}>{tb('about')}</h3>
                   <p
                     className={cn(
-                      'whitespace-pre-wrap break-words text-2sm leading-5 text-foreground/85',
+                      'whitespace-pre-wrap break-words text-2sm leading-normal text-ink-2',
                       !aboutOpen && 'line-clamp-4',
                     )}
                   >
@@ -1028,14 +992,14 @@ export function LoraLibraryDetailPage({
                     type="button"
                     aria-expanded={aboutOpen}
                     onClick={() => setAboutOpen((open) => !open)}
-                    className="touch-target-y self-start text-xs text-muted-foreground transition-colors duration-fast ease-linear hover:text-foreground"
+                    className={textKey}
                   >
                     {aboutOpen ? tb('collapse') : tb('expandAll')}
                   </button>
                 </section>
               ) : null}
 
-              <dl className="flex flex-col gap-1.5 text-xs">
+              <dl className="flex flex-col gap-1.5 text-2sm">
                 {fileSize ? (
                   <div className="flex gap-2.5">
                     <dt className="w-16 shrink-0 text-muted-foreground">
@@ -1051,7 +1015,7 @@ export function LoraLibraryDetailPage({
                     <dt className="w-16 shrink-0 text-muted-foreground">
                       {tb('statPublished')}
                     </dt>
-                    <dd className="font-mono text-foreground">
+                    <dd className="text-foreground tabular-nums">
                       {format.dateTime(publishedAt, { dateStyle: 'medium' })}
                     </dd>
                   </div>
@@ -1061,7 +1025,7 @@ export function LoraLibraryDetailPage({
                     <dt className="w-16 shrink-0 text-muted-foreground">
                       {tb('statSamples')}
                     </dt>
-                    <dd className="font-mono text-foreground">
+                    <dd className="text-foreground tabular-nums">
                       {recipeCount === 0
                         ? tb('samplesCount', { count: samples.length })
                         : recipeCount < samples.length

@@ -147,16 +147,20 @@ function HuggingFaceTile({
   onMount,
 }: HuggingFaceTileProps) {
   // ⚠ 先拆开再用：整个返回对象当 ref 传会被 react-hooks/refs 判成 ref（见 LoraLibraryCard）。
+  const tb = useTranslations('LoraWorkbench.browse')
   const { coverUrl, isPending, setObservedElement } =
     useHuggingFaceShowcaseCover(repo.repoId, repo.revision, repo.coverImageUrl)
   return (
     <div
       ref={setObservedElement}
-      className="animate-in fade-in duration-base ease-linear motion-reduce:animate-none"
+      className="animate-in fade-in duration-base ease-standard motion-reduce:animate-none"
     >
       <LoraLibraryTile
         name={repo.name}
-        meta={`↓ ${formatCompactNumber(repo.downloads)} · ♥ ${formatCompactNumber(repo.likes)}`}
+        meta={tb('hubMeta', {
+          downloads: formatCompactNumber(repo.downloads),
+          likes: formatCompactNumber(repo.likes),
+        })}
         coverUrl={coverUrl}
         coverPending={isPending}
         mounted={mounted}
@@ -317,6 +321,9 @@ export function LoraHuggingFaceBrowse({
     !library.error
   const searching =
     library.debouncedSearch !== '' && (library.isReplacing || library.isLoading)
+  // 换了词 / 筛选却没拿到：旧结果不是这次的答案，⛔ 留在屏上冒充（接下一段失败走尾巴）。
+  const loadFailed =
+    library.error !== null && (library.items.length === 0 || library.page === 1)
   const typeFallbackTerm =
     library.contentType !== 'all'
       ? getLoraContentTypeDefinition(library.contentType).searchFallbackTerm
@@ -429,7 +436,7 @@ export function LoraHuggingFaceBrowse({
       >
         {library.isLoading ? (
           <LibraryTileSkeletonGrid />
-        ) : library.error && library.items.length === 0 ? (
+        ) : loadFailed ? (
           <PageLoadError
             title={t('huggingFaceLoadFailed')}
             onRetry={() => void library.refresh()}
@@ -468,7 +475,7 @@ export function LoraHuggingFaceBrowse({
           <>
             <LibraryGrid
               className={cn(
-                'transition-opacity duration-base ease-linear',
+                'transition-opacity duration-base ease-standard',
                 library.isReplacing && 'opacity-42',
               )}
             >

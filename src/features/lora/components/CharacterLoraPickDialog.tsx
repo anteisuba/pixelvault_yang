@@ -171,7 +171,7 @@ function CharacterLoraPickBody({
                       type="button"
                       disabled={mounted}
                       onClick={() => onPick(current, lora)}
-                      className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-2sm transition-colors duration-fast hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus disabled:cursor-default disabled:hover:bg-transparent"
+                      className="touch-target-y flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-2sm transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus disabled:cursor-default disabled:hover:bg-transparent"
                     >
                       <Cover url={lora.coverImageUrl} rounded="rounded-md" />
                       <span className="min-w-0 flex-1 truncate">
@@ -194,7 +194,7 @@ function CharacterLoraPickBody({
       </div>
     ) : withLoras.length === 0 ? (
       <div className="flex flex-col items-center gap-1 px-4 py-10 text-center">
-        <p className="text-2sm font-medium text-foreground">
+        <p className="text-2sm font-semibold text-foreground">
           {t('emptyCharacters')}
         </p>
         <p className="text-2sm text-muted-foreground">
@@ -208,7 +208,7 @@ function CharacterLoraPickBody({
             <button
               type="button"
               onClick={() => enter(group.characterCardId)}
-              className="flex w-full flex-col items-center gap-1.5 rounded-lg p-2 text-2sm transition-colors duration-fast hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
+              className="touch-target-y flex w-full flex-col items-center gap-1.5 rounded-lg p-2 text-2sm transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
             >
               <Cover url={group.coverUrl} rounded="rounded-full" large />
               <span className="w-full truncate text-center">{group.name}</span>

@@ -31,7 +31,7 @@ canonical 指向别的 URL，等于告诉搜索引擎「我是那一页的副本
 
 - **卡片内链**：画廊卡开图那一格是 `<a href="/{locale}/gallery/{id}">`（`ImageCardMedia` 的 `detailHref`），普通左键 `preventDefault` 照旧开查看器 / 全屏详情，⌘/Ctrl/Shift/中键交给浏览器开新标签。起因：线上 `/en/gallery` 的 HTML 里指向详情页的 `<a>` 为 0，72 个详情页只能靠 sitemap 被发现。⛔ 退回 `<button>`。
 - 只有 `isPublic` 的作品给链接（私密作品没有详情页）；音频卡例外仍是 `<button>`——`<audio controls>` 套在 `<a>` 里，点播放会顺带跳页。
-- **详情页 h1**：`/gallery/[id]` 唯一的 `<h1>` 就是 `seo.headline`，与 `<title>`、JSON-LD `name` 同源；样式按 ui-defaults 应用内页面 h1（正文槽 `text-2xl font-semibold`）。
+- **详情页 h1**：`/gallery/[id]` 唯一的 `<h1>` 就是 `seo.headline`，与 `<title>`、JSON-LD `name` 同源；在右栏最上面，`text-xl font-semibold`。
 
 ## 有意的例外
 
@@ -54,4 +54,4 @@ canonical 指向别的 URL，等于告诉搜索引擎「我是那一页的副本
 ## Last Verified
 
 - 2026-09-20 · 方法：dev server 实测每一类页面的 `link[rel=canonical]` / `meta[property="og:url"]` / `link[rel=alternate]`，`/u/me` 在已登录浏览器里取。单测钉住 `pageAddress()` 与 `/u/me` 的返回。
-- 仍未接上地址契约的一处：`/assistant/share/[token]`（公开路由，客户端组件，完全没有 metadata）。下次动到时一并收编。
+- `/assistant/share/[token]`：有标题，`noindex, nofollow`，所以没有 canonical；对话由浏览器现取（链接会过期、会被收回），⛔ 做成静态页。

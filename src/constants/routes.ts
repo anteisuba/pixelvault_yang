@@ -106,11 +106,6 @@ export function galleryGenerationPath(id: string): string {
   return `${ROUTES.GALLERY}/${encodeURIComponent(id)}`
 }
 
-/** Build the standalone asset detail URL for a generation */
-export function assetDetailPath(id: string): string {
-  return `${ROUTES.ASSET_DETAIL}/${encodeURIComponent(id)}`
-}
-
 export interface PromptCreatePathOptions {
   name?: string
   prompt?: string

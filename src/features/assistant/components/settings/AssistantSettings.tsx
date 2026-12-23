@@ -12,6 +12,7 @@ import { AssistantMemoryPane } from '@/features/assistant/components/settings/As
 import { AssistantPersonaPane } from '@/features/assistant/components/settings/AssistantPersonaPane'
 import { AssistantSaveStatus } from '@/features/assistant/components/settings/AssistantSaveStatus'
 import { AssistantSkillsPane } from '@/features/assistant/components/settings/AssistantSkillsPane'
+import { Button } from '@/components/ui/button'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
 import {
   ResponsiveDialogDescription,
@@ -99,14 +100,15 @@ export function AssistantSettings({
     <AssistantSaveStatus status={autosave.status} onRetry={autosave.retry} />
   )
   const closeButton = onClose ? (
-    <button
+    <Button
       type="button"
+      variant="ghost"
+      size="icon"
       onClick={onClose}
       aria-label={t('close')}
-      className="grid size-9 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors duration-fast ease-linear hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none coarse:size-11"
     >
-      <X className="size-4" aria-hidden />
-    </button>
+      <X aria-hidden />
+    </Button>
   ) : null
 
   const pane =
@@ -151,7 +153,7 @@ export function AssistantSettings({
   }
 
   const title = (
-    <ResponsiveDialogTitle className="text-base font-semibold">
+    <ResponsiveDialogTitle className="text-md font-semibold">
       {t('title')}
     </ResponsiveDialogTitle>
   )

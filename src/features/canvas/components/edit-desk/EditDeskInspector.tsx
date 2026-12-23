@@ -55,6 +55,7 @@ import type { EditTextClip } from '@/types/node-workflow'
 
 import type { EditDesk } from '@/features/canvas/hooks/use-edit-desk'
 import { BlurSwap } from '@/components/ui/blur-swap'
+import { Button } from '@/components/ui/button'
 import { RollingText } from '@/components/ui/rolling-text'
 import {
   Popover,
@@ -63,19 +64,18 @@ import {
 } from '@/components/ui/popover'
 import { Slider } from '@/components/ui/slider'
 import { getChipZoomMotion } from '@/components/business/studio-shared/primitives/tool-surface'
+import { IconTooltip } from '../IconTooltip'
 import { PickHeader, PickList, PickRow } from './EditDeskPickRow'
 import { EditClipVersionsPopover, readClipTakes } from './EditDeskVersions'
 import { useEditDeskContinue } from './use-edit-desk-continue'
 
 /**
- * 一排**文字键**（换皮第一轮 B，照素材页筛选条）：无边框无底，悬停浅灰块；读数用同一个
- * 底样（不可点、没有悬停），可点的再加 `CHIP_ACTIVE`，改过的（不是默认值）加 `CHIP_SET`。
+ * 一排**文字键**（换皮第一轮 B，照素材页筛选条）：无边框无底，悬停浅灰块；读数用
+ * `CHIP`（不可点、没有悬停），可点的是 `Button ghost sm` 收到同一高（`CHIP_KEY`）。
  */
 const CHIP =
-  'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-2sm text-foreground'
-const CHIP_ACTIVE =
-  'transition-colors duration-fast hover:tint-hover disabled:pointer-events-none disabled:opacity-40'
-const CHIP_SET = ''
+  'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2 text-2sm text-foreground'
+const CHIP_KEY = 'h-7 px-2 text-foreground has-[>svg]:px-2'
 /** 键里的值（「入 0:06.0」里那个 0:06.0）。改过的键里值也转成墨色。 */
 const CHIP_VALUE = 'font-mono not-italic tabular-nums text-muted-foreground'
 const CHIP_VALUE_SET = 'text-foreground'
@@ -122,7 +122,7 @@ export function EditDeskInspector({
         <>
           {row.source.exists ? (
             <span
-              className="mr-1 max-w-36 shrink-0 truncate text-foreground/80"
+              className="mr-1 max-w-36 shrink-0 truncate text-ink-2"
               title={editRowName(row)}
             >
               {selection.track === EDIT_TRACK_IDS.video
@@ -139,8 +139,10 @@ export function EditDeskInspector({
             <>
               {/* 就地重拍（4b）：升起来源卡那条提示词栏。还没有片子的段（续拍的占位）
                   写「生成」。 */}
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 data-testid="edit-desk-retake"
                 aria-pressed={desk.retakeClipId === clip.id}
                 onClick={() =>
@@ -149,15 +151,14 @@ export function EditDeskInspector({
                     : desk.openRetake(selection.track, clip.id)
                 }
                 className={cn(
-                  CHIP,
-                  CHIP_ACTIVE,
+                  CHIP_KEY,
                   desk.retakeClipId === clip.id && 'bg-muted',
                 )}
               >
                 {row.source.url
                   ? tDesk('retake.action')
                   : tDesk('retake.generate')}
-              </button>
+              </Button>
               {mintId ? (
                 <ContinueChip
                   desk={desk}
@@ -202,8 +203,10 @@ export function EditDeskInspector({
                   ))
                 }
               </RowPopover>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 role="switch"
                 aria-checked={!clip.muted}
                 data-testid="edit-desk-muted"
@@ -212,13 +215,13 @@ export function EditDeskInspector({
                     muted: !clip.muted,
                   })
                 }
-                className={cn(CHIP, CHIP_ACTIVE, clip.muted && CHIP_SET)}
+                className={CHIP_KEY}
               >
                 {t('sound')}
                 <em className={cn(CHIP_VALUE, clip.muted && CHIP_VALUE_SET)}>
                   {clip.muted ? t('soundOff') : t('soundOn')}
                 </em>
-              </button>
+              </Button>
               <VersionsChip desk={desk} row={row} />
             </>
           ) : (
@@ -232,17 +235,18 @@ export function EditDeskInspector({
             />
           )}
 
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             data-testid="edit-desk-back-to-node"
             disabled={!row.source.exists}
-            title={t('backToNode')}
             onClick={() => onBackToNode(clip.sourceNodeId)}
-            className={cn(CHIP, CHIP_ACTIVE)}
+            className={CHIP_KEY}
           >
-            <ArrowUpRight className="size-3.5 shrink-0" aria-hidden />
+            <ArrowUpRight className="size-3.5" aria-hidden />
             {t('backToNodeShort')}
-          </button>
+          </Button>
         </>
       )}
       {textClip || (row && clip && selection) ? (
@@ -275,15 +279,17 @@ function ContinueChip({
   const tDesk = useTranslations('StudioNode.editDesk')
   const continueClip = useEditDeskContinue({ desk, mintId })
   return (
-    <button
+    <Button
       type="button"
+      variant="ghost"
+      size="sm"
       data-testid="edit-desk-continue"
       disabled={disabled || continueClip.busy}
       onClick={() => void continueClip.run(clipId)}
-      className={cn(CHIP, CHIP_ACTIVE)}
+      className={CHIP_KEY}
     >
       {tDesk('continue.action')}
-    </button>
+    </Button>
   )
 }
 
@@ -305,14 +311,16 @@ function VersionsChip({
       track={EDIT_TRACK_IDS.video}
       align="start"
     >
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="sm"
         data-testid="edit-desk-versions-trigger"
         aria-label={t(takes.fresh ? 'badgeFresh' : 'badge', {
           n: takes.n,
           count: takes.count,
         })}
-        className={cn(CHIP, CHIP_ACTIVE, takes.count > 1 && CHIP_SET)}
+        className={CHIP_KEY}
       >
         {t('title')}
         <em className={cn(CHIP_VALUE, takes.count > 1 && CHIP_VALUE_SET)}>
@@ -321,7 +329,7 @@ function VersionsChip({
         {takes.fresh ? (
           <span aria-hidden className="size-1.5 rounded-full bg-foreground" />
         ) : null}
-      </button>
+      </Button>
     </EditClipVersionsPopover>
   )
 }
@@ -340,16 +348,19 @@ function EditKeys({
   return (
     <>
       <span aria-hidden className="mx-1 h-4.5 w-px shrink-0 bg-border" />
-      <button
-        type="button"
-        data-testid="edit-desk-split"
-        aria-label={t('tools.split')}
-        title={t('tools.split')}
-        onClick={() => desk.splitAtPlayhead()}
-        className={cn(CHIP, CHIP_ACTIVE, 'px-0 w-7 justify-center')}
-      >
-        <Scissors className="size-3.5" aria-hidden />
-      </button>
+      <IconTooltip label={t('tools.split')}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          data-testid="edit-desk-split"
+          aria-label={t('tools.split')}
+          onClick={() => desk.splitAtPlayhead()}
+          className="size-7 text-foreground"
+        >
+          <Scissors className="size-3.5" aria-hidden />
+        </Button>
+      </IconTooltip>
       <DeleteKey key={selectionKey} onRemove={onRemove} />
     </>
   )
@@ -379,38 +390,39 @@ function DeleteKey({ onRemove }: { onRemove(): void }) {
 
   const label = phase === 'idle' ? t('tools.remove') : t('tools.removeConfirm')
   return (
-    <motion.button
-      type="button"
-      data-testid="edit-desk-remove"
-      data-phase={phase}
-      aria-label={label}
-      title={label}
-      disabled={phase === 'done'}
-      onClick={() => setPhase(phase === 'idle' ? 'armed' : 'done')}
-      initial={false}
-      animate={{
-        width: phase === 'idle' ? EDIT_DELETE_MOTION.idleWidthPx : 'auto',
-      }}
-      transition={reduceMotion ? { duration: 0 } : EDIT_DELETE_MOTION.grow}
-      className={cn(
-        CHIP,
-        'justify-center overflow-hidden whitespace-nowrap transition-colors duration-fast',
-        phase === 'idle'
-          ? 'px-0 hover:tint-hover'
-          : 'bg-foreground px-2.5 text-background',
-      )}
-    >
-      <BlurSwap swapKey={phase} className="gap-1.5">
-        {phase === 'done' ? (
-          <Check className="size-3.5" aria-hidden />
-        ) : (
-          <>
-            <Trash2 className="size-3.5 shrink-0" aria-hidden />
-            {phase === 'armed' ? t('tools.removeConfirm') : null}
-          </>
+    <IconTooltip label={t('tools.remove')}>
+      <motion.button
+        type="button"
+        data-testid="edit-desk-remove"
+        data-phase={phase}
+        aria-label={label}
+        disabled={phase === 'done'}
+        onClick={() => setPhase(phase === 'idle' ? 'armed' : 'done')}
+        initial={false}
+        animate={{
+          width: phase === 'idle' ? EDIT_DELETE_MOTION.idleWidthPx : 'auto',
+        }}
+        transition={reduceMotion ? { duration: 0 } : EDIT_DELETE_MOTION.grow}
+        className={cn(
+          CHIP,
+          'justify-center overflow-hidden whitespace-nowrap transition-colors duration-fast focus-visible:shadow-focus focus-visible:outline-none',
+          phase === 'idle'
+            ? 'px-0 hover:tint-hover'
+            : 'bg-foreground px-2.5 text-background',
         )}
-      </BlurSwap>
-    </motion.button>
+      >
+        <BlurSwap swapKey={phase} className="gap-1.5">
+          {phase === 'done' ? (
+            <Check className="size-3.5" aria-hidden />
+          ) : (
+            <>
+              <Trash2 className="size-3.5 shrink-0" aria-hidden />
+              {phase === 'armed' ? t('tools.removeConfirm') : null}
+            </>
+          )}
+        </BlurSwap>
+      </motion.button>
+    </IconTooltip>
   )
 }
 
@@ -488,18 +500,20 @@ function TextClipFields({
 
   return (
     <>
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="sm"
         data-testid="edit-desk-text-edit"
-        title={t('editInPreview')}
+        aria-label={`${t('editInPreview')} · ${firstLine}`}
         onClick={() => onEditText(clip.id)}
-        className={cn(CHIP, CHIP_ACTIVE, 'mr-1 max-w-44')}
+        className={cn(CHIP_KEY, 'mr-1 max-w-44')}
       >
         <span className="grid size-4.5 shrink-0 place-items-center rounded-sm bg-primary text-2xs font-semibold text-primary-foreground">
           T
         </span>
         <span className="truncate">{firstLine}</span>
-      </button>
+      </Button>
       <Reading
         label={t('inPoint')}
         value={formatEditClock(clip.startSec, true)}
@@ -537,7 +551,7 @@ function TextClipFields({
                   borderRadius: EDIT_TEXT_ANCHOR_CELL.radiusPx,
                 }}
                 className={cn(
-                  'grid place-items-center transition-colors duration-fast',
+                  'touch-target grid place-items-center transition-colors duration-fast hover:tint-hover focus-visible:shadow-focus focus-visible:outline-none',
                   clip.anchor === anchor ? 'bg-primary' : 'bg-surface-fill',
                 )}
               >
@@ -660,11 +674,13 @@ function RowPopover({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           data-testid={`${testId}-trigger`}
           aria-label={value ? `${label} · ${value}` : label}
-          className={cn(CHIP, CHIP_ACTIVE, set && CHIP_SET, open && 'bg-muted')}
+          className={cn(CHIP_KEY, open && 'bg-muted')}
         >
           {icon}
           {label}
@@ -677,7 +693,7 @@ function RowPopover({
             className="size-3 shrink-0 text-muted-foreground"
             aria-hidden
           />
-        </button>
+        </Button>
       </PopoverTrigger>
       <PopoverContent
         side="top"

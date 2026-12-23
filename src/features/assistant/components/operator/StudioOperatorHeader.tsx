@@ -74,6 +74,7 @@ import {
   STUDIO_OPERATOR_SHELL,
 } from '@/constants/studio-assistant-operator'
 import type { AssistantOperatorDomain } from '@/constants/assistant-operator'
+import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -93,6 +94,7 @@ import {
 } from '@/features/assistant/components/operator/AssistantAvatarGlyph'
 import { ArrivalReveal } from '@/components/ui/load-reveal'
 import { Skeleton } from '@/components/ui/skeleton'
+import { IconTooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import type { AssistantPersona } from '@/types/assistant-persona'
 import type { UseStudioOperatorHistoryResult } from '@/hooks/use-studio-operator-history'
@@ -155,15 +157,9 @@ function groupSessionsByChat(sessions: readonly SessionSummary[]): {
   return [...groups.values()]
 }
 
-/**
- * 右上**那一颗 ⋯** 的皮肤（§4.1：32px）。
- *
- * ⚠ 命中区 32px 是 `ui-defaults.md §5` 的 fine 档底线，⛔ 别为了挤下更多东西
- * 缩到 28 —— 它是头部唯一的常驻入口，先保命中。
- */
-/** P4 第 5 项（owner 2026-10-16）：静止时⛔ 框、⛔ 底，悬停才出底 —— 与标题下拉同一种。 */
-const HEADER_ICON_BUTTON_CLASS =
-  'touch-target grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground/85 transition-colors duration-fast ease-standard hover:bg-surface-fill hover:text-foreground active:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-surface-fill data-[state=open]:text-foreground motion-reduce:transition-none'
+/** 右上那几颗静止时⛔ 框、⛔ 底，悬停 / 菜单开着才出底（P4 第 5 项，owner 2026-10-16）。 */
+const HEADER_ICON_OPEN_CLASS =
+  'aria-expanded:bg-fill-strong aria-expanded:text-foreground'
 
 /** 头部左上那个头像位怎么处理 —— 见头注「左上那个头像位」。 */
 export type StudioOperatorHeaderAvatar =
@@ -349,28 +345,29 @@ export function StudioOperatorHeader({
         {/* 头像位（D7b ④）—— `slot` 给外壳那颗 fixed 头像**留位**，`own` 是真的
             那一颗；两档同宽，所以标题的起点逐像素相同。`none` 不占位。 */}
         {avatar === 'own' ? (
-          <button
-            type="button"
-            data-testid="operator-header-avatar"
-            aria-label={t('collapse')}
-            title={t('collapseHint')}
-            {...{ [STUDIO_OPERATOR_KEEP_OPEN_ATTR]: '' }}
-            onClick={onCollapse}
-            style={{
-              width: `${STUDIO_OPERATOR_SHELL.avatarHeaderSizePx}px`,
-              height: `${STUDIO_OPERATOR_SHELL.avatarHeaderSizePx}px`,
-            }}
-            // 头像只有 22：触屏补到 44（`touch-target`）。裁圆放在里面那层 —— 键自己
-            // `overflow-hidden` 会把外扩的命中区一起裁掉。
-            className="touch-target grid shrink-0 place-items-center rounded-full border border-border bg-card text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <span className="grid size-full place-items-center overflow-hidden rounded-full">
-              <AssistantAvatarGlyph
-                presetId={persona?.avatarPreset ?? null}
-                letterName={assistantGlyphLetterName(persona)}
-              />
-            </span>
-          </button>
+          <IconTooltip label={t('collapseHint')} side="bottom">
+            <button
+              type="button"
+              data-testid="operator-header-avatar"
+              aria-label={t('collapse')}
+              {...{ [STUDIO_OPERATOR_KEEP_OPEN_ATTR]: '' }}
+              onClick={onCollapse}
+              style={{
+                width: `${STUDIO_OPERATOR_SHELL.avatarHeaderSizePx}px`,
+                height: `${STUDIO_OPERATOR_SHELL.avatarHeaderSizePx}px`,
+              }}
+              // 头像只有 22：触屏补到 44（`touch-target`）。裁圆放在里面那层 —— 键自己
+              // `overflow-hidden` 会把外扩的命中区一起裁掉。
+              className="touch-target grid shrink-0 place-items-center rounded-full border border-border bg-card text-foreground focus-visible:outline-none focus-visible:shadow-focus"
+            >
+              <span className="grid size-full place-items-center overflow-hidden rounded-full">
+                <AssistantAvatarGlyph
+                  presetId={persona?.avatarPreset ?? null}
+                  letterName={assistantGlyphLetterName(persona)}
+                />
+              </span>
+            </button>
+          </IconTooltip>
         ) : board ? (
           // `/studio` 外壳那一栏（用户 10-26 定稿 v5）：桌面靠左排「对话记录 · 头像 + 名字 ▾」；
           // 手机全屏对话窗（`boardStatic`）左放侧栏键，中间居中角色与模型副标，右放语音浮层、新对话与更多。
@@ -381,7 +378,7 @@ export function StudioOperatorHeader({
                 className={cn(
                   'flex min-w-0 shrink items-center',
                   avatar === 'boardStatic' &&
-                    'max-md:absolute max-md:left-1/2 max-md:max-w-[46%] max-md:-translate-x-1/2 max-md:flex-col max-md:items-center max-md:justify-center',
+                    'max-md:absolute max-md:left-1/2 max-md:max-w-5/12 max-md:-translate-x-1/2 max-md:flex-col max-md:items-center max-md:justify-center',
                 )}
               >
                 <span
@@ -436,7 +433,6 @@ export function StudioOperatorHeader({
                 type="button"
                 data-testid="operator-session-menu"
                 aria-label={t('history.heading')}
-                title={sessionTitle}
                 /* 画板 BCards「头部 · 静止」：标题是一颗 `bg-muted` 的浅片，
                  不是一行裸字 —— 那颗片就是「这里可以点开历史」的形状。
                  ⚠ 展开时压深一档（`data-[state=open]`），⛔ 不换色相。
@@ -446,7 +442,7 @@ export function StudioOperatorHeader({
                    有分量的东西，再给它一块浅底等于让它跟一颗控件抢读法。hover 与
                    展开两态照旧压底 —— 可点这件事由那两态说。
                  ⚠ 两态同一档 4%（画板「历史会话行」），13px 半粗。 */
-                className="touch-target-y flex h-8 min-w-0 max-w-full items-center gap-1 rounded-lg bg-transparent px-2 text-left text-2sm font-semibold text-foreground transition-colors duration-fast ease-linear hover:bg-surface-fill data-[state=open]:bg-surface-fill focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+                className="touch-target-y flex h-8 min-w-0 max-w-full items-center gap-1 rounded-full bg-transparent px-2.5 text-left text-2sm font-semibold text-foreground transition-colors duration-fast ease-linear hover:tint-hover data-[state=open]:bg-fill-strong focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none"
               >
                 <span className="min-w-0 truncate">{sessionTitle}</span>
                 <ChevronDown className="size-3.5 shrink-0" aria-hidden />
@@ -485,7 +481,7 @@ export function StudioOperatorHeader({
                ⚠ 降级写 `motion-reduce:animate-none` 不是 `transition-none`：
                  开合走的是 `animate-in` / `animate-out`（keyframes），⛔ 关过渡
                  关不掉动画。 */
-              className="max-h-[60svh] w-75 max-w-[calc(100vw-2rem)] overflow-y-auto p-1.25 duration-fast data-[side=bottom]:slide-in-from-top-1 data-[state=closed]:ease-linear data-[state=closed]:zoom-out-100 data-[state=open]:zoom-in-100 motion-reduce:animate-none"
+              className="max-h-120 w-75 overflow-y-auto p-1.25 duration-fast data-[side=bottom]:slide-in-from-top-1 data-[state=closed]:ease-linear data-[state=closed]:zoom-out-100 data-[state=open]:zoom-in-100 motion-reduce:animate-none"
             >
               <DropdownMenuLabel className="px-2.25 pb-1 pt-1.5 text-2xs font-normal text-muted-foreground">
                 {t('history.heading')}
@@ -573,7 +569,7 @@ export function StudioOperatorHeader({
               {history.error ? (
                 <DropdownMenuItem
                   disabled
-                  className="text-2sm text-destructive"
+                  className="text-2sm text-status-risk"
                 >
                   {history.error}
                 </DropdownMenuItem>
@@ -624,15 +620,16 @@ export function StudioOperatorHeader({
               与常驻入口 —— 动作排在注脚前面。
             ⚠ `busy` 时整块不渲染（见 prop 头注）。 */}
         {resume && !working ? (
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="sm"
             data-testid="operator-band-resume"
             data-step={resume.stepNumber}
             onClick={resume.onResume}
-            className="flex h-8 shrink-0 items-center rounded-full border border-border bg-muted px-3 text-2sm font-semibold text-foreground transition-colors duration-fast ease-standard hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {t('resume.band', { step: resume.stepNumber })}
-          </button>
+          </Button>
         ) : null}
 
         {/* 标题药丸 hug 之后靠这一格把右上按钮推到右边；手机居中胶囊走 absolute 脱离流，不受左右图标数量差异影响。 */}
@@ -643,35 +640,41 @@ export function StudioOperatorHeader({
         ) : null}
 
         {mobileChatWindow ? (
-          <button
-            type="button"
-            data-testid="operator-mobile-new-chat"
-            aria-label={t('newThread')}
-            title={t('newThread')}
-            disabled={working || Boolean(history.loadingSessionId)}
-            onClick={onNewThread}
-            className={HEADER_ICON_BUTTON_CLASS}
-          >
-            <SquarePen className="size-4" aria-hidden />
-          </button>
+          <IconTooltip label={t('newThread')} side="bottom">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              data-testid="operator-mobile-new-chat"
+              aria-label={t('newThread')}
+              disabled={working || Boolean(history.loadingSessionId)}
+              onClick={onNewThread}
+            >
+              <SquarePen className="size-4" aria-hidden />
+            </Button>
+          </IconTooltip>
         ) : null}
 
         {/* ── 右上**一颗 ⋯**（D7b ④ · 画板 `DesignD7bToggle` 的「⋯ 菜单」）────
             设置 · 分隔线 · 隐身。⛔ 历史会话只走标题下拉（D12 B7：⋯ 里那一项与它
             是同一份历史，两个入口）。 */}
         <DropdownMenu modal={false}>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              data-testid="operator-more"
-              aria-label={t('more')}
-              {...{ [HISTORY_BUTTON_ATTR]: '' }}
-              {...{ [STUDIO_OPERATOR_KEEP_OPEN_ATTR]: '' }}
-              className={HEADER_ICON_BUTTON_CLASS}
-            >
-              <MoreHorizontal className="size-4" aria-hidden />
-            </button>
-          </DropdownMenuTrigger>
+          <IconTooltip label={t('more')} side="bottom">
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                data-testid="operator-more"
+                aria-label={t('more')}
+                {...{ [HISTORY_BUTTON_ATTR]: '' }}
+                {...{ [STUDIO_OPERATOR_KEEP_OPEN_ATTR]: '' }}
+                className={HEADER_ICON_OPEN_CLASS}
+              >
+                <MoreHorizontal className="size-4" aria-hidden />
+              </Button>
+            </DropdownMenuTrigger>
+          </IconTooltip>
           {/* ── 浮层：实底（ui-spec「浮层 · 菜单」= `float` + `pop`，owner 11-18：毛玻璃半透明字难读）。
               底色 / 圆角 / 阴影全用 `DropdownMenuContent` 自带的 `bg-popover rounded-12 shadow-pop`，
               ⛔ 别再盖 `assistant-glass-overlay`（它把底色换成半透明的 `--assistant-overlay`）。 */}
@@ -716,20 +719,22 @@ export function StudioOperatorHeader({
 
         {avatar === 'board' || avatar === 'own' ? (
           // board：开着台时收起左栏对话；own：手机满屏抽屉右上给一颗显式收起键，避免长对话滚动与下拉手势打架。
-          <button
-            type="button"
-            data-testid="operator-header-collapse"
-            aria-label={t('collapse')}
-            title={t('collapseHint')}
-            onClick={onCollapse}
-            className={HEADER_ICON_BUTTON_CLASS}
-          >
-            {avatar === 'own' ? (
-              <ChevronDown className="size-4" aria-hidden />
-            ) : (
-              <PanelLeftClose className="size-4" aria-hidden />
-            )}
-          </button>
+          <IconTooltip label={t('collapseHint')} side="bottom">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              data-testid="operator-header-collapse"
+              aria-label={t('collapse')}
+              onClick={onCollapse}
+            >
+              {avatar === 'own' ? (
+                <ChevronDown className="size-4" aria-hidden />
+              ) : (
+                <PanelLeftClose className="size-4" aria-hidden />
+              )}
+            </Button>
+          </IconTooltip>
         ) : null}
       </div>
     </div>

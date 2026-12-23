@@ -52,6 +52,7 @@ All hooks use `'use client'`. Less than half have a `.test` file — check for a
 - `use-pinch-step.ts` — 双指捏合按档 ±1（手机素材格子大小），两指时拦掉整页缩放
 - `use-toast-lift.ts` — 贴底输入框（工作台输入框卡 / 手机固定输入条 / 画布底栏）挂上它，底部黑条（toast）就浮在它上面（改写 `--toast-offset-bottom`）
 - `use-error-recovery-reveal.ts` — 出错块点重试且救回来时，让原位长出来的内容由糊变清（出错块卸下时动它的父元素）
+- `use-default-image-model.ts` — 图片台默认模型，按顺序：上次用的 → 已配 key 里单价最低的 → 一把 key 都没有时第一个免费模型（平台自己跑，现在是 Z-Image Turbo；2026-12-24 加，key 名单回来之前不算数）→ 留空。⚠ 只管图片档
 - `use-audio-model-options.ts` / `use-image-model-options.ts` — Model option lists；`use-studio-mode-model-options.ts` 按当前档（图片 / 视频 / 音频）取其一，⛔ 不带生成副作用（要模型清单别去挂 `useStudioGenerateAction`）
 - `use-email-code-auth.ts` — 登录注册自建流程（`docs/references/pages/auth.md`）：一扇门（未知邮箱转注册）、邮箱验证码、60 秒重发、三家社交跳转；走不完的步骤交回 Clerk 预制子路由。⛔ 密码。直接用 Clerk SDK 的 `useSignIn` / `useSignUp`（不是我们的 API，不走 api-client）
 - `use-lora-training.ts` — LoRA training jobs

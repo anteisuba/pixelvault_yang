@@ -4,14 +4,7 @@ import { useMemo, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { toast } from 'sonner'
 
-import {
-  Check,
-  ChevronRight,
-  Folder,
-  Minus,
-  Plus,
-  Search,
-} from '@/components/icons'
+import { Check, ChevronRight, Folder, Minus, Plus } from '@/components/icons'
 import { ASSET_FOLDER_UNDO_DURATION_MS } from '@/constants/assets-grid'
 import { PROJECT } from '@/constants/config'
 import { getFolderMembershipsAPI, updateFolderItemsAPI } from '@/lib/api-client'
@@ -30,6 +23,9 @@ import {
   ResponsivePopoverContent,
   ResponsivePopoverTrigger,
 } from '@/components/ui/responsive-popover'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { SearchField } from '@/components/ui/search-field'
 import { Spinner } from '@/components/ui/spinner'
 import { getChipZoomMotion } from '@/components/business/studio-shared/primitives/tool-surface'
 
@@ -62,7 +58,7 @@ interface AssetAddToFolderPanelProps {
  *
  * 勾上 = 选中的全部放进去，再点 = 从这个夹拿出（⛔ 不删图）；半勾 = 只有几张在。
  * 点一下就落库，⛔ 没有「确定」；关上面板后底部出一条「已放进「三视图」· 撤销」。
- * 手机（触屏）从底部升起成抽屉（`ResponsivePopover`），行高 44、字 16。
+ * 手机（触屏）从底部升起成抽屉（`ResponsivePopover`），行高 44、字 15。
  */
 export function AssetAddToFolderPanel({
   assetIds,
@@ -249,13 +245,15 @@ export function AssetAddToFolderPanel({
     return (
       <div key={folder.id}>
         <div
-          className="flex h-8.5 items-center gap-2 rounded-lg pr-2 transition-colors duration-fast hover:bg-muted/60 max-md:h-11 max-md:gap-3"
+          className="flex h-8 items-center gap-2 rounded-md pr-2 transition-colors duration-fast hover:tint-hover max-md:h-11 max-md:gap-3"
           // 层深是算出来的数，只能走行内样式（见 FOLDER_TREE_INDENT）。
           style={{ paddingLeft: folderIndentPx('addPanel', depth) }}
         >
           {children.length > 0 ? (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-xs"
               aria-label={expanded ? t('folderCollapse') : t('folderExpand')}
               aria-expanded={expanded}
               onClick={() =>
@@ -266,7 +264,8 @@ export function AssetAddToFolderPanel({
                   return next
                 })
               }
-              className="grid h-full w-3.5 shrink-0 place-items-center text-muted-foreground max-md:w-6"
+              // 24 的键占 14 的位置：勾选框与没有子夹的那些行照旧对齐。
+              className="-mx-1.25 max-md:mx-0"
             >
               <ChevronRight
                 className={cn(
@@ -274,7 +273,7 @@ export function AssetAddToFolderPanel({
                   expanded && 'rotate-90',
                 )}
               />
-            </button>
+            </Button>
           ) : (
             <span className="w-3.5 shrink-0 max-md:w-6" />
           )}
@@ -286,14 +285,14 @@ export function AssetAddToFolderPanel({
             }
             disabled={!memberships}
             onClick={() => void toggle(folder)}
-            className="flex h-full min-w-0 flex-1 items-center gap-2 text-left text-2sm font-medium text-foreground disabled:opacity-60 max-md:gap-3 max-md:text-base"
+            className="touch-target-y flex h-full min-w-0 flex-1 items-center gap-2 rounded-md text-left text-2sm text-foreground outline-none focus-visible:shadow-focus disabled:opacity-60 max-md:gap-3 max-md:text-md"
           >
             <span
               aria-hidden
               className={cn(
                 'grid size-4 shrink-0 place-items-center rounded-sm text-background transition-colors duration-fast max-md:size-5',
                 state === 'none'
-                  ? 'ring-1 ring-inset ring-muted-foreground/50'
+                  ? 'ring-1 ring-inset ring-muted-foreground'
                   : 'bg-foreground',
               )}
             >
@@ -318,11 +317,11 @@ export function AssetAddToFolderPanel({
             )}
             <span className="min-w-0 flex-1 truncate">{folder.name}</span>
             {path ? (
-              <span className="max-w-24 shrink-0 truncate text-2xs font-normal text-muted-foreground max-md:text-xs">
+              <span className="max-w-24 shrink-0 truncate text-2xs text-muted-foreground">
                 {path}
               </span>
             ) : typeof counts?.[folder.id] === 'number' ? (
-              <span className="shrink-0 font-mono text-2xs font-normal text-muted-foreground tabular-nums max-md:text-xs">
+              <span className="shrink-0 font-mono text-2xs text-muted-foreground tabular-nums">
                 {counts[folder.id]}
               </span>
             ) : null}
@@ -354,36 +353,29 @@ export function AssetAddToFolderPanel({
         sideOffset={8}
         collisionPadding={12}
         label={t('addToFolder')}
-        className={cn(
-          'flex w-90 flex-col gap-0.5 rounded-2xl p-2.5',
-          zoom.className,
-        )}
+        className={cn('flex w-90 flex-col gap-0.5 p-2.5', zoom.className)}
         mobileClassName="flex flex-col gap-0.5"
         style={zoom.style}
       >
         <div className="flex items-baseline gap-2 px-1.5 pb-2 pt-1">
-          <span className="text-sm font-semibold text-foreground max-md:text-base">
+          <span className="text-md font-semibold text-foreground">
             {t('addToFolder')}
           </span>
           {assetIds.length > 1 ? (
-            <span className="text-xs text-muted-foreground">
+            <span className="text-2xs text-muted-foreground">
               {t('selectedCount', { count: assetIds.length })}
             </span>
           ) : null}
           <span className="flex-1" />
           {memberships ? null : <Spinner size="sm" />}
         </div>
-        <label className="flex h-9 shrink-0 items-center gap-2 rounded-lg bg-muted px-2.5 text-muted-foreground max-md:h-11 max-md:rounded-xl max-md:px-3">
-          <Search className="size-3.5 shrink-0" />
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t('folderSearchPlaceholder')}
-            aria-label={t('folderSearch')}
-            className="min-w-0 flex-1 bg-transparent text-base text-foreground lg:text-2sm outline-none placeholder:text-muted-foreground/80"
-          />
-        </label>
+        <SearchField
+          value={query}
+          onChange={setQuery}
+          label={t('folderSearch')}
+          placeholder={t('folderSearchPlaceholder')}
+          className="shrink-0"
+        />
         <div
           role="menu"
           className="studio-scrollbar -mx-1 mt-1 max-h-80 overflow-y-auto px-1 max-md:coarse:max-h-none max-md:coarse:overflow-visible"
@@ -411,7 +403,7 @@ export function AssetAddToFolderPanel({
             roots.map((folder) => renderRow(folder, 0))
           )}
         </div>
-        <div className="flex flex-wrap gap-x-3.5 gap-y-1 px-1.5 pt-2 text-xs text-muted-foreground">
+        <div className="flex flex-wrap gap-x-3.5 gap-y-1 px-1.5 pt-2 text-2xs text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
             <span className="grid size-3.5 place-items-center rounded-sm bg-foreground text-background">
               <Check className="size-2.5" />
@@ -430,42 +422,41 @@ export function AssetAddToFolderPanel({
           ) : null}
           <span>{t('addToFolderLegendHint')}</span>
         </div>
-        <div className="mt-2 flex items-center border-t border-border/60 px-0.5 pt-2">
+        <div className="mt-2 flex items-center border-t border-border px-0.5 pt-2">
           {isCreating ? (
-            <label className="flex h-8.5 flex-1 items-center gap-2 rounded-lg px-2 ring-2 ring-inset ring-foreground max-md:h-11 max-md:rounded-xl max-md:px-3">
-              <Folder className="size-3.5 shrink-0 text-muted-foreground" />
-              <input
-                autoFocus
-                defaultValue={t('folderNewName')}
-                maxLength={PROJECT.NAME_MAX_LENGTH}
-                aria-label={t('folderRenameInput')}
-                onFocus={(event) => event.currentTarget.select()}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault()
-                    void createAndAdd(event.currentTarget.value.trim() || null)
-                  } else if (event.key === 'Escape') {
-                    event.preventDefault()
-                    event.stopPropagation()
-                    setIsCreating(false)
-                  }
-                }}
-                onBlur={() => setIsCreating(false)}
-                className="min-w-0 flex-1 bg-transparent text-base font-medium lg:text-2sm text-foreground outline-none"
-              />
-            </label>
+            <Input
+              autoFocus
+              defaultValue={t('folderNewName')}
+              maxLength={PROJECT.NAME_MAX_LENGTH}
+              aria-label={t('folderRenameInput')}
+              onFocus={(event) => event.currentTarget.select()}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  void createAndAdd(event.currentTarget.value.trim() || null)
+                } else if (event.key === 'Escape') {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  setIsCreating(false)
+                }
+              }}
+              onBlur={() => setIsCreating(false)}
+              className="md:h-8"
+            />
           ) : (
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
               disabled={
                 !memberships || folders.length >= PROJECT.MAX_PROJECTS_PER_USER
               }
               onClick={() => setIsCreating(true)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-2sm font-medium text-foreground ring-1 ring-inset ring-border transition-colors duration-fast hover:bg-muted disabled:pointer-events-none disabled:opacity-50 max-md:h-11 max-md:flex-1 max-md:justify-center max-md:rounded-xl max-md:text-base"
+              className="max-md:h-11 max-md:flex-1 max-md:text-md"
             >
               <Plus className="size-3.5" />
               {t('addToFolderCreate')}
-            </button>
+            </Button>
           )}
         </div>
       </ResponsivePopoverContent>

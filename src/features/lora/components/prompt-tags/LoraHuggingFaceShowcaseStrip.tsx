@@ -4,6 +4,8 @@ import { useState } from 'react'
 import { useTranslations } from 'next-intl'
 
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { MEDIA_TILE_CLASS } from '@/components/ui/media-tile'
 import { ImagePreviewDialog } from '@/components/business/ImagePreviewDialog'
 
 interface LoraHuggingFaceShowcaseStripProps {
@@ -43,9 +45,7 @@ export function LoraHuggingFaceShowcaseStrip({
   return (
     <div className={cn('space-y-2.5', !band && 'mt-2.5')}>
       {band ? null : (
-        <p className="text-2xs uppercase tracking-wide text-muted-foreground">
-          {t('showcaseTitle')}
-        </p>
+        <p className="text-2xs text-muted-foreground">{t('showcaseTitle')}</p>
       )}
 
       {images.length > 0 ? (
@@ -65,10 +65,8 @@ export function LoraHuggingFaceShowcaseStrip({
                 n: idx + 1,
               })}
               className={cn(
-                'shrink-0 cursor-zoom-in overflow-hidden outline-none transition-shadow focus-visible:shadow-focus',
-                band
-                  ? 'rounded-lg bg-muted hover:ring-2 hover:ring-foreground/15'
-                  : 'rounded-md border border-border/60 hover:border-primary/40',
+                MEDIA_TILE_CLASS,
+                'touch-target shrink-0 cursor-zoom-in focus-visible:outline-none focus-visible:shadow-focus',
               )}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -91,18 +89,19 @@ export function LoraHuggingFaceShowcaseStrip({
           {prompts.map((promptText) => (
             <li
               key={promptText}
-              className="flex items-start justify-between gap-2 rounded-md border border-dashed border-border/70 p-2"
+              className="flex items-start justify-between gap-2 rounded-12 bg-muted py-2 pr-2 pl-3"
             >
-              <p className="min-w-0 flex-1 whitespace-pre-wrap break-words font-mono text-2xs leading-relaxed text-foreground/90">
+              <p className="min-w-0 flex-1 whitespace-pre-wrap break-words text-2sm leading-normal text-foreground">
                 {promptText}
               </p>
-              <button
+              <Button
                 type="button"
+                variant="secondary"
+                size="xs"
                 onClick={() => onFillPrompt(promptText)}
-                className="shrink-0 whitespace-nowrap text-2xs text-primary underline underline-offset-2 hover:text-primary/80"
               >
                 {t('showcaseFillPrompt')}
-              </button>
+              </Button>
             </li>
           ))}
         </ul>

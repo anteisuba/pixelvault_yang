@@ -65,10 +65,10 @@
   gap: 0.125rem;
 }
 .toast-bar-title {
-  font-weight: 500;
+  font-weight: 600;
 }
 .toast-bar-description {
-  font-size: 0.75rem;
+  font-size: 0.6875rem;
   color: color-mix(in oklab, var(--primary-foreground) 72%, transparent);
 }
 [data-sonner-toaster] [data-sonner-toast].toast-bar .toast-bar-action,
@@ -78,8 +78,8 @@
   padding-inline: 0.75rem;
   border: 1px solid var(--on-primary-line);
   border-radius: 9999px;
-  font-size: 0.75rem;
-  font-weight: 500;
+  font-size: 0.8125rem;
+  font-weight: 600;
   color: var(--primary-foreground);
   background: transparent;
   cursor: pointer;

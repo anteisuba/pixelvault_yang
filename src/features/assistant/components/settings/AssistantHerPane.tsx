@@ -51,7 +51,7 @@ export function AssistantHerPane() {
             ) : (
               <span className="size-8 rounded-full bg-muted" aria-hidden />
             )}
-            <span className="min-w-0 flex-1 truncate text-md font-medium">
+            <span className="min-w-0 flex-1 truncate text-md">
               {character.name}
             </span>
             <span className="flex items-center gap-0.5 text-2sm text-muted-foreground">

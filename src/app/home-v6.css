@@ -129,12 +129,13 @@
   width: 100%;
   will-change: transform;
 }
+/* 宽屏：一颗小药丸贴在窗口底边正中（左右下三个数 = 窗口那三边，再抬 18）。 */
 .home-v6 .hint {
   position: absolute;
   z-index: 2;
-  left: 0;
-  right: 0;
-  bottom: 18px;
+  left: calc(var(--S) * 0.9 + 8px);
+  right: 28px;
+  bottom: 46px;
   width: fit-content;
   margin-inline: auto;
   padding: 5px 14px;
@@ -171,6 +172,26 @@
     width: calc(100vw - 24px);
     height: calc(100vh - var(--S) * 0.9 - 175px);
     height: calc(100svh - var(--S) * 0.9 - 175px);
+  }
+  /* 窄屏：由她来说。和她后面说话的 `.say` 同一个位置、同一个样子（stage-engine.ts layout()），
+     ⛔ 压在淡掉的图上；她右边那一块也不再空着。 */
+  .home-v6 .hint {
+    left: calc(var(--S) * 0.85);
+    right: auto;
+    bottom: calc(var(--S) * 0.32);
+    margin-inline: 0;
+    padding: 10px 18px;
+    border-radius: 18px 18px 18px 6px;
+    background: var(--card);
+    backdrop-filter: none;
+    box-shadow:
+      0 0 0 1px var(--line),
+      0 8px 24px rgba(60, 40, 30, 0.07);
+    font-size: 17px;
+    font-weight: 400;
+    line-height: 1.5;
+    letter-spacing: normal;
+    color: var(--ink);
   }
 }
 .home-v6 .id h1 {

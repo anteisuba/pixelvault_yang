@@ -7,6 +7,7 @@ import { STUDIO_OPERATOR_CONFIRM_STATUS_IDS } from '@/constants/studio-assistant
 import type { ASSISTANT_OPERATOR_CONFIRM_KIND_IDS } from '@/constants/assistant-operator'
 import type { StudioOperatorConfirmPrompt } from '@/types/studio-assistant-operator'
 import { ImageOff } from '@/components/icons'
+import { Button } from '@/components/ui/button'
 import { openOperatorLightbox } from '@/features/assistant/components/operator/StudioOperatorLightbox'
 import { useThirdPartyImage } from '@/hooks/use-third-party-image'
 import { cn } from '@/lib/utils'
@@ -96,7 +97,7 @@ export function StudioOperatorCharacterImagesCard({
       className="overflow-hidden rounded-xl bg-card"
     >
       <div className="flex items-center gap-2 border-b border-border px-3 py-2">
-        <span className="min-w-0 flex-1 truncate text-2xs uppercase tracking-nav text-muted-foreground">
+        <span className="min-w-0 flex-1 truncate text-2xs text-muted-foreground">
           {t('confirm.characterImages.header', {
             name: assistantName,
             count: images.length,
@@ -152,7 +153,7 @@ export function StudioOperatorCharacterImagesCard({
                         : undefined,
                     )
                   }
-                  className="size-14 shrink-0 cursor-zoom-in overflow-hidden rounded-lg border border-border bg-muted"
+                  className="touch-target size-14 shrink-0 cursor-zoom-in overflow-hidden rounded-md bg-muted focus-visible:outline-none focus-visible:shadow-focus"
                 >
                   <CharacterImageThumb image={image} />
                 </button>
@@ -187,25 +188,26 @@ export function StudioOperatorCharacterImagesCard({
         </div>
 
         <div className="flex items-center justify-end gap-1.5 border-t border-border pt-2.5">
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="sm"
             disabled={submitting}
             onClick={onDismiss}
-            className="rounded-md border border-border bg-card px-3 py-1 text-2sm text-muted-foreground transition-colors duration-fast ease-standard hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
           >
             {t('confirm.characterImages.dismiss')}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            size="sm"
             data-testid="operator-character-images-keep"
             disabled={picked.length === 0 || submitting}
             onClick={() => onKeep(picked)}
-            className="rounded-md bg-primary px-3 py-1 text-2sm text-primary-foreground transition-opacity duration-fast ease-standard hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-reduce:transition-none"
           >
             {submitting
               ? t('confirm.characterImages.keeping')
               : t('confirm.characterImages.keep', { count: picked.length })}
-          </button>
+          </Button>
         </div>
       </fieldset>
     </section>

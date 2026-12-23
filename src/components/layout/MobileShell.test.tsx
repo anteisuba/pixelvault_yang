@@ -50,10 +50,10 @@ beforeEach(() => {
   setMobileDrawerOpen(false)
   window.localStorage.clear()
   vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-    new Response(JSON.stringify({ success: true, data: [] }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    }),
+    new Response(
+      JSON.stringify({ success: true, data: { items: [], nextCursor: null } }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    ),
   )
 })
 

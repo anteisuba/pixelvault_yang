@@ -13,8 +13,10 @@ beforeAll(() => {
 
 import type { NodeV4 } from '@/types/node-workflow'
 
+// `has` 必须在：失败原因那条阶梯（`getGenerationErrorMessage`）收的是带 `.has()` 的翻译器。
 vi.mock('next-intl', () => ({
-  useTranslations: () => (key: string) => key,
+  useTranslations: () =>
+    Object.assign((key: string) => key, { has: () => false }),
 }))
 
 const push = vi.fn()
@@ -100,15 +102,26 @@ import {
 } from '../nodes/v4/NodeV4Context'
 import { CanvasMobileRail } from './CanvasMobileRail'
 
+/** 一张镜头卡：只写这条测试关心的那几个字段。 */
+function shot(data: Record<string, unknown>): NodeV4 {
+  return {
+    id: 'shot-1',
+    type: 'v4',
+    position: { x: 0, y: 0 },
+    data: { kind: 'video', subtype: 'shot', name: '站台', shotNo: 1, ...data },
+  } as unknown as NodeV4
+}
+
 function renderRail(
   overrides: Partial<Parameters<typeof CanvasMobileRail>[0]> = {},
+  canvasNodes: readonly NodeV4[] = nodes,
 ) {
   return render(
     <ApiKeysProvider autoLoad={false}>
       <NodeV4CanvasProvider
         value={
           {
-            nodes,
+            nodes: canvasNodes,
             edges: [],
             modelOptionsByKind: {},
           } as unknown as NodeV4CanvasContextValue
@@ -155,6 +168,65 @@ describe('CanvasMobileRail', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     fireEvent.click(container.querySelector('[data-mobile-shot-open]')!)
     expect(screen.getByRole('dialog')).toHaveTextContent('站台')
+  })
+
+  it('什么都没有的镜头不留封面，名字底下写它在哪一步，点它进抽屉', () => {
+    const { container } = renderRail({}, [shot({})])
+    expect(container.querySelector('[data-mobile-shot-play]')).toBeNull()
+    const status = container.querySelector('[data-mobile-shot-status]')!
+    expect(status).toHaveTextContent('mobileRail.emptyShot')
+    // 什么都没有时「生成」按下去只会被拦：不摆。
+    expect(container.querySelector('[data-mobile-shot-next]')).toBeNull()
+    fireEvent.click(status)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('写了词还没生成：状态带上那段词，下一步是「生成」（打开抽屉，⛔ 不直接发）', () => {
+    const { container } = renderRail({}, [shot({ prompt: '她回头' })])
+    expect(
+      container.querySelector('[data-mobile-shot-status]'),
+    ).toHaveTextContent('editDesk.continue.pending · 她回头')
+    const next = screen.getByRole('button', {
+      name: 'editDesk.retake.generate',
+    })
+    expect(next).toHaveAccessibleDescription(/站台/)
+    fireEvent.click(next)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('失败的镜头写原因，下一步是「重试」', () => {
+    const { container } = renderRail({}, [
+      shot({ prompt: '她回头', status: 'failed', generationFailure: {} }),
+    ])
+    expect(
+      container.querySelector('[data-mobile-shot-status]'),
+    ).toHaveTextContent('v4.generateDesk.failed')
+    expect(
+      screen.getByRole('button', { name: 'v4.video.rail.retry' }),
+    ).toBeInTheDocument()
+  })
+
+  it('没有封面的镜头在生成：进度写在名字底下，⛔ 不摆下一步', () => {
+    const { container } = renderRail({}, [
+      shot({ prompt: '她回头', mediaJobId: 'job-1' }),
+    ])
+    expect(screen.getByRole('progressbar')).toBeInTheDocument()
+    expect(screen.getByText('shotTable.generating')).toBeInTheDocument()
+    expect(container.querySelector('[data-mobile-shot-next]')).toBeNull()
+  })
+
+  it('有片子的镜头照旧：封面能播，名字底下不写状态', () => {
+    const { container } = renderRail({}, [
+      shot({ prompt: '她回头', url: 'https://cdn.test/a.mp4', durationSec: 5 }),
+    ])
+    expect(
+      screen.getByRole('button', { name: 'mobileRail.play' }),
+    ).toBeInTheDocument()
+    expect(
+      container.querySelector('[data-mobile-shot-duration]'),
+    ).toHaveTextContent('5s')
+    expect(container.querySelector('[data-mobile-shot-status]')).toBeNull()
+    expect(container.querySelector('[data-mobile-shot-next]')).toBeNull()
   })
 
   it('画布上的角色卡：名字和图现读角色库，点了去角色页，⛔ 不开出图抽屉', async () => {

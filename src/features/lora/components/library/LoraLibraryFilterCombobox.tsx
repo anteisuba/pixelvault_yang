@@ -93,7 +93,7 @@ export function LoraLibraryFilterCombobox<T extends string>({
           align="start"
           sideOffset={6}
           collisionPadding={12}
-          className="w-56 max-w-[calc(100vw-2rem)] p-0"
+          className="w-56 max-w-(--radix-popover-content-available-width) p-0"
         >
           <Command
             // Small, curated value domains — filter only when searchable, and
@@ -117,14 +117,13 @@ export function LoraLibraryFilterCombobox<T extends string>({
                         onChange(option.value)
                         setOpen(false)
                       }}
-                      className="gap-2 text-xs"
                     >
                       <span className="min-w-0 flex-1 truncate">
                         {option.label}
                       </span>
                       {isSelected ? (
                         <Check
-                          className="size-3.5 shrink-0 text-foreground"
+                          className="size-3.5 text-foreground"
                           aria-hidden
                         />
                       ) : null}

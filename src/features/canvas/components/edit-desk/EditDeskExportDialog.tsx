@@ -21,6 +21,14 @@ import {
 import { cn } from '@/lib/utils'
 
 import { FormDialog, FormDialogActions } from '@/components/ui/form-dialog'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
 
 export interface EditDeskExportDialogProps {
   readonly open: boolean
@@ -78,10 +86,8 @@ export function EditDeskExportDialog({
             <label
               key={id}
               className={cn(
-                'flex h-9 items-center gap-2 rounded-md px-2 text-2sm',
-                disabled
-                  ? 'text-muted-foreground opacity-60'
-                  : 'text-foreground hover:tint-hover',
+                'touch-target-y flex h-9 items-center gap-2 rounded-md px-2 text-2sm',
+                disabled ? 'opacity-45' : 'text-foreground hover:tint-hover',
               )}
             >
               <input
@@ -102,32 +108,32 @@ export function EditDeskExportDialog({
 
       <label className="flex h-9 items-center justify-between rounded-md px-2 text-2sm">
         <span>{t('toCanvas')}</span>
-        <input
-          type="checkbox"
+        <Switch
           data-testid="edit-desk-export-to-canvas"
           checked={toCanvas}
-          onChange={(event) => setToCanvas(event.target.checked)}
-          className="accent-primary"
+          onCheckedChange={setToCanvas}
         />
       </label>
 
-      <label className="flex h-9 items-center justify-between rounded-md px-2 text-2sm">
+      <div className="flex h-9 items-center justify-between rounded-md px-2 text-2sm">
         <span>{t('resolution')}</span>
-        <select
-          data-testid="edit-desk-export-resolution"
-          value={resolution}
-          onChange={(event) =>
-            onResolutionChange(event.target.value as EditResolution)
-          }
-          className="h-7 rounded-md border border-input bg-background px-1.5 text-2sm"
-        >
-          {EDIT_RESOLUTIONS.map((option) => (
-            <option key={option} value={option}>
-              {option}
-            </option>
-          ))}
-        </select>
-      </label>
+        <Select value={resolution} onValueChange={onResolutionChange}>
+          <SelectTrigger
+            size="sm"
+            aria-label={t('resolution')}
+            data-testid="edit-desk-export-resolution"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {EDIT_RESOLUTIONS.map((option) => (
+              <SelectItem key={option} value={option}>
+                {option}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
 
       <FormDialogActions
         cancelLabel={tCommon('cancel')}

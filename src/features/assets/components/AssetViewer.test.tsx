@@ -1,8 +1,9 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AssetViewer } from '@/features/assets/components/AssetViewer'
 import { FAKE_GENERATION } from '@/test/api-helpers'
+import { openRadixMenu } from '@/test/radix-menu'
 import type { GenerationRecord } from '@/types'
 
 vi.mock('next-intl', () => ({
@@ -52,6 +53,7 @@ function renderViewer(
   onNavigate = vi.fn(),
   list: readonly GenerationRecord[] = images,
 ) {
+  const onDeleted = vi.fn()
   render(
     <AssetViewer
       generation={generation}
@@ -62,12 +64,20 @@ function renderViewer(
       onCreateFolder={vi.fn(async () => null)}
       onFoldersChanged={vi.fn()}
       onFoldersUndone={vi.fn()}
-      onDeleted={vi.fn()}
+      onDeleted={onDeleted}
       onRestored={vi.fn()}
       onUpdated={vi.fn()}
     />,
   )
-  return { onNavigate }
+  return { onNavigate, onDeleted }
+}
+
+async function pickFromMore(item: string) {
+  openRadixMenu(screen.getByRole('button', { name: 'AssetsPage:viewer.more' }))
+  const row = await screen.findByRole('menuitem', { name: item })
+  await act(async () => {
+    fireEvent.click(row)
+  })
 }
 
 describe('AssetViewer', () => {
@@ -156,10 +166,7 @@ describe('AssetViewer', () => {
       name: 'AssetsPage:viewer.publish',
     })
     expect(publish).toBeDisabled()
-    expect(publish).toHaveAttribute(
-      'aria-describedby',
-      'asset-viewer-publish-note',
-    )
+    expect(publish).toHaveAttribute('aria-describedby', 'asset-publish-note')
     expect(screen.getByRole('note')).toHaveTextContent(
       'SearchGrounding:publishWhy',
     )
@@ -172,10 +179,60 @@ describe('AssetViewer', () => {
       screen.getByRole('button', { name: 'AssetsPage:viewer.publish' }),
     ).toBeEnabled()
     expect(
-      document
-        .getElementById('asset-viewer-publish-note')
-        ?.closest('[data-open]'),
+      document.getElementById('asset-publish-note')?.closest('[data-open]'),
     ).toHaveAttribute('data-open', 'false')
+  })
+
+  it('删除先弹居中小弹窗，确认了才删', async () => {
+    const { onDeleted } = renderViewer(images[0])
+
+    await pickFromMore('AssetsPage:detailDelete')
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('AssetsPage:deleteTitle')
+    expect(dialog).toHaveTextContent('Feedback:deleteDialog.irreversible')
+    expect(onDeleted).not.toHaveBeenCalled()
+
+    fireEvent.click(
+      within(dialog).getByRole('button', {
+        name: 'Feedback:deleteDialog.confirm',
+      }),
+    )
+    expect(onDeleted).toHaveBeenCalledWith('a')
+  })
+
+  it('私密作品点「复制链接」：先给公开的两项，不把打不开的地址写进剪贴板', async () => {
+    const writeText = vi.fn(async () => {})
+    renderViewer(image('p', { isPublic: false }))
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    })
+
+    await pickFromMore('AssetsPage:detailCopyLink')
+    expect(
+      await screen.findByText('AssetsPage:detailShareNeedsPublic'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getAllByRole('menuitemradio').map((item) => item.textContent),
+    ).toEqual([
+      'AssetsPage:detailPublishScopeAsset',
+      'AssetsPage:detailPublishScopeAssetAndPrompt',
+    ])
+    expect(writeText).not.toHaveBeenCalled()
+  })
+
+  it('公开的作品点「复制链接」：写进去的是画廊里的公开地址', async () => {
+    const writeText = vi.fn(async () => {})
+    renderViewer(image('p', { isPublic: true }))
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    })
+
+    await pickFromMore('AssetsPage:detailCopyLink')
+    expect(writeText).toHaveBeenCalledWith(
+      `${window.location.origin}/zh/gallery/p`,
+    )
   })
 
   it('has no rail or arrows for a video, and brings its analysis panel', () => {

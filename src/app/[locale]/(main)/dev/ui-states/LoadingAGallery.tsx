@@ -88,7 +88,7 @@ export function LoadingAGallery() {
           >
             画布卡{selected ? '选中' : '没选中'}
           </Button>
-          <span className="text-xs tabular-nums text-muted-foreground">
+          <span className="text-2xs tabular-nums text-muted-foreground">
             {elapsed}s · {phase}
           </span>
         </div>
@@ -179,7 +179,7 @@ function Frame({
   return (
     <figure className="flex flex-col gap-2">
       {children}
-      <figcaption className="text-xs text-muted-foreground">
+      <figcaption className="text-2xs text-muted-foreground">
         {caption}
       </figcaption>
     </figure>

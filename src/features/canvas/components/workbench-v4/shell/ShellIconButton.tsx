@@ -6,8 +6,7 @@
  * 底栏上每一颗（含末尾那颗「添加节点」＋）都是它，⛔ 不各写一份：它们在画板上
  * 就是同一颗（`ChromeOverview.dc.html` 里的 inline style 逐字相同）。
  *
- * 按下统一 0.96、悬停标签立刻出（node-canvas-v2 §1 第 12 条）—— ⛔ 不用原生
- * `title`：那要等一秒多，还会和这颗标签叠成两个。
+ * 按下 0.98（ui-spec §8）、悬停标签走 `IconTooltip`（立刻出，⛔ 原生 `title`）。
  */
 
 import type {
@@ -18,17 +17,13 @@ import type {
 } from 'react'
 
 import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from '@/components/ui/tooltip'
-import {
   CANVAS_SHELL_LAYOUT,
   CANVAS_SHELL_SIDEBAR_ENTRY_ATTR,
   type CanvasShellPanelId,
 } from '@/constants/canvas-shell'
 import { cn } from '@/lib/utils'
+
+import { IconTooltip } from '../../IconTooltip'
 
 /**
  * 其余 button 属性原样落到按钮上 —— 只为让它能当 Radix 触发器（`PopoverTrigger asChild`
@@ -84,49 +79,42 @@ export function ShellIconButton({
   ...passthrough
 }: ShellIconButtonProps) {
   return (
-    <TooltipProvider delayDuration={0}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            {...passthrough}
-            ref={ref}
-            type="button"
-            aria-label={label}
-            aria-pressed={active}
-            disabled={disabled}
-            data-testid={testId}
-            {...(panelEntry
-              ? { [CANVAS_SHELL_SIDEBAR_ENTRY_ATTR]: panelEntry }
-              : {})}
-            onClick={onClick}
-            style={{
-              width: CANVAS_SHELL_LAYOUT.iconButtonPx,
-              height: CANVAS_SHELL_LAYOUT.iconButtonPx,
-              borderRadius: CANVAS_SHELL_LAYOUT.iconButtonRadiusPx,
-            }}
-            // 颜色只用脊柱那两档：`--node-muted` 对玻璃 6.82:1（浅）/ 5.89:1（深），
-            // ⛔ 不用 `--node-subtle`（3.82 / 3.18，够不着正文 4.5:1 —— 实算见任务报告）。
-            className={cn(
-              'flex shrink-0 items-center justify-center transition-[color,background-color,transform] duration-fast ease-standard active:scale-96 motion-reduce:active:scale-100',
-              externalActiveSurface && 'relative',
-              disabled
-                ? // 禁用态用 `--node-subtle`（3.82:1）：WCAG 对 disabled 控件不设门槛，
-                  // 而画板上「不能撤了」正是靠这一档更浅的灰说话。
-                  'text-node-subtle'
-                : active
-                  ? externalActiveSurface
-                    ? 'text-node-foreground'
-                    : 'bg-node-panel-inner text-node-foreground'
-                  : 'text-node-muted hover:text-node-foreground',
-            )}
-          >
-            <Icon className="size-4" aria-hidden />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent side={tooltipSide} sideOffset={6}>
-          {label}
-        </TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
+    <IconTooltip label={label} side={tooltipSide}>
+      <button
+        {...passthrough}
+        ref={ref}
+        type="button"
+        aria-label={label}
+        aria-pressed={active}
+        disabled={disabled}
+        data-testid={testId}
+        {...(panelEntry
+          ? { [CANVAS_SHELL_SIDEBAR_ENTRY_ATTR]: panelEntry }
+          : {})}
+        onClick={onClick}
+        style={{
+          width: CANVAS_SHELL_LAYOUT.iconButtonPx,
+          height: CANVAS_SHELL_LAYOUT.iconButtonPx,
+          borderRadius: CANVAS_SHELL_LAYOUT.iconButtonRadiusPx,
+        }}
+        // 颜色只用脊柱那两档：`--node-muted` 对玻璃 6.82:1（浅）/ 5.89:1（深），
+        // ⛔ 不用 `--node-subtle`（3.82 / 3.18，够不着正文 4.5:1 —— 实算见任务报告）。
+        className={cn(
+          'touch-target flex shrink-0 items-center justify-center transition-[color,background-color,scale] duration-fast ease-standard hover:tint-hover active:scale-98 focus-visible:shadow-focus focus-visible:outline-none disabled:hover:bg-none motion-reduce:active:scale-100',
+          externalActiveSurface && 'relative',
+          disabled
+            ? // 禁用态用 `--node-subtle`（3.82:1）：WCAG 对 disabled 控件不设门槛，
+              // 而画板上「不能撤了」正是靠这一档更浅的灰说话。
+              'text-node-subtle'
+            : active
+              ? externalActiveSurface
+                ? 'text-node-foreground'
+                : 'bg-node-panel-inner text-node-foreground'
+              : 'text-node-muted hover:text-node-foreground',
+        )}
+      >
+        <Icon className="size-4" aria-hidden />
+      </button>
+    </IconTooltip>
   )
 }

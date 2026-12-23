@@ -61,7 +61,7 @@ export function LoraSampleVideo({
           if (Number.isFinite(seconds)) setDuration(seconds)
         }}
         className={cn(
-          'absolute inset-0 size-full object-cover transition-opacity duration-base ease-linear motion-reduce:transition-none',
+          'absolute inset-0 size-full object-cover transition-opacity duration-base ease-standard motion-reduce:transition-none',
           playing ? 'opacity-100' : 'opacity-0',
         )}
       />
@@ -69,8 +69,8 @@ export function LoraSampleVideo({
         role="img"
         aria-label={t('videoSample')}
         className={cn(
-          'absolute inline-flex h-5 items-center gap-1 rounded-full bg-black/55 px-1.75 font-mono text-2xs text-white backdrop-blur-sm',
-          badgeCorner === 'top-right' ? 'right-1.5 top-1.5' : 'bottom-2 left-2',
+          'absolute inline-flex h-5 items-center gap-1 rounded-full bg-black/55 px-1.75 font-mono text-2xs text-white',
+          badgeCorner === 'top-right' ? 'top-2 right-2' : 'bottom-2 left-2',
         )}
       >
         <Play weight="fill" className="size-2.5" aria-hidden />

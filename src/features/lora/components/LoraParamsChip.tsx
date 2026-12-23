@@ -212,7 +212,7 @@ export function LoraParamsChip({
           size="sm"
           aria-label={label}
           className={cn(
-            'min-w-0 flex-1 border-0 bg-muted font-mono shadow-none md:text-xs',
+            'min-w-0 flex-1 border-0 bg-muted font-mono shadow-none',
             !value && 'font-sans text-muted-foreground',
           )}
         >
@@ -265,7 +265,7 @@ export function LoraParamsChip({
           className={
             variant === 'micro'
               ? cn(
-                  'touch-target-y relative inline-flex h-7 min-w-0 max-w-44 items-center gap-1.5 rounded-full px-2 text-xs text-foreground/80 transition-colors duration-fast ease-standard hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45',
+                  'touch-target-y relative inline-flex h-7 min-w-0 max-w-44 items-center gap-1.5 rounded-full px-2 text-2sm text-ink-2 transition-colors duration-fast ease-standard hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45',
                   error
                     ? 'bg-status-risk-surface text-status-risk hover:bg-status-risk-surface hover:text-status-risk'
                     : open
@@ -467,7 +467,7 @@ export function LoraParamsChip({
                       <SelectTrigger
                         size="sm"
                         aria-label={t('generate.paramsLabels.faceDetailer')}
-                        className="h-6.5 w-20 border-0 bg-muted px-2 text-2xs shadow-none"
+                        className="h-7 w-24 border-0 bg-muted px-2 text-2sm shadow-none"
                       >
                         <SelectValue />
                       </SelectTrigger>

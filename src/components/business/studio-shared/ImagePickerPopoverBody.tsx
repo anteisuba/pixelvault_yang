@@ -96,7 +96,7 @@ export function ImagePickerPopoverBody({
         className="space-y-3"
       >
         {disabledReason ? (
-          <p role="status" className="text-xs text-muted-foreground">
+          <p role="status" className="text-2xs text-muted-foreground">
             {disabledReason}
           </p>
         ) : null}
@@ -120,7 +120,7 @@ export function ImagePickerPopoverBody({
             if (file) onDropFile(file)
           }}
           className={cn(
-            'flex min-h-16 w-full flex-col items-center justify-center gap-1 rounded-12 border border-dashed border-border px-3 py-3 text-2xs text-muted-foreground transition-colors hover:tint-hover hover:text-foreground',
+            'touch-target-y flex min-h-16 w-full flex-col items-center justify-center gap-1 rounded-12 border border-dashed border-border px-3 py-3 text-2xs text-muted-foreground transition-colors hover:tint-hover hover:text-foreground',
             isDragOver &&
               'border-2 border-foreground bg-muted font-semibold text-foreground',
           )}
@@ -149,7 +149,7 @@ export function ImagePickerPopoverBody({
               )}
             </div>
           ) : assets.length === 0 ? (
-            <p className="py-3 text-center text-xs text-muted-foreground">
+            <p className="py-3 text-center text-2xs text-muted-foreground">
               {recentEmptyLabel}
             </p>
           ) : (
@@ -170,14 +170,14 @@ export function ImagePickerPopoverBody({
                     data-blocked={blocked}
                     disabled={Boolean(disabledReason)}
                     onClick={() => onPickAsset(generation)}
-                    className="group relative aspect-square overflow-hidden rounded-lg border border-border/60 bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                    className="group touch-target relative aspect-square overflow-hidden rounded-lg border border-border/60 bg-muted focus-visible:outline-none focus-visible:shadow-focus"
                   >
                     <img
                       src={generation.url}
                       alt=""
                       loading="lazy"
                       className={cn(
-                        'size-full object-cover transition-transform duration-200 group-hover:scale-105',
+                        'size-full object-cover transition-transform duration-base group-hover:scale-105',
                         blocked && 'opacity-45 grayscale',
                       )}
                     />
@@ -207,7 +207,7 @@ export function ImagePickerPopoverBody({
           size="sm"
           onClick={onOpenLibrary}
           disabled={Boolean(disabledReason)}
-          className="h-8 w-full gap-1.5 rounded-lg text-xs"
+          className="w-full"
         >
           <Library className="size-3.5" />
           {openLibraryLabel}

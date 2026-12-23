@@ -1,15 +1,7 @@
-/* eslint-disable @next/next/no-img-element */
 import { cache } from 'react'
-import {
-  ArrowLeft,
-  ArrowUpRight,
-  Coins,
-  Download,
-  ImageIcon,
-  Wand2,
-} from '@/components/icons'
+import { ArrowLeft } from '@/components/icons'
 import type { Metadata } from 'next'
-import { getFormatter, getTranslations } from 'next-intl/server'
+import { getTranslations } from 'next-intl/server'
 import { notFound } from 'next/navigation'
 
 import { getAppOrigin, SITE_NAME } from '@/constants/config'
@@ -18,22 +10,20 @@ import {
   ROUTES,
   creatorProfilePath,
   galleryGenerationPath,
-  studioCanvasEditPath,
 } from '@/constants/routes'
 import { Link } from '@/i18n/navigation'
-import { isCjkLocale, type AppLocale } from '@/i18n/routing'
-import { getGenerationPreviewUrl } from '@/lib/generation-media'
+import type { AppLocale } from '@/i18n/routing'
+import { getGenerationVideoPosterUrl } from '@/lib/generation-media'
 import {
   buildPromptAltText,
   buildPromptDescription,
   buildPromptTitleSummary,
 } from '@/lib/generation-seo'
 import { localeUrl, pageAddress } from '@/lib/page-address'
-import { cn } from '@/lib/utils'
 import { getPublicGenerationById } from '@/services/generation.service'
 import type { GenerationRecord } from '@/types'
 
-import { GalleryDetailVideoPlayer } from '@/features/gallery'
+import { SharedWork } from '@/components/business/viewer/SharedWork'
 import { Button } from '@/components/ui/button'
 
 // React.cache dedupes the fetch so generateMetadata + the page body share
@@ -80,7 +70,8 @@ export async function generateMetadata({
   const generation = await loadPublicGeneration(id)
 
   if (!generation) {
-    return { title: 'Not Found' }
+    const t = await getTranslations({ locale, namespace: 'NotFound' })
+    return { title: t('title') }
   }
 
   const tModels = await getTranslations({ locale, namespace: 'Models' })
@@ -96,7 +87,7 @@ export async function generateMetadata({
   )
   const title = `${headline} — ${SITE_NAME}`
 
-  const ogImageUrl = `${getAppOrigin()}/api/og?type=generation&id=${id}`
+  const ogImageUrl = `${getAppOrigin()}/api/og?type=generation&id=${id}&locale=${locale}`
   const address = pageAddress({ locale, path: galleryGenerationPath(id) })
 
   return {
@@ -136,12 +127,8 @@ export default async function ImageDetailPage({
     notFound()
   }
 
-  const isDenseLocale = isCjkLocale(locale)
   const t = await getTranslations({ locale, namespace: 'ImageDetail' })
-  const tCard = await getTranslations({ locale, namespace: 'GalleryCard' })
-  const tCommon = await getTranslations({ locale, namespace: 'Common' })
   const tModels = await getTranslations({ locale, namespace: 'Models' })
-  const format = await getFormatter({ locale })
 
   const modelLabel = isBuiltInModel(generation.model)
     ? tModels(`${getModelMessageKey(generation.model)}.label`)
@@ -150,7 +137,6 @@ export default async function ImageDetailPage({
   // JSON-LD 的 `url` 必须与 canonical 逐字一致，所以走同一支。
   const pageUrl = localeUrl(locale, galleryGenerationPath(id))
   const createdAt = new Date(generation.createdAt)
-  const aspectRatio = `${Math.max(generation.width, 1)} / ${Math.max(generation.height, 1)}`
 
   const isVideo = generation.outputType === 'VIDEO'
 
@@ -170,6 +156,7 @@ export default async function ImageDetailPage({
         name: seo.headline,
         description: seo.description,
         contentUrl: generation.url,
+        thumbnailUrl: getGenerationVideoPosterUrl(generation) ?? undefined,
         url: pageUrl,
         duration: generation.duration ? `PT${generation.duration}S` : undefined,
         uploadDate: createdAt.toISOString(),
@@ -188,29 +175,6 @@ export default async function ImageDetailPage({
         creator,
       }
 
-  const labelClass = cn(
-    'text-2xs font-semibold text-muted-foreground',
-    isDenseLocale
-      ? 'tracking-normal normal-case'
-      : 'uppercase tracking-nav-dense',
-  )
-
-  const metadata = [
-    { label: tCard('modelLabel'), value: modelLabel, key: 'model' },
-    {
-      label: tCard('providerLabel'),
-      value: generation.provider,
-      key: 'provider',
-    },
-    {
-      label: tCard('requestsLabel'),
-      value: tCommon('requestCount', { count: generation.requestCount }),
-      key: 'requests',
-      icon: <Coins className="size-3 text-primary" />,
-    },
-  ]
-  const previewUrl = getGenerationPreviewUrl(generation)
-
   // `prompt` is user-controlled, so `JSON.stringify(jsonLd)` could contain
   // `</script>` or U+2028/U+2029 separators that break out of the inline
   // script and execute. Escape the three hostile sequences inline — this
@@ -222,184 +186,22 @@ export default async function ImageDetailPage({
     .replace(/\u2029/g, '\\u2029')
 
   return (
-    <div className="editorial-page">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-6 md:px-8">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: jsonLdSafe }}
       />
-      <div className="editorial-container max-w-4xl">
-        <div className="mb-6">
-          <Button
-            asChild
-            variant="ghost"
-            size="sm"
-            className="rounded-full text-muted-foreground"
-          >
-            <Link href={ROUTES.GALLERY}>
-              <ArrowLeft className="size-3.5" />
-              {t('backToGallery')}
-            </Link>
-          </Button>
-        </div>
-
-        <div className="overflow-hidden rounded-3xl border border-border/75 bg-card">
-          <div className="bg-secondary/18">
-            {isVideo ? (
-              <GalleryDetailVideoPlayer
-                src={generation.url}
-                width={generation.width}
-                height={generation.height}
-              />
-            ) : (
-              <img
-                src={previewUrl}
-                alt={seo.alt}
-                className="h-auto max-h-[70svh] w-full object-contain"
-                style={{ aspectRatio }}
-              />
-            )}
-          </div>
-
-          <div className="space-y-5 p-5 sm:p-6">
-            {/* 页面唯一的 h1：与 <title> / JSON-LD `name` 同一个 `seo.headline`
-                （seo.md「作品详情页的文字」）。应用内页面 h1 走正文槽加粗。 */}
-            {/* 标题就是提示词开头：手机上收成 20 号两行（全文就在下面「提示词」里），⛔ 四行粗体压住图下。
-                `line-clamp` 只截显示，搜索引擎照样读到整句。 */}
-            <h1 className="line-clamp-2 text-xl font-semibold leading-tight text-foreground lg:line-clamp-none lg:text-2xl">
-              {seo.headline}
-            </h1>
-            <div className="flex items-start justify-between gap-4">
-              <p
-                className={cn(
-                  'text-2xs font-semibold text-muted-foreground',
-                  isDenseLocale
-                    ? 'tracking-normal normal-case'
-                    : 'uppercase tracking-nav',
-                )}
-              >
-                {format.dateTime(createdAt, {
-                  month: 'short',
-                  day: 'numeric',
-                  year: 'numeric',
-                })}
-              </p>
-            </div>
-
-            {generation.isPromptPublic ? (
-              <>
-                <div className="space-y-2">
-                  <p className={labelClass}>{t('promptLabel')}</p>
-                  <p className="text-base leading-7 text-foreground">
-                    {generation.prompt}
-                  </p>
-                </div>
-
-                {generation.negativePrompt ? (
-                  <div className="space-y-2">
-                    <p className={labelClass}>{t('negativePromptLabel')}</p>
-                    <p className="text-sm leading-6 text-muted-foreground">
-                      {generation.negativePrompt}
-                    </p>
-                  </div>
-                ) : null}
-              </>
-            ) : null}
-
-            {generation.referenceImageUrl ? (
-              <div className="space-y-2">
-                <p className={cn(labelClass, 'flex items-center gap-1.5')}>
-                  <ImageIcon className="size-3" />
-                  {t('referenceImageLabel')}
-                </p>
-                <a
-                  href={generation.referenceImageUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="block w-fit"
-                >
-                  <img
-                    src={generation.referenceImageUrl}
-                    alt={t('referenceImageLabel')}
-                    className="h-auto max-h-40 rounded-xl border border-border/70 object-contain"
-                  />
-                </a>
-              </div>
-            ) : null}
-
-            <dl className="grid gap-2 border-t border-border/70 pt-4">
-              {metadata.map((item) => (
-                <div
-                  key={item.key}
-                  className="flex items-start justify-between gap-3"
-                >
-                  <dt className={labelClass}>{item.label}</dt>
-                  <dd className="flex items-center gap-1.5 text-right text-sm text-foreground">
-                    {item.icon}
-                    <span>{item.value}</span>
-                  </dd>
-                </div>
-              ))}
-              <div className="flex items-start justify-between gap-3">
-                <dt className={labelClass}>{t('dimensionsLabel')}</dt>
-                <dd className="text-right text-sm text-foreground">
-                  {generation.width} &times; {generation.height}
-                </dd>
-              </div>
-            </dl>
-
-            <div className="flex flex-wrap gap-2 border-t border-border/70 pt-4">
-              <Button
-                variant="secondary"
-                size="sm"
-                className="rounded-full"
-                asChild
-              >
-                <a href={generation.url} download>
-                  <Download className="size-3.5" />
-                  {t('download')}
-                </a>
-              </Button>
-
-              <Button
-                variant="secondary"
-                size="sm"
-                className="rounded-full"
-                asChild
-              >
-                <a
-                  href={generation.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <ArrowUpRight className="size-3.5" />
-                  {t('openOriginal')}
-                </a>
-              </Button>
-
-              {generation.outputType === 'IMAGE' ? (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="rounded-full"
-                  asChild
-                >
-                  <Link
-                    href={studioCanvasEditPath({
-                      generationId: generation.id,
-                      sourceUrl: generation.url,
-                      width: generation.width,
-                      height: generation.height,
-                    })}
-                  >
-                    <Wand2 className="size-3.5" />
-                    {t('editInStudio')}
-                  </Link>
-                </Button>
-              ) : null}
-            </div>
-          </div>
-        </div>
-      </div>
+      <Button asChild variant="ghost" size="sm" className="self-start">
+        <Link href={ROUTES.GALLERY}>
+          <ArrowLeft className="size-3.5" aria-hidden />
+          {t('backToGallery')}
+        </Link>
+      </Button>
+      <SharedWork
+        generation={generation}
+        headline={seo.headline}
+        alt={seo.alt}
+      />
     </div>
   )
 }

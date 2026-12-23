@@ -18,6 +18,7 @@ import {
   type McpGenerationDecision,
   type McpGenerationRequestStatus,
 } from '@/constants/mcp'
+import { AI_ADAPTER_TYPES } from '@/constants/providers'
 import { GenerateRequestSchema, type GenerateRequest } from '@/types'
 import type {
   McpDecisionResult,
@@ -73,12 +74,15 @@ export async function listModelsForMcp(owner: McpTokenOwner): Promise<string> {
     }),
   ])
   const keyed = new Set(keys.map((key) => key.adapterType))
+  // 平台自己跑的免费模型（Runner）不用她的 key。
+  const needsNoKey = (adapterType: string) =>
+    keyed.has(adapterType) || adapterType === AI_ADAPTER_TYPES.RUNNER
   const lines = models
     .filter((model) => model.available && model.outputType === 'IMAGE')
     .filter((model) => !model.imageKind || model.imageKind === 'generate')
     .map(
       (model) =>
-        `${model.id} · ${model.adapterType}${keyed.has(model.adapterType) ? '' : ' · no key of theirs yet (they set it up in ANTEI first)'}`,
+        `${model.id} · ${model.adapterType}${needsNoKey(model.adapterType) ? '' : ' · no key of theirs yet (they set it up in ANTEI first)'}`,
     )
   return lines.length
     ? `IMAGE MODELS (id · provider)\n${lines.join('\n')}`

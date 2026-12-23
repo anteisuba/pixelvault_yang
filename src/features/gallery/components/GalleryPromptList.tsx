@@ -11,6 +11,7 @@ import {
   screenItemProps,
 } from '@/lib/assistant-screen-scan'
 import { getTranslatedModelLabel } from '@/lib/model-options'
+import { cn } from '@/lib/utils'
 
 import { CopyButton } from '@/components/ui/copy-button'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -98,7 +99,11 @@ function GalleryPromptCard({
         stillUrl,
         generationScreenAbout(generation),
       )}
-      className="relative flex gap-3 rounded-2xl border border-border/70 bg-background p-3 shadow-sm transition-shadow duration-fast ease-linear hover:shadow-md"
+      // 能点开的卡悬停叠一层灰；只能读的（平板）不动。
+      className={cn(
+        'relative flex gap-3 rounded-2xl bg-background p-3 shadow-ring',
+        onOpen && 'hover:tint-hover',
+      )}
     >
       <span className="relative shrink-0">
         {stillUrl ? (
@@ -131,7 +136,8 @@ function GalleryPromptCard({
             type="button"
             onClick={() => onOpen(generation)}
             aria-label={t('openPromptWork')}
-            className="text-left after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+            // `after` 铺满整张卡就是命中区；`static` 让它仍按卡片定位（`touch-target-y` 自带 relative）。
+            className="touch-target-y static text-left after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:shadow-focus"
           >
             <PromptText prompt={generation.prompt} />
           </button>

@@ -169,48 +169,48 @@
       "description": "多参考图编辑。最多组合 4 张参考图实现一致性生成。"
     },
     "illustriousRecipeClone": {
-      "label": "WAI-Illustrious（Runner）",
-      "description": "通过 ANTEI Runner 忠实复刻 Civitai 来源图配方——同一 checkpoint、同一 LoRA 组合、同一采样器参数，专治托管模型加载不了的社区 LoRA。"
+      "label": "WAI-Illustrious",
+      "description": "动漫插画，Civitai 上最多 LoRA 可用的底模之一。用来源图同一份配方出图。"
     },
     "rinFlanimeIllustriousRunner": {
-      "label": "RIN Flanime（Runner）",
-      "description": "通过 ANTEI Runner 跑 RIN Flanime Illustrious v5.0——平涂动画风，线条干净、颜色鲜艳。首次使用要先下载底模，第一张会慢一两分钟。"
+      "label": "RIN Flanime",
+      "description": "平涂动画风，线条干净、颜色鲜艳。第一张会慢一两分钟。"
     },
     "animaPencilXlRunner": {
-      "label": "Anima Pencil-XL（Runner）",
-      "description": "通过 ANTEI Runner 跑 Anima Pencil-XL——这个 checkpoint 没有托管端点，这是在 ANTEI 内生成它的唯一途径。"
+      "label": "Anima Pencil-XL",
+      "description": "动漫插画，线稿感强。"
     },
     "ponyDiffusionV6": {
-      "label": "Pony Diffusion V6 XL（Runner）",
-      "description": "通过 ANTEI Runner 跑 Pony Diffusion V6 XL——忠实复刻配方，覆盖 Civitai 上体量庞大的 Pony LoRA 生态。"
+      "label": "Pony Diffusion V6 XL",
+      "description": "能用 Civitai 上大量的 Pony LoRA。"
     },
     "sdxl10Runner": {
-      "label": "SDXL 1.0（Runner）",
-      "description": "通过 ANTEI Runner 跑基础版 SDXL 1.0——与托管路线并行的忠实复刻配方通道。"
+      "label": "SDXL 1.0",
+      "description": "基础版 SDXL，能用各类 SDXL LoRA。"
     },
     "qwenImage21Runner": {
       "label": "qwen2.1",
-      "description": "仅本地研究评估。独立 Modal runner，支持文生图与最多 10 张参考图编辑；GPU 使用由 Modal 计费。"
+      "description": "文生图，也能带最多 10 张参考图改图。"
     },
     "animaDitRunner": {
-      "label": "Anima（Runner）",
-      "description": "通过 ANTEI Runner 跑 Anima（Cosmos-Predict2 DiT）——Civitai 上庞大 Anima LoRA 生态的原生通道。"
+      "label": "Anima",
+      "description": "动漫插画，能用 Civitai 上的 Anima LoRA。"
     },
     "animaTurboRunner": {
-      "label": "Anima Turbo（Runner）",
-      "description": "通过 ANTEI Runner 跑 Anima 的步数蒸馏档——10 步、CFG 1，出图快；CFG 1 下负面词不起作用。"
+      "label": "Anima Turbo",
+      "description": "Anima 的快速版，出图快。负面词不起作用。"
     },
     "zImageTurboRunner": {
-      "label": "Z-Image Turbo（Runner）",
-      "description": "通过 ANTEI Runner 跑通义 Z-Image 的步数蒸馏档——9 步、CFG 1，擅长写实与中英文字，Apache-2.0；CFG 1 下负面词不起作用。"
+      "label": "Z-Image Turbo",
+      "description": "出图快，擅长写实和画面里的中英文字。负面词不起作用。"
     },
     "krea2TurboRunner": {
-      "label": "Krea 2 Turbo（Runner）",
-      "description": "Krea 的 12B 步数蒸馏模型 Krea 2，经 ANTEI Runner 出图：CFG 1、8 步，适合自然语言提示词，风格化和写实都强；Krea 2 Community License。CFG 1 时负面提示词不起作用。"
+      "label": "Krea 2 Turbo",
+      "description": "出图快，适合用一句话描述，风格化和写实都强。负面词不起作用。"
     },
     "mossImageSftRunner": {
-      "label": "MOSS Image SFT（Runner）",
-      "description": "OpenMOSS 开源 5B DiT（Qwen3.5-9B 编码器 + FLUX.2 VAE，Apache-2.0），经 ANTEI Runner 出图：25 步、CFG 2.5，擅长自然语言、中英文文字与 MOSS Image 系 LoRA。"
+      "label": "MOSS Image SFT",
+      "description": "适合用一句话描述，擅长画面里的中英文字，能用 MOSS Image LoRA。"
     },
     "fishAudioS2Pro": {
       "label": "Fish Audio S2.1 Pro",
@@ -317,20 +317,20 @@
       "description": "fal 优化的 MiniMax H3 快速版，支持原生音频、首尾帧和 5–15 秒视频。原生 480p/768p，1080p 由 768p 高精细化。"
     },
     "minimaxH3PrismRunner": {
-      "label": "MiniMax H3 PRISM（自建）",
-      "description": "自建 H200 Runner（PRISM 无审查融合）— 动作构图更自由、立体声音频、支持 LoRA，480p 快抽后可一键 1080p 精修。"
+      "label": "MiniMax H3 PRISM",
+      "description": "动作和构图更自由，带立体声，能用 LoRA。先出 480p 草稿，再精修到 1080p。"
     },
     "minimaxH3PrismRunnerReference": {
-      "label": "MiniMax H3 PRISM（参考，自建）",
-      "description": "自建 H200 参考生视频（PRISM 无审查）— 最多 9 张参考图，摆脱静态束缚、保留角色细节，支持立体声与 H3 LoRA。"
+      "label": "MiniMax H3 PRISM（参考）",
+      "description": "最多 9 张参考图，动作自然、保留角色细节，带立体声，能用 H3 LoRA。"
     },
     "minimaxH3OfficialRunner": {
-      "label": "MiniMax H3 官方原版（自建）",
-      "description": "自建 H200 Runner（官方 Ref2VA 原版）— 忠实还原画风与光影，支持立体声、LoRA 与 480p 快抽 → 1080p 精修。"
+      "label": "MiniMax H3 官方原版",
+      "description": "忠实还原画风与光影，带立体声，能用 LoRA。先出 480p 草稿，再精修到 1080p。"
     },
     "minimaxH3OfficialRunnerReference": {
-      "label": "MiniMax H3 官方原版（参考，自建）",
-      "description": "自建 H200 参考生视频（官方 Ref2VA 原版）— 最多 9 张参考图，高保真锁定原画笔触与构图，支持 H3 LoRA。"
+      "label": "MiniMax H3 官方原版（参考）",
+      "description": "最多 9 张参考图，锁定原画的笔触与构图，能用 H3 LoRA。"
     },
     "minimaxH3": {
       "label": "MiniMax H3",
@@ -442,6 +442,7 @@
     "missingKeyConfigure": "缺 key · 点了去配置",
     "channelsCount": "{count} 渠道",
     "usageBilled": "按用量计费",
+    "free": "免费",
     "channelPanelLabel": "{model} 的渠道",
     "manageChannels": "配置渠道与 key…",
     "kinds": {

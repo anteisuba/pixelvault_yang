@@ -108,8 +108,8 @@ describe('SettingsKeysSection', () => {
 
     expect(openAiIndex).toBeLessThan(falIndex)
     expect(falIndex).toBeLessThan(unconfiguredIndex)
-    // OpenAI 那把没校验时间戳 —— 状态句退到不带时间的那一条。
-    expect(summaries[openAiIndex]).toContain(t('status.invalid'))
+    // OpenAI 那把没记下原因、也没校验时间戳 —— 状态句退到最笼统、不带时间的那一条。
+    expect(summaries[openAiIndex]).toContain(t('failed.other'))
   })
 
   it('失效行给「换一把」，未配置行给「配置」', async () => {
@@ -122,6 +122,99 @@ describe('SettingsKeysSection', () => {
 
     expect(await screen.findByText(t('replaceKey'))).toBeInTheDocument()
     expect(screen.getAllByText(t('configure')).length).toBeGreaterThan(0)
+  })
+
+  describe('失效的一把不是死胡同', () => {
+    async function openFailing(id: string) {
+      const view = await mountWith(
+        [apiKeyRecord(id, AI_ADAPTER_TYPES.OPENAI, 'OpenAI')],
+        { [id]: 'failed' },
+      )
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: t('toggleKeys', { provider: 'OpenAI' }),
+        }),
+      )
+      return view
+    }
+    const recheck = () =>
+      fireEvent.click(screen.getByRole('button', { name: t('reverify') }))
+    const rowState = () =>
+      screen.getAllByTestId('provider-state-dot')[0]?.dataset.state
+    const checked = (id: string, error?: string) => () =>
+      Response.json({
+        success: true,
+        data: { id, status: error ? 'failed' : 'available', error },
+      })
+
+    it('重新校验：没过就写出为什么，过了就回到可用', async () => {
+      const { server } = await openFailing('openai-recheck')
+      expect(screen.getByText(t('replaceKey'))).toBeInTheDocument()
+
+      server.on(
+        'POST',
+        '/api/api-keys/:id/verify',
+        checked('openai-recheck', 'HTTP 402'),
+      )
+      recheck()
+      // 行上一句、展开的那一把一句。
+      expect(
+        await screen.findAllByText(new RegExp(t('failed.noCredit'))),
+      ).toHaveLength(2)
+      expect(rowState()).toBe('invalid')
+
+      server.on('POST', '/api/api-keys/:id/verify', checked('openai-recheck'))
+      recheck()
+      await waitFor(() =>
+        expect(screen.queryByText(new RegExp(t('failed.noCredit')))).toBeNull(),
+      )
+      expect(
+        screen
+          .getAllByTestId('provider-state-dot')
+          .filter((dot) => dot.dataset.state === 'healthy'),
+      ).toHaveLength(1)
+    })
+
+    it('没连上不算失效：不催换 key，写明过会儿再校验', async () => {
+      const { server } = await openFailing('openai-offline')
+      server.on(
+        'POST',
+        '/api/api-keys/:id/verify',
+        checked('openai-offline', 'The operation was aborted due to timeout'),
+      )
+      recheck()
+      await waitFor(() => expect(rowState()).toBe('unverified'))
+      expect(
+        screen.getAllByText(new RegExp(t('failed.unreachable'))),
+      ).toHaveLength(2)
+      expect(screen.queryByText(t('replaceKey'))).toBeNull()
+    })
+
+    it('能删：过正中弹窗，删完这一行塌回未配置', async () => {
+      const { server } = await openFailing('openai-delete')
+      server.on(
+        'DELETE',
+        '/api/api-keys/:id',
+        () => new Response(null, { status: 204 }),
+      )
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: t('deleteKey', { label: 'OpenAI' }),
+        }),
+      )
+      fireEvent.click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', {
+          name: t('deleteDialog.confirm'),
+        }),
+      )
+      await waitFor(() =>
+        expect(screen.queryByText(t('replaceKey'))).toBeNull(),
+      )
+      expect(server.requests).toContainEqual({
+        method: 'DELETE',
+        path: '/api/api-keys/openai-delete',
+      })
+    })
   })
 
   it('配好的一家能展开看每一把，展开后才有「再加一把」', async () => {
@@ -375,7 +468,7 @@ describe('SettingsKeysSection', () => {
 
     await waitFor(() =>
       expect(rowSummaries().find((text) => text.includes('fal.ai'))).toContain(
-        t('status.invalid'),
+        t('failed.other'),
       ),
     )
   })

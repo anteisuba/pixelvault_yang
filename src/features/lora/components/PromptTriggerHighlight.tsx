@@ -133,7 +133,6 @@ export interface PromptTriggerHighlightProps {
   phrases: readonly TriggerHighlightPhrase[]
   /** 背板 DOM，父层用它跟随 textarea 的 scrollTop。 */
   backdropRef: RefObject<HTMLDivElement | null>
-  className?: string
 }
 
 /**
@@ -155,7 +154,6 @@ export function PromptTriggerHighlight({
   text,
   phrases,
   backdropRef,
-  className,
 }: PromptTriggerHighlightProps) {
   const reduceMotion = useReducedMotion()
   // 停用 / 启用那一拍（owner 2026-10-08 LoRA 页动效）：只认「某把挂载生效没有」翻了面，
@@ -224,9 +222,8 @@ export function PromptTriggerHighlight({
       className={cn(
         'lora-trigger-backdrop',
         // ⚠ 字号必须与压在上面的 textarea 逐字一致（含 <768 的 iOS 防缩放档
-        // `text-base md:text-sm`），否则高亮块和真实文字错位。
-        'lora-prompt-layout pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-base leading-relaxed text-transparent md:text-md md:leading-reading',
-        className,
+        // `text-base md:text-md`），否则高亮块和真实文字错位。
+        'lora-prompt-layout pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-base leading-reading text-transparent md:text-md',
       )}
     >
       {segments.map((segment, index) =>

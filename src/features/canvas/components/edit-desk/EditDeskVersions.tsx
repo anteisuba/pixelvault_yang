@@ -19,7 +19,13 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react'
-import { animate, motion, useMotionValue, useTransform } from 'motion/react'
+import {
+  animate,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useTransform,
+} from 'motion/react'
 import { useTranslations } from 'next-intl'
 
 import {
@@ -204,7 +210,7 @@ function VersionRows({
 
   return (
     <div data-testid="edit-desk-versions">
-      <PickHeader title={t('title')} hint={t('hint', { name })} />
+      <PickHeader title={t('title')} hint={name} />
       <div ref={listRef} className="max-h-72 overflow-y-auto">
         <PickList label={t('title')}>
           {versions.map((version, index) => {
@@ -338,6 +344,7 @@ export function TakeCompareOverlay({
     return `calc(${inside * 100}% + ${(value - inside) * EDIT_TAKE_COMPARE_MOTION.overshootPx}px)`
   })
   const drag = useRef<DOMRect | null>(null)
+  const reduceMotion = useReducedMotion()
 
   // 换一版来比：分隔线回到正中（样片同一条）。
   useEffect(() => {
@@ -378,6 +385,7 @@ export function TakeCompareOverlay({
     } = EDIT_TAKE_COMPARE_MOTION
     const past = raw > 1 ? raw - 1 : raw < 0 ? raw : 0
     split.set(clamp01(raw) + past * rubber)
+    if (reduceMotion) return
     if (past !== 0 && squash.get() === 1) {
       void animate(squash, squashScale, squashSpring)
     } else if (past === 0 && squash.get() !== 1) {
@@ -387,6 +395,11 @@ export function TakeCompareOverlay({
   const onPointerUp = () => {
     if (!drag.current) return
     drag.current = null
+    if (reduceMotion) {
+      squash.set(1)
+      split.set(clamp01(split.get()))
+      return
+    }
     void animate(squash, 1, EDIT_TAKE_COMPARE_MOTION.squash)
     void animate(split, clamp01(split.get()), EDIT_TAKE_COMPARE_MOTION.release)
   }

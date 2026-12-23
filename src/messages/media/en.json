@@ -59,7 +59,7 @@
     "negativePromptPlaceholder": "Describe what to avoid in the video...",
     "errorFallback": "Video generation failed. Please try again.",
     "errorUnexpected": "An unexpected error occurred.",
-    "toastSuccess": "Video generated successfully!",
+    "toastSuccess": "Video ready",
     "referenceRemoveLabel": "Remove reference image",
     "characterCard": {
       "hintMulti": "Apply {count, plural, one {# character} other {# characters}}' prompts and reference image",
@@ -112,7 +112,7 @@
     "errorUnexpected": "An unexpected error occurred.",
     "stillProcessing": "3D is still generating in the background and will appear in your library when done. Please don't resubmit, to avoid being charged twice.",
     "errorNoSourceImage": "Pick a source image first.",
-    "toastSuccess": "3D model generated!",
+    "toastSuccess": "3D model ready",
     "viewerLoading": "Loading 3D model...",
     "viewerError": "Couldn't load 3D model.",
     "wireframePreviewLabel": "3D wireframe preview",
@@ -208,9 +208,24 @@
     "rodinTierLabel": "Quality",
     "rodinTierHint": "Higher tiers produce denser geometry and finer detail at the cost of longer generation time.",
     "rodinMeshModeLabel": "Geometry Preset",
+    "rodinTopologyQuad": "Quads",
+    "rodinTopologyTriangle": "Triangles",
     "rodinTextureModeLabel": "Texture Quality",
+    "rodinTextureModes": {
+      "legacy": "Legacy",
+      "extreme-low": "Lowest",
+      "low": "Low",
+      "medium": "Mid",
+      "high": "High"
+    },
     "rodinTextureModeHint": "Higher values produce sharper textures; legacy keeps the older pipeline.",
     "rodinMaterialLabel": "Material",
+    "rodinMaterials": {
+      "PBR": "PBR",
+      "Shaded": "Shaded",
+      "All": "All",
+      "None": "None"
+    },
     "rodinHighPackLabel": "HighPack (+1.0 credits)",
     "rodinHighPackHint": "Doubles polygon count for extreme detail. Adds 1 credit on top of tier cost.",
     "rodinGeometryInstructModeLabel": "Geometry Guidance",
@@ -299,7 +314,9 @@
     "unmute": "Unmute",
     "fullscreen": "Fullscreen",
     "download": "Download",
-    "errorPlayback": "Unable to play this video. Please try again."
+    "seek": "Progress",
+    "errorPlayback": "This video won’t play",
+    "retry": "Retry"
   },
   "AudioPlayer": {
     "player": "Audio player",
@@ -314,7 +331,7 @@
   },
   "StudioVideoAudio": {
     "pill": "Audio",
-    "hint": "Attach voices or dialogue — numbered Audio 1, Audio 2 in order, same as the asset rail",
+    "hint": "Attach voices or dialogue. They are numbered Audio 1, Audio 2 in order, same as the asset rail",
     "count": "{used}/{max}",
     "upload": "Upload audio",
     "fromAssets": "From assets",
@@ -337,7 +354,6 @@
   },
   "VideoAnalysis": {
     "title": "Analyze this video",
-    "description": "Analyzes {count} frames selected at fixed points. The same video uses the same frames each time.",
     "taskLabel": "What to look for",
     "task": {
       "characterIdentity": "Character features",
@@ -366,7 +382,7 @@
       "unsupportedEnvironment": "This browser can't extract video frames here.",
       "loadFailed": "The browser could not decode this video, so no frames were extracted.",
       "unreadableDuration": "This file's duration could not be read, so the frame plan could not be computed.",
-      "taintedCanvas": "The video's storage settings are blocking frame extraction. Ask the administrator to allow this site in the storage CORS settings. Choosing a different video won't fix this.",
+      "taintedCanvas": "The browser won’t let this address take frames from the video. A different video won’t help; try again on the main ANTEI site.",
       "timeout": "Frame extraction took too long and was stopped. Try again on a faster connection.",
       "encodeFailed": "The extracted frames could not be encoded in this browser."
     }
@@ -380,7 +396,6 @@
     "itemFailed": "#{index} failed",
     "itemDone": "#{index} done",
     "itemViewing": "#{index} playing",
-    "hint": "You can keep working while videos generate — edit the prompt box and queue another.",
     "cancel": "Cancel",
     "mobileHint": "This takes about 2–5 minutes. Stay on this page — you'll be notified when it's done."
   },
@@ -404,8 +419,7 @@
       "noVideo": "{model} doesn’t take reference videos",
       "videosFull": "{count} of {max} attached",
       "noAudio": "{model} doesn’t take audio",
-      "audiosFull": "{count} of {max} attached",
-      "dropHint": "You can also drop images or videos into the prompt box"
+      "audiosFull": "{count} of {max} attached"
     },
     "drop": {
       "here": "Drop to attach",
@@ -543,6 +557,9 @@
     "noPersonaTitle": "Switch to a character first",
     "noPersonaBody": "The voice bench reads in her voice, and the default assistant has none.",
     "switchPersona": "Switch character",
+    "noCharacterTitle": "Pick a voice first",
+    "noCharacterBody": "The default assistant has no voice of its own. Pick one in the voice library to start reading.",
+    "goVoiceLibrary": "Open voice library",
     "voiceOf": "{name}'s voice",
     "cueGroups": {
       "emotion": "Emotion",

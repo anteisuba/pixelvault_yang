@@ -5,7 +5,6 @@ import {
   BookmarkPlus,
   Bot,
   Download,
-  GripHorizontal,
   ImageIcon,
   ImagePlus,
   Maximize2,
@@ -27,7 +26,9 @@ import { useStudioAskAssistant } from '@/features/studio/hooks/use-studio-ask-as
 import { useIsMobile } from '@/hooks/use-mobile'
 import { AudioPlayer } from '@/components/ui/audio-player'
 import { GenerationLiquidReveal } from '@/components/ui/generation-liquid-reveal'
+import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
+import { IconTooltip } from '@/components/ui/tooltip'
 import VideoPlayer from '@/components/business/VideoPlayer'
 import { subscribeStudioResultDetail } from '@/lib/studio-result-detail'
 import { ImageDetailModal } from '@/components/business/ImageDetailModal'
@@ -332,28 +333,15 @@ export const GenerationPreview = memo(function GenerationPreview({
 
   // ── Empty state ───────────────────────────────────────────────────
   if (!generation && !isGenerating && !error) {
-    if (state.outputType === 'image' || state.outputType === 'video') {
-      // 起手势空态（外边距归 StudioWorkbenchLayout 单层管理，这里不再加 wrapper）。
-      const starterMode =
-        state.outputType === 'image' && state.promptDialect === 'tags'
-          ? 'tags'
-          : state.outputType
-      return <StudioEmptyState key={starterMode} mode={starterMode} />
-    }
-
-    return (
-      <div className="flex flex-col items-center justify-center rounded-2xl px-3 py-7 sm:px-6 sm:py-16">
-        <div className="flex size-9 items-center justify-center rounded-full bg-primary/10 sm:size-10">
-          <Sparkles className="size-4 text-primary/60 sm:size-5" />
-        </div>
-        <p className="mt-3 text-md font-semibold text-foreground sm:mt-4">
-          {t('emptyStateTitle')}
-        </p>
-        <p className="mt-1 text-center text-2sm leading-6 text-muted-foreground">
-          {t('emptyStateHint')}
-        </p>
-      </div>
-    )
+    // 音频、3D 有自己的台，走不到这块舞台。
+    if (state.outputType !== 'image' && state.outputType !== 'video')
+      return null
+    // 起手势空态（外边距归 StudioWorkbenchLayout 单层管理，这里不再加 wrapper）。
+    const starterMode =
+      state.outputType === 'image' && state.promptDialect === 'tags'
+        ? 'tags'
+        : state.outputType
+    return <StudioEmptyState key={starterMode} mode={starterMode} />
   }
 
   // ── No result yet: generating, or it failed (加载态 A) ─────────────
@@ -397,9 +385,7 @@ export const GenerationPreview = memo(function GenerationPreview({
         <div
           className={cn(
             'flex w-full items-center justify-center',
-            fillStage
-              ? 'studio-fit-area min-h-0 flex-1'
-              : 'mx-auto max-w-7xl 2xl:max-w-[88rem]',
+            fillStage ? 'studio-fit-area min-h-0 flex-1' : 'mx-auto max-w-7xl',
           )}
           style={
             fillStage
@@ -439,15 +425,19 @@ export const GenerationPreview = memo(function GenerationPreview({
               failure={failure}
             />
             {cancelTargetId !== null && (
-              <button
-                type="button"
-                onClick={() => cancelRunItem(cancelTargetId)}
-                data-testid="generation-preview-cancel"
-                className="absolute right-3 top-3 z-10 grid size-8 place-items-center rounded-full bg-background/85 text-muted-foreground backdrop-blur-sm transition-colors duration-fast ease-standard hover:text-foreground"
-              >
-                <X className="size-4" />
-                <span className="sr-only">{tCancel('cancel')}</span>
-              </button>
+              <IconTooltip label={tCancel('cancel')}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="icon-sm"
+                  onClick={() => cancelRunItem(cancelTargetId)}
+                  aria-label={tCancel('cancel')}
+                  data-testid="generation-preview-cancel"
+                  className="absolute top-3 right-3 z-10"
+                >
+                  <X aria-hidden />
+                </Button>
+              </IconTooltip>
             )}
           </div>
         </div>
@@ -591,13 +581,15 @@ export const GenerationPreview = memo(function GenerationPreview({
                 'studio-generation-image block transition-[filter] duration-slow ease-standard motion-reduce:transition-none',
                 fillStage
                   ? 'size-full object-cover'
-                  : cn(
-                      'max-w-full object-contain',
-                      isMobile ? 'max-h-[45vh]' : 'max-h-[72vh]',
-                    ),
+                  : 'max-w-full object-contain',
                 // The new image waits under the blur until the closed line lets go.
                 completionHolding && 'motion-safe:blur-sm',
               )}
+              style={
+                fillStage
+                  ? undefined
+                  : { maxHeight: isMobile ? '45vh' : '72vh' }
+              }
             />
           </GenerationLiquidReveal>
         </TransformComponent>
@@ -614,18 +606,6 @@ export const GenerationPreview = memo(function GenerationPreview({
             {isGifResult ? tSvg('gifBadge') : tSvg('badge')}
           </span>
         ) : null}
-
-        {/* Drag hint — desktop only */}
-        {!isMobile &&
-          !showGeneratingOverlay &&
-          generation.outputType === 'IMAGE' && (
-            <div className="absolute bottom-2 left-1/2 -translate-x-1/2 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
-              <span className="flex items-center gap-1 rounded-full bg-background/90 px-2 py-1 text-2xs text-muted-foreground backdrop-blur-sm">
-                <GripHorizontal className="size-3" />
-                {t('dragHint')}
-              </span>
-            </div>
-          )}
 
         {renderGeneratingOverlay('xl')}
       </div>
@@ -647,16 +627,8 @@ export const GenerationPreview = memo(function GenerationPreview({
 
   // ── Audio container ───────────────────────────────────────────────
   const audioContainer = (
-    <div
-      className={cn(
-        'relative overflow-hidden rounded-2xl border border-dashed bg-muted/10 transition-colors duration-base ease-linear',
-        edgeBusy ? 'border-transparent' : 'border-border/60',
-      )}
-    >
+    <div className="relative overflow-hidden rounded-2xl bg-muted">
       <div className="flex flex-col items-center justify-center gap-4 py-12 sm:py-16">
-        <div className="flex size-16 items-center justify-center rounded-full bg-primary/10">
-          <Download className="size-7 text-primary/60" />
-        </div>
         <div className="w-full max-w-md px-6">
           <AudioPlayer src={generation.url} segments={audioSegments} />
         </div>
@@ -699,7 +671,7 @@ export const GenerationPreview = memo(function GenerationPreview({
   const videoFrame = (
     <div
       className={cn(
-        'relative overflow-hidden rounded-2xl border bg-muted/10 p-2 transition-colors duration-base ease-linear',
+        'relative overflow-hidden rounded-2xl border p-2 transition-colors duration-base ease-linear',
         edgeBusy ? 'border-transparent' : 'border-border/60',
         fillStage && 'studio-fit-box',
       )}
@@ -992,9 +964,9 @@ export const GenerationPreview = memo(function GenerationPreview({
                     key={key}
                     type="button"
                     onClick={onClick}
-                    className="flex w-12 flex-col items-center gap-0.5 text-2xs whitespace-nowrap text-muted-foreground"
+                    className="group/action touch-target-y flex w-12 flex-col items-center gap-0.5 text-2xs whitespace-nowrap text-muted-foreground focus-visible:outline-none"
                   >
-                    <span className="grid size-11 place-items-center rounded-full border border-border/60 bg-card text-foreground transition-transform duration-spring-press ease-spring-press active:scale-96 motion-reduce:transition-none">
+                    <span className="grid size-11 place-items-center rounded-full bg-raise text-foreground shadow-soft transition-transform duration-spring-press ease-spring-press group-focus-visible/action:shadow-focus active:scale-98 motion-reduce:transition-none">
                       <Icon className="size-4.5" aria-hidden />
                     </span>
                     {label}
@@ -1020,7 +992,7 @@ export const GenerationPreview = memo(function GenerationPreview({
                       key={key}
                       type="button"
                       onClick={onClick}
-                      className="flex min-h-11 flex-1 basis-0 flex-col items-center justify-center gap-0.5 rounded-lg border border-border/40 bg-background/80 px-1 py-1.5 text-2xs whitespace-nowrap transition-colors active:scale-95"
+                      className="touch-target-y flex min-h-11 flex-1 basis-0 flex-col items-center justify-center gap-0.5 rounded-12 bg-muted px-1 py-1.5 text-2xs whitespace-nowrap transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus active:scale-98"
                     >
                       <Icon className="size-4 shrink-0" />
                       {label}
@@ -1043,7 +1015,6 @@ export const GenerationPreview = memo(function GenerationPreview({
         {/* Tool drawer — swipe up for full tools */}
         <Drawer open={toolDrawerOpen} onOpenChange={setToolDrawerOpen}>
           <DrawerContent
-            className="max-h-[70vh]"
             style={{
               maxHeight:
                 'min(70vh, calc(100svh - var(--keyboard-inset, 0px) - 0.75rem))',
@@ -1127,44 +1098,27 @@ function CanvasToolButton({
         onClick={onClick}
         disabled={disabled}
         aria-busy={busy || undefined}
-        className={cn(
-          'flex flex-col items-center gap-1.5 rounded-xl border border-border/40 bg-background/80 px-2 py-3 transition-all',
-          busy
-            ? 'cursor-progress'
-            : disabled
-              ? 'opacity-40 cursor-not-allowed'
-              : 'active:scale-95',
-        )}
+        className="touch-target-y flex flex-col items-center gap-1.5 rounded-12 bg-muted px-2 py-3 transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus active:scale-98 disabled:pointer-events-none disabled:opacity-45"
       >
         {busy ? <Spinner size="lg" aria-hidden /> : <Icon className="size-5" />}
-        <span className="text-2xs leading-tight">{label}</span>
+        <span className="text-2xs">{label}</span>
       </button>
     )
   }
 
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      aria-busy={busy || undefined}
-      className={cn(
-        'group/btn relative flex size-9 items-center justify-center rounded-lg border border-border/40 bg-background/80 transition-all',
-        busy
-          ? 'cursor-progress'
-          : disabled
-            ? 'opacity-40 cursor-not-allowed'
-            : 'hover:border-primary/30 hover:tint-hover hover:text-primary active:scale-95',
-      )}
-      style={{
-        transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
-      }}
-    >
-      {busy ? <Spinner size="md" aria-hidden /> : <Icon className="size-4" />}
-      {/* Tooltip */}
-      <span className="pointer-events-none absolute right-full mr-2 whitespace-nowrap rounded-md bg-foreground/90 px-2 py-1 text-2xs text-background opacity-0 transition-opacity group-hover/btn:opacity-100">
-        {label}
-      </span>
-    </button>
+    <IconTooltip label={label} side="left">
+      <Button
+        type="button"
+        variant="secondary"
+        size="icon"
+        onClick={onClick}
+        disabled={disabled}
+        aria-label={label}
+        aria-busy={busy || undefined}
+      >
+        {busy ? <Spinner size="md" aria-hidden /> : <Icon className="size-4" />}
+      </Button>
+    </IconTooltip>
   )
 }

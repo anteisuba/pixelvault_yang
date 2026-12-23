@@ -24,8 +24,10 @@ export function isTagSuggestionsTarget(target: EventTarget | null): boolean {
 }
 
 interface StudioTagSuggestionsProps {
-  /** 锚点 —— 补全浮层贴着这一块的下沿。 */
+  /** 左右对齐、宽度跟着这一块（整个输入框）。 */
   anchorRef: RefObject<HTMLElement | null>
+  /** 上下贴着这一处（正在写的那个标签），⛔ 出框：滚出去了就贴着框的边。 */
+  lineRef: RefObject<HTMLElement | null>
   results: readonly PromptTagSearchResult[]
   activeIndex: number
   onPick: (result: PromptTagSearchResult) => void
@@ -33,7 +35,7 @@ interface StudioTagSuggestionsProps {
 }
 
 /**
- * 标签补全浮层，接收编辑器提供的官方或本地候选。
+ * 标签补全浮层，接收编辑器提供的官方或本地候选；没有候选时宿主不渲染它。
  *
  * ⚠ 走 portal 而不是绝对定位：编辑器主区是一条 `overflow-y-auto` 的列，
  * 贴在里面的浮层会被那条滚动容器裁掉半截。定位按锚点的视口矩形算，
@@ -44,6 +46,7 @@ interface StudioTagSuggestionsProps {
  */
 export function StudioTagSuggestions({
   anchorRef,
+  lineRef,
   results,
   activeIndex,
   onPick,
@@ -61,15 +64,18 @@ export function StudioTagSuggestions({
 
   useEffect(() => {
     const anchor = anchorRef.current
-    if (!anchor || results.length === 0) return
+    if (!anchor) return
     const viewport = window.visualViewport
     const measure = () => {
       const rect = anchor.getBoundingClientRect()
+      const line = lineRef.current?.getBoundingClientRect() ?? rect
+      const lineTop = Math.min(Math.max(line.top, rect.top), rect.bottom)
+      const lineBottom = Math.min(Math.max(line.bottom, rect.top), rect.bottom)
       const viewportTop = viewport?.offsetTop ?? 0
       const viewportBottom =
         viewportTop + (viewport?.height ?? window.innerHeight)
-      const below = Math.max(0, viewportBottom - rect.bottom - SUGGESTIONS_GAP)
-      const above = Math.max(0, rect.top - viewportTop - SUGGESTIONS_GAP)
+      const below = Math.max(0, viewportBottom - lineBottom - SUGGESTIONS_GAP)
+      const above = Math.max(0, lineTop - viewportTop - SUGGESTIONS_GAP)
       const opensUp = below < SUGGESTIONS_MAX_HEIGHT && above > below
       const maxHeight = Math.min(
         SUGGESTIONS_MAX_HEIGHT,
@@ -77,8 +83,8 @@ export function StudioTagSuggestions({
       )
       setPosition({
         ...(opensUp
-          ? { bottom: window.innerHeight - rect.top + SUGGESTIONS_GAP }
-          : { top: rect.bottom + SUGGESTIONS_GAP }),
+          ? { bottom: window.innerHeight - lineTop + SUGGESTIONS_GAP }
+          : { top: lineBottom + SUGGESTIONS_GAP }),
         left: rect.left,
         width: rect.width,
         maxHeight,
@@ -101,9 +107,10 @@ export function StudioTagSuggestions({
       viewport?.removeEventListener('scroll', measure)
       observer.disconnect()
     }
-  }, [anchorRef, results.length])
+    // 每换一批候选重量一次：字写到下一行时框的大小不变，正在写的那一行变了。
+  }, [anchorRef, lineRef, results])
 
-  if (!position || results.length === 0) return null
+  if (!position) return null
 
   /**
    * ⚠ 在模态弹窗里（提示词页新建 / 编辑标签模板）：Radix 把 body 设成不接指针、点弹窗
@@ -134,12 +141,11 @@ export function StudioTagSuggestions({
               id={`${listId}-${index}`}
               tabIndex={-1}
               aria-selected={index === activeIndex}
-              title={result.note ?? undefined}
               onPointerDown={(event) => event.preventDefault()}
               onClick={() => onPick(result)}
               className={cn(
-                'flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors duration-fast ease-standard lg:min-h-0 lg:text-2sm',
-                index === activeIndex ? 'bg-accent' : 'hover:tint-hover',
+                'flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-2sm transition-colors duration-fast ease-standard lg:min-h-8',
+                index === activeIndex ? 'bg-muted' : 'hover:tint-hover',
               )}
             >
               {showDot ? (
@@ -169,7 +175,10 @@ export function StudioTagSuggestions({
                   )}
                 />
               ) : null}
-              <span className="min-w-0 flex-1 truncate">
+              <span
+                title={result.note ?? undefined}
+                className="min-w-0 flex-1 truncate"
+              >
                 {result.tag.promptText}
               </span>
               {hasLabel ? (
@@ -178,17 +187,17 @@ export function StudioTagSuggestions({
                 </span>
               ) : null}
               {result.matchSource === 'semantic' ? (
-                <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] font-medium text-muted-foreground">
+                <span className="shrink-0 rounded-full bg-fill-strong px-1.5 text-2xs text-muted-foreground">
                   {t('suggestions.semanticBadge')}
                 </span>
               ) : null}
               {recognition === 'low' ? (
-                <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] font-medium text-muted-foreground">
+                <span className="shrink-0 rounded-full bg-fill-strong px-1.5 text-2xs text-muted-foreground">
                   {t('recognition.lowShort')}
                 </span>
               ) : null}
               {hasCount ? (
-                <span className="shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground/80">
+                <span className="shrink-0 font-mono text-2xs tabular-nums text-muted-foreground">
                   {compactPostCount(result.postCount!, locale)}
                 </span>
               ) : null}

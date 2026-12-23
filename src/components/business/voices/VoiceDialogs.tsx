@@ -19,7 +19,6 @@ import { AssetSelectorDialog } from '@/features/assets'
 import { VoiceAvatar } from '@/components/business/voices/VoiceAvatar'
 import { ImagePickerPopoverBody } from '@/components/business/studio-shared/ImagePickerPopoverBody'
 import { characterCoverUrl } from '@/lib/card-bus'
-import { cn } from '@/lib/utils'
 import type { CharacterCardRecord, VoiceCardRecord } from '@/types'
 
 /** 音色库页的三个弹窗：改名 · 换头像 · 绑到角色。 */
@@ -225,7 +224,7 @@ export function VoiceBindDialog({
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
         {card && characters.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">
+          <p className="py-6 text-center text-2sm text-muted-foreground">
             {t('bindEmpty')}
           </p>
         ) : null}
@@ -245,10 +244,8 @@ export function VoiceBindDialog({
                     aria-pressed={bound}
                     disabled={pending}
                     onClick={() => onToggle(card, character.id, !bound)}
-                    className={cn(
-                      'flex min-h-11 w-full items-center gap-3 rounded-md px-2 py-2 text-left transition-colors duration-fast hover:bg-accent',
-                      'focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                    )}
+                    // 行贴着滚动区的边：焦点圈画在行里（全局那一圈往里收），⛔ 被裁掉。
+                    className="touch-target-y flex min-h-11 w-full items-center gap-3 rounded-md px-2 py-2 text-left hover:tint-hover focus-visible:-outline-offset-2"
                   >
                     <VoiceAvatar
                       cover={characterCoverUrl(character)}
@@ -257,11 +254,11 @@ export function VoiceBindDialog({
                       size="library"
                     />
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate text-sm font-medium">
+                      <span className="truncate text-2sm font-semibold">
                         {character.name}
                       </span>
                       {other ? (
-                        <span className="truncate text-xs text-muted-foreground">
+                        <span className="truncate text-2xs text-muted-foreground">
                           {t('bindCurrent', { name: other })}
                         </span>
                       ) : null}

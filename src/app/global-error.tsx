@@ -4,34 +4,40 @@ import * as Sentry from '@sentry/nextjs'
 import { useEffect } from 'react'
 import { usePathname } from 'next/navigation'
 
-import enMessages from '@/messages/common/en.json'
-import jaMessages from '@/messages/common/ja.json'
-import zhMessages from '@/messages/common/zh.json'
+import { AlertTriangle } from '@/components/icons'
+import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/empty-state'
+import { FONT_VARIABLE_CLASSES } from '@/i18n/fonts'
 import { DEFAULT_LOCALE, isAppLocale, type AppLocale } from '@/i18n/routing'
+import enMessages from '@/messages/global-error/en.json'
+import jaMessages from '@/messages/global-error/ja.json'
+import zhMessages from '@/messages/global-error/zh.json'
 
-const GLOBAL_ERROR_COPY: Record<
-  AppLocale,
-  { title: string; description: string; action: string }
-> = {
+import './globals.css'
+
+const GLOBAL_ERROR_COPY = {
   en: enMessages.GlobalError,
   ja: jaMessages.GlobalError,
   zh: zhMessages.GlobalError,
-}
+} satisfies Record<AppLocale, unknown>
 
 function getLocaleFromPath(pathname: string | null): AppLocale {
   const localeCandidate = pathname?.split('/')[1] ?? DEFAULT_LOCALE
   return isAppLocale(localeCandidate) ? localeCandidate : DEFAULT_LOCALE
 }
 
+/**
+ * 连根布局都坏了的最后一层：它顶替整张文档，所以样式、字体、语言自己带。
+ * ⚠ 每个页面都会先下载这一份，⛔ 往里引大东西（文案单独放 `messages/global-error/`）。
+ */
 export default function GlobalError({
   error,
-  reset,
+  retry,
 }: {
   error: Error & { digest?: string }
-  reset: () => void
+  retry: () => void
 }) {
-  const pathname = usePathname()
-  const locale = getLocaleFromPath(pathname)
+  const locale = getLocaleFromPath(usePathname())
   const copy = GLOBAL_ERROR_COPY[locale]
 
   useEffect(() => {
@@ -39,29 +45,27 @@ export default function GlobalError({
   }, [error])
 
   return (
-    <html lang={locale}>
-      <body className="min-h-svh bg-background text-foreground">
-        <main className="editorial-page flex min-h-svh items-center justify-center">
-          <div className="editorial-container">
-            <section className="editorial-panel mx-auto max-w-xl text-center">
-              <div className="space-y-4">
-                <p className="editorial-eyebrow mx-auto">{copy.title}</p>
-                <h1 className="text-3xl font-medium tracking-tight text-balance sm:text-4xl">
-                  {copy.title}
-                </h1>
-                <p className="text-sm leading-7 text-muted-foreground sm:text-base">
-                  {copy.description}
-                </p>
-                <button
-                  type="button"
-                  onClick={reset}
-                  className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                >
-                  {copy.action}
-                </button>
-              </div>
-            </section>
-          </div>
+    <html lang={locale} className={FONT_VARIABLE_CLASSES}>
+      <body className="font-sans antialiased">
+        <title>{copy.title}</title>
+        <main className="flex min-h-svh items-center justify-center px-4 py-16">
+          <EmptyState
+            tone="error"
+            icon={<AlertTriangle />}
+            title={copy.title}
+            description={copy.description}
+            action={
+              <Button className="rounded-full" onClick={() => retry()}>
+                {copy.action}
+              </Button>
+            }
+            secondaryAction={
+              // 这里没有路由可用：整页打开首页。
+              <Button asChild variant="secondary" className="rounded-full">
+                <a href={`/${locale}`}>{copy.home}</a>
+              </Button>
+            }
+          />
         </main>
       </body>
     </html>

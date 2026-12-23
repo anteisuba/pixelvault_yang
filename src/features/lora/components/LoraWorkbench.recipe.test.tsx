@@ -140,7 +140,8 @@ afterEach(() => {
 
 const generate = () => submitGeneration(api.studioGenerateAPI)
 const renderBench = (pills = 1) => renderWith(<LoraWorkbench />, pills)
-const mountedNames = () => mountedPills().map((pill) => pill.title)
+const mountedNames = () =>
+  mountedPills().map((pill) => pill.querySelector('.truncate')?.textContent)
 
 /** 配方里叠加的额外 LoRA 在库里 / Civitai 上找得到的那一把。 */
 const extraLora = (modelVersionId: number): LoraAssetRecord =>

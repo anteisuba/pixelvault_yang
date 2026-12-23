@@ -116,10 +116,7 @@ function SplitBody({
         onChange={(event) => setAt(Number(event.target.value))}
         className="w-full accent-primary"
       />
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-2xs text-muted-foreground">
-          {t('split.hint')}
-        </span>
+      <div className="flex justify-end">
         <Button
           size="sm"
           data-testid="shot-split-action"

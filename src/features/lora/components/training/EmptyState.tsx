@@ -38,17 +38,13 @@ export function EmptyState({
       title={t('emptyTitle')}
       description={t('emptyDescription')}
       action={
-        <Button className="rounded-full" onClick={onSelectPreset}>
+        <Button onClick={onSelectPreset}>
           <Sparkles aria-hidden />
           {t('emptyCtaPreset')}
         </Button>
       }
       secondaryAction={
-        <Button
-          variant="secondary"
-          className="rounded-full"
-          onClick={onUploadImages}
-        >
+        <Button variant="secondary" onClick={onUploadImages}>
           <Upload aria-hidden />
           {t('emptyCtaUpload')}
         </Button>

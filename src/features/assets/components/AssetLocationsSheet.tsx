@@ -4,24 +4,27 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 
 import {
+  Bookmark,
   Check,
   ChevronRight,
   Folder,
   FolderPlus,
   FolderX,
-  Heart,
   LayoutGrid,
   MoreHorizontal,
   Pin,
   Search,
   X,
 } from '@/components/icons'
+import { Button } from '@/components/ui/button'
 import {
   Drawer,
   DrawerContent,
   DrawerDescription,
   DrawerTitle,
 } from '@/components/ui/drawer'
+import { Input } from '@/components/ui/input'
+import { SearchField } from '@/components/ui/search-field'
 import {
   filterFolders,
   getChildFolders,
@@ -90,7 +93,7 @@ function InlineFolderRename({
   }
 
   return (
-    <input
+    <Input
       ref={inputRef}
       type="text"
       value={draft}
@@ -107,7 +110,7 @@ function InlineFolderRename({
           onCancel()
         }
       }}
-      className="h-8 min-w-0 flex-1 rounded-lg bg-muted px-2.5 text-sm font-medium text-foreground outline-none ring-1 ring-foreground/20"
+      className="h-8 flex-1 coarse:h-8"
     />
   )
 }
@@ -239,7 +242,7 @@ export function AssetLocationsSheet({
       label: t('sidebarFavorites'),
       count: favoritesCount,
       active: favoritesActive,
-      icon: Heart,
+      icon: Bookmark,
       onClick: () => selectAndClose({ kind: 'all' }, { liked: true }),
     },
     {
@@ -278,18 +281,19 @@ export function AssetLocationsSheet({
         <div
           className={cn(
             'flex min-h-12 items-center gap-1 pr-2 transition-colors duration-fast ease-standard',
-            selected ? 'bg-muted/60' : 'active:bg-muted/50',
+            selected ? 'bg-row-selected' : 'active:bg-muted',
           )}
           style={{ paddingLeft: 12 + opts.depth * 18 }}
         >
           {opts.hasChildren ? (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-xs"
               aria-label={
                 opts.expanded ? t('folderCollapse') : t('folderExpand')
               }
               onClick={() => toggleExpand(folder.id)}
-              className="touch-target grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground active:bg-muted"
             >
               <ChevronRight
                 className={cn(
@@ -298,7 +302,7 @@ export function AssetLocationsSheet({
                 )}
                 aria-hidden
               />
-            </button>
+            </Button>
           ) : (
             <span aria-hidden className="w-6 shrink-0" />
           )}
@@ -338,22 +342,20 @@ export function AssetLocationsSheet({
               />
               <span
                 className={cn(
-                  'min-w-0 flex-1 truncate text-sm',
-                  selected
-                    ? 'font-semibold text-foreground'
-                    : 'font-medium text-foreground',
+                  'min-w-0 flex-1 truncate text-md text-foreground',
+                  selected && 'font-semibold',
                 )}
               >
                 {folder.name}
               </span>
               {opts.showPinBadge ? (
                 <Pin
-                  className="size-3 shrink-0 text-muted-foreground/70"
+                  className="size-3 shrink-0 text-muted-foreground"
                   aria-hidden
                 />
               ) : null}
               {typeof count === 'number' && count > 0 ? (
-                <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
+                <span className="shrink-0 font-mono text-2xs text-muted-foreground tabular-nums">
                   {count}
                 </span>
               ) : null}
@@ -376,13 +378,14 @@ export function AssetLocationsSheet({
               onMove={(parentId) => onMove(folder.id, parentId)}
               onDelete={() => onRequestDelete(folder)}
               trigger={
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon-sm"
                   aria-label={t('folderMenu')}
-                  className="touch-target grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground active:bg-muted"
                 >
-                  <MoreHorizontal className="size-4" aria-hidden />
-                </button>
+                  <MoreHorizontal aria-hidden />
+                </Button>
               }
             />
           ) : null}
@@ -411,21 +414,19 @@ export function AssetLocationsSheet({
         {/* Apple iOS Modal Sheet Header：等宽左右槽确保标题精确居中 */}
         <div className="flex shrink-0 items-center gap-2 px-4 pt-2 pb-3">
           <div className="flex flex-1 justify-start">
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
               disabled={creating}
               onClick={() => void handleCreateFolder(null)}
-              className="touch-target-y inline-flex h-8 items-center gap-1.5 rounded-full bg-card px-3 text-xs font-medium text-foreground shadow-ring active:bg-muted disabled:opacity-50"
             >
-              <FolderPlus
-                className="size-3.5 text-muted-foreground"
-                aria-hidden
-              />
-              <span>{t('folderNewName')}</span>
-            </button>
+              <FolderPlus className="size-3.5" aria-hidden />
+              {t('folderNewName')}
+            </Button>
           </div>
 
-          <DrawerTitle className="shrink-0 text-center text-base font-semibold tracking-tight text-foreground">
+          <DrawerTitle className="shrink-0 text-center text-md font-semibold text-foreground">
             {t('scopeTabsLabel')}
           </DrawerTitle>
           <DrawerDescription className="sr-only">
@@ -433,14 +434,15 @@ export function AssetLocationsSheet({
           </DrawerDescription>
 
           <div className="flex flex-1 justify-end">
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="icon-sm"
               aria-label={tCommon('close')}
               onClick={() => onOpenChange(false)}
-              className="touch-target grid size-8 shrink-0 place-items-center rounded-full bg-fill-strong/75 text-muted-foreground active:bg-fill-strong"
             >
-              <X className="size-4" aria-hidden />
-            </button>
+              <X aria-hidden />
+            </Button>
           </div>
         </div>
 
@@ -465,22 +467,22 @@ export function AssetLocationsSheet({
                     onClick={item.onClick}
                     className={cn(
                       'touch-target-y flex min-h-12 w-full items-center gap-3 px-3.5 py-2.5 text-left transition-colors duration-fast ease-standard',
-                      item.active ? 'bg-muted/60' : 'active:bg-muted/50',
+                      item.active ? 'bg-row-selected' : 'active:bg-muted',
                     )}
                   >
-                    <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-muted/85 text-foreground">
+                    <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-muted text-foreground">
                       <Icon className="size-4" aria-hidden />
                     </span>
                     <span
                       className={cn(
-                        'min-w-0 flex-1 truncate text-sm text-foreground',
-                        item.active ? 'font-semibold' : 'font-medium',
+                        'min-w-0 flex-1 truncate text-md text-foreground',
+                        item.active && 'font-semibold',
                       )}
                     >
                       {item.label}
                     </span>
                     {typeof item.count === 'number' ? (
-                      <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
+                      <span className="shrink-0 font-mono text-2xs text-muted-foreground tabular-nums">
                         {item.count}
                       </span>
                     ) : null}
@@ -498,7 +500,7 @@ export function AssetLocationsSheet({
           {/* Section 2：置顶文件夹（有置顶项且未在搜夹时显示） */}
           {pinned.length > 0 && !query.trim() ? (
             <section>
-              <div className="px-3 pb-1.5 text-xs font-medium text-muted-foreground">
+              <div className="px-3 pb-1.5 text-2xs font-semibold text-muted-foreground">
                 {t('folderPinnedGroup')}
               </div>
               <div className="overflow-hidden rounded-2xl bg-card shadow-ring">
@@ -516,12 +518,14 @@ export function AssetLocationsSheet({
           {/* Section 3：文件夹树 */}
           <section>
             <div className="flex items-center justify-between px-3 pb-1.5">
-              <span className="text-xs font-medium text-muted-foreground">
+              <span className="text-2xs font-semibold text-muted-foreground">
                 {t('sidebarFolders')}
               </span>
               {folders.length >= 6 ? (
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon-xs"
                   aria-label={t('folderSearchPlaceholder')}
                   onClick={() => {
                     setSearching((prev) => {
@@ -529,37 +533,21 @@ export function AssetLocationsSheet({
                       return !prev
                     })
                   }}
-                  className="touch-target grid size-6 place-items-center rounded-full text-muted-foreground active:bg-muted"
                 >
                   <Search className="size-3.5" aria-hidden />
-                </button>
+                </Button>
               ) : null}
             </div>
 
             {searching ? (
-              <label className="mb-2 flex h-9 items-center gap-2 rounded-xl bg-card px-3 shadow-ring">
-                <Search
-                  className="size-3.5 shrink-0 text-muted-foreground"
-                  aria-hidden
-                />
-                <input
-                  type="search"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder={t('folderSearchPlaceholder')}
-                  className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
-                />
-                {query ? (
-                  <button
-                    type="button"
-                    aria-label={tCommon('close')}
-                    onClick={() => setQuery('')}
-                    className="touch-target grid size-5 place-items-center rounded-full bg-muted text-muted-foreground"
-                  >
-                    <X className="size-3" aria-hidden />
-                  </button>
-                ) : null}
-              </label>
+              <SearchField
+                value={query}
+                onChange={setQuery}
+                label={t('folderSearch')}
+                placeholder={t('folderSearchPlaceholder')}
+                // 抽屉地台本身就是浅灰，框换成白的才看得见。
+                className="mb-2 bg-card shadow-ring"
+              />
             ) : null}
 
             <div className="overflow-hidden rounded-2xl bg-card shadow-ring">
@@ -569,7 +557,7 @@ export function AssetLocationsSheet({
                     renderFolderRow(folder, { depth: 0, divider: idx > 0 }),
                   )
                 ) : (
-                  <div className="px-4 py-6 text-center text-sm text-muted-foreground">
+                  <div className="px-4 py-6 text-center text-2sm text-muted-foreground">
                     {t('emptySearchTitle')}
                   </div>
                 )
@@ -587,7 +575,7 @@ export function AssetLocationsSheet({
                   type="button"
                   disabled={creating}
                   onClick={() => void handleCreateFolder(null)}
-                  className="touch-target-y flex min-h-12 w-full items-center gap-3 px-4 py-3 text-left text-sm font-medium text-muted-foreground active:bg-muted/50"
+                  className="touch-target-y flex min-h-12 w-full items-center gap-3 px-4 py-3 text-left text-md text-muted-foreground active:bg-muted"
                 >
                   <FolderPlus className="size-4.5" aria-hidden />
                   <span>{t('folderNewName')}</span>

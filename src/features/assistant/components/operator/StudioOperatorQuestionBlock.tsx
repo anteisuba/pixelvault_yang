@@ -34,6 +34,7 @@ import {
   motionTransition,
 } from '@/constants/motion'
 import { Check } from '@/components/icons'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type {
   StudioOperatorQuestionAnswer,
@@ -280,14 +281,16 @@ export function StudioOperatorQuestionBlock({
             {answerLabel(item)}
           </span>
           {index === prompt.answers.length - 1 ? (
-            <button
+            <Button
               type="button"
+              variant="link"
+              size="xs"
               data-testid="operator-question-back"
               onClick={onBack}
-              className="shrink-0 rounded-sm text-muted-foreground/80 transition-colors duration-fast ease-standard hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none"
+              className="h-auto px-0 text-muted-foreground"
             >
               {t('question.edit')}
-            </button>
+            </Button>
           ) : null}
         </p>
       ))}
@@ -311,7 +314,7 @@ export function StudioOperatorQuestionBlock({
         {total > 1 ? (
           <span
             data-testid="operator-question-step"
-            className="shrink-0 font-mono text-2xs tabular-nums text-muted-foreground"
+            className="shrink-0 text-2xs tabular-nums text-muted-foreground"
           >
             {t('question.step', { step: step + 1, total })}
           </span>
@@ -333,7 +336,7 @@ export function StudioOperatorQuestionBlock({
       {prompt.overwrite ? (
         <div
           data-testid="operator-question-overwrite"
-          className="mx-1 mb-1 flex flex-col gap-1 rounded-lg bg-muted/60 p-2 text-2sm"
+          className="mx-1 mb-1 flex flex-col gap-1 rounded-lg bg-muted p-2 text-2sm"
         >
           <details>
             <summary className="cursor-pointer text-muted-foreground">
@@ -407,7 +410,7 @@ export function StudioOperatorQuestionBlock({
               onClick={() => choose(option)}
               onKeyDown={onRowKeyDown}
               className={cn(
-                'group flex min-w-0 cursor-pointer items-start gap-2.5 rounded-lg px-1.5 py-1.5 text-left transition-colors duration-fast ease-standard focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring aria-disabled:cursor-default aria-disabled:opacity-60 motion-reduce:transition-none coarse:min-h-11',
+                'group flex min-w-0 cursor-pointer items-start gap-2.5 rounded-lg px-1.5 py-1.5 text-left transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus aria-disabled:cursor-default aria-disabled:opacity-60 motion-reduce:transition-none coarse:min-h-11',
                 cursor === index && 'bg-muted',
                 // 单选选中那一行：近黑实底 + 白字（信号位，§12.2），⛔ 不跟着锁定变淡。
                 picked === option.id &&
@@ -450,7 +453,7 @@ export function StudioOperatorQuestionBlock({
                   width={96}
                   height={96}
                   unoptimized
-                  className="size-12 shrink-0 rounded-lg object-cover"
+                  className="size-12 shrink-0 rounded-md object-cover"
                 />
               ) : null}
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -477,7 +480,7 @@ export function StudioOperatorQuestionBlock({
                   <span
                     className={cn(
                       'text-2xs leading-relaxed text-muted-foreground',
-                      picked === option.id && 'text-background/70',
+                      picked === option.id && 'text-background',
                     )}
                   >
                     {option.description}
@@ -504,7 +507,7 @@ export function StudioOperatorQuestionBlock({
           onClick={onOther}
           onKeyDown={onRowKeyDown}
           className={cn(
-            'flex min-w-0 cursor-pointer items-start gap-2.5 rounded-lg px-1.5 py-1.5 text-left transition-colors duration-fast ease-standard focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none coarse:min-h-11',
+            'flex min-w-0 cursor-pointer items-start gap-2.5 rounded-lg px-1.5 py-1.5 text-left transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none coarse:min-h-11',
             cursor === options.length && 'bg-muted',
           )}
         >
@@ -514,49 +517,47 @@ export function StudioOperatorQuestionBlock({
           >
             …
           </span>
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="text-2sm font-semibold text-foreground">
-              {t('question.other')}
-            </span>
-            <span className="text-2xs leading-relaxed text-muted-foreground">
-              {t('question.otherHint')}
-            </span>
+          <span className="min-w-0 flex-1 text-2sm font-semibold text-foreground">
+            {t('question.other')}
           </span>
         </div>
       ) : null}
 
       {/* ── 底下一行：跳过 · 全部用推荐 ……（多选）确定（N）──────────── */}
-      <div className="mx-1 mt-1 flex min-w-0 items-center gap-1.5 border-t border-border pt-2 text-2sm text-muted-foreground">
-        <button
+      <div className="mx-1 mt-1 flex min-w-0 items-center gap-1.5 border-t border-border pt-2">
+        <Button
           type="button"
+          variant="secondary"
+          size="sm"
           data-testid="operator-question-skip"
           disabled={submitted}
           onClick={skip}
-          className="h-8 rounded-full border border-border px-3 transition-colors duration-fast ease-standard hover:bg-surface-fill hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 motion-reduce:transition-none coarse:min-h-11"
         >
           {t('question.skip')}
-        </button>
+        </Button>
         {hasRecommended ? (
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="sm"
             data-testid="operator-question-use-recommended"
             disabled={submitted}
             onClick={applyRecommended}
-            className="h-8 rounded-full border border-border px-3 transition-colors duration-fast ease-standard hover:bg-surface-fill hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 motion-reduce:transition-none coarse:min-h-11"
           >
             {t('question.useRecommended')}
-          </button>
+          </Button>
         ) : null}
         {multi ? (
-          <button
+          <Button
             type="button"
+            size="sm"
             data-testid="operator-question-confirm"
             disabled={submitted || !canConfirm}
             onClick={confirm}
-            className="ml-auto h-8 rounded-full bg-foreground px-3.5 text-2sm font-semibold tabular-nums text-background transition-opacity duration-fast ease-standard hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none coarse:min-h-11"
+            className="ml-auto tabular-nums"
           >
             {t('question.confirm', { count: checkedIds.length })}
-          </button>
+          </Button>
         ) : null}
       </div>
     </motion.div>

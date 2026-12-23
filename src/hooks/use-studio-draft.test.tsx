@@ -30,7 +30,10 @@ function useHarness(
   useStudioDraft({ userId, workspace, enabled, draft, onRestore: setDraft })
   return { draft, setDraft }
 }
-beforeEach(() => sessionStorage.clear())
+beforeEach(() => {
+  localStorage.clear()
+  sessionStorage.clear()
+})
 
 describe('Studio image draft', () => {
   it('首页「去图片台接着改」写下的草稿，那一台挂上时照它恢复（9g）', () => {
@@ -47,6 +50,25 @@ describe('Studio image draft', () => {
     first.unmount()
     const second = renderHook(() => useHarness())
     expect(second.result.current.draft).toEqual(saved)
+  })
+
+  it('关掉标签页再开还在；「先搜再画」按会话记，新标签页回到关', () => {
+    const first = renderHook(() => useHarness())
+    act(() =>
+      first.result.current.setDraft({ ...saved, searchGrounding: true }),
+    )
+    first.unmount()
+
+    const reloaded = renderHook(() => useHarness())
+    expect(reloaded.result.current.draft).toEqual({
+      ...saved,
+      searchGrounding: true,
+    })
+    reloaded.unmount()
+
+    sessionStorage.clear()
+    const newTab = renderHook(() => useHarness())
+    expect(newTab.result.current.draft).toEqual(saved)
   })
 
   it('restores aspect ratio and resolution with the prompt (owner 2026-09-24)', () => {
@@ -66,7 +88,7 @@ describe('Studio image draft', () => {
   })
 
   it('drops a stored aspect ratio or resolution that is not a real option', () => {
-    sessionStorage.setItem(
+    localStorage.setItem(
       'pv:studio-draft:image-natural:user-a',
       JSON.stringify({
         ...saved,
@@ -81,7 +103,7 @@ describe('Studio image draft', () => {
   })
 
   it('does not overwrite a saved draft with empty hydration state in Strict Mode', () => {
-    sessionStorage.setItem(
+    localStorage.setItem(
       'pv:studio-draft:image-natural:user-a',
       JSON.stringify(saved),
     )
@@ -93,15 +115,15 @@ describe('Studio image draft', () => {
     })
     expect(view.result.current.draft).toEqual(saved)
     expect(
-      writes.mock.calls.every(
-        ([, value]) => JSON.parse(value).prompt === saved.prompt,
-      ),
+      writes.mock.calls
+        .filter(([key]) => key === 'pv:studio-draft:image-natural:user-a')
+        .every(([, value]) => JSON.parse(value).prompt === saved.prompt),
     ).toBe(true)
     writes.mockRestore()
   })
 
   it('waits for account hydration and isolates account changes', () => {
-    sessionStorage.setItem(
+    localStorage.setItem(
       'pv:studio-draft:image-natural:user-a',
       JSON.stringify(saved),
     )
@@ -114,10 +136,11 @@ describe('Studio image draft', () => {
     view.rerender({ user: 'user-b' })
     expect(view.result.current.draft).toEqual(empty())
     expect(
-      JSON.parse(
-        sessionStorage.getItem('pv:studio-draft:image-natural:user-a')!,
-      ),
-    ).toEqual(saved)
+      JSON.parse(localStorage.getItem('pv:studio-draft:image-natural:user-a')!),
+    ).toMatchObject({
+      prompt: saved.prompt,
+      referenceImages: saved.referenceImages,
+    })
   })
 
   it('persists intentional clearing instead of resurrecting older content', () => {
@@ -130,7 +153,7 @@ describe('Studio image draft', () => {
   })
 
   it('does not replace image drafts while another workspace is active', () => {
-    sessionStorage.setItem(
+    localStorage.setItem(
       'pv:studio-draft:image-natural:user-a',
       JSON.stringify(saved),
     )
@@ -139,9 +162,7 @@ describe('Studio image draft', () => {
       view.result.current.setDraft({ ...empty(), prompt: 'video prompt' }),
     )
     expect(
-      JSON.parse(
-        sessionStorage.getItem('pv:studio-draft:image-natural:user-a')!,
-      ),
+      JSON.parse(localStorage.getItem('pv:studio-draft:image-natural:user-a')!),
     ).toEqual(saved)
   })
 })
@@ -163,7 +184,7 @@ it('keeps incomplete characters in the draft without making them valid generatio
       },
     },
   }
-  sessionStorage.setItem(
+  localStorage.setItem(
     'pv:studio-draft:image-natural:user-a',
     JSON.stringify(draft),
   )
@@ -209,7 +230,7 @@ describe('workspace draft isolation', () => {
   })
 
   it('never saves the outgoing prompt under the destination key during a switch', () => {
-    sessionStorage.setItem(
+    localStorage.setItem(
       'pv:studio-draft:image-tags:user-a',
       JSON.stringify({ ...empty(), prompt: 'saved tags' }),
     )
@@ -225,21 +246,16 @@ describe('workspace draft isolation', () => {
     expect(view.result.current.draft.prompt).toBe('saved tags')
     expect(
       writes.mock.calls
-        .filter(([key]) => key.includes('image-tags'))
+        .filter(([key]) => key === 'pv:studio-draft:image-tags:user-a')
         .every(([, value]) => JSON.parse(value).prompt === 'saved tags'),
     ).toBe(true)
     writes.mockRestore()
   })
 
   it('does not assign the old unscoped draft to either image workspace', () => {
-    sessionStorage.setItem(
-      'pv:studio-image-draft:user-a',
-      JSON.stringify(saved),
-    )
+    localStorage.setItem('pv:studio-image-draft:user-a', JSON.stringify(saved))
     const view = renderHook(() => useHarness())
     expect(view.result.current.draft).toEqual(empty())
-    expect(
-      sessionStorage.getItem('pv:studio-image-draft:user-a'),
-    ).not.toBeNull()
+    expect(localStorage.getItem('pv:studio-image-draft:user-a')).not.toBeNull()
   })
 })

@@ -18,6 +18,11 @@ export interface SplitModelOptions<T extends SplitableModelOption> {
   locked: T[]
 }
 
+/** 平台自己的免费模型：不用填 key，每人每月有次数上限。 */
+export function isFreeModelOption(option: { adapterType?: string }): boolean {
+  return option.adapterType === AI_ADAPTER_TYPES.RUNNER
+}
+
 /**
  * 这个选项现在**能不能真的跑起来** —— 自带 key 或 provider 级 key 覆盖。
  *
@@ -33,7 +38,7 @@ export interface SplitModelOptions<T extends SplitableModelOption> {
  */
 export function isRunnableModelOption(option: SplitableModelOption): boolean {
   return (
-    option.adapterType === AI_ADAPTER_TYPES.RUNNER ||
+    isFreeModelOption(option) ||
     option.sourceType === 'saved' ||
     Boolean(option.providerKeyId)
   )

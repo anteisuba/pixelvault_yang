@@ -345,7 +345,7 @@ describe('StudioOperatorHeader', () => {
     const { onCollapse } = renderHeader({ avatar: 'own' })
     expect(screen.queryByTestId('operator-header-avatar-slot')).toBeNull()
     const own = screen.getByTestId('operator-header-avatar')
-    expect(own.getAttribute('title')).toBe('collapseHint')
+    expect(own).toHaveAccessibleName('collapse')
     fireEvent.click(own)
     expect(onCollapse).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByTestId('operator-header-collapse'))
@@ -397,12 +397,10 @@ describe('StudioOperatorHeader', () => {
     // 历史下拉：keyframes 动画档（认「装着新对话那一颗」的那一张）。
     expect(sessionMenu()?.className).toContain('motion-reduce:animate-none')
 
-    // 标题药丸与右上 ⋯：`transition-colors` 档。
-    for (const id of ['operator-session-menu', 'operator-more']) {
-      expect(screen.getByTestId(id).className).toContain(
-        'motion-reduce:transition-none',
-      )
-    }
+    // 标题药丸：`transition-colors` 档（右上 ⋯ 是共用的 `Button`，由它自己管）。
+    expect(screen.getByTestId('operator-session-menu').className).toContain(
+      'motion-reduce:transition-none',
+    )
   })
 
   it('⭐ 以前的聊天会话（只读）照旧按「工作 / 和谁聊」分组；「新对话」一律开工作对话', () => {

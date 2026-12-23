@@ -185,7 +185,7 @@ export function NodeCardShell({
       className={cn('relative flex flex-col', expanded && 'z-10', className)}
       style={{
         ...(width === undefined ? {} : { width }),
-        paddingTop: `calc((var(--text-base) + var(--spacing) * 1.5) / ${zoom})`,
+        paddingTop: `calc((var(--spacing) * 5.5) / ${zoom})`,
       }}
     >
       <div data-node-card-name-space className="absolute inset-x-0 top-0">

@@ -21,6 +21,7 @@ import { NODE_STUDIO_CANVAS } from '@/constants/node-studio'
 
 import {
   animateCanvasMove,
+  canvasMinimapScreenRect,
   fitCanvasProject,
   isCanvasContentLost,
   locateCanvasNode,
@@ -53,19 +54,44 @@ describe('locateCanvasNode', () => {
   })
 })
 
+/** 卡面（含卡名）落在屏幕上的那一块。 */
+function onScreen(
+  view: { x: number; y: number; zoom: number },
+  nodes: readonly { x: number; y: number; width: number; height: number }[],
+) {
+  return {
+    left: Math.min(...nodes.map((node) => view.x + node.x * view.zoom)),
+    top: Math.min(...nodes.map((node) => view.y + node.y * view.zoom)),
+    right: Math.max(
+      ...nodes.map((node) => view.x + (node.x + node.width) * view.zoom),
+    ),
+    // 量到的高里有 22 是卡名行，它不跟缩放。
+    bottom: Math.max(
+      ...nodes.map(
+        (node) => view.y + 22 + (node.y + node.height - 22) * view.zoom,
+      ),
+    ),
+  }
+}
+
 describe('fitCanvasProject', () => {
-  it('fits all card faces with 100px stage margins and a 100% cap', () => {
-    const target = fitCanvasProject(
-      stage,
-      [
-        { x: 0, y: 0, width: 320, height: 202 },
-        { x: 1680, y: 820, width: 320, height: 202 },
-      ],
-      1,
-    )
-    expect(target.zoom).toBeCloseTo((1383 - 200) / 2000)
-    expect(target.x).toBeCloseTo(100)
-    expect(target.x + 2000 * target.zoom).toBeCloseTo(1283)
+  const board = [
+    { x: 0, y: 0, width: 320, height: 202 },
+    { x: 1680, y: 820, width: 320, height: 202 },
+  ]
+
+  it('整张项目落在看得见的那一块里：顶栏、底栏、左侧面板都扣掉，最大 100%', () => {
+    const target = fitCanvasProject(stage, board, 1)
+    const box = onScreen(target, board)
+    expect(target.zoom).toBeCloseTo((1383 - 16 * 2 - 24 * 2) / 2000)
+    expect(box.left).toBeCloseTo(16 + 24)
+    expect(box.right).toBeCloseTo(1383 - 16 - 24)
+    expect(box.top).toBeGreaterThanOrEqual(64 + 24)
+    expect(box.bottom).toBeLessThanOrEqual(900 - 76 - 24)
+
+    const narrow = onScreen(fitCanvasProject(stage, board, 1, 294), board)
+    expect(narrow.left).toBeGreaterThanOrEqual(294 + 24)
+    expect(narrow.right).toBeLessThanOrEqual(1383 - 16 - 24)
 
     const single = fitCanvasProject(
       stage,
@@ -75,21 +101,28 @@ describe('fitCanvasProject', () => {
     expect(single.zoom).toBe(1)
   })
 
-  it('centers an empty project at 100%; a wide graph stops at manual minZoom and stays centered', () => {
+  it('卡名行不跟缩放：缩小之后最上面那张的名字仍在顶栏下面', () => {
+    const tall = [{ x: 0, y: 0, width: 200, height: 2022 }]
+    const target = fitCanvasProject({ width: 1000, height: 600 }, tall, 1)
+    expect(target.zoom).toBe(NODE_STUDIO_CANVAS.minZoom)
+    expect(onScreen(target, tall).top).toBeCloseTo(64 + 24)
+  })
+
+  it('空项目停在 100% 正中；太宽的图停在手动缩放的下限，从左上对齐而不是两头各切一半', () => {
     expect(fitCanvasProject(stage, [], 1)).toEqual({
       x: 691.5,
       y: 450,
       zoom: 1,
     })
-    const wide = fitCanvasProject(
-      stage,
-      [{ x: 0, y: 0, width: 5000, height: 202 }],
-      1,
-    )
+    const strip = [
+      { x: 0, y: 0, width: 320, height: 202 },
+      { x: 5680, y: 0, width: 320, height: 202 },
+    ]
+    const wide = fitCanvasProject(stage, strip, 1)
     // 2026-11-18 之前这里是 1183/5000≈0.24（打开项目 13% 的来源）；现在与底栏「适应」
     // 同一个下限 NODE_STUDIO_CANVAS.minZoom。
     expect(wide.zoom).toBe(NODE_STUDIO_CANVAS.minZoom)
-    expect(wide.x + 2500 * wide.zoom).toBeCloseTo(stage.width / 2)
+    expect(onScreen(wide, strip).left).toBeCloseTo(16 + 24)
   })
 
   it('caps at fitViewMaxZoom for a lone small card', () => {
@@ -101,14 +134,27 @@ describe('fitCanvasProject', () => {
     expect(tiny.zoom).toBe(NODE_STUDIO_CANVAS.fitViewMaxZoom)
   })
 
-  it('uses the mock 24px world-space name allowance when height limits fit', () => {
-    const target = fitCanvasProject(
-      { width: 1000, height: 600 },
-      [{ x: 0, y: 0, width: 200, height: 1022 }],
-      1,
-    )
-    expect(target.zoom).toBeCloseTo(400 / 1024)
-    expect(target.y + 22).toBeCloseTo(109.375)
+  it('够到右下角小地图的往上让；上面放不下就往左让 —— 缩放不变', () => {
+    // 1440 的屏、对话栏开着：画布 976 宽，小地图让到底栏上方。
+    const bench = { width: 976, height: 884 }
+    const minimap = canvasMinimapScreenRect(bench)
+    expect(minimap.y).toBe(884 - 72 - 128 - 12)
+
+    // 一张镜头卡 + 下面 1180 宽的镜头表。
+    const table = [
+      { x: 0, y: 0, width: 320, height: 202 },
+      { x: 0, y: 480, width: 1180, height: 187 },
+    ]
+    const wide = fitCanvasProject(bench, table, 1)
+    expect(wide.zoom).toBeCloseTo((976 - 16 * 2 - 24 * 2) / 1180)
+    expect(onScreen(wide, table).bottom).toBeLessThanOrEqual(minimap.y)
+    expect(onScreen(wide, table).top).toBeGreaterThanOrEqual(64 + 24)
+
+    const column = [{ x: 0, y: 0, width: 600, height: 1022 }]
+    const tall = fitCanvasProject(bench, column, 1)
+    expect(tall.zoom).toBeCloseTo((884 - 64 - 76 - 24 * 2 - 22) / 1000)
+    expect(onScreen(tall, column).right).toBeLessThanOrEqual(minimap.x)
+    expect(onScreen(tall, column).left).toBeGreaterThanOrEqual(16 + 24)
   })
 })
 

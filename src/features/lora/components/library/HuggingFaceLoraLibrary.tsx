@@ -2,7 +2,6 @@
 
 import { useCallback, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Search } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 import { toast } from 'sonner'
 
@@ -11,7 +10,6 @@ import {
   HUGGINGFACE_LORA_SORT_OPTIONS,
   LORA_CONTENT_TYPE_VALUES_BY_SOURCE,
   LORA_LIBRARY_FAMILY_VALUES_BY_SOURCE,
-  LORA_LIBRARY_MOBILE_GRID_CLASS,
   LORA_LIBRARY_SOURCES,
   LORA_TOAST_DURATION_MS,
   LORA_WORKBENCH_SEARCH_PARAM,
@@ -35,10 +33,14 @@ import type {
   HuggingFaceLoraSearchItem,
   LoraAssetRecord,
 } from '@/types'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Spinner } from '@/components/ui/spinner'
+import {
+  LibraryGrid,
+  LibraryNoResults,
+  LibraryTileSkeletonGrid,
+} from '@/components/ui/library-kit'
+import { SearchField } from '@/components/ui/search-field'
 import { ImagePreviewDialog } from '@/components/business/ImagePreviewDialog'
+import { PageLoadError } from '@/components/business/PageLoadError'
 import { LoraLibraryGridCard } from './LoraLibraryCard'
 import { LoraLibraryDetailDrawer } from './LoraLibraryDetailDrawer'
 import { LoraLibraryMobileFilters } from './LoraLibraryMobileFilters'
@@ -65,7 +67,7 @@ interface HuggingFaceLoraLibraryProps {
 }
 
 /**
- * 手机（<1024）的 Hugging Face 库：封面网格 + 底部详情抽屉 + 翻页（lora-library.md §8）。
+ * 手机（<768）的 Hugging Face 库：封面网格 + 底部详情抽屉 + 翻页（lora-library.md §8）。
  * 桌面是库 B（`LoraHuggingFaceBrowse`），不走这里。
  */
 export function HuggingFaceLoraLibrary({
@@ -82,7 +84,6 @@ export function HuggingFaceLoraLibrary({
   const stack = useActiveLoraStack()
   const library = useHuggingFaceLoraLibraryWithUrl()
 
-  // R1 库聚焦浏览：详情从按需抽屉改成原位置展开——selectedItem + detailOpen。
   const [selectedItem, setSelectedItem] =
     useState<HuggingFaceLoraSearchItem | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
@@ -171,13 +172,9 @@ export function HuggingFaceLoraLibrary({
     [onUnfavoriteByUrl],
   )
 
-  const hasActiveFilters =
-    library.baseModelFamily !== 'all' ||
-    library.debouncedSearch !== '' ||
-    library.contentType !== DEFAULT_LORA_CONTENT_TYPE
+  // 只清筛选，⛔ 顺手清掉正在搜的词（那是另一颗「清除搜索」）。
   const handleClearFilters = () => {
     library.setBaseModelFamily('all')
-    library.setSearch('')
     library.setContentType(DEFAULT_LORA_CONTENT_TYPE)
   }
   const isTypeOnlyFilter =
@@ -228,142 +225,106 @@ export function HuggingFaceLoraLibrary({
     (library.baseModelFamily !== 'all' ? 1 : 0)
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-0 flex-1 flex-col gap-4">
-        {/* 来源/排序/类型/底模/刷新收成一行 chip + 底部 sheet（与 Civitai pane 同一
-            组件，只是没有「安全」分区）。 */}
-        <LoraLibraryMobileFilters
-          source={source}
-          onSourceChange={onSourceChange}
-          sortValue={library.sort}
-          sortOptions={sortOptions}
-          onSortChange={(value) => {
-            if (isHuggingFaceLoraSort(value)) library.setSort(value)
-          }}
-          contentType={library.contentType}
-          typeOptions={typeOptions}
-          onContentTypeChange={library.setContentType}
-          familySlug={huggingFaceFamilyToFamilySlug(library.baseModelFamily)}
-          familyOptions={familyOptions}
-          onFamilyChange={(slug) =>
-            library.setBaseModelFamily(familySlugToHuggingFaceFamily(slug))
-          }
-          nsfwFilter={null}
-          nsfwOptions={[]}
-          onNsfwFilterChange={() => {}}
-          total={library.total}
-          activeFilterCount={activeFilterCount}
-          onClearFilters={handleClearFilters}
-          onRefresh={() => void library.refresh()}
-        />
+    <section className="flex min-h-0 flex-1 flex-col gap-4">
+      {/* 来源/排序/类型/底模/刷新收成一行药丸 + 底部 sheet（与 Civitai pane 同一
+          组件，只是没有「安全」分区）。 */}
+      <LoraLibraryMobileFilters
+        source={source}
+        onSourceChange={onSourceChange}
+        sortValue={library.sort}
+        sortOptions={sortOptions}
+        onSortChange={(value) => {
+          if (isHuggingFaceLoraSort(value)) library.setSort(value)
+        }}
+        contentType={library.contentType}
+        typeOptions={typeOptions}
+        onContentTypeChange={library.setContentType}
+        familySlug={huggingFaceFamilyToFamilySlug(library.baseModelFamily)}
+        familyOptions={familyOptions}
+        onFamilyChange={(slug) =>
+          library.setBaseModelFamily(familySlugToHuggingFaceFamily(slug))
+        }
+        nsfwFilter={null}
+        nsfwOptions={[]}
+        onNsfwFilterChange={() => {}}
+        total={library.total}
+        activeFilterCount={activeFilterCount}
+        onClearFilters={handleClearFilters}
+        onRefresh={() => void library.refresh()}
+      />
 
-        {library.error ? (
-          <div className="flex flex-col gap-2 rounded-xl border border-status-risk/30 bg-status-risk-surface px-3 py-2 text-xs text-status-risk sm:flex-row sm:items-center sm:justify-between">
-            <span>{t('huggingFaceLoadFailed')}</span>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => void library.refresh()}
-            >
-              {t('refresh')}
-            </Button>
-          </div>
-        ) : null}
-
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-          {library.isLoading ? (
-            <div
-              className="flex min-h-40 items-center justify-center text-sm text-muted-foreground"
-              role="status"
-            >
-              <Spinner size="md" className="mr-2" aria-hidden />
-              {t('huggingFaceLoading')}
-            </div>
-          ) : library.items.length === 0 && isTypeOnlyFilter ? (
-            <LoraLibraryTypeEmptyState
-              onSearchFallback={handleTypeSearchFallback}
-              onClearType={handleClearFilters}
-            />
-          ) : library.items.length === 0 ? (
-            <div className="flex flex-col items-center gap-3 rounded-xl border border-border/60 bg-muted/20 px-4 py-8 text-center text-sm text-muted-foreground">
-              <span>{t('huggingFaceNoResults')}</span>
-              {hasActiveFilters ? (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={handleClearFilters}
-                  className="h-8 text-xs"
-                >
-                  {t('clearFilters')}
-                </Button>
-              ) : null}
-            </div>
-          ) : (
-            <div
-              className={cn(
-                'flex flex-col gap-3',
-                library.isRevalidating ? 'opacity-60' : 'opacity-100',
-              )}
-              aria-busy={library.isRevalidating}
-            >
-              <div className={LORA_LIBRARY_MOBILE_GRID_CLASS}>
-                {library.items.map((item) => (
-                  <LoraLibraryGridCard
-                    key={item.repoId}
-                    source="huggingface"
-                    item={item}
-                    onOpen={() => handleOpenItem(item)}
-                  />
-                ))}
-              </div>
-              {library.contentType !== 'all' &&
-              library.items.length <= 5 &&
-              activeTypeSearchFallbackTerm ? (
-                <LoraLibraryTypeSparseCard
-                  source={LORA_LIBRARY_SOURCES.HUGGINGFACE}
-                  searchFallbackTerm={activeTypeSearchFallbackTerm}
-                  onSearchFallback={handleTypeSearchFallback}
+      <div
+        className={cn(
+          'min-h-0 flex-1 overflow-y-auto overscroll-contain transition-opacity duration-base ease-standard',
+          library.isRevalidating && library.items.length > 0 && 'opacity-42',
+        )}
+        aria-busy={library.isRevalidating}
+      >
+        {library.isLoading ? (
+          <LibraryTileSkeletonGrid />
+        ) : library.error ? (
+          // 失败时只说失败：⛔ 同时摆「没找到」或上一次的卡。
+          <PageLoadError
+            title={t('huggingFaceLoadFailed')}
+            onRetry={() => void library.refresh()}
+            retrying={library.isRevalidating}
+          />
+        ) : library.items.length === 0 && isTypeOnlyFilter ? (
+          <LoraLibraryTypeEmptyState
+            onSearchFallback={handleTypeSearchFallback}
+            onClearType={handleClearFilters}
+          />
+        ) : library.items.length === 0 ? (
+          <LibraryNoResults
+            query={library.debouncedSearch}
+            onClearSearch={() => library.setSearch('')}
+            onClearFilters={
+              activeFilterCount > 0 ? handleClearFilters : undefined
+            }
+          />
+        ) : (
+          <div className="flex flex-col gap-3">
+            <LibraryGrid>
+              {library.items.map((item) => (
+                <LoraLibraryGridCard
+                  key={item.repoId}
+                  source="huggingface"
+                  item={item}
+                  onOpen={() => handleOpenItem(item)}
                 />
-              ) : null}
-            </div>
-          )}
-        </div>
-
-        <LoraLibraryPagination
-          page={library.page}
-          total={library.total}
-          hasNextPage={library.hasNextPage}
-          isBusy={library.isRevalidating}
-          onPreviousPage={library.previousPage}
-          onNextPage={library.nextPage}
-        />
+              ))}
+            </LibraryGrid>
+            {library.contentType !== 'all' &&
+            library.items.length <= 5 &&
+            activeTypeSearchFallbackTerm ? (
+              <LoraLibraryTypeSparseCard
+                source={LORA_LIBRARY_SOURCES.HUGGINGFACE}
+                searchFallbackTerm={activeTypeSearchFallbackTerm}
+                onSearchFallback={handleTypeSearchFallback}
+              />
+            ) : null}
+          </div>
+        )}
       </div>
+
+      <LoraLibraryPagination
+        page={library.page}
+        total={library.total}
+        hasNextPage={library.hasNextPage}
+        isBusy={library.isRevalidating}
+        onPreviousPage={library.previousPage}
+        onNextPage={library.nextPage}
+      />
 
       {/* 搜索框：portal 进 LoraWorkbench 卡内那一格。 */}
       {searchSlotNode
         ? createPortal(
-            <div className="relative w-full min-w-0">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
-                aria-hidden
-              />
-              <Input
-                value={library.search}
-                onChange={(event) => library.setSearch(event.target.value)}
-                placeholder={t('huggingFaceSearchPlaceholder')}
-                aria-label={t('huggingFaceSearchPlaceholder')}
-                className="h-9 pl-9 pr-8"
-              />
-              {library.isRevalidating ? (
-                <Spinner
-                  size="sm"
-                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground"
-                  aria-hidden
-                />
-              ) : null}
-            </div>,
+            <SearchField
+              value={library.search}
+              onChange={library.setSearch}
+              label={t('huggingFaceSearchPlaceholder')}
+              placeholder={t('huggingFaceSearchPlaceholder')}
+            />,
             searchSlotNode,
           )
         : null}
@@ -378,13 +339,11 @@ export function HuggingFaceLoraLibrary({
         {selectedItem ? (
           <LoraLibraryRowDetail
             source="huggingface"
-            layout="drawer"
             item={selectedItem}
             isFavorited={isFavorited}
             onUse={handleUse}
             onFavorite={handleFavorite}
             onUnfavorite={handleUnfavorite}
-            onCollapse={() => setDetailOpen(false)}
             onPreviewCover={(target) => {
               if (target.coverImageUrl) {
                 setCoverPreview({

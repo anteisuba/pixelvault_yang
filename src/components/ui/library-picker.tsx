@@ -1,8 +1,11 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 
+import { motionTransition } from '@/constants/motion'
 import { Lock, X } from '@/components/icons'
+import { Button } from '@/components/ui/button'
 
 /**
  * 从库里挑 `LibraryPicker`（ui-spec §9 ㉔，样件 E S16 / S24 / S26）的几块共用拼图：台上的参考图、
@@ -93,32 +96,42 @@ export function LibraryPickBar({
   onCancel: () => void
   onConfirm: () => void
 }) {
-  if (count === 0) return null
+  const reduceMotion = useReducedMotion()
   return (
-    <div
-      role="status"
-      className="pointer-events-auto absolute bottom-5 left-1/2 z-30 flex h-12 -translate-x-1/2 animate-in items-center gap-1 rounded-full bg-primary pr-1.5 pl-5 text-primary-foreground shadow-pop fade-in-0 slide-in-from-bottom-2 duration-base ease-standard motion-reduce:animate-none"
-    >
-      <span className="shrink-0 pr-2 text-sm tabular-nums">{countLabel}</span>
-      {warning ? (
-        <span className="max-w-48 shrink truncate pr-2 text-xs text-danger-on-primary">
-          {warning}
-        </span>
+    <AnimatePresence>
+      {count > 0 ? (
+        <motion.div
+          role="status"
+          initial={{ opacity: 0, y: reduceMotion ? 0 : 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: reduceMotion ? 0 : 8 }}
+          transition={motionTransition('base', reduceMotion)}
+          className="pointer-events-auto absolute bottom-5 left-1/2 z-30 flex h-12 -translate-x-1/2 items-center gap-1 rounded-full bg-primary pr-1.5 pl-5 text-primary-foreground shadow-pop"
+        >
+          <span className="shrink-0 pr-2 text-2sm tabular-nums">
+            {countLabel}
+          </span>
+          {warning ? (
+            <span className="max-w-48 shrink truncate pr-2 text-2xs text-danger-on-primary">
+              {warning}
+            </span>
+          ) : null}
+          <Button
+            variant="ghost"
+            onClick={onCancel}
+            className="border border-on-primary-line text-primary-foreground hover:text-primary-foreground"
+          >
+            {cancelLabel}
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={onConfirm}
+            className="bg-primary-foreground font-semibold text-primary shadow-none"
+          >
+            {confirmLabel}
+          </Button>
+        </motion.div>
       ) : null}
-      <button
-        type="button"
-        onClick={onCancel}
-        className="h-9 shrink-0 rounded-full border border-on-primary-line px-3.5 text-sm text-primary-foreground transition-colors duration-fast ease-standard hover:bg-on-primary-line/40 focus-visible:outline-none focus-visible:shadow-focus"
-      >
-        {cancelLabel}
-      </button>
-      <button
-        type="button"
-        onClick={onConfirm}
-        className="h-9 shrink-0 rounded-full bg-primary-foreground px-4 text-sm font-medium text-primary transition-opacity duration-fast ease-standard hover:opacity-90 focus-visible:outline-none focus-visible:shadow-focus"
-      >
-        {confirmLabel}
-      </button>
-    </div>
+    </AnimatePresence>
   )
 }

@@ -2,7 +2,6 @@
 
 import { useEffect, useState, type ReactNode } from 'react'
 import Image from 'next/image'
-import { useAuth } from '@clerk/nextjs'
 import { useFormatter, useLocale, useTranslations } from 'next-intl'
 import { toast } from 'sonner'
 
@@ -55,15 +54,10 @@ import {
 } from '@/components/ui/feedback-button'
 import { FavoriteBookmark } from '@/components/ui/favorite-bookmark'
 import { Spinner } from '@/components/ui/spinner'
+import { useDownloadWork } from '@/hooks/use-download-work'
 import { Link, useRouter } from '@/i18n/navigation'
-import { downloadRemoteAsset } from '@/lib/api-client'
-import { getApiErrorMessage } from '@/lib/api-error-message'
-import {
-  openExternalAsset,
-  triggerDirectAssetDownload,
-} from '@/lib/asset-links'
+import { openExternalAsset } from '@/lib/asset-links'
 import { getGenerationThumbnailUrl } from '@/lib/generation-media'
-import { fileExtensionForMime } from '@/lib/svg-image'
 import { getTranslatedModelLabel } from '@/lib/model-options'
 import { studioArrivalBench } from '@/lib/studio-arrival'
 import { cn } from '@/lib/utils'
@@ -130,14 +124,12 @@ function GalleryViewerAside({
   const tDetail = useTranslations('ImageDetail')
   const tCard = useTranslations('GalleryCard')
   const tModels = useTranslations('Models')
-  const tErrors = useTranslations('Errors')
   const tProfile = useTranslations('CreatorProfile')
   const format = useFormatter()
   const locale = useLocale()
   const router = useRouter()
-  const { isSignedIn } = useAuth()
   const [menuOpen, setMenuOpen] = useState(false)
-  const [isDownloading, setIsDownloading] = useState(false)
+  const { download: downloadWork, isDownloading } = useDownloadWork()
   const tFeedback = useTranslations('Feedback')
   // 复制 / 下载的结果在键上说（键拉长变黑，过一会儿缩回）。复制停 1.2 秒是画廊页
   // 动效表定的，下载走全站 1.6 秒（owner 2026-10-08「提示与弹窗」）。
@@ -195,27 +187,8 @@ function GalleryViewerAside({
   }
 
   const download = async () => {
-    if (isDownloading) return
-    const ext = fileExtensionForMime(generation.mimeType)
-    const fileName = `antei-${generation.id.slice(0, 8)}.${ext}`
-    if (!isSignedIn) {
-      triggerDirectAssetDownload(generation.url, fileName)
+    if (await downloadWork(generation))
       downloadFeedback.show({ label: tFeedback('downloadStarted') })
-      return
-    }
-    setIsDownloading(true)
-    try {
-      const result = await downloadRemoteAsset(generation.url, fileName)
-      if (!result.success) {
-        toast.error(
-          getApiErrorMessage(tErrors, result, tDetail('downloadFailed')),
-        )
-        triggerDirectAssetDownload(generation.url, fileName)
-      }
-      downloadFeedback.show({ label: tFeedback('downloadStarted') })
-    } finally {
-      setIsDownloading(false)
-    }
   }
 
   const durationLabel =
@@ -412,8 +385,6 @@ function GalleryViewerAside({
             labels={{
               title: tDetail('promptLabel'),
               copy: t('copy'),
-              copied: t('copied'),
-              copyFailed: t('copyFailed'),
               expand: t('expand'),
               collapse: t('collapse'),
             }}

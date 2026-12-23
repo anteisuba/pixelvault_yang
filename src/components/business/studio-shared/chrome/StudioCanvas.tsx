@@ -690,7 +690,7 @@ export const StudioCanvas = memo(function StudioCanvas({
       onDragLeave={handleCanvasDragLeave}
       onDrop={handleCanvasDrop}
       className={cn(
-        'studio-canvas transition-all',
+        'studio-canvas',
         (referenceFillsStage || videoPoster || stageBoxFillsStage) &&
           'flex min-h-0 flex-1 flex-col',
         'relative',

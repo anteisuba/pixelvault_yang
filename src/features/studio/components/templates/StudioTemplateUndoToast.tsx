@@ -7,6 +7,7 @@ import { DURATION_MS } from '@/constants/motion'
 import { STUDIO_TEMPLATE_UNDO_MS } from '@/constants/studio'
 import { cn } from '@/lib/utils'
 
+import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 
 /** 黑丸本体（撤销条与「正在取回」同一副，位置由 `anchor` 定）。 */
@@ -112,16 +113,18 @@ export function StudioTemplateUndoToast({
       <span className="min-w-0 truncate">
         {message ?? t('applied', { name })}
       </span>
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="sm"
         onClick={() => {
           onUndo()
           setLeaving(true)
         }}
-        className="h-7 shrink-0 rounded-full bg-background/15 px-3 text-2sm font-semibold transition-colors duration-fast ease-linear hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
+        className="h-7 bg-background/15 px-3 font-semibold text-background hover:text-background"
       >
         {t('undo')}
-      </button>
+      </Button>
     </div>
   )
 }

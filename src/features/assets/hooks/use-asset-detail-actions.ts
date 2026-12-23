@@ -4,14 +4,18 @@ import { useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { toast } from 'sonner'
 
-import { ROUTES, assetDetailPath, studioRemixPath } from '@/constants/routes'
+import {
+  ROUTES,
+  galleryGenerationPath,
+  studioRemixPath,
+} from '@/constants/routes'
 import { useRouter } from '@/i18n/navigation'
 import {
   deleteGenerationAPI,
   downloadRemoteAsset,
   setAudioCoverAPI,
   setGenerationVisibility,
-  toggleLikeAPI,
+  setLikeAPI,
 } from '@/lib/api-client'
 import { getApiErrorMessage } from '@/lib/api-error-message'
 import { fileExtensionForMime } from '@/lib/svg-image'
@@ -26,19 +30,19 @@ import { useErrorText } from '@/hooks/use-error-text'
 
 export type AssetPublishScope = 'private' | 'asset' | 'assetAndPrompt'
 
+/** 发布菜单为什么开着：点了「发布」，还是私密的作品点了「复制链接」（得先公开）。 */
+export type AssetPublishMenuReason = 'publish' | 'share'
+
 interface UseAssetDetailActionsOptions {
-  generation: GenerationRecord | null
-  /**
-   * 做同款 / 删除之后怎么离开这一层：抽屉与查看器关上，整页退回素材库。
-   * 不给 = 不用离开（整页做同款时路由本来就换走了）。
-   */
+  generation: GenerationRecord
+  /** 做同款 / 删除之后怎么离开这一层：查看器关上，整页退回素材库。 */
   onLeave?: (reason: 'remix' | 'delete') => void
   /** 删除落库之后（素材页据此把这一张从大河里拿掉、刷新计数）。 */
   onDeleted?: (id: string) => void
   /**
    * 给了 = 删除可撤销（owner 2026-10-08「提示与弹窗」第 2 题）：`onDeleted` 立刻把这一张
    * 拿掉，底部黑条挂「撤销」5 秒，过了才真的落库；点撤销 / 落库失败都用它把这一张放回去。
-   * 不给（整页 `/assets/<id>`，删完就离开、没有列表可放回）= 照旧立刻删。
+   * 不给（整页 `/assets/<id>`，没有列表可放回）= 立刻删，删成了再离开。
    */
   onRestored?: (generation: GenerationRecord) => void
   /** 发布 / 收藏 / 封面落库之后（大河跟着改这一张）。 */
@@ -61,8 +65,8 @@ function getAssetFileName(generation: GenerationRecord): string {
 }
 
 /**
- * 一张素材的全部动作 —— 手机的全屏详情、`/assets/<id>` 整页与桌面的就地查看器
- * 共用这一份（pages/assets.md §3「详情」），⛔ 各写一套。
+ * 一张素材的全部动作 —— 就地查看器（桌面、手机）与 `/assets/<id>` 整页共用这一份
+ *（pages/assets.md §3「详情」，界面是 `AssetRecipe`），⛔ 各写一套。
  */
 export function useAssetDetailActions({
   generation,
@@ -81,11 +85,15 @@ export function useAssetDetailActions({
   const [isPublishing, setIsPublishing] = useState(false)
   const [isFavoriting, setIsFavoriting] = useState(false)
   const [isDownloading, setIsDownloading] = useState(false)
-  const [isPublishScopeOpen, setIsPublishScopeOpen] = useState(false)
+  const [publishMenu, setPublishMenu] = useState<{
+    open: boolean
+    /** 关上的那一下还照这个理由画着，字不跳。 */
+    reason: AssetPublishMenuReason
+  }>({ open: false, reason: 'publish' })
   const [isSettingCover, setIsSettingCover] = useState(false)
   const [coverPickerOpen, setCoverPickerOpen] = useState(false)
 
-  const currentPublishScope: AssetPublishScope = !generation?.isPublic
+  const currentPublishScope: AssetPublishScope = !generation.isPublic
     ? 'private'
     : generation.isPromptPublic
       ? 'assetAndPrompt'
@@ -97,7 +105,6 @@ export function useAssetDetailActions({
    * 3D 台用 `?gen=<id>` 打开现成的 GLB（3D 不是可重混的来源）。
    */
   const remix = () => {
-    if (!generation) return
     router.push(
       generation.outputType === 'MODEL_3D'
         ? `${ROUTES.STUDIO_3D}?gen=${encodeURIComponent(generation.id)}`
@@ -110,7 +117,7 @@ export function useAssetDetailActions({
   }
 
   const remove = async () => {
-    if (!generation || isDeleting) return
+    if (isDeleting) return
     const generationId = generation.id
     if (onRestored) {
       const removed = generation
@@ -134,12 +141,13 @@ export function useAssetDetailActions({
       return
     }
     setIsDeleting(true)
-    onLeave?.('delete')
     try {
       const response = await deleteGenerationAPI(generationId)
       if (response.success) {
         toast.success(t('detailDeleted'))
         onDeleted?.(generationId)
+        // 删成了才离开：先走的话，素材库拉列表时这一张还在；没删成就留在原地。
+        onLeave?.('delete')
       } else {
         toast.error(errText.api(response, t('detailDeleteFailed')))
       }
@@ -150,12 +158,30 @@ export function useAssetDetailActions({
     }
   }
 
-  const applyPublishScope = async (scope: AssetPublishScope) => {
-    if (!generation || isPublishing) return
-    if (scope === currentPublishScope) {
-      setIsPublishScopeOpen(false)
-      return
+  const openPublishMenu = (reason: AssetPublishMenuReason = 'publish') =>
+    setPublishMenu({ open: true, reason })
+  const closePublishMenu = () =>
+    setPublishMenu((current) => ({ ...current, open: false }))
+
+  /**
+   * 复制分享链接：画廊里的公开地址（没登录的人也打得开）。⛔ `/assets/<id>` —— 那是只有本人
+   * 能看的整页，发出去对方先撞登录、再撞 404。私密的作品还没有这个地址，调用方先
+   * `openPublishMenu('share')`。成功返回 `true`（结果由调用方说：键上或菜单关了之后的黑条）。
+   */
+  const copyLink = async (): Promise<boolean> => {
+    try {
+      await navigator.clipboard.writeText(
+        `${window.location.origin}/${locale}${galleryGenerationPath(generation.id)}`,
+      )
+      return true
+    } catch {
+      toast.error(t('detailCopyLinkFailed'))
+      return false
     }
+  }
+
+  const applyPublishScope = async (scope: AssetPublishScope) => {
+    if (isPublishing || scope === currentPublishScope) return
     const values =
       scope === 'private'
         ? { isPublic: false, isPromptPublic: false }
@@ -171,12 +197,21 @@ export function useAssetDetailActions({
           isPublic: response.data.isPublic,
           isPromptPublic: response.data.isPromptPublic,
         })
-        setIsPublishScopeOpen(false)
-        toast.success(
-          response.data.isPublic
-            ? t('detailPublished')
-            : t('detailUnpublished'),
-        )
+        if (!response.data.isPublic) {
+          toast.success(t('detailUnpublished'))
+          return
+        }
+        // 发出来多半就是要给人看：链接在这条上现拿（点这一下才算用户手势，Safari 才让写剪贴板）。
+        toast.success(t('detailPublished'), {
+          action: {
+            label: t('detailCopyLink'),
+            onClick: () => {
+              void copyLink().then((copied) => {
+                if (copied) toast.success(t('detailLinkCopied'))
+              })
+            },
+          },
+        })
       } else {
         // 带 i18nKey 的（公开闸拦下）说人话，其余仍是原来那句。
         toast.error(
@@ -195,10 +230,10 @@ export function useAssetDetailActions({
    * 失败照旧底部黑条红点、返回 `null`。
    */
   const toggleFavorite = async (): Promise<string | null> => {
-    if (!generation || isFavoriting) return null
+    if (isFavoriting) return null
     setIsFavoriting(true)
     try {
-      const response = await toggleLikeAPI(generation.id)
+      const response = await setLikeAPI(generation.id, !generation.isLiked)
       if (response.success && response.data) {
         onUpdated?.(generation.id, {
           isLiked: response.data.liked,
@@ -208,10 +243,7 @@ export function useAssetDetailActions({
           ? t('detailFavorited')
           : t('detailUnfavorited')
       }
-      toast.error(t('detailFavoriteFailed'))
-      return null
-    } catch {
-      toast.error(t('detailFavoriteFailed'))
+      toast.error(errText.api(response, t('detailFavoriteFailed')))
       return null
     } finally {
       setIsFavoriting(false)
@@ -220,13 +252,11 @@ export function useAssetDetailActions({
 
   /** 存成模板：弹通用「存成模板」框（owner 11-01：所有入口都弹框，默认全勾）。 */
   const [recipeDialogOpen, setRecipeDialogOpen] = useState(false)
-  const saveRecipe = () => {
-    if (generation) setRecipeDialogOpen(true)
-  }
+  const saveRecipe = () => setRecipeDialogOpen(true)
 
   /** 开始下载了返回 `true`（调用方在键上写「✓ 已开始下载」）。 */
   const download = async (): Promise<boolean> => {
-    if (!generation || isDownloading) return false
+    if (isDownloading) return false
     const downloadUrl = getDownloadTarget(generation)
     const fileName = getAssetFileName(generation)
     setIsDownloading(true)
@@ -236,7 +266,7 @@ export function useAssetDetailActions({
         toast.error(
           getApiErrorMessage(tErrors, response, t('detailDownloadFailed')),
         )
-        triggerDirectAssetDownload(downloadUrl, fileName)
+        await triggerDirectAssetDownload(downloadUrl, fileName)
       }
       return true
     } finally {
@@ -244,28 +274,10 @@ export function useAssetDetailActions({
     }
   }
 
-  /** 复制分享链接。成功返回 `true`（结果由调用方说：键上或菜单关了之后的黑条）。 */
-  const copyLink = async (): Promise<boolean> => {
-    if (!generation) return false
-    // 分享出去的是**素材详情页**（`/assets/<id>`），不是抽屉 deeplink：
-    // 对方打开后拿到可刷新、可后退的真实路由。
-    const shareUrl = `${window.location.origin}/${locale}${assetDetailPath(generation.id)}`
-    try {
-      await navigator.clipboard.writeText(shareUrl)
-      return true
-    } catch {
-      toast.error(t('detailCopyLinkFailed'))
-      return false
-    }
-  }
-
-  const openOriginal = () => {
-    if (!generation) return
-    openExternalAsset(getDownloadTarget(generation))
-  }
+  const openOriginal = () => openExternalAsset(getDownloadTarget(generation))
 
   const applyCover = async (coverImageUrl: string) => {
-    if (!generation || isSettingCover) return
+    if (isSettingCover) return
     setCoverPickerOpen(false)
     setIsSettingCover(true)
     try {
@@ -289,8 +301,9 @@ export function useAssetDetailActions({
     remove,
     isDeleting,
     currentPublishScope,
-    isPublishScopeOpen,
-    setIsPublishScopeOpen,
+    publishMenu,
+    openPublishMenu,
+    closePublishMenu,
     applyPublishScope,
     isPublishing,
     toggleFavorite,

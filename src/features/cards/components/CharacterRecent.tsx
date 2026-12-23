@@ -12,6 +12,9 @@ import type {
   CharacterRevisionEntry,
 } from '@/types/character-growth'
 import type { CharacterStickerRecord } from '@/types/character-sticker'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { IconTooltip } from '@/components/ui/tooltip'
 import {
   SOURCE_KEYS,
   tokensToPoints,
@@ -130,7 +133,7 @@ export function Clock({ iso }: { iso: string }) {
   return (
     <time
       dateTime={iso}
-      className="pt-0.5 font-mono text-xs text-muted-foreground tabular-nums"
+      className="pt-0.5 font-mono text-2xs text-muted-foreground tabular-nums"
     >
       {format.dateTime(new Date(iso), { hour: '2-digit', minute: '2-digit' })}
     </time>
@@ -177,14 +180,15 @@ function Ghost({
   disabled?: boolean
 }) {
   return (
-    <button
+    <Button
       type="button"
+      variant="ghost"
+      size="xs"
       disabled={disabled}
       onClick={onClick}
-      className="h-7 shrink-0 rounded-full px-2 text-xs text-muted-foreground transition-colors duration-fast hover:text-foreground hover:tint-hover disabled:opacity-45"
     >
       {children}
-    </button>
+    </Button>
   )
 }
 
@@ -257,7 +261,7 @@ export function OutingEvent({
             type="button"
             aria-expanded={digestOpen}
             onClick={() => setDigestToggled(!digestOpen)}
-            className="touch-target-y flex w-full flex-wrap items-center gap-x-2 py-0.5 text-left text-2sm font-medium"
+            className="touch-target-y flex w-full flex-wrap items-center gap-x-2 py-0.5 text-left text-2sm font-semibold"
           >
             {summary}
             <Chevron open={digestOpen} />
@@ -277,7 +281,7 @@ export function OutingEvent({
     if (findings.length === 0)
       return (
         <p
-          className="flex w-full flex-wrap items-center gap-x-2 py-0.5 text-2sm font-medium"
+          className="flex w-full flex-wrap items-center gap-x-2 py-0.5 text-2sm font-semibold"
           data-testid="character-outing-run"
         >
           {summary}
@@ -337,12 +341,11 @@ function FindingList({
       {findings.map((finding) => (
         <li key={finding.id} className="flex flex-col gap-1">
           <p className="text-md leading-reading">{finding.note}</p>
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <div className="flex items-center gap-2 text-2xs text-muted-foreground">
             <a
               href={finding.url}
               target="_blank"
               rel="noreferrer noopener"
-              title={finding.title}
               className="inline-flex min-w-0 items-center gap-1 hover:text-foreground"
             >
               <span className="truncate">
@@ -379,7 +382,7 @@ function OutingFindings({
         type="button"
         aria-expanded={open}
         onClick={onToggle}
-        className="touch-target-y flex w-full flex-wrap items-center gap-x-2 py-0.5 text-left text-2sm font-medium"
+        className="touch-target-y flex w-full flex-wrap items-center gap-x-2 py-0.5 text-left text-2sm font-semibold"
       >
         {summary}
         <Chevron open={open} />
@@ -409,7 +412,7 @@ function FindingsFold({
         type="button"
         aria-expanded={open}
         onClick={onToggle}
-        className="flex w-fit items-center gap-1 py-0.5 text-left text-2sm text-muted-foreground transition-colors duration-fast hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
+        className="touch-target-y flex w-fit items-center gap-1 py-0.5 text-left text-2sm text-muted-foreground transition-colors duration-fast hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
       >
         {label}
         <Chevron open={open} />
@@ -456,10 +459,11 @@ export function OpinionEvent({
   }
   return (
     <>
-      <p className="text-2sm font-medium">{t('newOpinion')}</p>
+      <p className="text-2sm font-semibold">{t('newOpinion')}</p>
       <div className="flex items-center gap-2 rounded-12 bg-muted py-2 pl-3 pr-2">
         {editing ? (
-          <input
+          <Input
+            bare
             autoFocus
             value={draft}
             aria-label={t('editOpinion')}
@@ -473,7 +477,7 @@ export function OpinionEvent({
                 setEditing(false)
               }
             }}
-            className="min-w-0 flex-1 rounded-lg bg-background px-2 py-1 text-md leading-reading outline-none focus-visible:shadow-focus"
+            className="h-auto min-w-0 flex-1 rounded-lg bg-background px-2 py-1 leading-reading focus-visible:shadow-focus md:text-md coarse:h-auto"
           />
         ) : (
           <p className="flex-1 text-md leading-reading">
@@ -484,7 +488,7 @@ export function OpinionEvent({
           <>
             {memoryState?.dormant ? (
               <>
-                <span className="text-xs text-muted-foreground">
+                <span className="text-2xs text-muted-foreground">
                   {t('opinionAsleep')}
                 </span>
                 <Ghost onClick={memoryState.onWake}>{t('wake')}</Ghost>
@@ -492,7 +496,7 @@ export function OpinionEvent({
             ) : memoryState ? (
               <>
                 {memoryState.pinned ? (
-                  <span className="text-xs text-muted-foreground">
+                  <span className="text-2xs text-muted-foreground">
                     {t('pinned')}
                   </span>
                 ) : null}
@@ -560,6 +564,29 @@ export function StickerTile({
   onDelete(): void
 }) {
   const t = useTranslations('CharacterRoster.recent')
+  const tile = (
+    <button
+      type="button"
+      aria-pressed={sticker.isBlocked}
+      aria-label={sticker.isBlocked ? t('unblockSticker') : t('blockSticker')}
+      onClick={onToggle}
+      className="touch-target relative grid size-full place-items-center overflow-hidden rounded-12 bg-muted transition-transform duration-fast active:scale-98 focus-visible:shadow-focus focus-visible:outline-none"
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={sticker.url}
+        alt=""
+        loading="lazy"
+        className={cn(
+          'size-full object-contain transition-opacity duration-fast',
+          sticker.isBlocked && 'opacity-35',
+        )}
+      />
+      {sticker.isBlocked ? (
+        <Ban aria-hidden className="absolute size-9 text-foreground" />
+      ) : null}
+    </button>
+  )
   return (
     <div
       className={cn(
@@ -567,36 +594,21 @@ export function StickerTile({
         size === 'row' ? 'size-18' : 'aspect-square w-full',
       )}
     >
-      <button
+      {sticker.whenToUse ? (
+        <IconTooltip label={sticker.whenToUse}>{tile}</IconTooltip>
+      ) : (
+        tile
+      )}
+      <Button
         type="button"
-        aria-pressed={sticker.isBlocked}
-        aria-label={sticker.isBlocked ? t('unblockSticker') : t('blockSticker')}
-        title={sticker.whenToUse}
-        onClick={onToggle}
-        className="relative grid size-full place-items-center overflow-hidden rounded-12 bg-muted transition-transform duration-fast active:scale-[.98] focus-visible:shadow-focus focus-visible:outline-none"
-      >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={sticker.url}
-          alt=""
-          loading="lazy"
-          className={cn(
-            'size-full object-contain transition-opacity duration-fast',
-            sticker.isBlocked && 'opacity-35',
-          )}
-        />
-        {sticker.isBlocked ? (
-          <Ban aria-hidden className="absolute size-9 text-foreground" />
-        ) : null}
-      </button>
-      <button
-        type="button"
+        variant="secondary"
+        size="icon-xs"
         aria-label={t('deleteSticker')}
         onClick={onDelete}
-        className="absolute -right-1.5 -top-1.5 grid size-6 place-items-center rounded-full bg-raise text-ink-2 opacity-0 shadow-soft transition-opacity duration-fast group-hover:opacity-100 focus-visible:opacity-100 coarse:opacity-100"
+        className="absolute -right-1.5 -top-1.5 text-ink-2 opacity-0 transition-opacity duration-fast group-hover:opacity-100 focus-visible:opacity-100 coarse:opacity-100"
       >
         <X aria-hidden className="size-3" />
-      </button>
+      </Button>
     </div>
   )
 }

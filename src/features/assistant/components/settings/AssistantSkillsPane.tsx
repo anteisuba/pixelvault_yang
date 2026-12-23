@@ -189,7 +189,7 @@ function SkillRow({
           type="button"
           aria-expanded={open}
           onClick={() => onOpenChange(!open)}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-lg text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none coarse:min-h-11"
+          className="touch-target-y -my-1 -ml-2 flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1 pl-2 text-left transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus coarse:min-h-11"
         >
           <ChevronRight
             aria-hidden
@@ -199,10 +199,10 @@ function SkillRow({
             )}
           />
           <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-1.5 text-sm font-medium">
+            <span className="flex items-center gap-1.5 text-2sm font-semibold">
               <span className="truncate">{skill.name}</span>
               {skill.origin === 'override' ? (
-                <span className="shrink-0 rounded-full bg-muted px-1.5 text-xs text-muted-foreground">
+                <span className="shrink-0 rounded-full bg-muted px-1.5 text-2xs font-normal text-muted-foreground">
                   {t('skills.overridden')}
                 </span>
               ) : null}
@@ -226,7 +226,7 @@ function SkillRow({
               {t('skills.slashHint', { name: skill.name })}
             </p>
           ) : null}
-          <pre className="max-h-80 overflow-y-auto rounded-lg bg-muted/50 p-3 text-2sm leading-5 whitespace-pre-wrap">
+          <pre className="max-h-80 overflow-y-auto rounded-12 bg-muted p-3 text-2sm leading-5 whitespace-pre-wrap">
             {skill.body}
           </pre>
           {refs.length ? (
@@ -246,7 +246,7 @@ function SkillRow({
             </div>
           ) : null}
           {refPath && skill.references[refPath] !== undefined ? (
-            <pre className="max-h-80 overflow-y-auto rounded-lg bg-muted/50 p-3 text-2sm leading-5 whitespace-pre-wrap">
+            <pre className="max-h-80 overflow-y-auto rounded-12 bg-muted p-3 text-2sm leading-5 whitespace-pre-wrap">
               {skill.references[refPath]}
             </pre>
           ) : null}
@@ -291,15 +291,17 @@ function SkillRow({
                 }
                 onConfirm={onRemove}
                 trigger={
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="sm"
                     data-testid="assistant-skill-delete"
-                    className="h-8 rounded-lg px-2.5 text-2sm text-status-risk hover:bg-status-risk-surface focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none coarse:h-11"
+                    className="px-2.5 text-status-risk hover:text-status-risk coarse:h-11"
                   >
                     {skill.origin === 'override'
                       ? t('skills.restore')
                       : t('skills.delete')}
-                  </button>
+                  </Button>
                 }
               />
             ) : null}
@@ -350,7 +352,7 @@ function SkillEditor({
       className="flex flex-col gap-3"
     >
       <label className="flex flex-col gap-1">
-        <span className="text-2sm font-medium text-muted-foreground">
+        <span className="text-2sm text-muted-foreground">
           {t('skills.nameLabel')}
         </span>
         <Input
@@ -363,7 +365,7 @@ function SkillEditor({
         />
       </label>
       <label className="flex flex-col gap-1">
-        <span className="text-2sm font-medium text-muted-foreground">
+        <span className="text-2sm text-muted-foreground">
           {t('skills.descriptionLabel')}
         </span>
         <Textarea
@@ -375,9 +377,9 @@ function SkillEditor({
         />
       </label>
       <label className="flex flex-col gap-1">
-        <span className="flex items-baseline gap-2 text-2sm font-medium text-muted-foreground">
+        <span className="flex items-baseline gap-2 text-2sm text-muted-foreground">
           <span className="flex-1">{t('skills.bodyLabel')}</span>
-          <span className="text-xs tabular-nums">
+          <span className="font-mono text-2xs tabular-nums">
             {body.length} / {ASSISTANT_SKILL_LIMITS.maxBodyChars}
           </span>
         </span>

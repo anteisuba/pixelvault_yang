@@ -6,6 +6,7 @@ import { useReducedMotion } from 'motion/react'
 import { useTranslations } from 'next-intl'
 import { X } from '@/components/icons'
 
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 import {
@@ -159,15 +160,16 @@ function NodeFrameLayer({
           {titleExtra}
           <span className="min-w-0 flex-1" />
           {titleActions}
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon-sm"
             aria-label={t('close')}
             data-node-frame-close
             onClick={onClose}
-            className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors duration-fast hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
           >
-            <X aria-hidden className="size-4" />
-          </button>
+            <X aria-hidden />
+          </Button>
         </div>
         <div
           data-node-frame-body

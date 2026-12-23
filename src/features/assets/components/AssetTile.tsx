@@ -278,8 +278,7 @@ export function AssetTile({
         onClick={onClick}
         aria-label={tileLabel || generation.id}
         aria-pressed={selectionMode ? selected : undefined}
-        title={tileLabel || undefined}
-        className="absolute inset-0 z-10 rounded-12 focus-visible:outline-none focus-visible:shadow-focus"
+        className="touch-target absolute inset-0 z-10 rounded-12 focus-visible:outline-none focus-visible:shadow-focus"
       />
 
       {selectionMode ? null : (

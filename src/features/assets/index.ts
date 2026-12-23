@@ -3,10 +3,10 @@
  *（见 docs/design/features-migration.md）。
  */
 export { AssetDetailContent } from './components/AssetDetailContent'
-export { AssetFacetBar } from './components/AssetFacetBar'
 export {
   AssetPickerFolderNav,
   type PickerScope,
 } from './components/AssetPickerFolderNav'
 export { AssetSelectorDialog } from './components/AssetSelectorDialog'
+export { AssetSignedOut } from './components/AssetStateBlocks'
 export { KreaAssetBrowser } from './components/KreaAssetBrowser'

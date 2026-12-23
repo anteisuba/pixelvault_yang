@@ -9,8 +9,8 @@ import { Spinner } from '@/components/ui/spinner'
 import { useErrorRecoveryReveal } from '@/hooks/use-error-recovery-reveal'
 
 /**
- * 整页加载失败（owner 2026-10-08 加载中 · 失败）—— 画廊与素材库共用，与空态同一个模板：
- * 虚线框 · 40px 白图标格（角上一颗红点，⛔ 整块变红）· 衬线标题 · 一句话 · 黑丸「重试」。
+ * 整页加载失败（owner 2026-10-08 加载中 · 失败）—— 画廊与素材库共用，与空态同一张卡
+ * （`EmptyState tone="error"`）+ 黑丸「重试」。
  * 重试时键里转圈、字换成「重试中」；救回来的内容由糊变清（`useErrorRecoveryReveal`）。
  */
 export function PageLoadError({

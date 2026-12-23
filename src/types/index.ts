@@ -3704,16 +3704,20 @@ export interface CreatorProfilePageResponse {
 
 // ─── Likes ───────────────────────────────────────────────────────
 
-export const ToggleLikeSchema = z.object({
+/** 说清要还是不要，⛔ 切换：页面上的心可能是旧的，切换会把原来的收藏删掉。 */
+export const SetLikeSchema = z.object({
   generationId: z.string().trim().min(1, 'Generation ID is required'),
+  liked: z.boolean(),
 })
 
-export type ToggleLikeRequest = z.infer<typeof ToggleLikeSchema>
+export type SetLikeRequest = z.infer<typeof SetLikeSchema>
 
-export interface ToggleLikeResponse {
+export interface SetLikeResponse {
   success: boolean
   data?: { liked: boolean; likeCount: number }
   error?: string
+  errorCode?: string
+  i18nKey?: string
 }
 
 // ─── Follows ─────────────────────────────────────────────────────
@@ -3728,6 +3732,8 @@ export interface ToggleFollowResponse {
   success: boolean
   data?: { following: boolean; followerCount: number }
   error?: string
+  errorCode?: string
+  i18nKey?: string
 }
 
 // ─── Profile Image Upload ───────────────────────────────────────

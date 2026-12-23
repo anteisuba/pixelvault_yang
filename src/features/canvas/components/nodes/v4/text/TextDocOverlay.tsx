@@ -23,6 +23,7 @@ import { useTranslations } from 'next-intl'
 import { useEffect, useReducer, useState, type RefObject } from 'react'
 
 import { NODE_V4_CHROME } from '@/constants/node-studio'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 import {
@@ -148,14 +149,15 @@ export function TextDocOverlay({
         <FileText aria-hidden className="size-4 shrink-0 text-foreground" />
       }
       titleActions={
-        <button
+        <Button
           type="button"
+          variant="secondary"
+          size="sm"
           data-text-doc-download
           onClick={onDownload}
-          className="flex h-7 shrink-0 items-center rounded-full bg-surface-fill px-3 text-2sm text-foreground transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
         >
           {t('toolbar.download')}
-        </button>
+        </Button>
       }
       assistantBar={
         <div

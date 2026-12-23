@@ -43,7 +43,7 @@ export function SearchGroundingPublishNote({
           id={id}
           role="note"
           className={cn(
-            'flex items-start gap-1.75 text-xs leading-4.5 text-muted-foreground',
+            'flex items-start gap-1.75 text-2xs leading-4.5 text-muted-foreground',
             noteClassName,
           )}
         >

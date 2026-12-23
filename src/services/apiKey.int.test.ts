@@ -15,6 +15,7 @@ import {
 } from '@/constants/providers'
 import { decryptApiKey, encryptApiKey } from '@/lib/crypto'
 import { db } from '@/lib/db'
+import { REGION_NOT_SUPPORTED_ERROR } from '@/lib/key-check-reason'
 import {
   createApiKey,
   listUserApiKeys,
@@ -318,6 +319,43 @@ describe('verifyApiKey（真库，假网络）', () => {
       id: key.id,
       status: 'failed',
       error: 'fetch failed',
+    })
+  })
+
+  it.each([AI_ADAPTER_TYPES.ELEVENLABS, AI_ADAPTER_TYPES.PIXAI])(
+    '%s：走自己 adapter 的探活，填对了就算可用',
+    async (adapterType) => {
+      const { baseUrl, label } = getDefaultProviderConfig(adapterType)
+      const key = await seedKey('plain-key', {
+        modelId: 'any-model',
+        adapterType,
+        providerConfig: { label, baseUrl },
+      })
+      net.respond = () => Response.json([])
+      expect((await verifyApiKey(key.id, me.id)).status).toBe('available')
+      expect(new URL(net.calls[0].url).origin).toBe(new URL(baseUrl).origin)
+    },
+  )
+
+  it.each([
+    ['API key not valid (API_KEY_INVALID)', 400, 'HTTP 401'],
+    [
+      'User location is not supported for the API use.',
+      400,
+      REGION_NOT_SUPPORTED_ERROR,
+    ],
+    ['Quota exceeded', 429, 'HTTP 429'],
+  ])('Gemini：正文写着「%s」→ 带回真原因', async (body, status, error) => {
+    const { baseUrl, label } = getDefaultProviderConfig(AI_ADAPTER_TYPES.GEMINI)
+    const key = await seedKey('plain-gemini-key', {
+      modelId: 'gemini-any',
+      adapterType: AI_ADAPTER_TYPES.GEMINI,
+      providerConfig: { label, baseUrl },
+    })
+    net.respond = () => new Response(body, { status })
+    expect(await verifyApiKey(key.id, me.id)).toMatchObject({
+      status: 'failed',
+      error,
     })
   })
 

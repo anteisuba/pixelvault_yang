@@ -14,6 +14,8 @@
 import { Pin, X } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 
+import { Button } from '@/components/ui/button'
+
 export interface StudioOperatorPinnedEvidenceItem {
   /** 与时间线那张卡同一个 `runKey` —— 点回去靠它。 */
   runKey: string
@@ -67,9 +69,9 @@ export function StudioOperatorPinnedEvidence({
             type="button"
             data-testid="operator-pinned-evidence-jump"
             onClick={() => onJump(item.runKey)}
-            className="min-w-0 flex-1 rounded-md text-left transition-colors duration-fast ease-standard hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none"
+            className="touch-target-y -my-1 -ml-1 min-w-0 flex-1 rounded-md px-1 py-1 text-left hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
           >
-            <span className="block text-2xs font-semibold tracking-nav uppercase text-foreground">
+            <span className="block text-2xs font-semibold text-foreground">
               {t('research.pinned')}
             </span>
             <span className="mt-1 block text-2sm leading-relaxed text-foreground">
@@ -82,15 +84,17 @@ export function StudioOperatorPinnedEvidence({
                 : ''}
             </span>
           </button>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon-xs"
             data-testid="operator-pinned-evidence-unpin"
             aria-label={t('research.unpin')}
             onClick={() => onUnpin(item.runKey)}
-            className="-mr-1 shrink-0 rounded-md p-1 text-muted-foreground transition-colors duration-fast ease-standard hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none"
+            className="-mr-1"
           >
             <X className="size-3.5" aria-hidden />
-          </button>
+          </Button>
         </div>
       ))}
     </div>

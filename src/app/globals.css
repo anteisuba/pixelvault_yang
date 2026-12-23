@@ -289,6 +289,8 @@
   --color-viewport-top: var(--viewport-top);
   --color-viewport-bottom: var(--viewport-bottom);
   --color-on-danger: var(--on-danger);
+  /* 印在相纸白边上的字：相纸不随外观变，字也不变。 */
+  --color-polaroid-ink: #5b564b;
   --color-danger-on-primary: var(--danger-on-primary);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -308,6 +310,8 @@
   /* 两种弹窗的宽（ui-spec.md §9）：就地配 key 一类 420、删除确认 340。 */
   --width-dialog: 26.25rem;
   --width-confirm: 21.25rem;
+  /* 窄屏上弹窗两边各留 16。 */
+  --max-width-gutter: calc(100% - 2rem);
   /* Motion canon — 唯一来源见 src/constants/motion.ts，两处必须同步改 */
 
   /* ── 阴影只有九种（ui-spec.md §5，owner 2026-10-24）──────────────────────
@@ -354,16 +358,13 @@
   --shadow-sidebar-chip:
     0 1px 2px rgb(11 14 18 / 0.09), 0 6px 16px -12px rgb(11 14 18 / 0.5);
 
-  /* ── 助手面板「玻璃仪表」的四档投影（pages/assistant-shell-v2.md §12.1）──
+  /* ── 助手面板「玻璃仪表」的三档投影（pages/assistant-shell-v2.md §12.1）──
      三层之间靠**明度与描边**分层，阴影只负责「浮起来多少」：
-     panel = 覆盖层本体 · overlay = 临时浮层（历史下拉 / +菜单 / 模型选择器）·
+     overlay = 临时浮层（历史下拉 / +菜单 / 模型选择器）·
      raised = 当下要你动手的那张卡（问题 / 确认 / 输入区 / 结论编辑）·
      card = 并列的普通卡，只留一层贴边影，分层交给描边。
+     面板本体用通用 `shadow-pop`（见 `StudioOperatorDock.module.css`）。
      ⛔ 别把 raised 铺给所有卡：浅色底上多层阴影会糊成灰块（§12.1 警告）。 */
-  /* 属 **overlay** 档。⚠ 不 alias：面板是常驻覆盖层，扩散 56px 比通用 overlay 更
-     散更浅，换成 overlay 会把它读成临时弹层。 */
-  --shadow-assistant-panel:
-    0 1px 2px rgb(0 0 0 / 0.04), 0 24px 56px -28px rgb(0 0 0 / 0.3);
   --shadow-assistant-overlay: var(--shadow-pop);
   /* 属 **float** 档。⚠ 不 alias：扩散 26px/-18px 比通用 float 更收，在浅色面板
      里多张卡并排时才不糊。 */
@@ -1356,8 +1357,6 @@ html:lang(ja) {
 @layer components {
 }
 
-@import '../styles/editorial.css';
-
 @layer components {
   /* ── 工作台脊柱（owner 2026-09-03）── 全站四个工作台（配音间 / 图像 / 视频 /
      LoRA 待接）共用一层：灰底地台 `.workbench-ground` + 白卡 `.workbench-card`。
@@ -1427,7 +1426,7 @@ html:lang(ja) {
 
   /* Stagger children animation */
   .studio-stagger > * {
-    animation: studio-step-in 0.3s ease-out both;
+    animation: studio-step-in var(--duration-slow) var(--ease-standard) both;
   }
   .studio-stagger > *:nth-child(1) {
     animation-delay: 0s;
@@ -1478,6 +1477,21 @@ html:lang(ja) {
   @media (width >= 48rem) {
     height: var(--screen-h, 100svh);
   }
+}
+/* 同一个高度当下限：内容不够一屏也铺满（骨架、404），多了照常往下长。 */
+@utility min-h-page {
+  min-height: calc(var(--screen-h, 100svh) - var(--mobile-chrome-height, 3rem));
+  @media (width >= 48rem) {
+    min-height: var(--screen-h, 100svh);
+  }
+}
+/* 摊开看的那一件（分享页、拍立得放大）最高到这里：宿主给了上限用宿主的，没给就是
+   一屏减掉外壳与返回那一行。与 `VideoPlayer` 的 contain 同一个上限。 */
+@utility max-h-page-media {
+  max-height: var(
+    --studio-generation-media-max-height,
+    calc(var(--screen-h, 100svh) - 8rem)
+  );
 }
 
 /* 手机上不要地台（iOS 稿：角色页整页白底、内容贴边滑）：内边距变量归零、底色换白。

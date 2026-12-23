@@ -10,7 +10,7 @@
  * 铁律逐条：
  *  · ⛔ 不动 width / height / top / left —— 面板始终按全尺寸排版，只裁剪；
  *  · clip-path 会把自己的 box-shadow 与描边一起裁掉，所以动着时阴影挂在外层包裹上
- *    （`.shapeShadow`），静止后撤掉、回到面板自己的 `shadow-assistant-panel`；
+ *    （`.shapeShadow`），静止后撤掉、回到面板自己的 `shadow-pop`；
  *  · 毛玻璃由 JS 在形状落定之后才挂（`assistant-glass-panel`），这里 ⛔ 不写 backdrop-filter；
  *  · prefers-reduced-motion 整块直切。
  *
@@ -31,7 +31,7 @@
 }
 /*
  * 动着时的投影。⚠ 挂在外层包裹上：滤镜先于裁剪执行，挂在面板自己身上会被它自己的
- * clip-path 一起裁掉。数值近似 `--shadow-assistant-panel`（drop-shadow 没有 spread）。
+ * clip-path 一起裁掉。数值近似 `--shadow-pop`（drop-shadow 没有 spread）。
  */
 .shapeShadow {
   filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.04))

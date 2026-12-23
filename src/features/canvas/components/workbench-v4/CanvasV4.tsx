@@ -110,8 +110,10 @@ import {
   type NodeConnectState,
 } from '../nodes/v4/chrome/node-connect-state'
 import { flashNodeCardReject } from '../nodes/v4/chrome/node-card-flash'
+import { useNodeV4Canvas } from '../nodes/v4/NodeV4Context'
 import { CanvasMiniMap } from '../CanvasMiniMap'
 import { StoryboardBrackets } from './StoryboardBrackets'
+import { useCanvasFirstView } from './use-canvas-first-view'
 import { layoutSlideOffset, useLayoutSlide } from './use-layout-slide'
 import { CanvasSurface } from '../CanvasSurface'
 import { NODE_V4_COMPONENTS } from '../nodes/v4/registry'
@@ -423,6 +425,8 @@ export function CanvasV4({
   const { rfNodes, edges, nodes, selectedNodeIds, layoutSlide } = graph
   const slideLeft = useLayoutSlide(layoutSlide)
   const storeApi = useStoreApi()
+  const { safeLeftPx, videoTrim } = useNodeV4Canvas()
+  useCanvasFirstView(videoTrim?.projectId, safeLeftPx)
   const tableBoard = graph.state.shotlist?.board
   const shotTable = useShotTableRfNode(tableBoard)
 

@@ -1,9 +1,11 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
 import { useTranslations } from 'next-intl'
 
 import { History, Search, Sparkles, X } from '@/components/icons'
+import { DURATION } from '@/constants/motion'
 import { cn } from '@/lib/utils'
 
 interface LoraLibrarySearchBoxProps {
@@ -70,7 +72,7 @@ export function LoraLibrarySearchBox({
         className={cn(
           // 与 `SearchField` 同一副长相（ui-spec §9：浅灰药丸，没边；36 高，触屏扩触控区不增粗视觉高度）。助手搜的那一刻描一圈黑
           //（ring 画在框外，⛔ 占 1px 边把字挤歪）。
-          'touch-target-y relative flex h-9 items-center gap-2 overflow-hidden rounded-full bg-muted px-3.5 transition-shadow duration-fast ease-linear max-md:focus-within:ring-1 max-md:focus-within:ring-foreground/15 md:focus-within:shadow-focus',
+          'touch-target-y relative flex h-9 items-center gap-2 overflow-hidden rounded-full bg-muted px-3.5 transition-shadow duration-fast ease-standard focus-within:shadow-focus',
           agentLabel && 'ring-1 ring-foreground',
         )}
       >
@@ -79,7 +81,7 @@ export function LoraLibrarySearchBox({
           onClick={submit}
           aria-label={t('communitySearchSubmit')}
           className={cn(
-            'touch-target shrink-0 transition-colors duration-fast ease-linear hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            'touch-target shrink-0 rounded-sm transition-colors duration-fast ease-standard hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus',
             pending ? 'text-foreground' : 'text-muted-foreground',
           )}
         >
@@ -97,29 +99,37 @@ export function LoraLibrarySearchBox({
           enterKeyHint="search"
           placeholder={placeholder}
           aria-label={placeholder}
-          className="h-full min-w-0 flex-1 bg-transparent text-base text-foreground lg:text-2sm outline-none placeholder:text-muted-foreground"
+          className="h-full min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground md:text-2sm"
         />
         {value ? (
           <button
             type="button"
             onClick={() => onChange('')}
             aria-label={tb('searchClear')}
-            className="shrink-0 text-muted-foreground transition-colors duration-fast ease-linear hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="touch-target shrink-0 rounded-sm text-muted-foreground transition-colors duration-fast ease-standard hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
           >
             <X className="size-3.5" aria-hidden />
           </button>
         ) : null}
-        {agentLabel ? (
-          <span className="inline-flex h-6 shrink-0 animate-in items-center gap-1.5 rounded-full bg-muted px-2 text-2xs font-semibold text-muted-foreground fade-in duration-base motion-reduce:animate-none">
-            <Sparkles className="size-3" aria-hidden />
-            {agentLabel}
-          </span>
-        ) : null}
+        <AnimatePresence initial={false}>
+          {agentLabel ? (
+            <motion.span
+              key="agent-label"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1, transition: { duration: DURATION.base } }}
+              exit={{ opacity: 0, transition: { duration: DURATION.fast } }}
+              className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-fill-strong px-2 text-2xs font-semibold text-muted-foreground"
+            >
+              <Sparkles className="size-3" aria-hidden />
+              {agentLabel}
+            </motion.span>
+          ) : null}
+        </AnimatePresence>
         {searching ? <span aria-hidden className="lora-search-run" /> : null}
       </div>
       {historyOpen && history.length > 0 ? (
-        <div className="absolute inset-x-0 top-full z-30 mt-1 rounded-12 bg-popover p-1 text-xs shadow-pop">
-          <div className="flex items-center justify-between px-2 py-1 text-2xs text-muted-foreground">
+        <div className="absolute inset-x-0 top-full z-30 mt-1 rounded-12 bg-popover p-1.5 shadow-pop">
+          <div className="flex items-center justify-between px-2.5 py-1 text-2xs text-muted-foreground">
             <span className="inline-flex items-center gap-1">
               <History className="size-3" aria-hidden />
               {t('searchHistoryTitle')}
@@ -130,7 +140,7 @@ export function LoraLibrarySearchBox({
                 onClearHistory()
                 setHistoryOpen(false)
               }}
-              className="text-2xs text-muted-foreground hover:text-foreground"
+              className="touch-target-y rounded-sm text-2xs text-muted-foreground transition-colors duration-fast ease-standard hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
             >
               {t('searchHistoryClear')}
             </button>
@@ -145,10 +155,10 @@ export function LoraLibrarySearchBox({
                     onPickHistory(entry)
                     setHistoryOpen(false)
                   }}
-                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-muted"
+                  className="touch-target-y flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-2sm text-foreground transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus coarse:h-11"
                 >
                   <Search
-                    className="size-3 shrink-0 text-muted-foreground"
+                    className="size-3.5 shrink-0 text-muted-foreground"
                     aria-hidden
                   />
                   <span className="truncate">{entry}</span>

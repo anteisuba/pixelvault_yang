@@ -48,7 +48,7 @@ export function CharacterLookTemplates({
     )
 
   if (templates.length === 0)
-    return <p className="text-sm text-muted-foreground">{t('empty')}</p>
+    return <p className="text-2sm text-muted-foreground">{t('empty')}</p>
 
   return (
     <div className="grid grid-cols-3 gap-x-2.5 gap-y-3 sm:grid-cols-4 xl:grid-cols-6">
@@ -97,7 +97,7 @@ function TemplateTile({
         type="button"
         aria-label={useLabel}
         onClick={onUse}
-        className={`${MEDIA_TILE_CLASS} aspect-3/4 text-left focus-visible:outline-none focus-visible:shadow-focus`}
+        className={`${MEDIA_TILE_CLASS} touch-target aspect-3/4 text-left focus-visible:outline-none focus-visible:shadow-focus`}
       >
         {cover ? (
           // eslint-disable-next-line @next/next/no-img-element -- R2 封面小图
@@ -115,11 +115,11 @@ function TemplateTile({
           </span>
         )}
         <MediaTileShade />
-        <span className="pointer-events-none absolute left-2 top-2 inline-flex h-5.5 items-center rounded-full bg-media-chip px-2 text-2xs font-medium text-on-media-chip">
+        <span className="pointer-events-none absolute left-2 top-2 inline-flex h-5 items-center rounded-full bg-media-chip px-2 text-2xs text-on-media-chip">
           {badge}
         </span>
       </button>
-      <span className="truncate text-xs">{recipe.name}</span>
+      <span className="truncate text-2sm">{recipe.name}</span>
     </div>
   )
 }

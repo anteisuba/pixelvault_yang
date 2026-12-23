@@ -16,12 +16,11 @@ import { useTranslations } from 'next-intl'
 
 import { ASSISTANT_MENTION_KIND_IDS } from '@/constants/assistant-mention'
 import { Locate, Maximize2, X } from '@/components/icons'
+import { Button } from '@/components/ui/button'
+import { IconTooltip } from '@/components/ui/tooltip'
 import type { DraftMention } from '@/lib/assistant-mention'
 import { cn } from '@/lib/utils'
 import type { AssistantMentionRole } from '@/types/assistant-mention'
-
-const ACTION_CLASS =
-  'flex min-h-9 items-center gap-1.5 rounded-md px-2 text-2sm text-muted-foreground transition-colors duration-fast hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring coarse:min-h-11'
 
 export interface StudioOperatorMentionCardProps {
   readonly draft: DraftMention
@@ -90,22 +89,23 @@ export function StudioOperatorMentionCard({
     >
       {image ? (
         onPreview ? (
-          <button
-            type="button"
-            data-testid="operator-mention-card-preview"
-            aria-label={t('preview')}
-            title={label}
-            onClick={onPreview}
-            className="cursor-zoom-in overflow-hidden rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={image}
-              alt=""
-              draggable={false}
-              className="max-h-60 w-full bg-muted object-contain"
-            />
-          </button>
+          <IconTooltip label={label}>
+            <button
+              type="button"
+              data-testid="operator-mention-card-preview"
+              aria-label={t('preview')}
+              onClick={onPreview}
+              className="touch-target cursor-zoom-in overflow-hidden rounded-md focus-visible:outline-none focus-visible:shadow-focus"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={image}
+                alt=""
+                draggable={false}
+                className="max-h-60 w-full bg-muted object-contain"
+              />
+            </button>
+          </IconTooltip>
         ) : (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -153,10 +153,10 @@ export function StudioOperatorMentionCard({
                 data-role={role ?? 'none'}
                 onClick={() => onRole(role)}
                 className={cn(
-                  'min-h-8 rounded-md border px-2 text-2sm transition-[background-color,border-color] duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring coarse:min-h-11',
+                  'touch-target-y h-8 rounded-full px-3 text-2sm transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus',
                   selected
-                    ? 'border-foreground bg-foreground text-background'
-                    : 'border-border text-muted-foreground hover:bg-accent hover:text-foreground',
+                    ? 'bg-foreground text-background'
+                    : 'bg-muted text-ink-2 hover:text-foreground',
                 )}
               >
                 {role ? t(`roles.${role}`) : t('roleNone')}
@@ -167,36 +167,40 @@ export function StudioOperatorMentionCard({
       ) : null}
       <div className="flex flex-wrap items-center gap-1">
         {onPreview && !draft.missing && !image ? (
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             data-testid="operator-mention-card-preview"
-            className={ACTION_CLASS}
             onClick={onPreview}
           >
             <Maximize2 className="size-3.5" aria-hidden />
             {t('preview')}
-          </button>
+          </Button>
         ) : null}
         {onLocate && !draft.missing ? (
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             data-testid="operator-mention-card-locate"
-            className={ACTION_CLASS}
             onClick={onLocate}
           >
             <Locate className="size-3.5" aria-hidden />
             {t('locate')}
-          </button>
+          </Button>
         ) : null}
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           data-testid="operator-mention-card-remove"
-          className={cn(ACTION_CLASS, 'ml-auto')}
+          className="ml-auto"
           onClick={onRemove}
         >
           <X className="size-3.5" aria-hidden />
           {t('remove')}
-        </button>
+        </Button>
       </div>
     </div>
   )

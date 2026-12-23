@@ -88,12 +88,12 @@ export function PromptTemplateUseMenu({
               <span className="flex items-center gap-2 text-2sm font-semibold text-foreground">
                 {title}
                 {home ? (
-                  <span className="text-2xs font-medium text-muted-foreground">
+                  <span className="text-2xs font-normal text-muted-foreground">
                     {t('useHome')}
                   </span>
                 ) : null}
               </span>
-              <span className="text-xs leading-4.25 text-muted-foreground">
+              <span className="text-2xs leading-4.25 text-muted-foreground">
                 {hint}
               </span>
             </span>

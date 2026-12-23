@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { FONT_VARIABLE_CLASSES } from '@/i18n/fonts'
 import { DEFAULT_LOCALE, isAppLocale, type AppLocale } from '@/i18n/routing'
+import { isCodeDownloadError } from '@/lib/code-download-error'
 import enMessages from '@/messages/global-error/en.json'
 import jaMessages from '@/messages/global-error/ja.json'
 import zhMessages from '@/messages/global-error/zh.json'
@@ -55,7 +56,14 @@ export default function GlobalError({
             title={copy.title}
             description={copy.description}
             action={
-              <Button className="rounded-full" onClick={() => retry()}>
+              <Button
+                className="rounded-full"
+                onClick={() =>
+                  isCodeDownloadError(error)
+                    ? window.location.reload()
+                    : retry()
+                }
+              >
                 {copy.action}
               </Button>
             }

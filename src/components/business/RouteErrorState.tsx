@@ -11,18 +11,13 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { Spinner } from '@/components/ui/spinner'
 import { ROUTES } from '@/constants/routes'
 import { useErrorRecoveryReveal } from '@/hooks/use-error-recovery-reveal'
+import { isCodeDownloadError } from '@/lib/code-download-error'
 
 interface RouteErrorStateProps {
   error: Error & { digest?: string }
   /** Next 16 error.js 的 `retry`：重新取数并重画这一段。 */
   retry: () => void
 }
-
-/**
- * 一块代码没下载下来（断网、刚换了新版本）。运行时会记住这次失败，重画多少遍结果都一样，
- * 只有整页重开才会重新去拿。
- */
-const CODE_DOWNLOAD_ERROR_NAME = 'ChunkLoadError'
 
 /**
  * 路由段出错（`error.tsx`）的唯一长相（ui-spec §9「空状态」）：与空态同一张白卡，
@@ -69,7 +64,7 @@ export function RouteErrorState({ error, retry }: RouteErrorStateProps) {
               if (retrying) return
               setRetrying(true)
               markRetrying()
-              if (error.name === CODE_DOWNLOAD_ERROR_NAME) {
+              if (isCodeDownloadError(error)) {
                 window.location.reload()
                 return
               }

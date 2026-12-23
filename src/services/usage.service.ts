@@ -186,7 +186,8 @@ export class RunnerMonthlyLimitExceededError extends Error {
   }
 }
 
-function startOfMonthUTC(): Date {
+/** 平台出钱的额度按 UTC 自然月算，这是本月的起点。 */
+export function startOfMonthUTC(): Date {
   const now = new Date()
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
 }

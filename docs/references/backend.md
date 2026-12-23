@@ -52,7 +52,7 @@ app/api routes（156 个 route.ts，以 glob 为准）  ← 只做三件事，�
 - 用户名是公开的：没有 Clerk 用户名就给 `user-xxxxxxxx`，⛔ 用邮箱前缀凑。作者没公开提示词的作品，对外一律经 `redactHiddenPrompt`（`src/lib/hidden-prompt.ts`；提示词、负面词、参考图都不给），列表、详情、作者页、助手看画廊都一样。
 - 对外的作品不带 `userId` 和任何 `*StorageKey`（`PUBLIC_GENERATION_SELECT` / `CREATOR_WORK_SELECT`），这些列只进本人自己的列表。别人的主页不公开时只回「不公开」，⛔ 不带名字和头像。
 - 注销账号（设置 › 账号，`DELETE /api/account` → `account.service.closeOwnAccount`）：核对照着输的登录邮箱 → 先删 Clerk 的登录 → `closeUserAccount` 当场下架作品、LoRA 与分享出去的对话，清空 key / MCP 连接 / 公开资料 / 邮箱。Clerk 的 `user.deleted` 通知会再调一次 `closeUserAccount`，重复调没事。
-- 注销后的清理（`account.service.purgeClosedAccounts`，每日任务调）：注销满一天才动，先删桶里的文件再删行，断在哪里下一次接着来；一次最多 30 秒。只留空壳 `User` 行和 `ApiUsageLedger` 账目，邮箱前缀 `closed-` 改成 `purged-` = 清完了。⚠ 新加一种按人存的文件，要在 `personFolders` 登记；新加一张带 `userId` 的表漏了，`account.service.int.test.ts` 会红。
+- 注销后的清理（`account.service.purgeClosedAccounts`，每日任务调）：注销满一天才动，先删桶里的文件再删行，断在哪里下一次接着来；一次最多 30 秒。只留空壳 `User` 行和 `ApiUsageLedger` 账目，邮箱前缀 `closed-` 改成 `purged-` = 清完了。本月平台出钱的任务（`adapterType = RUNNER`）另留一行不带内容的空壳，过了月由同一个任务删掉：全站月额度是数这些行数出来的，整行删掉额度会跟着注销变回来。⚠ 新加一种按人存的文件，要在 `personFolders` 登记；新加一张带 `userId` 的表漏了，`account.service.int.test.ts` 会红。
 - 导出我的数据（`GET /api/account/export` → `account-export.service`）：一个 JSON，逐表按主键翻页、边读边发，每小时 5 次。每张表给不给、给哪些列都写在那个文件里，漏表测试会红；key、令牌、存储路径、服务商编号、助手每一轮的工作过程不给。
 - 用户映射：`User.clerkId`；`user.service.ensureUser(clerkId)` JIT 建档（查→补同步→缺则建）；service 层收 clerkId，经 `ensureUser` 解析内部 `User.id`。Clerk Production 切换实例时，`provisionVerifiedClerkUser` 只接受已验证的主邮箱，并按邮箱原子更新旧记录的 `clerkId`，保持内部 `User.id` 与全部资产关系不变；该同邮箱重绑定仅允许在 `VERCEL_ENV=production`，Preview/Development 遇到已有邮箱会拒绝，避免测试与生产 Clerk ID 来回覆盖。
 

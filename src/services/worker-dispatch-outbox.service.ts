@@ -279,7 +279,19 @@ async function deliver(
   outboxId: string,
   runContext: WorkerDispatchRunContext,
 ): Promise<DurableDispatchResult> {
-  if (!(await claim(outboxId))) {
+  let claimed: boolean
+  try {
+    claimed = await claim(outboxId)
+  } catch (error) {
+    // 租约没抢上（库一时不通）：什么都没发出去，这一条原样留着等下一趟。
+    // ⛔ 抛：调用方会把任务判失败，而它可能上一趟已经送到了。
+    logger.warn('Worker dispatch lease not taken; outbox kept for redelivery', {
+      jobId: runContext.runId,
+      error: error instanceof Error ? error.message : String(error),
+    })
+    return { delivered: false }
+  }
+  if (!claimed) {
     // 别的请求正在发这一条（并发轮询）；它会把结果写回 outbox。
     return { delivered: false }
   }
@@ -326,9 +338,10 @@ async function deliver(
   }
 
   // 已经送到了：回执记不上不算没送到，⛔ 抛（调用方会把正在跑的任务判失败，出好的结果没人收）。
-  // 这条留在「处理中」，租约过期后对账再送一次，Worker 那边同一个 runId 只建一次。
-  try {
-    await db.executionOutbox.update({
+  // 当场再写一次；还是不行，这条留在「处理中」，租约过期后对账再送一次补记，
+  // Worker 那边同一个 runId 只建一次。
+  const recordReceipt = () =>
+    db.executionOutbox.update({
       where: { id: outboxId },
       data: {
         status: 'COMPLETED',
@@ -338,6 +351,8 @@ async function deliver(
         processedAt: new Date(),
       },
     })
+  try {
+    await recordReceipt().catch(recordReceipt)
   } catch (error) {
     logger.warn('Worker dispatch delivered; receipt not recorded', {
       jobId: runContext.runId,

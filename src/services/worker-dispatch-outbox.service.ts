@@ -284,19 +284,10 @@ async function deliver(
     return { delivered: false }
   }
 
+  let workflowInstanceId: string
   try {
-    const result = await dispatchExecutionWorkerRun(runContext)
-    await db.executionOutbox.update({
-      where: { id: outboxId },
-      data: {
-        status: 'COMPLETED',
-        result: { workflowInstanceId: result.workflowInstanceId },
-        lastError: null,
-        leaseExpiresAt: null,
-        processedAt: new Date(),
-      },
-    })
-    return { delivered: true, workflowInstanceId: result.workflowInstanceId }
+    workflowInstanceId = (await dispatchExecutionWorkerRun(runContext))
+      .workflowInstanceId
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     if (
@@ -333,6 +324,27 @@ async function deliver(
     })
     throw error
   }
+
+  // 已经送到了：回执记不上不算没送到，⛔ 抛（调用方会把正在跑的任务判失败，出好的结果没人收）。
+  // 这条留在「处理中」，租约过期后对账再送一次，Worker 那边同一个 runId 只建一次。
+  try {
+    await db.executionOutbox.update({
+      where: { id: outboxId },
+      data: {
+        status: 'COMPLETED',
+        result: { workflowInstanceId },
+        lastError: null,
+        leaseExpiresAt: null,
+        processedAt: new Date(),
+      },
+    })
+  } catch (error) {
+    logger.warn('Worker dispatch delivered; receipt not recorded', {
+      jobId: runContext.runId,
+      error: error instanceof Error ? error.message : String(error),
+    })
+  }
+  return { delivered: true, workflowInstanceId }
 }
 
 async function claim(outboxId: string): Promise<boolean> {

@@ -195,6 +195,29 @@ describe('建任务 / 派发（真库，假 Worker）', () => {
     })
   })
 
+  it('送到了、回执没记上：算送到，任务照跑；租约过期后对账补记', async () => {
+    const job = await seedJob()
+    const outbox = await seedOutbox(job.id)
+    vi.spyOn(db.executionOutbox, 'update').mockRejectedValueOnce(
+      new Error('database hiccup'),
+    )
+
+    expect(await dispatchWorkerRunDurably(runContext(job.id))).toEqual({
+      delivered: true,
+      workflowInstanceId: job.id,
+    })
+    expect((await outboxOf(outbox.id)).status).toBe('PROCESSING')
+    expect((await jobOf(job.id)).status).toBe('RUNNING')
+
+    await db.executionOutbox.update({
+      where: { id: outbox.id },
+      data: { leaseExpiresAt: ago(1_000) },
+    })
+    expect(await reconcileWorkerDispatch(await jobOf(job.id))).toBeNull()
+    expect((await outboxOf(outbox.id)).status).toBe('COMPLETED')
+    expect((await jobOf(job.id)).status).toBe('RUNNING')
+  })
+
   it('Worker 5xx（送没送到不知道）：outbox 放回待补发，不抛', async () => {
     worker.status = 503
     const job = await seedJob()

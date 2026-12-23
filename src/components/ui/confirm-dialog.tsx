@@ -130,6 +130,8 @@ export function ConfirmDialog({
                 variant={variant}
                 className="h-11 text-md"
                 onClick={() => {
+                  // 抽屉收起的那一小段里按钮还点得到：只认第一下。
+                  if (!sheetOpen) return
                   setSheetOpen(false)
                   setTyped('')
                   onConfirm()

@@ -109,6 +109,7 @@ describe('POST /api/webhooks/clerk', () => {
       emailVerificationStatus: 'verified',
       displayName: 'Test User',
       avatarUrl: 'https://example.com/avatar.jpg',
+      fromNotice: true,
     })
   })
 
@@ -206,6 +207,7 @@ describe('POST /api/webhooks/clerk', () => {
       emailVerificationStatus: 'verified',
       displayName: 'Updated Name',
       avatarUrl: 'https://example.com/avatar.jpg',
+      fromNotice: true,
     })
   })
 

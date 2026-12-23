@@ -488,7 +488,8 @@
       "invalid": "Invalid API key. Please check and try again."
     },
     "account": {
-      "emailMismatch": "That email doesn't match this account. Enter your sign-in email."
+      "emailMismatch": "That email doesn't match this account. Enter your sign-in email.",
+      "closeUnavailable": "Accounts can't be closed from this environment. Use the live site."
     },
     "profile": {
       "loadFailed": "Couldn't load your profile.",

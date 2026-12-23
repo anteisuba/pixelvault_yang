@@ -69,6 +69,7 @@ beforeEach(async () => {
   fakeBucket.reset()
   clerk.users.clear()
   clerk.deleteFails = false
+  vi.stubEnv('VERCEL_ENV', 'production')
 })
 
 afterEach(() => {
@@ -375,6 +376,27 @@ describe('closeOwnAccount', () => {
     expect(await db.assistantConversationShare.count()).toBe(0)
   })
 
+  it.each(['', 'preview'])(
+    '不在正式站（VERCEL_ENV=%j）：不受理，Clerk 那边的登录也不删',
+    async (vercelEnv) => {
+      vi.stubEnv('VERCEL_ENV', vercelEnv)
+      const me = await seedPerson('me')
+
+      await expect(
+        closeOwnAccount(me.user.clerkId, 'me@example.test'),
+      ).rejects.toMatchObject({
+        errorCode: 'ACCOUNT_CLOSE_UNAVAILABLE',
+        httpStatus: 403,
+      })
+
+      expect(clerk.users.has(me.user.clerkId)).toBe(true)
+      expect(await userRow(me.user.id)).toMatchObject({
+        isDeleted: false,
+        email: me.user.email,
+      })
+    },
+  )
+
   it('邮箱对不上：什么都没动', async () => {
     const me = await seedPerson('me')
 
@@ -568,6 +590,34 @@ describe('purgeClosedAccounts', () => {
       active.files.length + fresh.files.length,
     )
     expect(await db.generation.count()).toBe(4)
+  })
+
+  it('轮到它时已经不是「等着删」：放过，一样都不删', async () => {
+    const first = await seedPerson('first')
+    const second = await seedPerson('second')
+    await closeTwoDaysAgo(first.user)
+    await closeTwoDaysAgo(second.user)
+    // 先注销的先清：删 first 的第一个目录时，second 的行被改回了正常。
+    vi.mocked(deleteR2Folder).mockImplementationOnce(async (prefix) => {
+      await db.user.update({
+        where: { id: second.user.id },
+        data: { isDeleted: false, email: 'second@example.test' },
+      })
+      for (const key of [...fakeBucket.objects.keys()]) {
+        if (key.startsWith(prefix)) fakeBucket.objects.delete(key)
+      }
+      return true
+    })
+
+    expect(await purgeClosedAccounts()).toEqual({
+      purged: 1,
+      failed: 0,
+      remaining: 0,
+    })
+    expect(
+      await db.generation.count({ where: { userId: second.user.id } }),
+    ).toBe(2)
+    expect(fakeBucket.objects.size).toBe(second.files.length)
   })
 
   it('一个人的文件删不掉：他的行都留着等下一次，别人照清；下一次就清掉', async () => {

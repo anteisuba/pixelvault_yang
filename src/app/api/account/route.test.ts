@@ -12,7 +12,10 @@ vi.mock('@/lib/logger', () => ({
 }))
 const steps = vi.hoisted(() => [] as string[])
 const closeUserAccount = vi.hoisted(() => vi.fn())
-vi.mock('@/services/user.service', () => ({ closeUserAccount }))
+vi.mock('@/services/user.service', () => ({
+  closeUserAccount,
+  allowsAccountClosing: () => true,
+}))
 
 const deleteUser = vi.fn()
 // 要在 api-helpers 之后登记：那里的 Clerk 替身只有 `auth`，这条路由还要删人。

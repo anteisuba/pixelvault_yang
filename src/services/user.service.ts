@@ -183,6 +183,11 @@ interface ProvisionVerifiedClerkUserParams {
   emailVerificationStatus: string | null | undefined
   displayName?: string | null
   avatarUrl?: string | null
+  /**
+   * 来自 Clerk 的通知，不是本人此刻的登录。通知可能迟到、重发，证明不了这个 id 现在还有人在用：
+   * ⛔ 凭它把别的 id 正连着的行改挂过来，等本人登录时再接（`ensureUser`）。
+   */
+  fromNotice?: boolean
 }
 
 /**
@@ -197,6 +202,14 @@ interface ProvisionVerifiedClerkUserParams {
 export function allowsVerifiedEmailRelink(): boolean {
   const vercelEnv = process.env.VERCEL_ENV
   return vercelEnv === 'production' || vercelEnv == null || vercelEnv === ''
+}
+
+/**
+ * 注销不可逆，只在正式站受理。本机开发连的是同一个库，登录走的却是 Clerk 开发实例：那里的账号
+ * 是按邮箱借来的正式行（上面那条），在那里注销 = 关掉真人的号，一天后连文件一起删。
+ */
+export function allowsAccountClosing(): boolean {
+  return process.env.VERCEL_ENV === 'production'
 }
 
 /**
@@ -255,7 +268,7 @@ export async function provisionVerifiedClerkUser(
     ...(params.avatarUrl !== undefined && { avatarUrl: params.avatarUrl }),
   }
 
-  if (allowsVerifiedEmailRelink()) {
+  if (!params.fromNotice && allowsVerifiedEmailRelink()) {
     return db.user.upsert({
       where: { email },
       // This is the migration: update only the external identity pointer.
@@ -267,6 +280,7 @@ export async function provisionVerifiedClerkUser(
 
   const existingByEmail = await db.user.findUnique({ where: { email } })
   if (existingByEmail) {
+    if (params.fromNotice) return existingByEmail
     throw new Error(
       'Verified email relinking is only allowed in Production (and local dev); blocked on Vercel Preview',
     )
@@ -751,6 +765,13 @@ export async function refreshAvatarFromClerk(
  * 行留着只为外键；邮箱换成占位，他以后用同一个邮箱回来是一个全新的号，⛔ 接回旧资料。
  */
 export async function closeUserAccount(clerkId: string): Promise<void> {
+  if (!allowsAccountClosing()) {
+    logger.warn('closeUserAccount: only handled on the production site', {
+      clerkId,
+    })
+    return
+  }
+
   const user = await db.user.findUnique({
     where: { clerkId },
     select: {

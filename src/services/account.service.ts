@@ -33,7 +33,7 @@ import {
 } from '@/services/semantic-search.service'
 import { deleteAllFromR2, deleteR2Folder } from '@/services/storage/r2'
 import { startOfMonthUTC } from '@/services/usage.service'
-import { closeUserAccount } from '@/services/user.service'
+import { allowsAccountClosing, closeUserAccount } from '@/services/user.service'
 
 // ─── 注销 ────────────────────────────────────────────────────────
 
@@ -53,6 +53,16 @@ export async function closeOwnAccount(
   clerkId: string,
   typedEmail: string,
 ): Promise<void> {
+  // ⚠ 先于 Clerk 那一步：不受理就一样都不删。
+  if (!allowsAccountClosing()) {
+    throw new ApiRequestError(
+      'ACCOUNT_CLOSE_UNAVAILABLE',
+      403,
+      'errors.account.closeUnavailable',
+      'Accounts can only be closed on the live site.',
+    )
+  }
+
   const { users } = await clerkClient()
   try {
     const { primaryEmailAddress } = await users.getUser(clerkId)
@@ -163,9 +173,8 @@ async function drain<Row extends { id: string }>(
  * 平台出钱的任务，全站和每人的月额度都是数这些行数出来的（usage.service）。
  * 本月的整行删掉，全站用掉的量就跟着注销变回来，所以先留一个空壳，过了月再删。
  */
-function quotaCountedJobs(userId?: string) {
+function quotaCountedJobs() {
   return {
-    ...(userId ? { userId } : {}),
     adapterType: AI_ADAPTER_TYPES.RUNNER,
     createdAt: { gte: startOfMonthUTC() },
   }
@@ -176,7 +185,9 @@ async function emptyQuotaCountedJobs(
   userId: string,
   hasTime: HasTime,
 ): Promise<boolean> {
-  const where = quotaCountedJobs(userId)
+  // ⚠ 没有 userId 的条件就是全站：宁可停在这里。
+  if (!userId) throw new Error('emptyQuotaCountedJobs needs a user id')
+  const where = { userId, ...quotaCountedJobs() }
   let after = ''
   for (;;) {
     const rows = await db.generationJob.findMany({
@@ -405,6 +416,8 @@ export async function purgeClosedAccounts({
   for (const { id } of accounts) {
     if (!hasTime()) break
     try {
+      // 名单是开头拍的：轮到它时再认一次，已经不是「等着删」的就放过。
+      if ((await db.user.count({ where: { ...due, id } })) === 0) continue
       if (await purgeAccount(id, hasTime)) purged += 1
     } catch (error) {
       failed += 1

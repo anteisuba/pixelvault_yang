@@ -5,6 +5,7 @@ import { GENERATION_POLL } from '@/constants/config'
 import { subscribeGenerationStatus } from '@/lib/generation-status-signal'
 import {
   pollGenerationStatus,
+  pollUnattended,
   type GenerationStatusProbeResponse,
 } from '@/lib/poll-generation-status'
 import type { GenerationRecord } from '@/types'
@@ -269,6 +270,21 @@ describe('问得太勤、问不到、没人在看', () => {
     await expect(promise).resolves.toMatchObject({ status: 'completed' })
   })
 
+  it('后面还排着活的等待：切到后台照常问', async () => {
+    vi.useFakeTimers()
+    const probe = vi.fn().mockResolvedValue(inProgress())
+    void pollGenerationStatus('job-1', probe, {
+      ...CONFIG,
+      askWhileHidden: true,
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(probe).toHaveBeenCalledTimes(1)
+
+    setPageHidden(true)
+    await vi.advanceTimersByTimeAsync(CONFIG.intervalMs)
+    expect(probe).toHaveBeenCalledTimes(2)
+  })
+
   it('开着「完成时通知」的人切走后照样问，只是更疏', async () => {
     vi.useFakeTimers()
     const unsubscribe = subscribeGenerationStatus(() => undefined)
@@ -299,6 +315,25 @@ describe('问得太勤、问不到、没人在看', () => {
       status: 'failed',
       errorCode: 'JOB_NOT_FOUND',
     })
+  })
+
+  it('没人看的那一段也一样：服务端说没有这个任务，问几次就认', async () => {
+    vi.useFakeTimers()
+    const probe = vi.fn().mockResolvedValue({
+      success: false,
+      error: 'Image generation job not found',
+      errorCode: 'JOB_NOT_FOUND',
+    } satisfies GenerationStatusProbeResponse)
+    const promise = pollUnattended('job-1', probe, {})
+    await vi.advanceTimersByTimeAsync(
+      GENERATION_POLL.UNATTENDED_INTERVAL_MS +
+        GENERATION_POLL.TRANSIENT_TOLERANCE * GENERATION_POLL.BACKOFF_MAX_MS,
+    )
+    await expect(promise).resolves.toMatchObject({
+      status: 'failed',
+      errorCode: 'JOB_NOT_FOUND',
+    })
+    expect(probe).toHaveBeenCalledTimes(GENERATION_POLL.TRANSIENT_TOLERANCE)
   })
 
   it('中止后马上停，不再问', async () => {

@@ -77,6 +77,7 @@ export const elevenLabsAdapter: ProviderAdapter = {
           model_id: modelId,
           voice_settings: buildVoiceSettings(input),
         }),
+        signal: input.signal,
       },
     )
 
@@ -133,6 +134,7 @@ export const elevenLabsAdapter: ProviderAdapter = {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(body),
+        signal: input.signal,
       },
     )
 
@@ -192,6 +194,7 @@ export const elevenLabsAdapter: ProviderAdapter = {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(body),
+        signal: input.signal,
       },
     )
 

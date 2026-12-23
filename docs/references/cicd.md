@@ -132,27 +132,33 @@ Preview scope 的 `DIRECT_URL` 至此已经用不上了（那条路径不跑迁�
 - **GitHub 侧（gh CLI，本机已登录 anteisuba）**：`gh run list --limit 10`（最近运行）· `gh run view <id> --log-failed`（失败日志）· `gh pr list`（PR 积压）· `gh run watch`（push 后盯 CI）。
 - **Vercel 侧（Vercel MCP 工具）**：team `team_L2sUE4zqPCy2CNhTByObDN9v` · project `pixelvault` = `prj_euIIwn2fBxBjwfy1IvGZqDQ5ERAf`；`list_deployments` 看部署状态（target=production 是生产），`get_deployment_build_logs`（errorsOnly）查构建失败。
 - 生产异常时序：先看最新 production 部署 state → deploy-check / post-deploy smoke 结果 → 需要回滚找 `isRollbackCandidate` 的上一个 READY 部署。
-- Vercel 计划：Hobby（cron 表达式受限，历史上因此炸过一次构建）。
+- Vercel 计划：Pro（2026-11-03 起；`studio/assistant-operator` 的 `maxDuration = 800` 已在线上，Hobby 超过 300 部署直接失败）。
 
 ### ⚠ 加 cron 前必须做的三件事（2026-08-20 又栽了一次，补成清单；第 3 条 2026-08-25 加）
 
-1. **表达式只能是每日粒度。** `0 * * * *` / `0 */6 * * *` 这类会炸构建——
-   `6320100a`「use Hobby-compatible cron schedules」删掉的正是这两个。现存
-   一条（sweep `0 12`）。Civitai 索引的每日同步跑在 Cloudflare Worker 的定时
-   任务里（`workers/civitai-index`），不占 Vercel Cron。
+1. **表达式可以到分钟级，但每条都要扛得住重复投递和重叠。** 现存两条：
+   `execution/reconcile`（`*/5 * * * *`，判死 / 补派发 / 补预览图）与
+   `execution/sweep`（`0 12 * * *`，每日清理）。⚠ 回到 Hobby 会让高频表达式直接炸构建
+   （`6320100a` 删过两条）。
+   `execution/reconcile` 最近 6 小时没有生成任务就不连库、回 `{ skipped: true }`（心跳照写），
+   免得数据库睡不下去；标记在 `src/lib/generation-activity.ts`，漏标由每日清理补上。
+   Civitai 索引的每日同步跑在 Cloudflare Worker 的定时任务里（`workers/civitai-index`），
+   不占 Vercel Cron。
 2. **同步把路径加进 `src/proxy.ts` 的 `isPublicRoute`。** Vercel Cron 没有
    Clerk 会话，漏了不是"偶尔失败"是 **100% 被拦在路由外**——连路由里的
    `CRON_SECRET` 校验都够不到，失败也不进 logger，表现为这条 cron 静悄悄地
    永远没跑过。症状是门口回的 **401**（`{ errorCode: 'UNAUTHORIZED' }`，
    2026-10-29 起；之前 `auth.protect()` 对非页面请求回空的 404）。门口的 401
-   不进 logger，去 Vercel 日志里找每天一条 401。`src/proxy.test.ts` 有 `it.each` 守着三
-   条路径，加 cron 时把新路径加进那个数组。
+   不进 logger，去 Vercel 日志里按路径找 401。`src/proxy.test.ts` 有 `it.each` 守着
+   这些路径，加 cron 时把新路径加进那个数组。
 
-3. **给它上心跳**：在路由的每条出口调 `recordCronRun(CRON_JOBS.<名字>, …)`，
-   并把名字加进 `src/constants/cron.ts` 的 `CRON_JOBS`。漏了不会报错，只会让
-   这条 cron **不在监控里**——和它压根没跑一样安静。
+3. **登记心跳**：路由用 `createCronRoute`（`src/lib/cron-route.ts`：验 `CRON_SECRET`、
+   开跑与结果各写一条心跳），名字加进 `src/constants/cron.ts` 的 `CRON_JOBS` 与
+   `CRON_JOB_NAMES`；不是每日一次的，在 `MAX_AGE_MS_BY_JOB` 给它自己的过期线。漏了不会
+   报错，只会让这条 cron **不在监控里**——和它压根没跑一样安静。`cron-monitor.yml`
+   按健康端点返回的名单逐条报，不用改。
 
-### ⚠ Vercel cron 的可见性：日志活不过 1 小时（2026-08-25 立）
+### ⚠ Vercel cron 的可见性：日志只留 1 天（2026-08-25 立）
 
 **「昨天那条 cron 跑没跑」在没有心跳的情况下是结构上无法回答的**，两条平台事实叠在一起：
 
@@ -160,37 +166,29 @@ Preview scope 的 `DIRECT_URL` 至此已经用不上了（那条路径不跑迁�
 | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
 | 「Vercel will not retry an invocation if a cron job fails.」                                                                               | <https://vercel.com/docs/cron-jobs/manage-cron-jobs> · Cron job error handling |
 | 投递是 best effort；漏投时「your function does not execute, and **no runtime log is created** for that scheduled run」，也可能**重复投递** | 同页 · Cron job delivery and idempotency                                       |
-| **Hobby 的 runtime log 保留期 = 1 小时**（Pro 才 1 天）                                                                                    | <https://vercel.com/docs/logs/runtime> · Limits 表                             |
-| Hobby 的 cron 在**指定整点内任意时刻**触发（`0 4 * * *` 可能落在 04:00–04:59）                                                             | manage-cron-jobs · Cron jobs accuracy                                          |
-
-实测佐证：2026-08-25 用 Vercel MCP 查生产项目过去 24h 的 runtime log，`group_by=statusCode` 只返回 **2 条**记录，按 `requestPath` 过滤 `/api/internal/` 返回**空表**——当天 00:00 / 04:00 / 12:00 的三次 cron 一条都不剩。
+| **runtime log 保留期 = 1 天**（Pro；Hobby 只有 1 小时）                                                                                    | <https://vercel.com/docs/logs/runtime> · Limits 表                             |
 
 **补法（已落地）**：
 
-- `src/lib/cron-heartbeat.ts` — 每条 cron 在自己的每条出口写一条心跳到 **Upstash Redis**（`pv:cron-heartbeat:<name>`，TTL 7 天）。
+- `src/lib/cron-heartbeat.ts` — 每条 cron 开跑与结束各写一条心跳到 **Upstash Redis**（`pv:cron-heartbeat:<name>:started` 与 `pv:cron-heartbeat:<name>`，后者带耗时，TTL 7 天）。只有开跑没有结束 = 被平台中途杀掉；两条都旧 = 平台那次没触发。
   - 落点选 Upstash 不选新建表：Upstash 在生产**已经是硬依赖**（`execution-replay-guard` 没它直接 fail-closed），而加 Prisma 表要在开发机上跑迁移——本仓开发机连的就是生产库。
-  - `recordCronRun` **永不抛错**：正事已经做完了，不能让观测手段反过来制造故障。
+  - 写心跳 **永不抛错**：不能让观测手段反过来制造故障。
   - `readCronHeartbeats` **故意会抛**：读不到就是「监控本身瞎了」，必须冒到 HTTP 层。
 - `GET /api/health/crons` — 汇总心跳：Vercel Cron 读 Upstash，Cloudflare 上的 Civitai 索引同步直接问索引的 `/status`。**状态码约定**：cron 出事仍是 200（判据在响应体 `healthy` 上），**非 200 只表示监控自己坏了**。两种故障因此能分开报警。
 - `cron-monitor.yml` — 每天 13:37 UTC 读一次；`healthy:false` 开 `cron-failure` issue，非 200 直接让 workflow 红。
 
-**过期阈值 26h 的来历**：日常间隔 24h + Hobby 整点内漂移最多 1h = 正常最大 25h，26h 只留一小时余量。**调大它就等于把「漏跑一次」变成「漏跑两次才报」**，别随手放宽。
+**过期阈值按任务定**：每日任务 26h（正常间隔 24h，留两小时余量），每 5 分钟的 20 分钟（一趟最长 5 分钟）。**调大它就等于把「漏跑一次」变成「漏跑两次才报」**，别随手放宽。
 
-⚠ **首次部署会有一条 bootstrap issue**：每条心跳要各自等到自己下一次 cron 才第一次写入，在那之前 `lastRun` 为 null → 判 stale。24 小时内自愈，同标签只会开一条。
+⚠ **新 cron 首次部署可能有一条 bootstrap issue**：心跳要等到它自己下一次 cron 才第一次写入，在那之前 `lastRun` 为 null → 判 stale。跑过一次就自愈，同标签只会开一条。
 
-**`maxDuration` 的真实上限：Hobby = 300s**（fluid compute 默认开启时，Hobby 的
-默认值与最大值都是 300；Pro 才有 800s、扩展 1800s）。来源：
+**`maxDuration` 的真实上限：Pro = 800s**（fluid compute；默认 300，扩展到 1800 是 Beta，
+不用；Hobby 最多 300）。来源：
 <https://vercel.com/docs/functions/configuring-functions/duration> 的 Duration
 limits 表，2026-08-21 查证。
 
-⚠ **仓内那 14 条路由写的 240 是个惯例数字，不是上限**。它来自 2026-03-25 的
-`7fdd984b`，标题写着「for Vercel **Pro** plan」——而本账号是 Hobby（2026-08-21
-在 Build Machine 设置页看到「Upgrade to the Pro Plan to set Elastic or Turbo」
-即为证据）。且那 14 条全是快返路由（arena 建完 match 就 return、generate-video
-是 submit 路径，等待在 /status 轮询侧），**没有一条真跑到过 240**，所以「240 已
-验证」是把「声明了 240 且部署通过」当成了「跑到过 240」——部署通过只证明配置被
-接受。（曾经唯一刻意吃满时长的 `civitai-mirror/sync` 已随 Civitai 索引迁到
-Cloudflare 删掉。）
+⚠ **几条路由写的 240 是个惯例数字（2026-03-25 的 `7fdd984b`），不是上限**，也不代表
+「240 已验证」：它们全是快返路由（提交即返回，等待在 /status 轮询侧），没有一条真跑到过
+240——部署通过只证明配置被接受。
 
 🔥 **2026-08-24：60 秒第一次被真的跑穿。** 助手三条路由（`prompt/assistant`、
 `prompt/assistant/stream`、`studio/node-assistant`）此前都写 60，Grok 一轮对话

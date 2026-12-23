@@ -23,16 +23,16 @@ import { FAKE_CDN, fakeBucket } from '@/test/int/fake-r2'
 let me: Awaited<ReturnType<typeof createTestUser>>
 
 const PROVIDER_IMAGE = 'https://provider.example.com/image.png'
-const WORKER_KEY = 'generations/worker.png'
-/** Worker 自己已传进 R2 的那张图。 */
-const WORKER_RESULT = {
-  artifactUrl: `${FAKE_CDN}/${WORKER_KEY}`,
-  imageR2Key: WORKER_KEY,
+/** Worker 自己已传进 R2 的那张图：key 里带任务主人的用户 id。 */
+const workerKey = () => `generations/${me.id}/image/worker.png`
+const workerResult = () => ({
+  artifactUrl: `${FAKE_CDN}/${workerKey()}`,
+  imageR2Key: workerKey(),
   mimeType: 'image/png',
   width: 1024,
   height: 1024,
   requestCount: 1,
-}
+})
 
 async function onlyGeneration() {
   const rows = await db.generation.findMany({
@@ -129,19 +129,22 @@ describe('handleExecutionCallback · 出图落库', () => {
     ])
   })
 
-  it('Worker 已自己传进 R2：⛔ 再转存，存 Worker 的 key', async () => {
+  it('Worker 已自己传进 R2：⛔ 再转存，存 Worker 的 key，公开地址由 key 拼出来', async () => {
     const job = await seedJob(me.id, {
       modelId: 'flux-2-pro',
       metadata: { outputType: 'IMAGE', creditCost: 1, aspectRatio: '1:1' },
     })
 
-    await sendCallback(job.id, 'result', WORKER_RESULT)
+    await sendCallback(job.id, 'result', {
+      ...workerResult(),
+      artifactUrl: 'https://elsewhere.example.com/image.png',
+    })
 
     expect(fakeBucket.uploads).toEqual([])
     const generation = await onlyGeneration()
     expect(generation).toMatchObject({
-      url: WORKER_RESULT.artifactUrl,
-      storageKey: WORKER_KEY,
+      url: `${FAKE_CDN}/${workerKey()}`,
+      storageKey: workerKey(),
       layers: [],
     })
     expect(await db.apiUsageLedger.findFirstOrThrow()).toMatchObject({
@@ -155,7 +158,7 @@ describe('handleExecutionCallback · 出图落库', () => {
       metadata: { outputType: 'IMAGE', creditCost: 3, aspectRatio: '1:1' },
     })
 
-    await sendCallback(job.id, 'result', WORKER_RESULT)
+    await sendCallback(job.id, 'result', workerResult())
 
     expect((await onlyGeneration()).requestCount).toBe(3)
     expect(
@@ -185,7 +188,7 @@ describe('handleExecutionCallback · 出图落库', () => {
       },
     })
 
-    await sendCallback(job.id, 'result', WORKER_RESULT)
+    await sendCallback(job.id, 'result', workerResult())
 
     const generation = await onlyGeneration()
     expect(generation.searchGrounded).toBe(true)
@@ -208,7 +211,7 @@ describe('handleExecutionCallback · 出图落库', () => {
       },
     })
 
-    await sendCallback(job.id, 'result', WORKER_RESULT)
+    await sendCallback(job.id, 'result', workerResult())
 
     const generation = await onlyGeneration()
     expect(generation.seed).toBe(BigInt(777))
@@ -236,7 +239,7 @@ describe('handleExecutionCallback · 出图落库', () => {
     })
 
     await sendCallback(job.id, 'result', {
-      ...WORKER_RESULT,
+      ...workerResult(),
       width: 1672,
       height: 941,
       providerMetadata: { seed: 123 },
@@ -281,7 +284,7 @@ describe('handleExecutionCallback · 出图落库', () => {
       },
     })
 
-    await sendCallback(job.id, 'result', WORKER_RESULT)
+    await sendCallback(job.id, 'result', workerResult())
 
     expect(
       ((await onlyGeneration()).snapshot as { displayName?: string })
@@ -306,16 +309,17 @@ describe('handleExecutionCallback · 出图落库', () => {
       absolute: [383, 120, 1655, 384],
       normalized: [187, 59, 808, 188],
     }
+    const layerKey = `generations/${me.id}/image/worker-layer-1.png`
 
     await sendCallback(job.id, 'result', {
-      ...WORKER_RESULT,
+      ...workerResult(),
       width: 2048,
       height: 2048,
       layers: [
         {
           zIndex: 1,
-          artifactUrl: `${FAKE_CDN}/generations/base-layer-1.png`,
-          imageR2Key: 'generations/base-layer-1.png',
+          artifactUrl: `${FAKE_CDN}/${layerKey}`,
+          imageR2Key: layerKey,
           mimeType: 'image/png',
           width: 1273,
           height: 265,
@@ -329,8 +333,8 @@ describe('handleExecutionCallback · 出图落库', () => {
     expect((await onlyGeneration()).layers).toEqual([
       expect.objectContaining({
         zIndex: 1,
-        url: `${FAKE_CDN}/generations/base-layer-1.png`,
-        storageKey: 'generations/base-layer-1.png',
+        url: `${FAKE_CDN}/${layerKey}`,
+        storageKey: layerKey,
         width: 1273,
         height: 265,
         name: 'Seedream标题文字',
@@ -382,7 +386,7 @@ describe('handleExecutionCallback · 出图落库', () => {
       })
 
       await sendCallback(job.id, 'result', {
-        ...WORKER_RESULT,
+        ...workerResult(),
         ...(providerMetadata ? { providerMetadata } : {}),
       })
 
@@ -409,7 +413,7 @@ describe('handleExecutionCallback · 缩略图 / 预览图（落库后立刻做�
     const job = await seedImageJob()
     const deferred: Array<() => Promise<void>> = []
 
-    const result = await sendCallback(job.id, 'result', WORKER_RESULT, {
+    const result = await sendCallback(job.id, 'result', workerResult(), {
       defer: (task) => {
         deferred.push(task)
       },
@@ -421,7 +425,7 @@ describe('handleExecutionCallback · 缩略图 / 预览图（落库后立刻做�
       expect.objectContaining({
         generationJobId: job.id,
         status: 'PENDING',
-        payload: expect.objectContaining({ sourceStorageKey: WORKER_KEY }),
+        payload: expect.objectContaining({ sourceStorageKey: workerKey() }),
       }),
     ])
     expect((await onlyGeneration()).thumbnailUrl).toBeNull()
@@ -432,7 +436,7 @@ describe('handleExecutionCallback · 缩略图 / 预览图（落库后立刻做�
       expect.objectContaining({ status: 'COMPLETED' }),
     ])
     expect((await onlyGeneration()).thumbnailUrl).toBe(
-      `${FAKE_CDN}/${WORKER_KEY}.thumb.webp`,
+      `${FAKE_CDN}/${workerKey()}.thumb.webp`,
     )
   })
 
@@ -442,7 +446,7 @@ describe('handleExecutionCallback · 缩略图 / 预览图（落库后立刻做�
     )
     const job = await seedImageJob()
 
-    const result = await sendCallback(job.id, 'result', WORKER_RESULT)
+    const result = await sendCallback(job.id, 'result', workerResult())
 
     expect(result).toEqual({
       runId: job.id,
@@ -468,7 +472,7 @@ describe('handleExecutionCallback · 缩略图 / 预览图（落库后立刻做�
     const job = await seedImageJob()
     const deferred: Array<() => Promise<void>> = []
 
-    const result = await sendCallback(job.id, 'result', WORKER_RESULT, {
+    const result = await sendCallback(job.id, 'result', workerResult(), {
       defer: (task) => {
         deferred.push(task)
       },

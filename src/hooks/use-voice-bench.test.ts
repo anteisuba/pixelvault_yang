@@ -2,6 +2,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { GENERATION_POLL } from '@/constants/config'
 import {
   SPEAK_SOURCE,
   STUDIO_OPERATOR_VOICE,
@@ -13,6 +14,10 @@ const mocks = vi.hoisted(() => ({
   checkAudioStatusAPI: vi.fn(),
 }))
 
+const auth = vi.hoisted(() => ({ userId: 'user-0', n: 0 }))
+vi.mock('@clerk/nextjs', () => ({
+  useAuth: () => ({ isLoaded: true, isSignedIn: true, userId: auth.userId }),
+}))
 vi.mock('@/lib/api-client', () => ({
   getVoiceBenchAPI: mocks.getVoiceBenchAPI,
   speakAssistantReplyAPI: mocks.speakAssistantReplyAPI,
@@ -47,6 +52,10 @@ const line = (id: string, text: string) => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
+  // 每条用例一个账号：上一条没念完的 ⛔ 被这一条接过来。
+  auth.n += 1
+  auth.userId = `user-${auth.n}`
+  localStorage.clear()
   played.length = 0
   vi.stubGlobal('Audio', FakeAudio)
   mocks.getVoiceBenchAPI.mockResolvedValue({
@@ -190,5 +199,101 @@ describe('useVoiceBench（配音台 ③）', () => {
     await waitFor(() =>
       expect(result.current.pending[0]).toMatchObject({ status: 'needsKey' }),
     )
+  })
+
+  const spoken = (url: string) => ({
+    success: true,
+    data: { status: 'COMPLETED', generation: { url } },
+  })
+  const running = { success: true, data: { status: 'IN_PROGRESS' } }
+
+  it('查进度没查到 ⛔ 算没念出来：接着问，念好了照样放', async () => {
+    mocks.speakAssistantReplyAPI.mockResolvedValue({
+      success: true,
+      data: { jobId: 'job-1' },
+    })
+    mocks.checkAudioStatusAPI
+      .mockResolvedValueOnce({ success: false, error: 'offline' })
+      .mockResolvedValue(spoken('https://cdn.test/g2.mp3'))
+    const { result } = renderHook(() => useVoiceBench('c1|v1'))
+    await waitFor(() => expect(result.current.data?.lines).toHaveLength(1))
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+
+    await act(async () => {
+      void result.current.speak('在呢')
+      await vi.advanceTimersByTimeAsync(STUDIO_OPERATOR_VOICE.pollMs)
+    })
+    expect(result.current.pending[0]).toMatchObject({ status: 'pending' })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(GENERATION_POLL.BACKOFF_BASE_MS)
+    })
+    expect(played).toEqual(['https://cdn.test/g2.mp3'])
+  })
+
+  it('连点两下「重试」：只念一遍', async () => {
+    mocks.speakAssistantReplyAPI.mockResolvedValueOnce({
+      success: false,
+      error: 'x',
+    })
+    const { result } = renderHook(() => useVoiceBench('c1|v1'))
+    await act(async () => {
+      await result.current.speak('在呢')
+    })
+    expect(result.current.pending[0]).toMatchObject({ status: 'failed' })
+
+    mocks.speakAssistantReplyAPI.mockReturnValue(new Promise(() => {}))
+    act(() => {
+      result.current.retry(result.current.pending[0]!.key)
+      result.current.retry(result.current.pending[0]!.key)
+    })
+    expect(mocks.speakAssistantReplyAPI).toHaveBeenCalledTimes(2)
+  })
+
+  it('没念完就离开再回来：那一句还在等，念好换成真的那一行，⛔ 自动放、⛔ 再念一遍', async () => {
+    mocks.speakAssistantReplyAPI.mockResolvedValue({
+      success: true,
+      data: { jobId: 'job-1' },
+    })
+    mocks.checkAudioStatusAPI.mockResolvedValue(running)
+    const first = renderHook(() => useVoiceBench('c1|v1'))
+    await waitFor(() => expect(first.result.current.data).not.toBeNull())
+    await act(async () => {
+      void first.result.current.speak('在呢', 1.2)
+    })
+    first.unmount()
+
+    // 换了一副嗓子的台上没有它。
+    const other = renderHook(() => useVoiceBench('c1|v2'))
+    await waitFor(() => expect(other.result.current.data).not.toBeNull())
+    expect(other.result.current.pending).toHaveLength(0)
+    other.unmount()
+
+    let finish: (value: unknown) => void = () => {}
+    mocks.checkAudioStatusAPI.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+    )
+    const back = renderHook(() => useVoiceBench('c1|v1'))
+    await waitFor(() => expect(back.result.current.pending).toHaveLength(1))
+    expect(back.result.current.pending[0]).toMatchObject({
+      status: 'pending',
+      text: '在呢',
+      speed: 1.2,
+    })
+
+    mocks.getVoiceBenchAPI.mockResolvedValue({
+      success: true,
+      data: {
+        characterCardId: 'c1',
+        voiceCardId: 'v1',
+        lines: [line('g1', '在吗'), line('g2', '在呢')],
+      },
+    })
+    await act(async () => finish(spoken('https://cdn.test/g2.mp3')))
+    await waitFor(() => expect(back.result.current.pending).toHaveLength(0))
+    expect(back.result.current.data?.lines).toHaveLength(2)
+    expect(played).toEqual([])
+    expect(mocks.speakAssistantReplyAPI).toHaveBeenCalledTimes(1)
   })
 })

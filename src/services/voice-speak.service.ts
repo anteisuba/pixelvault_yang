@@ -84,6 +84,8 @@ export async function speakWithVoiceCard(params: {
   emotionMode?: VoiceEmotionMode
   /** 明确知道是哪张角色卡在说话时传进来，避免同嗓子多角色读错心情。 */
   characterCardId?: string | null
+  /** 提交去重给的任务 id（`submitOnce`）。 */
+  jobId?: string
 }): Promise<string> {
   const {
     clerkId,
@@ -174,7 +176,7 @@ export async function speakWithVoiceCard(params: {
             }),
         ) ?? toCoverUrl(card.coverImage),
     },
-    { speakSource },
+    { speakSource, jobId: params.jobId },
   )
   return jobId
 }
@@ -206,6 +208,7 @@ async function boundPersonaVoice(userId: string): Promise<{
 export async function speakAsPersona(
   clerkId: string,
   request: AssistantSpeakRequest,
+  submitJobId?: string,
 ): Promise<AssistantSpeakResponseData> {
   const user = await ensureUser(clerkId)
   // 配音台的临时音色：直接用那副（归属在 `speakWithVoiceCard` 里按 userId 查，查不到 = 不可用）。
@@ -224,6 +227,7 @@ export async function speakAsPersona(
     userId: user.id,
     voiceCardId,
     characterCardId: bound?.characterCardId ?? null,
+    jobId: submitJobId,
     text: request.text,
     ...(request.modelId ? { modelId: request.modelId } : {}),
     // 不给 / 不认识 = 配音台（用户作品）：保守，宁可在素材库多显示一条。

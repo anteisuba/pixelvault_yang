@@ -1666,13 +1666,6 @@ export const Generate3DRequestSchema = z.object({
    */
   prep3D: z.boolean().optional(),
   /**
-   * PR3-α: when true and previewMode === MESH_FIRST, the job pauses at
-   * MESH_READY after Stage 1 (Geometry) completes — the user must explicitly
-   * call /api/generate-3d/continue to kick off Stage 2 (Normal / texture).
-   * When false the existing auto-chain behaviour is preserved.
-   */
-  staged: z.boolean().optional(),
-  /**
    * Hyper3D Rodin Gen-2.5: when true, force `material='None'` on the dispatched
    * provider input so the first job emits a mesh-only preview (faster + cheaper,
    * no texture cost). The UI surfaces a "Continue with textures" button after
@@ -1701,33 +1694,6 @@ export const Generate3DRequestSchema = z.object({
 })
 
 export type Generate3DRequest = z.infer<typeof Generate3DRequestSchema>
-
-// ─── PR3-α: Staged-generation user actions ──────────────────────────
-
-export const Continue3DRequestSchema = z.object({
-  jobId: z.string().trim().min(1),
-  /** Optional override of the Stage 2 seed; defaults to the original. */
-  seed: z.number().int().min(-1).optional(),
-})
-
-export type Continue3DRequest = z.infer<typeof Continue3DRequestSchema>
-
-export const RetryMesh3DRequestSchema = z.object({
-  jobId: z.string().trim().min(1),
-  /** Optional new seed for Stage 1. Omit to let fal pick one. */
-  seed: z.number().int().min(-1).optional(),
-  /** Optional replacement multi-view side images (e.g. after regeneration). */
-  multiViewImages: Model3DMultiViewImagesSchema.optional(),
-  /** Optional new face budget if user dialled it up after seeing the mesh. */
-  faceCount: z
-    .number()
-    .int()
-    .min(HUNYUAN3D_FACE_COUNT.MIN)
-    .max(HUNYUAN3D_FACE_COUNT.MAX)
-    .optional(),
-})
-
-export type RetryMesh3DRequest = z.infer<typeof RetryMesh3DRequestSchema>
 
 export const Cancel3DRequestSchema = z.object({
   jobId: z.string().trim().min(1),
@@ -1878,6 +1844,9 @@ export interface MultiViewJobStatusRecord extends MultiViewJobRecord {
   status: 'IN_QUEUE' | 'IN_PROGRESS' | 'COMPLETED' | 'FAILED'
   generationId?: string
   error?: string
+  errorCode?: string
+  i18nKey?: string
+  hasReferenceImage?: boolean
 }
 
 export interface MultiViewStatusResponseData {

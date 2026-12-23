@@ -13,11 +13,14 @@ import {
 } from '@/constants/three-d-ready-prompt'
 import { db } from '@/lib/db'
 import { logger } from '@/lib/logger'
+import { reconcileActiveGenerationJob } from '@/services/execution-sweeper.service'
+import { buildGenerationFailureResponseFields } from '@/services/generation-failure-response.service'
 import { GenerateImageServiceError } from '@/services/image/generate-image.service'
 import {
   checkImageGenerationStatus,
   submitImageGeneration,
 } from '@/services/image/submit-image.service'
+import { submitOnce } from '@/services/submit-idempotency.service'
 import { ensureUser } from '@/services/user.service'
 import type {
   MultiViewGeneratedAngle,
@@ -85,7 +88,8 @@ function toStatusRecordStatus(
   // use-generate-multiview.ts's poll loop actually stops.
   if (status === 'FAILED' || status === 'CANCELLED') return 'FAILED'
   if (status === 'QUEUED') return 'IN_QUEUE'
-  if (status === 'COMPLETED' && hasGeneration) return 'COMPLETED'
+  // 出完又被删掉的那张算失败，⛔ 说成「还在跑」让整批一直转。
+  if (status === 'COMPLETED') return hasGeneration ? 'COMPLETED' : 'FAILED'
   return 'IN_PROGRESS'
 }
 
@@ -120,35 +124,43 @@ function getBatchStatus(
 export async function generateMultiView(
   clerkId: string,
   input: MultiViewGenerateRequest,
+  clientRequestId?: string,
 ): Promise<MultiViewGenerateResponseData> {
   await ensureUser(clerkId)
 
   const modelId = resolveMultiViewModelId(input.modelId)
-  const batchId = randomUUID()
+  // 状态接口按 batchId 认这一批：重发时得还是同一个，否则已经在跑的那几张认不回来。
+  const batchId = clientRequestId ?? randomUUID()
   const provider = getProviderLabel(modelId)
 
   const submitted = await Promise.allSettled(
     GENERATED_VIEW_ANGLES.map(async (angle): Promise<MultiViewJobRecord> => {
       const prompt = MULTI_VIEW_PROMPTS[angle]
-      const result = await submitImageGeneration(
+      const result = await submitOnce(
         clerkId,
-        {
-          prompt,
-          modelId,
-          apiKeyId: input.apiKeyId,
-          aspectRatio: '1:1',
-          referenceImages: [input.imageUrl],
-          advancedParams: {
-            negativePrompt: MULTI_VIEW_NEGATIVE,
-          },
-          projectId: input.projectId,
-        },
-        {},
-        {
-          multiViewBatchId: batchId,
-          multiViewAngle: angle,
-          sourceGenerationId: input.sourceGenerationId,
-        },
+        clientRequestId && `${clientRequestId}:${angle}`,
+        (jobId) =>
+          submitImageGeneration(
+            clerkId,
+            {
+              prompt,
+              modelId,
+              apiKeyId: input.apiKeyId,
+              aspectRatio: '1:1',
+              referenceImages: [input.imageUrl],
+              advancedParams: {
+                negativePrompt: MULTI_VIEW_NEGATIVE,
+              },
+              projectId: input.projectId,
+            },
+            {},
+            {
+              multiViewBatchId: batchId,
+              multiViewAngle: angle,
+              sourceGenerationId: input.sourceGenerationId,
+              jobId,
+            },
+          ),
       )
 
       return {
@@ -200,11 +212,13 @@ export async function checkMultiViewGenerationStatus(
       id: true,
       userId: true,
       status: true,
+      startedAt: true,
       generationId: true,
       modelId: true,
       provider: true,
       prompt: true,
       errorMessage: true,
+      errorCode: true,
       externalRequestId: true,
     },
   })
@@ -248,13 +262,18 @@ export async function checkMultiViewGenerationStatus(
         )
       }
 
+      // 与单张出图同一套兜底：派发没送到就补发，Worker 没了就判失败，整批不会一直转。
+      const reconciled = await reconcileActiveGenerationJob(job)
       const imageStatus =
         job.status === 'COMPLETED' && job.generationId
           ? await checkImageGenerationStatus(clerkId, job.id)
           : null
       const generation =
         imageStatus?.status === 'COMPLETED' ? imageStatus.generation : null
-      const status = toStatusRecordStatus(job.status, generation !== null)
+      const status = toStatusRecordStatus(
+        reconciled ? 'FAILED' : job.status,
+        generation !== null,
+      )
       const record: MultiViewJobStatusRecord = {
         jobId: job.id,
         view: metadata.multiViewAngle,
@@ -263,7 +282,13 @@ export async function checkMultiViewGenerationStatus(
         provider: job.provider,
         status,
         generationId: generation?.id,
-        error: job.errorMessage ?? undefined,
+        ...(status === 'FAILED'
+          ? buildGenerationFailureResponseFields({
+              errorMessage: reconciled?.error ?? job.errorMessage,
+              errorCode: reconciled?.errorCode ?? job.errorCode,
+              hasReferenceImage: true,
+            })
+          : {}),
       }
 
       return {

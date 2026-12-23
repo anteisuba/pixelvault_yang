@@ -201,8 +201,9 @@ export const GenerationPreview = memo(function GenerationPreview({
   useEffect(
     () =>
       subscribeStudioResultDetail((generationId) => {
-        if (generationId !== generation?.id) return
+        if (generationId !== generation?.id) return false
         setDetailOpen(true)
+        return true
       }),
     [generation?.id],
   )

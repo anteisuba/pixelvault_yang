@@ -36,6 +36,7 @@ import {
 export async function compileAndGenerate(
   clerkId: string,
   input: StudioGenerateRequest,
+  jobId?: string,
 ): Promise<StudioGenerateResponseData> {
   const dbUser = await ensureUser(clerkId)
   const mentionIndices = getReferenceMentionIndices(input.freePrompt ?? '')
@@ -210,6 +211,7 @@ export async function compileAndGenerate(
       sourceSurface: input.sourceSurface,
       displayLabel: input.displayLabel,
       conversationId: input.conversationId,
+      jobId,
       // 快照带 (cardId, version)：改了卡之后仍能指认这张图用的是哪一版；带上造型，
       // 重混时能把她原样挂回去。
       // `freePrompt` = 用户自己写的那句（编译前）：重混回填、详情「提示词」都读它，

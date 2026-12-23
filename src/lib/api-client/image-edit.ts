@@ -1,9 +1,5 @@
 import { parseSseStream } from '@/lib/sse'
-import {
-  API_ENDPOINTS,
-  IMAGE_GENERATION,
-  GENERATION_POLL,
-} from '@/constants/config'
+import { API_ENDPOINTS, IMAGE_GENERATION } from '@/constants/config'
 import { AI_MODELS } from '@/constants/models'
 import type {
   GenerationRecord,
@@ -18,6 +14,8 @@ import {
   checkImageGenerationStatusAPI,
 } from './generation'
 import { apiFetch } from '@/lib/api-client/api-fetch'
+import { postSubmit } from '@/lib/api-client/submit-request-id'
+import { pollGenerationStatus } from '@/lib/poll-generation-status'
 
 export interface ImageEditApiResult {
   imageUrl: string
@@ -44,96 +42,81 @@ export interface ImageEditStreamOptions {
   signal?: AbortSignal
 }
 
+/** 等一张异步修图出完；中途取消就真的把那个任务停掉。 */
 async function waitForImageEdit(
   jobId: string,
   signal?: AbortSignal,
 ): Promise<ImageEditApiResponse> {
-  let cancelled = false
-  let consecutiveTransient = 0
-  const cancel = () => {
-    if (!cancelled) {
-      cancelled = true
-      void cancelGenerationsAPI([jobId])
-    }
-  }
-  signal?.addEventListener('abort', cancel, { once: true })
-  try {
-    for (
-      let attempt = 0;
-      attempt < IMAGE_GENERATION.MAX_POLL_ATTEMPTS;
-      attempt += 1
-    ) {
-      if (signal?.aborted) {
-        cancel()
-        return { success: false, error: 'Image edit cancelled' }
-      }
-      const response = await checkImageGenerationStatusAPI(jobId, signal)
-      if (signal?.aborted) {
-        cancel()
-        return { success: false, error: 'Image edit cancelled' }
-      }
-      if (!response.success || !response.data) {
-        if (
-          response.httpStatus &&
-          response.httpStatus < 500 &&
-          response.httpStatus !== 429
-        ) {
-          return {
-            success: false,
-            error: response.error,
-            errorCode: response.errorCode,
-            i18nKey: response.i18nKey,
-          }
-        }
-        consecutiveTransient += 1
-        if (consecutiveTransient >= GENERATION_POLL.TRANSIENT_TOLERANCE) break
-      } else {
-        consecutiveTransient = 0
-      }
-      if (response.success && response.data) {
-        const data = response.data
-        if (data.status === 'COMPLETED' && data.generation) {
-          const generation = data.generation
-          return {
+  const outcome = await pollGenerationStatus(
+    jobId,
+    async (id) => {
+      const response = await checkImageGenerationStatusAPI(id, signal)
+      const { httpStatus } = response
+      // 4xx（问得太勤除外）再问也是这句：当场收场。
+      return httpStatus && httpStatus < 500 && httpStatus !== 429
+        ? {
             success: true,
             data: {
-              imageUrl: generation.url,
-              width: generation.width,
-              height: generation.height,
-              generation,
+              status: 'FAILED',
+              error: response.error,
+              errorCode: response.errorCode,
+              i18nKey: response.i18nKey,
             },
           }
-        }
-        if (data.status === 'FAILED')
-          return {
-            success: false,
-            error: data.error,
-            errorCode: data.errorCode,
-            i18nKey: data.i18nKey,
-          }
-        if (data.status === 'CANCELLED')
-          return { success: false, error: 'Image edit cancelled' }
-      }
-      await new Promise<void>((resolve) => {
-        const finish = () => {
-          clearTimeout(timer)
-          signal?.removeEventListener('abort', finish)
-          resolve()
-        }
-        const timer = setTimeout(finish, IMAGE_GENERATION.POLL_INTERVAL_MS)
-        signal?.addEventListener('abort', finish, { once: true })
-        if (signal?.aborted) finish()
-      })
-    }
-    return {
-      success: false,
-      error: 'Image edit is still running. Check the gallery for its result.',
-      i18nKey: 'errors.provider.callbackTimeout',
-      pending: true,
-    }
-  } finally {
-    signal?.removeEventListener('abort', cancel)
+        : response
+    },
+    {
+      maxAttempts: IMAGE_GENERATION.MAX_POLL_ATTEMPTS,
+      intervalMs: IMAGE_GENERATION.POLL_INTERVAL_MS,
+      fallbackError: 'Image edit failed',
+      signal,
+    },
+  )
+  if (signal?.aborted) {
+    void cancelGenerationsAPI([jobId])
+    return { success: false, error: 'Image edit cancelled' }
   }
+  if (outcome.status === 'completed') {
+    const { generation } = outcome
+    return {
+      success: true,
+      data: {
+        imageUrl: generation.url,
+        width: generation.width,
+        height: generation.height,
+        generation,
+      },
+    }
+  }
+  if (outcome.status === 'failed') {
+    return outcome.cancelled
+      ? { success: false, error: 'Image edit cancelled' }
+      : {
+          success: false,
+          error: outcome.error,
+          errorCode: outcome.errorCode,
+          i18nKey: outcome.i18nKey,
+        }
+  }
+  return {
+    success: false,
+    error: 'Image edit is still running. Check the gallery for its result.',
+    i18nKey: 'errors.provider.callbackTimeout',
+    pending: true,
+  }
+}
+
+/** Ideogram 修图走任务队列：先交上去拿任务号，再等它出完。 */
+async function submitQueuedImageEdit(
+  endpoint: string,
+  params: InpaintRequest | ObjectReplaceRequest,
+  signal?: AbortSignal,
+): Promise<ImageEditApiResponse> {
+  const { data, ...failure } = await postSubmit<{ jobId: string }>(
+    endpoint,
+    params,
+  )
+  return data ? waitForImageEdit(data.jobId, signal) : failure
 }
 
 async function postImageEdit(
@@ -141,6 +124,9 @@ async function postImageEdit(
   params: InpaintRequest | ObjectReplaceRequest,
   streamOptions?: ImageEditStreamOptions,
 ): Promise<ImageEditApiResponse> {
+  if (params.modelId === AI_MODELS.IDEOGRAM_45) {
+    return submitQueuedImageEdit(endpoint, params, streamOptions?.signal)
+  }
   try {
     const streaming =
       params.options?.preview === true &&
@@ -161,10 +147,7 @@ async function postImageEdit(
               }
             : params,
         ),
-        signal:
-          params.modelId === AI_MODELS.IDEOGRAM_45
-            ? undefined
-            : streamOptions?.signal,
+        signal: streamOptions?.signal,
       },
     )
 
@@ -203,11 +186,7 @@ async function postImageEdit(
         error: 'Image edit stream ended before completion',
       }
     }
-    const result = await response.json()
-    if (result.success && typeof result.data?.jobId === 'string') {
-      return waitForImageEdit(result.data.jobId, streamOptions?.signal)
-    }
-    return result
+    return await response.json()
   } catch (error) {
     return {
       success: false,

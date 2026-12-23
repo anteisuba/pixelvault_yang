@@ -229,6 +229,7 @@ export const fishAudioAdapter: ProviderAdapter = {
           model: modelId,
         },
         body: JSON.stringify(body),
+        signal: input.signal,
       },
     )
 

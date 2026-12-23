@@ -18,7 +18,10 @@ import { fakeStudioServer } from '@/test/studio-harness'
 vi.mock('@clerk/nextjs', () => ({
   useAuth: () => ({ isLoaded: true, isSignedIn: true, userId: 'user-a' }),
 }))
-vi.mock('@/i18n/navigation', () => ({ usePathname: () => '/studio/image' }))
+vi.mock('@/i18n/navigation', () => ({
+  usePathname: () => '/studio/image',
+  useRouter: () => ({ push: vi.fn() }),
+}))
 
 const MOCK_EVALUATION: GenerationEvaluation = {
   subjectMatch: 8,

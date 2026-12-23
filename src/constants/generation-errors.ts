@@ -136,6 +136,12 @@ export const GENERATION_ERROR_CODES = {
    */
   PROVIDER_MODEL_NOT_ACTIVATED: 'provider_model_not_activated',
   /**
+   * 服务商不对请求所在的地区开放（OpenAI 403「Country, region, or territory not
+   * supported」、Gemini 400「User location is not supported for the API use」）。
+   * key 是好的，⛔ 别说成 INVALID_API_KEY；出路是换一家服务商。
+   */
+  REGION_NOT_SUPPORTED: 'region_not_supported',
+  /**
    * 服务商自己的服务器出错（HTTP 500 / Internal Server Error）。不是用户的设置问题，
    * 通常是对方临时故障。09-24 NovelAI 返回 500 时落进 UNKNOWN，界面只说「暂时
    * 无法确定原因」，原话压在「查看详情」里。
@@ -203,6 +209,14 @@ export const GENERATION_ERROR_CODES = {
 export type GenerationErrorCode =
   (typeof GENERATION_ERROR_CODES)[keyof typeof GENERATION_ERROR_CODES]
 
+// 执行 Worker 归类时也用这两条（`workers/execution/src/lib/provider-error.ts`）。
+// ⚠ BytePlus 的原话是「set usage limit」而不是火山的「set inference limit」
+// （视频实跑 09-24），两种都认；「model service has been paused」是两家共有的尾巴。
+export const PROVIDER_ACCOUNT_LIMIT_PATTERN =
+  /SetLimitExceeded|reached the set (?:inference|usage) limit|model service has been paused/i
+export const REGION_NOT_SUPPORTED_PATTERN =
+  /unsupported_country|country, region, or territory not supported|user location is not supported|not (?:supported|available) in your (?:country|region|location|territory)/i
+
 export const REFERENCE_IMAGE_ERROR_PATTERNS = {
   UNSUPPORTED_FORMAT:
     /unsupported_file_mimetype|unsupported\s+(?:mime|mimetype|file|image|format)|unsupported.*image\/|invalid\s+(?:mime|mimetype|file type|image format)|supported file formats|only.*(?:jpeg|jpg|png|webp|gif|heic|heif)|image\/avif|\.avif/i,
@@ -211,7 +225,7 @@ export const REFERENCE_IMAGE_ERROR_PATTERNS = {
   // ⚠ 11-03 去掉了裸 `fetch.*failed` / `could not fetch`：线上那 31 次「fetch failed」
   //   全是我们连不上服务商（见 PROVIDER_UNREACHABLE），一张参考图都没有的也照报。
   UNREACHABLE:
-    /failed to download|could not download|unable to download|download.*failed|not accessible|direct download|directly viewable|invalid.*url|url.*invalid|could not fetch (?:the )?(?:reference |input |source )?image/i,
+    /failed to download|could not download|unable to download|download.*failed|image_load|file_download|not accessible|direct download|directly viewable|invalid.*url|url.*invalid|could not fetch (?:the )?(?:reference |input |source )?image/i,
   LIMIT_EXCEEDED:
     /too many (?:images|files)|up to \d+ images|only supports \d+ reference images?|maximum.*(?:images|files)|must not exceed \d+|input.*output.*(?:exceed|limit)/i,
   INVALID_DIMENSIONS:
@@ -366,11 +380,13 @@ const ERROR_PATTERNS: Array<{
   // 固定英文），**不是**「含 limit/exceeded 就算」的兜底——那种兜底正是
   // 下面注释里记着的、2026-08-24 被删掉的那条祸根。
   {
-    // ⚠ BytePlus 的原话是「set usage limit」而不是火山的「set inference limit」
-    // （视频实跑 09-24），两种都认；「model service has been paused」是两家共有的尾巴。
-    pattern:
-      /SetLimitExceeded|reached the set (?:inference|usage) limit|model service has been paused/i,
+    pattern: PROVIDER_ACCOUNT_LIMIT_PATTERN,
     code: GENERATION_ERROR_CODES.PROVIDER_ACCOUNT_LIMIT_REACHED,
+  },
+  // 排在 `\b401\b` / unauthorized 之前：地区不开放时 key 是好的。
+  {
+    pattern: REGION_NOT_SUPPORTED_PATTERN,
+    code: GENERATION_ERROR_CODES.REGION_NOT_SUPPORTED,
   },
   {
     pattern:
@@ -622,6 +638,7 @@ const RETRY_FUTILE_ERROR_CODES: ReadonlySet<GenerationErrorCode> = new Set([
   GENERATION_ERROR_CODES.INVALID_API_KEY,
   GENERATION_ERROR_CODES.PROVIDER_ACCOUNT_LIMIT_REACHED,
   GENERATION_ERROR_CODES.PROVIDER_MODEL_NOT_ACTIVATED,
+  GENERATION_ERROR_CODES.REGION_NOT_SUPPORTED,
   GENERATION_ERROR_CODES.LORA_DOWNLOAD_DISABLED,
   GENERATION_ERROR_CODES.LORA_EARLY_ACCESS,
   GENERATION_ERROR_CODES.CIVITAI_TOKEN_INVALID,

@@ -208,8 +208,16 @@ export function useGenerateMultiView(): UseGenerateMultiViewReturn {
             }
 
             if (statusResponse.data.status === 'FAILED') {
+              // 原因写在失败的那一张上，外层只说整批失败。
+              const failedJob = statusResponse.data.jobs.find(
+                (job) => job.status === 'FAILED',
+              )
               toast.error(
-                getGenerationErrorMessage(tErrors, statusResponse, t('failed')),
+                getGenerationErrorMessage(
+                  tErrors,
+                  failedJob ?? statusResponse,
+                  t('failed'),
+                ),
               )
               return []
             }

@@ -8,7 +8,7 @@ import type { ExecutionEnv, WorkerAudioRunContext } from '../../index'
 import { base64ToBytes } from '../../lib/bytes'
 import { isRecord, readNumberField, readStringField } from '../../lib/fields'
 import { JSON_CONTENT_TYPE } from '../../lib/http'
-import { buildR2PublicUrl, R2_OBJECT_CACHE_CONTROL } from '../../lib/image-io'
+import { buildR2PublicUrl, putArtifact } from '../../lib/image-io'
 import {
   createProviderNoOutputError,
   createProviderResponseError,
@@ -353,11 +353,8 @@ export async function submitFishAudio(
     providerInput.outputStorageKey ??
     `generations/worker/audio/${context.runId}/output.${outputFormat}`
 
-  await env.GENERATION_BUCKET.put(audioR2Key, parsed.audioBytes, {
-    httpMetadata: {
-      contentType: mimeType,
-      cacheControl: R2_OBJECT_CACHE_CONTROL,
-    },
+  await putArtifact(env, audioR2Key, parsed.audioBytes, {
+    contentType: mimeType,
   })
 
   return {

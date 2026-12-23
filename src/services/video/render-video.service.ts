@@ -13,6 +13,8 @@ import {
   EDIT_TEXT_MAX_LENGTH,
   EDIT_TEXT_TONES_TUPLE,
 } from '@/constants/edit-desk'
+import { RENDER_JOB_ADAPTER } from '@/constants/execution'
+import { GENERATION_ERROR_CODES } from '@/constants/generation-errors'
 import {
   RENDER_DRAFT_R2_PREFIX,
   RENDER_DRAFT_RESOLUTION,
@@ -34,12 +36,13 @@ import { ApiRequestError } from '@/lib/errors'
 import { logger } from '@/lib/logger'
 import { createInternalExecutionHeaders } from '@/lib/signature-verifiers/internal-execution'
 import { createGeneration } from '@/services/generation.service'
+import { isOwnedStorageUrl } from '@/services/storage/r2'
 import { getUserByClerkId } from '@/services/user.service'
 import { landRenderOnCanvas } from '@/services/video/render-landing.service'
 import {
   completeGenerationJob,
   createGenerationJob,
-  failGenerationJob,
+  failActiveGenerationJob,
 } from '@/services/usage.service'
 
 /**
@@ -61,16 +64,18 @@ import {
 /* ─── Zod（与 `src/constants/render-video.ts` 的类型一一对应）──────────── */
 
 /**
- * 素材地址。⚠ 必须是 http(s)：容器会真的去 fetch 它，`file://` / `gopher://`
- * 之类在容器里就是一次任意读。⛔ `z.string().url()` 单独不够 —— 它放行任何 scheme。
+ * 素材地址。⚠ 必须是自己存储里的 http(s) 地址：容器会真的去下载它，而时间线上的
+ * 素材本来就都在素材库里。⛔ `z.string().url()` 单独不够 —— 它放行任何 scheme。
  */
 const AssetUrlSchema = z
   .string()
   .url()
   .max(2048)
   .refine(
-    (value) => value.startsWith('https://') || value.startsWith('http://'),
-    { message: 'Asset URL must be http(s).' },
+    (value) =>
+      (value.startsWith('https://') || value.startsWith('http://')) &&
+      isOwnedStorageUrl(value),
+    { message: 'Asset must be a file saved in the library.' },
   )
 
 const RenderVideoSegmentSchema = z.object({
@@ -264,7 +269,7 @@ export interface RenderJobView {
 }
 
 /** 渲染任务在 `GenerationJob` 里的标记 —— ⛔ 别和真的模型生成混在一起统计。 */
-export const RENDER_JOB_ADAPTER = 'render-video'
+export { RENDER_JOB_ADAPTER }
 export const RENDER_JOB_PROVIDER = 'cloudflare'
 export const RENDER_JOB_MODEL = 'ffmpeg-container'
 /**
@@ -287,6 +292,19 @@ async function renderSourceLabel(
 
 /** 每用户同时在飞的渲染任务上限 —— 一期不扣积分，这就是那道闸。 */
 export const RENDER_MAX_ACTIVE_JOBS_PER_USER = 2
+
+const ACTIVE_STATUSES = ['QUEUED', 'RUNNING'] as const
+
+const RENDER_DISPATCH_FAILED = 'RENDER_DISPATCH_FAILED'
+
+/**
+ * 只是「我们以为没渲成」的失败：等太久被判死的，和派发没等到应答的（worker 可能其实
+ * 收到了）。成片真送来时照收。⛔ 取消的和真失败的不收。
+ */
+const REVIVABLE_FAILURE_CODES: readonly string[] = [
+  GENERATION_ERROR_CODES.CALLBACK_TIMEOUT,
+  RENDER_DISPATCH_FAILED,
+]
 
 function toStatus(status: string): RenderJobStatusId {
   switch (status) {
@@ -372,35 +390,44 @@ export async function submitRenderJob(
     )
   }
 
-  const active = await db.generationJob.count({
-    where: {
-      userId: user.id,
-      adapterType: RENDER_JOB_ADAPTER,
-      status: { in: ['QUEUED', 'RUNNING'] },
-    },
-  })
-  if (active >= RENDER_MAX_ACTIVE_JOBS_PER_USER) {
-    throw new ApiRequestError(
-      'RENDER_TOO_MANY_ACTIVE',
-      429,
-      'errors.render.tooManyActive',
-      'Too many renders already running.',
-    )
-  }
-
   // 小样的输出路径在建任务之前就定下来（记进 `externalRequestId`，查状态时据此推
   // 地址）；成片沿用老路径（`renders/<projectId>/<jobId>`）。
   const draftKeyBase = draft
     ? `${RENDER_DRAFT_R2_PREFIX}/${input.plan.projectId}/${globalThis.crypto.randomUUID()}`
     : null
 
-  const job = await createGenerationJob({
-    userId: user.id,
-    adapterType: RENDER_JOB_ADAPTER,
-    provider: RENDER_JOB_PROVIDER,
-    modelId: draft ? RENDER_DRAFT_JOB_MODEL : RENDER_JOB_MODEL,
-    prompt: input.plan.name,
-    externalRequestId: draftKeyBase ?? input.plan.name.slice(0, 160),
+  const job = await db.$transaction(async (tx) => {
+    // 数和建在同一把锁里：同时发起两次时不会都数到「还有空位」。
+    const lockKey = `active-render-jobs:${user.id}`
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`
+    const active = await tx.generationJob.count({
+      where: {
+        userId: user.id,
+        adapterType: RENDER_JOB_ADAPTER,
+        status: { in: [...ACTIVE_STATUSES] },
+      },
+    })
+    if (active >= RENDER_MAX_ACTIVE_JOBS_PER_USER) {
+      throw new ApiRequestError(
+        'RENDER_TOO_MANY_ACTIVE',
+        429,
+        'errors.render.tooManyActive',
+        'Too many renders already running.',
+      )
+    }
+    return createGenerationJob(
+      {
+        userId: user.id,
+        adapterType: RENDER_JOB_ADAPTER,
+        provider: RENDER_JOB_PROVIDER,
+        modelId: draft ? RENDER_DRAFT_JOB_MODEL : RENDER_JOB_MODEL,
+        prompt: input.plan.name,
+        externalRequestId: draftKeyBase ?? input.plan.name.slice(0, 160),
+        // 导出有自己的上限（上面那道），不占平台出图的并发位。
+        isPlatformFunded: false,
+      },
+      tx,
+    )
   })
 
   const landing: RenderLanding = {
@@ -430,9 +457,9 @@ export async function submitRenderJob(
   } catch (error) {
     // ⚠ 入队失败要**大声**：把 job 标 FAILED 再抛，否则它会永远挂在 QUEUED 上，
     // 用户看到的是「一直在渲」而不是「没渲成」。
-    await failGenerationJob(job.id, {
+    await failActiveGenerationJob(job.id, {
       errorMessage: error instanceof Error ? error.message : String(error),
-      errorCode: 'RENDER_DISPATCH_FAILED',
+      errorCode: RENDER_DISPATCH_FAILED,
     }).catch(() => undefined)
     throw error
   }
@@ -480,7 +507,7 @@ async function dispatchRenderRun(payload: {
     })
   } catch (error) {
     throw new ApiRequestError(
-      'RENDER_DISPATCH_FAILED',
+      RENDER_DISPATCH_FAILED,
       502,
       'errors.render.dispatchFailed',
       `Render worker unreachable: ${error instanceof Error ? error.message : String(error)}`,
@@ -489,7 +516,7 @@ async function dispatchRenderRun(payload: {
   if (!response.ok) {
     const detail = await response.text().catch(() => '')
     throw new ApiRequestError(
-      'RENDER_DISPATCH_FAILED',
+      RENDER_DISPATCH_FAILED,
       502,
       'errors.render.dispatchFailed',
       `Render worker rejected the job (${response.status}): ${detail.slice(0, 200)}`,
@@ -553,7 +580,7 @@ export async function getLatestUnfinishedRenderJob(
     where: {
       userId: user.id,
       adapterType: RENDER_JOB_ADAPTER,
-      status: { in: ['QUEUED', 'RUNNING'] },
+      status: { in: [...ACTIVE_STATUSES] },
     },
     orderBy: { createdAt: 'desc' },
   })
@@ -577,7 +604,7 @@ export async function cancelRenderJob(
 
   // 先落库再通知 worker：DB 是真理，worker 那一刀是 best-effort。
   const updated = await db.generationJob.updateMany({
-    where: { id: jobId, status: { in: ['QUEUED', 'RUNNING'] } },
+    where: { id: jobId, status: { in: [...ACTIVE_STATUSES] } },
     data: { status: 'CANCELLED', completedAt: new Date() },
   })
 
@@ -611,10 +638,45 @@ export async function cancelRenderJob(
 /* ─── 回写 ─────────────────────────────────────────────────────────────── */
 
 /**
+ * 认领一条成片。更新同时锁住这一行：同一条结果重发或并发送到时，后到的等前一个
+ * 提交完再看。返回 false = 这条任务不收成片了（已完成 / 已取消 / 真失败）。
+ */
+async function claimRenderResult(
+  tx: Pick<typeof db, 'generationJob'>,
+  jobId: string,
+): Promise<boolean> {
+  const claim = await tx.generationJob.updateMany({
+    where: {
+      id: jobId,
+      OR: [
+        { status: { in: [...ACTIVE_STATUSES] } },
+        { status: 'FAILED', errorCode: { in: [...REVIVABLE_FAILURE_CODES] } },
+      ],
+    },
+    data: { status: 'RUNNING' },
+  })
+  return claim.count === 1
+}
+
+/** 成片已经在这张画布上了（上一次回调落完卡、还没来得及收尾就断了）。 */
+async function isRenderOnCanvas(
+  userId: string,
+  canvasProjectId: string,
+  generationId: string,
+): Promise<boolean> {
+  const project = await db.nodeWorkflowProject.findFirst({
+    where: { id: canvasProjectId, userId },
+    select: { state: true },
+  })
+  return JSON.stringify(project?.state ?? null).includes(generationId)
+}
+
+/**
  * worker 回调 → 落库。
  *
  * `status` 帧只更新进度；`result` 帧建 `Generation` 并把 job 收尾。
- * ⚠ 已经终态的 job 一律忽略：取消之后迟到的完成帧不能把它复活。
+ * ⚠ 可重入：worker 送不到会重发，断在哪一步都从那一步接着做，⛔ 不建第二件作品、
+ * 不落第二张卡。取消之后迟到的完成帧不能把任务复活。
  */
 export async function handleRenderCallback(
   payload: RenderCallbackInput,
@@ -623,17 +685,11 @@ export async function handleRenderCallback(
     where: { id: payload.runId },
   })
   if (!job) return { jobId: payload.runId, action: 'not-found' }
-  if (
-    job.status === 'COMPLETED' ||
-    job.status === 'FAILED' ||
-    job.status === 'CANCELLED'
-  ) {
-    return { jobId: job.id, action: 'ignored-terminal' }
-  }
+  const ignored = { jobId: job.id, action: 'ignored-terminal' }
 
   if (payload.kind === 'status') {
-    await db.generationJob.update({
-      where: { id: job.id },
+    const moved = await db.generationJob.updateMany({
+      where: { id: job.id, status: { in: [...ACTIVE_STATUSES] } },
       data: {
         status: 'RUNNING',
         startedAt: job.startedAt ?? new Date(),
@@ -643,55 +699,90 @@ export async function handleRenderCallback(
         ),
       },
     })
-    return { jobId: job.id, action: 'progress' }
+    return moved.count === 1 ? { jobId: job.id, action: 'progress' } : ignored
   }
 
-  if (payload.status === 'failed' || !payload.url || !payload.storageKey) {
-    await failGenerationJob(job.id, {
+  const { url, storageKey, landing } = payload
+
+  if (payload.status === 'failed' || !url || !storageKey) {
+    const failure = await failActiveGenerationJob(job.id, {
       errorMessage: payload.error ?? 'Render failed without a result.',
       errorCode: 'RENDER_FAILED',
     })
-    return { jobId: job.id, action: 'failed' }
+    return failure.transitioned ? { jobId: job.id, action: 'failed' } : ignored
   }
-
-  const landing = payload.landing
 
   // 小样：不建 Generation、不进素材库、不落画布 —— 地址由输出路径推（`getRenderJob`）。
   if (landing?.draft) {
-    await completeGenerationJob(job.id, { requestCount: 1 })
+    const completed = await db.$transaction(async (tx) => {
+      if (!(await claimRenderResult(tx, job.id))) return false
+      await completeGenerationJob(job.id, { requestCount: 1 }, tx)
+      return true
+    })
+    if (!completed) return ignored
     logger.info('render.draft_completed', { jobId: job.id })
     return { jobId: job.id, action: 'completed-draft' }
   }
 
-  const generation = await createGeneration({
-    url: payload.url,
-    storageKey: payload.storageKey,
-    mimeType: payload.mimeType ?? 'video/mp4',
-    ...(payload.thumbnailUrl ? { thumbnailUrl: payload.thumbnailUrl } : {}),
-    ...(payload.thumbnailStorageKey
-      ? { thumbnailStorageKey: payload.thumbnailStorageKey }
-      : {}),
-    width: payload.width ?? 0,
-    height: payload.height ?? 0,
-    ...(payload.duration ? { duration: payload.duration } : {}),
-    prompt: job.prompt ?? '',
-    model: RENDER_JOB_MODEL,
-    provider: RENDER_JOB_PROVIDER,
-    requestCount: 1,
-    outputType: 'VIDEO',
-    // ⚠ 渲染不花钱（自建容器），所以标 free —— ⛔ 不写成一次「平台掏钱的生成」，
-    // 那会让成本报表把 $0.007 记成一次模型调用。
-    isFreeGeneration: true,
-    userId: job.userId,
-    displayLabel: job.prompt ?? undefined,
-    sourceSurface: 'EDIT',
+  // 认领、建作品、记下作品号在同一个事务里：断了重来时看作品号就知道建没建过。
+  const claimed = await db.$transaction(async (tx) => {
+    if (!(await claimRenderResult(tx, job.id))) return null
+    const { generationId } = await tx.generationJob.findUniqueOrThrow({
+      where: { id: job.id },
+      select: { generationId: true },
+    })
+    if (generationId) return { generationId, resumed: true }
+
+    const generation = await createGeneration(
+      {
+        url,
+        storageKey,
+        mimeType: payload.mimeType ?? 'video/mp4',
+        ...(payload.thumbnailUrl ? { thumbnailUrl: payload.thumbnailUrl } : {}),
+        ...(payload.thumbnailStorageKey
+          ? { thumbnailStorageKey: payload.thumbnailStorageKey }
+          : {}),
+        width: payload.width ?? 0,
+        height: payload.height ?? 0,
+        ...(payload.duration ? { duration: payload.duration } : {}),
+        prompt: job.prompt ?? '',
+        model: RENDER_JOB_MODEL,
+        provider: RENDER_JOB_PROVIDER,
+        requestCount: 1,
+        outputType: 'VIDEO',
+        // ⚠ 渲染不花钱（自建容器），所以标 free —— ⛔ 不写成一次「平台掏钱的生成」，
+        // 那会让成本报表把 $0.007 记成一次模型调用。
+        isFreeGeneration: true,
+        userId: job.userId,
+        displayLabel: job.prompt ?? undefined,
+        sourceSurface: 'EDIT',
+      },
+      tx,
+    )
+    await tx.generationJob.update({
+      where: { id: job.id },
+      data: { generationId: generation.id },
+    })
+    return { generationId: generation.id, resumed: false }
   })
+  if (!claimed) return ignored
+  const { generationId } = claimed
 
   // ⚠ 先落卡、再把任务标完成：浏览器 / Claude 看到「完成」时卡已经在画布上了。
   // 落不下来（项目删了 / 连撞版本号）只少一张卡 —— 成片已经进了素材库，⛔ 不让
-  // 整个回调失败（worker 会拿失败当重试信号，再渲一遍）。
+  // 整个回调失败。
   let landedNodeId: string | null = null
-  if (landing?.toCanvas) {
+  if (
+    landing?.toCanvas &&
+    !(
+      claimed.resumed &&
+      (await isRenderOnCanvas(
+        job.userId,
+        landing.canvasProjectId,
+        generationId,
+      ))
+    )
+  ) {
     try {
       landedNodeId = await landRenderOnCanvas({
         userId: job.userId,
@@ -701,8 +792,8 @@ export async function handleRenderCallback(
         sourceLabel: landing.sourceLabel,
         ...(landing.trim ? { trim: landing.trim } : {}),
         generation: {
-          id: generation.id,
-          url: payload.url,
+          id: generationId,
+          url,
           ...(payload.thumbnailUrl
             ? { thumbnailUrl: payload.thumbnailUrl }
             : {}),
@@ -716,14 +807,11 @@ export async function handleRenderCallback(
     }
   }
 
-  await completeGenerationJob(job.id, {
-    generationId: generation.id,
-    requestCount: 1,
-  })
+  await completeGenerationJob(job.id, { generationId, requestCount: 1 })
 
   logger.info('render.completed', {
     jobId: job.id,
-    generationId: generation.id,
+    generationId,
     ...(landedNodeId ? { landedNodeId } : {}),
   })
   return { jobId: job.id, action: 'completed' }

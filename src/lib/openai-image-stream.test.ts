@@ -54,6 +54,26 @@ describe('OpenAI image streams', () => {
     expect(preview).not.toHaveBeenCalled()
   })
 
+  it('carries the reason the provider gave when the stream reports an error', async () => {
+    const payload = {
+      type: 'error',
+      error: {
+        code: 'moderation_blocked',
+        message: 'Your request was rejected by the safety system.',
+      },
+    }
+    await expect(
+      readOpenAIImageStream(
+        stream(`event: error\ndata: ${JSON.stringify(payload)}\n\n`),
+        vi.fn(),
+      ),
+    ).rejects.toMatchObject({
+      name: 'OpenAIImageStreamError',
+      message: 'Your request was rejected by the safety system.',
+      payload,
+    })
+  })
+
   it('rejects events missing b64_json', async () => {
     await expect(
       readOpenAIImageStream(

@@ -49,6 +49,25 @@ function plan(patch: Partial<FgPlan> = {}): FgPlan {
   return { video: [], audio: [], music: [], ...patch }
 }
 
+/** 照 ffmpeg 的取词规则拆一遍：`\\x` → `x`，单引号里原样，遇到分隔符停。 */
+function takeToken(
+  input: string,
+  terminators: string,
+): { value: string; rest: string } {
+  let value = ''
+  let quoted = false
+  for (let index = 0; index < input.length; index += 1) {
+    const char = input[index]!
+    if (char === "'") quoted = !quoted
+    else if (quoted) value += char
+    else if (char === '\\') value += input[(index += 1)] ?? ''
+    else if (terminators.includes(char))
+      return { value, rest: input.slice(index) }
+    else value += char
+  }
+  return { value, rest: '' }
+}
+
 describe('atempoChain', () => {
   it('1× 不产生任何 atempo', () => {
     expect(atempoChain(1)).toEqual([])
@@ -417,13 +436,32 @@ describe('drawtext', () => {
     expect(result.filter.match(/drawtext=/g)).toHaveLength(3)
   })
 
-  it('转义：撇号 / 冒号 / 百分号 / 反斜杠 / 换行都活得到 drawtext', () => {
-    expect(escapeDrawtext("it's 10:30")).toBe("it\\'s 10\\:30")
-    expect(escapeDrawtext('100%')).toBe('100\\\\%')
-    expect(escapeDrawtext('a\nb')).toBe('a\\\\nb')
-    expect(escapeDrawtext('a\\b')).toBe('a\\\\\\\\b')
-    // 逗号不能把滤镜图断成两句
-    expect(escapeDrawtext('a,b')).toBe('a\\,b')
+  it.each([
+    "don't stop",
+    'Time: 5 pm',
+    '100% = 对半分',
+    'a\\b',
+    '第一行\n第二行',
+    '[旁白] 走，停；再走, wait; go',
+    "it's 10:30, [ok]; a\\'b:c\\",
+  ])('转义：字幕被 ffmpeg 拆两遍之后一字不差（%j）', (text) => {
+    const graph = takeToken(`${escapeDrawtext(text)},scale=1`, '[],;')
+    expect(graph.rest).toBe(',scale=1')
+
+    const option = takeToken(`${graph.value}:fontsize=36`, ':')
+    expect(option).toEqual({ value: text, rest: ':fontsize=36' })
+  })
+
+  it('转义：Windows 换行只算一次换行；% 不当表达式展开', () => {
+    expect(escapeDrawtext('a\r\nb')).toBe('a\nb')
+    expect(
+      buildFilterGraph({
+        video: [videoSegment('a', { durationSec: 10 })],
+        audio: [],
+        music: [],
+        texts: [textSegment('t1')],
+      }).filter,
+    ).toContain('expansion=none')
   })
 
   it('没有字幕时图与从前逐字相同（⛔ 不给一句空 drawtext）', () => {

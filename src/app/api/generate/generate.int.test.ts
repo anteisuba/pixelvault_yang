@@ -28,6 +28,7 @@ import { AI_MODELS } from '@/constants/models/enum'
 import { AI_ADAPTER_TYPES } from '@/constants/providers'
 import { POST } from '@/app/api/generate/route'
 import { db } from '@/lib/db'
+import { createTestCard } from '@/test/int/cards'
 import { createTestUser, resetDatabase, seedAssistantKey } from '@/test/int/db'
 
 type Envelope<T> = { success: boolean; data?: T; errorCode?: string }
@@ -138,6 +139,76 @@ describe('POST /api/generate（真库，假 Worker）', () => {
     expect(res.status).toBeGreaterThanOrEqual(400)
     expect(await db.generationJob.count()).toBe(0)
     expect(worker.requests).toHaveLength(0)
+  })
+
+  it('角色归属只记本人的卡', async () => {
+    const key = await seedAssistantKey(me.id, AI_ADAPTER_TYPES.OPENAI)
+    const mine = await createTestCard(me.id)
+    const theirs = await createTestCard(other.id)
+    const res = await generate({
+      apiKeyId: key.id,
+      characterCardIds: [theirs.id, mine.id],
+    })
+    expect(res.status).toBe(200)
+    const job = await db.generationJob.findUniqueOrThrow({
+      where: { id: res.body.data!.jobId },
+    })
+    expect(JSON.parse(job.externalRequestId!).characterCardIds).toEqual([
+      mine.id,
+    ])
+  })
+
+  describe('同一次点击重发（同一个编号）', () => {
+    const CLICK = '3f0f5a52-5d1c-4a53-9b0b-0f2f6f9a1c11'
+
+    it('交回已经在跑的那个任务，⛔ 再建、再派一单', async () => {
+      const key = await seedAssistantKey(me.id, AI_ADAPTER_TYPES.OPENAI)
+      const body = { apiKeyId: key.id, clientRequestId: CLICK }
+      const first = await generate(body)
+      const again = await generate(body)
+      expect(again.body.data?.jobId).toBe(first.body.data?.jobId)
+      expect(await db.generationJob.count()).toBe(1)
+      expect(worker.requests).toHaveLength(1)
+    })
+
+    it('两次同时到：也只有一个任务', async () => {
+      const key = await seedAssistantKey(me.id, AI_ADAPTER_TYPES.OPENAI)
+      const body = { apiKeyId: key.id, clientRequestId: CLICK }
+      const [a, b] = await Promise.all([generate(body), generate(body)])
+      expect(a.body.data?.jobId).toBe(b.body.data?.jobId)
+      expect(await db.generationJob.count()).toBe(1)
+    })
+
+    it('上次那个已经失败：真的重来一次', async () => {
+      const key = await seedAssistantKey(me.id, AI_ADAPTER_TYPES.OPENAI)
+      const body = { apiKeyId: key.id, clientRequestId: CLICK }
+      worker.status = 400
+      expect((await generate(body)).body.success).toBe(false)
+      worker.status = 200
+      const retried = await generate(body)
+      expect(retried.status).toBe(200)
+      expect(
+        await db.generationJob.findUniqueOrThrow({
+          where: { id: retried.body.data!.jobId },
+        }),
+      ).toMatchObject({ status: 'RUNNING' })
+    })
+
+    it('别人带同样的编号：各是各的任务', async () => {
+      const mine = await seedAssistantKey(me.id, AI_ADAPTER_TYPES.OPENAI)
+      const theirs = await seedAssistantKey(other.id, AI_ADAPTER_TYPES.OPENAI)
+      const first = await generate({
+        apiKeyId: mine.id,
+        clientRequestId: CLICK,
+      })
+      mockAuthenticated(other.clerkId)
+      const second = await generate({
+        apiKeyId: theirs.id,
+        clientRequestId: CLICK,
+      })
+      expect(second.status).toBe(200)
+      expect(second.body.data?.jobId).not.toBe(first.body.data?.jobId)
+    })
   })
 
   it('空提示词 / 不认识的比例 400；限流 429；没登录 401；都不建任务', async () => {

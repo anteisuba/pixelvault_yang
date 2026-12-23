@@ -16,6 +16,10 @@
   "ignoreCommand": "bash scripts/vercel-ignore-build.sh",
   "crons": [
     {
+      "path": "/api/internal/execution/reconcile",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/internal/execution/sweep",
       "schedule": "0 12 * * *"
     }

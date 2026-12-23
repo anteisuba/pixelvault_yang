@@ -5,10 +5,11 @@ import type {
   EnhancePromptResponse,
   GenerateRequest,
   GenerateResponse,
+  GenerateResponseData,
   GenerateAudioRequest,
   GenerateAudioResponse,
+  GenerateAudioResponseData,
   Cancel3DRequest,
-  Continue3DRequest,
   Generate3DRequest,
   GenerateVideoRequest,
   GenerationFeedbackRequest,
@@ -19,14 +20,15 @@ import type {
   GenerationPlanResponse,
   PromptFeedbackRequest,
   PromptFeedbackResponse,
-  RetryMesh3DRequest,
   ImageStatusResponse,
   CancelGenerationsResponse,
   StudioGenerateRequest,
   StudioGenerateResponse,
+  StudioGenerateResponseData,
   ToggleVisibilityResponse,
   Model3DStatusResponse,
   Model3DSubmitResponse,
+  Model3DSubmitResponseData,
   DirectUploadImagePrepare,
   DirectUploadAudioPrepare,
   DirectUploadVideoPrepare,
@@ -36,6 +38,7 @@ import type {
   UploadVideoResponse,
   VideoStatusResponse,
   VideoSubmitResponse,
+  VideoSubmitResponseData,
 } from '@/types'
 import type {
   PromptToTagsRequest,
@@ -56,6 +59,7 @@ import {
   withActiveStudioConversation,
 } from '@/lib/studio-active-conversation'
 import { apiFetch } from '@/lib/api-client/api-fetch'
+import { postSubmit } from '@/lib/api-client/submit-request-id'
 import { reportGenerationStatus } from '@/lib/generation-status-signal'
 
 export { downloadRemoteAsset }
@@ -63,60 +67,18 @@ export { downloadRemoteAsset }
 export async function generateImageAPI(
   params: GenerateRequest,
 ): Promise<GenerateResponse> {
-  try {
-    const response = await apiFetch(API_ENDPOINTS.GENERATE, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(params),
-    })
-
-    if (!response.ok) {
-      const payload = await getErrorPayload(response)
-      return {
-        success: false,
-        error: payload.error,
-        errorCode: payload.errorCode,
-        i18nKey: payload.i18nKey,
-      }
-    }
-
-    return await response.json()
-  } catch (error) {
-    return {
-      success: false,
-      ...getThrownErrorFields(error),
-    }
-  }
+  return postSubmit<GenerateResponseData>(API_ENDPOINTS.GENERATE, params)
 }
 
 export async function submitVideoAPI(
   params: GenerateVideoRequest,
 ): Promise<VideoSubmitResponse> {
-  try {
-    const response = await apiFetch(API_ENDPOINTS.GENERATE_VIDEO, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(withActiveStudioConversation(params)),
-    })
-    notifyStudioConversationActivity()
-
-    if (!response.ok) {
-      const payload = await getErrorPayload(response)
-      return {
-        success: false,
-        error: payload.error,
-        errorCode: payload.errorCode,
-        i18nKey: payload.i18nKey,
-      }
-    }
-
-    return await response.json()
-  } catch (error) {
-    return {
-      success: false,
-      ...getThrownErrorFields(error),
-    }
-  }
+  const result = await postSubmit<VideoSubmitResponseData>(
+    API_ENDPOINTS.GENERATE_VIDEO,
+    withActiveStudioConversation(params),
+  )
+  notifyStudioConversationActivity()
+  return result
 }
 
 export async function checkVideoStatusAPI(
@@ -611,31 +573,12 @@ export async function uploadAudioFileAPI(
 export async function submit3DAPI(
   params: Generate3DRequest,
 ): Promise<Model3DSubmitResponse> {
-  try {
-    const response = await apiFetch(API_ENDPOINTS.GENERATE_3D, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(withActiveStudioConversation(params)),
-    })
-    notifyStudioConversationActivity()
-
-    if (!response.ok) {
-      const payload = await getErrorPayload(response)
-      return {
-        success: false,
-        error: payload.error,
-        errorCode: payload.errorCode,
-        i18nKey: payload.i18nKey,
-      }
-    }
-
-    return await response.json()
-  } catch (error) {
-    return {
-      success: false,
-      ...getThrownErrorFields(error),
-    }
-  }
+  const result = await postSubmit<Model3DSubmitResponseData>(
+    API_ENDPOINTS.GENERATE_3D,
+    withActiveStudioConversation(params),
+  )
+  notifyStudioConversationActivity()
+  return result
 }
 
 export async function check3DStatusAPI(
@@ -656,58 +599,6 @@ export async function check3DStatusAPI(
     const body: Model3DStatusResponse = await response.json()
     reportGenerationStatus('model3d', jobId, body)
     return body
-  } catch (error) {
-    return {
-      success: false,
-      ...getThrownErrorFields(error),
-    }
-  }
-}
-
-export async function continue3DAPI(
-  params: Continue3DRequest,
-): Promise<Model3DStatusResponse> {
-  try {
-    const response = await apiFetch(API_ENDPOINTS.GENERATE_3D_CONTINUE, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(params),
-    })
-
-    if (!response.ok) {
-      return {
-        success: false,
-        ...(await getErrorPayload(response)),
-      }
-    }
-
-    return await response.json()
-  } catch (error) {
-    return {
-      success: false,
-      ...getThrownErrorFields(error),
-    }
-  }
-}
-
-export async function retryMesh3DAPI(
-  params: RetryMesh3DRequest,
-): Promise<Model3DStatusResponse> {
-  try {
-    const response = await apiFetch(API_ENDPOINTS.GENERATE_3D_RETRY_MESH, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(params),
-    })
-
-    if (!response.ok) {
-      return {
-        success: false,
-        ...(await getErrorPayload(response)),
-      }
-    }
-
-    return await response.json()
   } catch (error) {
     return {
       success: false,
@@ -780,30 +671,10 @@ export async function cancelGenerationsAPI(
 export async function generateAudioAPI(
   params: GenerateAudioRequest,
 ): Promise<GenerateAudioResponse> {
-  try {
-    const response = await apiFetch(API_ENDPOINTS.GENERATE_AUDIO, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(params),
-    })
-
-    if (!response.ok) {
-      const payload = await getErrorPayload(response)
-      return {
-        success: false,
-        error: payload.error,
-        errorCode: payload.errorCode,
-        i18nKey: payload.i18nKey,
-      }
-    }
-
-    return await response.json()
-  } catch (error) {
-    return {
-      success: false,
-      ...getThrownErrorFields(error),
-    }
-  }
+  return postSubmit<GenerateAudioResponseData>(
+    API_ENDPOINTS.GENERATE_AUDIO,
+    params,
+  )
 }
 
 export async function checkAudioStatusAPI(
@@ -1227,29 +1098,12 @@ export async function checkImageGenerationStatusAPI(
 export async function studioGenerateAPI(
   data: StudioGenerateRequest,
 ): Promise<StudioGenerateResponse> {
-  try {
-    const response = await apiFetch(API_ENDPOINTS.STUDIO_GENERATE, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(withActiveStudioConversation(data)),
-    })
-    notifyStudioConversationActivity()
-    if (!response.ok) {
-      const payload = await getErrorPayload(response)
-      return {
-        success: false,
-        error: payload.error,
-        errorCode: payload.errorCode,
-        i18nKey: payload.i18nKey,
-      }
-    }
-    return await response.json()
-  } catch (error) {
-    return {
-      success: false,
-      ...getThrownErrorFields(error),
-    }
-  }
+  const result = await postSubmit<StudioGenerateResponseData>(
+    API_ENDPOINTS.STUDIO_GENERATE,
+    withActiveStudioConversation(data),
+  )
+  notifyStudioConversationActivity()
+  return result
 }
 
 export async function studioSelectWinnerAPI(data: {

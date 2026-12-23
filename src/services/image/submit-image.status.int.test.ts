@@ -205,6 +205,27 @@ describe('checkImageGenerationStatus', () => {
     ).toBe('FAILED')
   })
 
+  it('出好了但那张图已经删掉：没有这个任务了，⛔ 一直说在跑', async () => {
+    const job = await seedJob({ status: 'COMPLETED' })
+    await expect(
+      checkImageGenerationStatus(me.clerkId, job.id),
+    ).rejects.toMatchObject({ code: 'JOB_NOT_FOUND', status: 404 })
+  })
+
+  it('还在跑、Worker 已经回过执：一次查询就够，⛔ 每次都去翻派发 outbox', async () => {
+    const job = await seedJob({
+      externalRequestId: JSON.stringify({
+        outputType: 'IMAGE',
+        workflowInstanceId: 'wf-1',
+      }),
+    })
+    const outboxReads = vi.spyOn(db.executionOutbox, 'findUnique')
+
+    await checkImageGenerationStatus(me.clerkId, job.id)
+
+    expect(outboxReads).not.toHaveBeenCalled()
+  })
+
   it('别人的任务：JOB_NOT_FOUND', async () => {
     const other = await createTestUser()
     const generation = await seedGeneration(other.id)

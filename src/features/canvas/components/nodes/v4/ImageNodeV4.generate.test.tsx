@@ -412,14 +412,12 @@ describe('图片生成失败反馈', () => {
     })
     const { submit, onSetMedia } = renderLive()
     submit()
-    for (let i = 0; i <= IMAGE_GENERATION.MAX_POLL_ATTEMPTS; i += 1) {
-      await act(() =>
-        vi.advanceTimersByTimeAsync(IMAGE_GENERATION.POLL_INTERVAL_MS),
-      )
-    }
-    expect(api.checkImageGenerationStatusAPI).toHaveBeenCalledTimes(
-      IMAGE_GENERATION.MAX_POLL_ATTEMPTS,
-    )
+    const windowMs =
+      IMAGE_GENERATION.POLL_INTERVAL_MS * IMAGE_GENERATION.MAX_POLL_ATTEMPTS
+    await act(() => vi.advanceTimersByTimeAsync(windowMs))
+    const asked = api.checkImageGenerationStatusAPI.mock.calls.length
+    await act(() => vi.advanceTimersByTimeAsync(windowMs))
+    expect(api.checkImageGenerationStatusAPI).toHaveBeenCalledTimes(asked)
     expect(screen.queryByRole('alert')).toBeNull()
     expect(onSetMedia).toHaveBeenLastCalledWith('i_1', {
       mediaJobId: 'job-pending',

@@ -50,6 +50,7 @@ import { expandSearchQuery } from '@/services/search-expansion.service'
  */
 type GenerationMutationClient = Pick<
   typeof db,
+  | 'characterCard'
   | 'generation'
   | 'generationCharacterCard'
   | 'generationLayer'
@@ -800,13 +801,25 @@ async function createGenerationWithin(
     }
   }
 
-  // Link character cards via join table (multi-card support)
+  // 挂角色卡。⚠ 出图途中造型可能已被删掉：造型没了留空、卡没了不挂 —— ⛔ 不因此让整件产物落库失败。
   if (input.characterCardIds && input.characterCardIds.length > 0) {
+    const cards = await client.characterCard.findMany({
+      where: { id: { in: input.characterCardIds } },
+      select: {
+        id: true,
+        looks: {
+          where: { id: { in: Object.values(input.characterLookIds ?? {}) } },
+          select: { id: true },
+        },
+      },
+    })
     await client.generationCharacterCard.createMany({
-      data: input.characterCardIds.map((cardId) => ({
+      data: cards.map((card) => ({
         generationId: generation.id,
-        characterCardId: cardId,
-        lookId: input.characterLookIds?.[cardId] ?? null,
+        characterCardId: card.id,
+        lookId:
+          card.looks.find(({ id }) => id === input.characterLookIds?.[card.id])
+            ?.id ?? null,
       })),
     })
   }

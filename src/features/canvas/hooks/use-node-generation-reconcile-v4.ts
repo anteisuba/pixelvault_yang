@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef } from 'react'
 
+import { GENERATION_POLL } from '@/constants/config'
 import { NODE_MEDIA_KIND_IDS, NODE_STATUS_IDS } from '@/constants/node-types'
 import { NODE_STUDIO_IMAGE_OUTPUT_SOURCE_IDS } from '@/constants/node-studio'
 import {
@@ -9,9 +10,11 @@ import {
   checkImageGenerationStatusAPI,
   checkVideoStatusAPI,
 } from '@/lib/api-client'
-import type {
-  GenerationStatusProbe,
-  GenerationStatusProbeResponse,
+import {
+  isJobFollowed,
+  isMissingJobProbe,
+  type GenerationStatusProbe,
+  type GenerationStatusProbeResponse,
 } from '@/lib/poll-generation-status'
 import { pendingMediaJobIds } from '@/lib/node-media-patch'
 import type { NodeV4MediaPatch } from '@/features/canvas/components/nodes/v4/NodeV4Context'
@@ -77,8 +80,9 @@ function statusProbeForKind(kind: NodeV4Data['kind']): GenerationStatusProbe {
  * 探针返回 IN_QUEUE / IN_PROGRESS、网络抖动、或空信封，一律**原样留着 pending**
  * 等下一轮：把它当失败清掉，用户会看到一单明明还在跑的生成变成「失败」。
  *
- * 触发时机三处：挂载、pending 集合变化（新提交 / 上一单落地）、以及标签页重新
- * 获得焦点 —— 最后这个是「回来看看好了没」的那一刻，也是刷新之外最常见的入口。
+ * 触发时机：挂载、pending 集合变化（新提交 / 上一单落地）、标签页重新获得焦点，以及
+ * 还有单在飞、页面看得见时每 15 秒一次 —— 只靠前几样，前台那一圈不盯了之后，盯着画布
+ * 看的人反而永远等不到结果。前台正跟着的单不问，⛔ 同一句失败弹两遍。
  */
 export function useNodeGenerationReconcileV4({
   nodes,
@@ -117,8 +121,27 @@ export function useNodeGenerationReconcileV4({
       // 一批里别的单还在飞：卡仍是「在跑」，运行态等最后一单落地再改。
       const lastInFlight = readPendingJobIds(currentNode).length === 1
 
+      const failWith = (payload: GenerationFailurePayload) => {
+        const failure = {
+          ...(payload.error ? { error: payload.error } : {}),
+          ...(payload.errorCode ? { errorCode: payload.errorCode } : {}),
+          ...(payload.i18nKey ? { i18nKey: payload.i18nKey } : {}),
+        }
+        reportFailureRef.current(node.id, failure)
+        setMediaRef.current(node.id, {
+          ...settle,
+          generationFailure: failure,
+        })
+        if (lastInFlight)
+          setRunStateRef.current(node.id, NODE_STATUS_IDS.failed)
+      }
+
       const data = response?.success ? response.data : undefined
-      if (!data) return // 空信封同上
+      if (!data) {
+        // 服务端说没有这个任务：再等也不会有结果，⛔ 让卡一直转下去。别的空信封同上。
+        if (response && isMissingJobProbe(response)) failWith(response)
+        return
+      }
 
       if (data.status === 'COMPLETED' && data.generation) {
         const generation = data.generation
@@ -143,20 +166,7 @@ export function useNodeGenerationReconcileV4({
         return
       }
 
-      if (data.status === 'FAILED') {
-        const failure = {
-          ...(data.error ? { error: data.error } : {}),
-          ...(data.errorCode ? { errorCode: data.errorCode } : {}),
-          ...(data.i18nKey ? { i18nKey: data.i18nKey } : {}),
-        }
-        reportFailureRef.current(node.id, failure)
-        setMediaRef.current(node.id, {
-          ...settle,
-          generationFailure: failure,
-        })
-        if (lastInFlight)
-          setRunStateRef.current(node.id, NODE_STATUS_IDS.failed)
-      }
+      if (data.status === 'FAILED') failWith(data)
       // IN_QUEUE / IN_PROGRESS → 还在跑，留着 pending。
     },
     [],
@@ -165,7 +175,9 @@ export function useNodeGenerationReconcileV4({
   const reconcileAll = useCallback(async (): Promise<void> => {
     if (isReconcilingRef.current) return
     const pending = nodesRef.current.flatMap((node) =>
-      readPendingJobIds(node).map((jobId) => ({ node, jobId })),
+      readPendingJobIds(node)
+        .filter((jobId) => !isJobFollowed(jobId))
+        .map((jobId) => ({ node, jobId })),
     )
     if (pending.length === 0) return
 
@@ -189,7 +201,14 @@ export function useNodeGenerationReconcileV4({
   const pendingKey = nodes.flatMap(readPendingJobIds).sort().join(',')
 
   useEffect(() => {
+    if (!pendingKey) return
     void reconcileAllRef.current()
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void reconcileAllRef.current()
+      }
+    }, GENERATION_POLL.UNATTENDED_INTERVAL_MS)
+    return () => clearInterval(timer)
   }, [pendingKey])
 
   useEffect(() => {

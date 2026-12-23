@@ -13,7 +13,12 @@ function createPrismaClient() {
     connectionTimeoutMillis: DATABASE_POOL.CONNECTION_TIMEOUT_MS,
     idleTimeoutMillis: DATABASE_POOL.IDLE_TIMEOUT_MS,
   })
-  return new PrismaClient({ adapter, omit: RETIRED_COLUMNS })
+  return new PrismaClient({
+    adapter,
+    omit: RETIRED_COLUMNS,
+    // Prisma 默认只等 2 秒、只跑 5 秒：连接一紧，已付费的结果落库会先被它掐断。
+    transactionOptions: { maxWait: 10_000, timeout: 20_000 },
+  })
 }
 
 /**
@@ -49,5 +54,51 @@ export function isUniqueConstraintError(error: unknown): boolean {
     error !== null &&
     'code' in error &&
     (error as { code?: unknown }).code === 'P2002'
+  )
+}
+
+/** 连不上、等不到连接、事务超时或写冲突：事务已整个回滚，原样重来一次就可能成。 */
+const TRANSIENT_DATABASE_ERROR_CODES = new Set([
+  'P1001',
+  'P1002',
+  'P1008',
+  'P1017',
+  'P2024',
+  'P2028',
+  'P2034',
+  'P2037',
+])
+
+/** ⚠ 按文案认是躲不开的：连接池等不到连接时抛的是 pg-pool 的裸 Error，没有错误码。 */
+const TRANSIENT_POOL_ERROR_MESSAGE =
+  /timeout exceeded when trying to connect|Connection terminated/i
+
+/** 值装不下（太长、超出范围）、关联的行已经没了、要改的行不在了：数据本身的问题，原样重来还是这个结果。 */
+const PERMANENT_DATABASE_ERROR_CODES = new Set([
+  'P2000',
+  'P2003',
+  'P2020',
+  'P2025',
+])
+
+/** 重来也不会成（不是数据库一时不可用）：调用方应该当场给出结果，⛔ 别让人一直等重试。 */
+export function isPermanentDatabaseError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false
+  const code = (error as { code?: unknown }).code
+  if (typeof code === 'string' && PERMANENT_DATABASE_ERROR_CODES.has(code)) {
+    return true
+  }
+  return error instanceof Error && error.name === 'PrismaClientValidationError'
+}
+
+/** 数据库一时不可用（不是数据本身有问题）：调用方应该抛出去等重试，⛔ 别当成最终失败。 */
+export function isTransientDatabaseError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false
+  const code = (error as { code?: unknown }).code
+  if (typeof code === 'string' && TRANSIENT_DATABASE_ERROR_CODES.has(code)) {
+    return true
+  }
+  return (
+    error instanceof Error && TRANSIENT_POOL_ERROR_MESSAGE.test(error.message)
   )
 }

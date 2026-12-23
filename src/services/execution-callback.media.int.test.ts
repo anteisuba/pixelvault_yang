@@ -143,10 +143,11 @@ describe('handleExecutionCallback · 视频', () => {
 
   it('Worker 已自己传进 R2：⛔ 再转存，存 Worker 的 key 与服务商种子', async () => {
     const job = await seedJob(me.id)
+    const videoR2Key = `generations/worker/video/${job.id}/output.mp4`
 
     await sendCallback(job.id, 'result', {
-      artifactUrl: `${FAKE_CDN}/generations/worker.mp4`,
-      videoR2Key: 'generations/worker.mp4',
+      artifactUrl: `${FAKE_CDN}/${videoR2Key}`,
+      videoR2Key,
       mimeType: 'video/mp4',
       duration: 5,
       requestCount: 1,
@@ -155,8 +156,8 @@ describe('handleExecutionCallback · 视频', () => {
 
     expect(fakeBucket.uploads).toEqual([])
     expect(await onlyGeneration()).toMatchObject({
-      url: `${FAKE_CDN}/generations/worker.mp4`,
-      storageKey: 'generations/worker.mp4',
+      url: `${FAKE_CDN}/${videoR2Key}`,
+      storageKey: videoR2Key,
       seed: BigInt(999),
     })
   })
@@ -178,8 +179,8 @@ describe('handleExecutionCallback · 视频', () => {
     })
 
     await sendCallback(job.id, 'result', {
-      artifactUrl: `${FAKE_CDN}/generations/v.mp4`,
-      videoR2Key: 'generations/v.mp4',
+      artifactUrl: `${FAKE_CDN}/generations/${me.id}/video/v.mp4`,
+      videoR2Key: `generations/${me.id}/video/v.mp4`,
       duration: 5,
       seed: 555,
     })
@@ -244,10 +245,11 @@ describe('handleExecutionCallback · 语音', () => {
       provider: 'Fish Audio',
       metadata: { outputType: 'AUDIO', audioFormat: 'mp3' },
     })
+    const audioR2Key = `generations/worker/audio/${job.id}/output.mp3`
 
     await sendCallback(job.id, 'result', {
-      artifactUrl: `${FAKE_CDN}/generations/worker.mp3`,
-      audioR2Key: 'generations/worker.mp3',
+      artifactUrl: `${FAKE_CDN}/${audioR2Key}`,
+      audioR2Key,
       providerMetadata: { endpointPath: '/v1/tts' },
       mimeType: 'audio/mpeg',
       duration: 3,
@@ -257,8 +259,8 @@ describe('handleExecutionCallback · 语音', () => {
     expect(fakeBucket.uploads).toEqual([])
     expect(await onlyGeneration()).toMatchObject({
       outputType: 'AUDIO',
-      url: `${FAKE_CDN}/generations/worker.mp3`,
-      storageKey: 'generations/worker.mp3',
+      url: `${FAKE_CDN}/${audioR2Key}`,
+      storageKey: audioR2Key,
       mimeType: 'audio/mpeg',
       duration: 3,
     })
@@ -279,8 +281,8 @@ describe('handleExecutionCallback · 语音', () => {
     })
 
     await sendCallback(job.id, 'result', {
-      artifactUrl: `${FAKE_CDN}/generations/worker.mp3`,
-      audioR2Key: 'generations/worker.mp3',
+      artifactUrl: `${FAKE_CDN}/generations/${me.id}/audio/line.mp3`,
+      audioR2Key: `generations/${me.id}/audio/line.mp3`,
       mimeType: 'audio/mpeg',
       duration: 3,
       requestCount: 1,

@@ -33,7 +33,7 @@ import {
  *  2. 参数备齐 → 写成 `{ phase: 'ready', runContext }`，抢租约后派发
  *  3. Worker 回执 → COMPLETED；明确拒收 → FAILED（任务照旧判失败）；
  *     不知道送没送到（超时 / 5xx / 回执坏了）→ 放回 PENDING，任务照常交回 jobId
- *  4. 状态轮询（`reconcileWorkerDispatch`）和每日 sweep 补发 PENDING / 租约过期的行
+ *  4. 状态轮询（`reconcileWorkerDispatch`）和每 5 分钟的对账补发 PENDING / 租约过期的行
  *
  * 补发安全：Worker 用任务 id 当 Workflow 实例 id，`getOrCreateWorkflowInstance` 撞上已有实例就
  * 直接返回它，所以送到过的那次不会被跑第二遍、不会重复扣费。
@@ -220,10 +220,12 @@ export async function reconcileWorkerDispatch(
 }
 
 /**
- * 每日 sweep：补发没人再轮询的任务（用户关了页面）。任务已不在 RUNNING 的，outbox 直接收尾。
+ * 每 5 分钟的对账：补发没人再轮询的任务（用户关了页面）。任务已不在 RUNNING 的，outbox 直接收尾。
+ * 一条派发最坏约 50 秒，过了 `deadlineAt` 不再开新的一条，剩下的下一趟接着补。
  */
 export async function sweepWorkerDispatchOutboxes(
   now = new Date(),
+  deadlineAt = Number.POSITIVE_INFINITY,
 ): Promise<{ redelivered: number; failed: number; closed: number }> {
   const rows = await db.executionOutbox.findMany({
     where: {
@@ -245,6 +247,7 @@ export async function sweepWorkerDispatchOutboxes(
   let failed = 0
   let closed = 0
   for (const row of rows) {
+    if (Date.now() >= deadlineAt) break
     if (row.generationJob.status !== 'RUNNING') {
       await db.executionOutbox.update({
         where: { id: row.id },

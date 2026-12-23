@@ -140,6 +140,20 @@ describe('elevenLabsAdapter.generateSoundEffect', () => {
   })
 })
 
+describe('elevenLabsAdapter 的时限', () => {
+  it.each(['generateAudio', 'generateSoundEffect', 'generateMusic'] as const)(
+    '%s 把调用方给的时限交给请求',
+    async (method) => {
+      const mockFetch = mockAudioFetch()
+      const { signal } = new AbortController()
+
+      await elevenLabsAdapter[method]!({ ...BASE_AUDIO_INPUT, signal })
+
+      expect((mockFetch.mock.calls[0]?.[1] as RequestInit).signal).toBe(signal)
+    },
+  )
+})
+
 describe('elevenLabsAdapter.generateMusic', () => {
   it('sends the upgraded catalog model to Compose and returns the audio', async () => {
     const generateMusic = elevenLabsAdapter.generateMusic

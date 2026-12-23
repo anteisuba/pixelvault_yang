@@ -1,4 +1,9 @@
-const ERROR_BODY_EXCERPT_LENGTH = 1000
+import {
+  PROVIDER_ACCOUNT_LIMIT_PATTERN,
+  REGION_NOT_SUPPORTED_PATTERN,
+} from '../../../../src/constants/generation-errors'
+
+export const ERROR_BODY_EXCERPT_LENGTH = 1000
 
 export const WORKER_GENERATION_ERROR_CODES = {
   PROVIDER_TIMEOUT: 'provider_timeout',
@@ -9,6 +14,8 @@ export const WORKER_GENERATION_ERROR_CODES = {
   MODEL_UNAVAILABLE: 'model_unavailable',
   PROVIDER_NO_OUTPUT: 'provider_no_output',
   PROVIDER_INSUFFICIENT_BALANCE: 'provider_insufficient_balance',
+  PROVIDER_ACCOUNT_LIMIT_REACHED: 'provider_account_limit_reached',
+  REGION_NOT_SUPPORTED: 'region_not_supported',
   /** 我们的 worker 等满自己的预算先停手；provider 可能还在跑、可能已计费。 */
   GENERATION_WAIT_LIMIT: 'generation_wait_limit',
   /** 同一账号 / key 下排队太久没轮到；这次请求根本没发给 provider，没有扣费。 */
@@ -167,7 +174,11 @@ function extractProviderMessage(
 }
 
 function extractErrorType(payload: Record<string, unknown>): string | null {
+  // `{ error: { code, type, message } }`（OpenAI、火山）：具体原因写在里层的 code。
+  const nested = isRecord(payload.error) ? payload.error : null
   return (
+    (nested &&
+      (readStringField(nested, 'code') ?? readStringField(nested, 'type'))) ??
     readStringField(payload, 'error_type') ??
     readStringField(payload, 'type') ??
     readStringField(payload, 'code') ??
@@ -200,6 +211,10 @@ function hasProviderFailureMarker(payload: Record<string, unknown>): boolean {
   )
 }
 
+/**
+ * ⚠ 这里只贴有把握的标签，认不准就回 UNKNOWN：贴了标签 App 就不再看原话，回 UNKNOWN
+ *   它会接着按原话认。「参考图打不开」也交给 App 判 —— 只有它知道这次带没带参考图。
+ */
 function classifyProviderFailure(params: {
   message: string
   errorType?: string
@@ -207,6 +222,13 @@ function classifyProviderFailure(params: {
   provider?: string
 }): WorkerGenerationErrorCode {
   const joined = `${params.errorType ?? ''} ${params.message}`.toLowerCase()
+  if (REGION_NOT_SUPPORTED_PATTERN.test(joined)) {
+    return WORKER_GENERATION_ERROR_CODES.REGION_NOT_SUPPORTED
+  }
+  // 账号自己设的用量上限也走 429，但等多久都没用，⛔ 当成限流去重排。
+  if (PROVIDER_ACCOUNT_LIMIT_PATTERN.test(joined)) {
+    return WORKER_GENERATION_ERROR_CODES.PROVIDER_ACCOUNT_LIMIT_REACHED
+  }
   const hasBalanceSignal =
     /balance|billing|payment|insufficient.*credit|quota|user is locked|account.*locked/.test(
       joined,
@@ -221,7 +243,15 @@ function classifyProviderFailure(params: {
     if (params.provider === 'runner') {
       return WORKER_GENERATION_ERROR_CODES.MODEL_UNAVAILABLE
     }
-    return WORKER_GENERATION_ERROR_CODES.INVALID_API_KEY
+    // 403 常常是「key 没错，但不许用」（组织没验证、模型没权限、内容拦截）。
+    if (
+      params.httpStatus === 401 ||
+      /api[\s_-]?key|access[\s_-]?token|invalid token|authenticat|unauthori[sz]ed|credential/.test(
+        joined,
+      )
+    ) {
+      return WORKER_GENERATION_ERROR_CODES.INVALID_API_KEY
+    }
   }
   if (params.httpStatus === 402) {
     return WORKER_GENERATION_ERROR_CODES.PROVIDER_INSUFFICIENT_BALANCE
@@ -236,14 +266,7 @@ function classifyProviderFailure(params: {
     return WORKER_GENERATION_ERROR_CODES.PROVIDER_RATE_LIMIT
   }
   if (
-    params.httpStatus === 500 ||
-    params.httpStatus === 502 ||
-    params.httpStatus === 503
-  ) {
-    return WORKER_GENERATION_ERROR_CODES.PROVIDER_OVERLOADED
-  }
-  if (
-    /content[_\s-]?policy|safety|moderation|blocked|prohibited|nsfw/.test(
+    /content[_\s-]?policy|safety|moderation|blocked|prohibited|nsfw|sensitive\s?(?:content|information)/.test(
       joined,
     )
   ) {
@@ -256,17 +279,22 @@ function classifyProviderFailure(params: {
   ) {
     return WORKER_GENERATION_ERROR_CODES.PROVIDER_NO_OUTPUT
   }
-  if (/download|fetch|load.*image|image_load|file_download/.test(joined)) {
-    return WORKER_GENERATION_ERROR_CODES.REFERENCE_IMAGE_UNREACHABLE
-  }
   if (/timeout|timed out/.test(joined)) {
     return WORKER_GENERATION_ERROR_CODES.PROVIDER_TIMEOUT
   }
-  if (/rate limit|too many requests/.test(joined)) {
+  if (/rate[\s_]limit|too many requests/.test(joined)) {
     return WORKER_GENERATION_ERROR_CODES.PROVIDER_RATE_LIMIT
   }
   if (/balance|billing|payment|insufficient.*credit|quota/.test(joined)) {
     return WORKER_GENERATION_ERROR_CODES.PROVIDER_INSUFFICIENT_BALANCE
+  }
+  // 排在上面几条之后：5xx 的正文里常写着真原因（审核、余额）。
+  if (
+    params.httpStatus === 500 ||
+    params.httpStatus === 502 ||
+    params.httpStatus === 503
+  ) {
+    return WORKER_GENERATION_ERROR_CODES.PROVIDER_OVERLOADED
   }
   if (/model.*unavailable|not found/.test(joined)) {
     return WORKER_GENERATION_ERROR_CODES.MODEL_UNAVAILABLE

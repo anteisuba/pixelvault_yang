@@ -22,7 +22,7 @@ import { AI_MODELS } from '@/constants/models'
 import { AI_ADAPTER_TYPES } from '@/constants/providers'
 import { db } from '@/lib/db'
 import {
-  checkVideoGenerationStatusForUserId,
+  checkVideoGenerationStatus,
   submitVideoGenerationForUserId,
 } from '@/services/generate-video.service'
 import { resolveGenerationRoute } from '@/services/image/generate-image.service'
@@ -352,10 +352,7 @@ describe('MiniMax H3 Runner · L2a 真库提交与精修链路', () => {
       },
     })
 
-    const status = await checkVideoGenerationStatusForUserId(
-      adminUser.id,
-      job.id,
-    )
+    const status = await checkVideoGenerationStatus(adminUser.clerkId, job.id)
     expect(status.status).toBe('COMPLETED')
     expect(status.generation?.h3Latents?.mode).toBe('pass1')
     expect(status.generation?.h3Latents?.pass1Key).toBe(pass1Key)

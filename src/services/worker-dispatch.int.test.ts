@@ -19,12 +19,15 @@ import {
   EXECUTION_OUTBOX_KINDS,
   EXECUTION_SWEEPER,
   EXECUTION_WORKER,
+  RENDER_JOB_ADAPTER,
   WORKER_DISPATCH_OUTBOX,
 } from '@/constants/execution'
 import { GENERATION_ERROR_CODES } from '@/constants/generation-errors'
 import { db } from '@/lib/db'
 import {
+  clearUndeliveredSearchGrounding,
   reconcileActiveGenerationJob,
+  reconcileExecutions,
   reconcileStaleGenerationJob,
   STALE_EXECUTION_FAILURE_MESSAGE,
   sweepStaleExecutions,
@@ -37,6 +40,7 @@ import {
   WORKER_DISPATCH_PREPARE_ABANDONED_MESSAGE,
 } from '@/services/worker-dispatch-outbox.service'
 import { createTestUser, resetDatabase } from '@/test/int/db'
+import { seedGeneration } from '@/test/int/seed-generation'
 import type { WorkerRunContext } from '@/types'
 
 const WORKER = 'https://worker.test'
@@ -80,8 +84,10 @@ const ago = (ms: number) => new Date(Date.now() - ms)
 function seedJob(
   extra: Partial<{
     status: 'RUNNING' | 'COMPLETED' | 'CANCELLED'
+    adapterType: string
     startedAt: Date | null
     externalRequestId: string
+    createdAt: Date
     updatedAt: Date
   }> = {},
 ) {
@@ -323,7 +329,7 @@ describe('reconcileWorkerDispatch（真库，假 Worker）', () => {
     )
   })
 
-  it('每日 sweep：任务已结束的 outbox 收尾，在跑的补发', async () => {
+  it('对账：任务已结束的 outbox 收尾，在跑的补发', async () => {
     const cancelled = await seedJob({ status: 'CANCELLED' })
     const old = await seedOutbox(cancelled.id)
     const running = await seedJob()
@@ -340,6 +346,29 @@ describe('reconcileWorkerDispatch（真库，假 Worker）', () => {
     })
     expect(worker.requests.map((r) => r.body.runId)).toEqual([running.id])
   })
+
+  it('两趟对账叠在一起：同一条只补发一次', async () => {
+    const running = await seedJob()
+    const outbox = await seedOutbox(running.id)
+
+    await Promise.all([reconcileExecutions(), reconcileExecutions()])
+
+    expect(worker.requests.map((r) => r.body.runId)).toEqual([running.id])
+    expect(await outboxOf(outbox.id)).toMatchObject({
+      status: 'COMPLETED',
+      attemptCount: 2,
+    })
+  })
+
+  it('对账：过了截止时刻不再开新的一条，留给下一趟', async () => {
+    const running = await seedJob()
+    const outbox = await seedOutbox(running.id)
+
+    await sweepWorkerDispatchOutboxes(new Date(), Date.now())
+
+    expect(worker.requests).toHaveLength(0)
+    expect((await outboxOf(outbox.id)).status).toBe('PENDING')
+  })
 })
 
 describe('execution-sweeper（真库）', () => {
@@ -351,7 +380,6 @@ describe('execution-sweeper（真库）', () => {
       staleJobsReaped: 0,
       expiredOutboxesReaped: 0,
       dispatchOutboxes: { redelivered: 0, failed: 0, closed: 0 },
-      undeliveredSearchGroundingCleared: 0,
     })
   })
 
@@ -368,6 +396,22 @@ describe('execution-sweeper（真库）', () => {
     })
     expect((await jobOf(fresh.id)).status).toBe('RUNNING')
     expect((await jobOf(done.id)).status).toBe('COMPLETED')
+  })
+
+  it('剪辑台导出不看跑了多久，看多久没有新进度', async () => {
+    const render = { adapterType: RENDER_JOB_ADAPTER, startedAt: stale() }
+    const running = await seedJob(render)
+    const silent = await seedJob({
+      ...render,
+      updatedAt: ago(EXECUTION_SWEEPER.STALE_RENDER_JOB_THRESHOLD_MS + 60_000),
+    })
+
+    expect((await sweepStaleExecutions()).staleJobsReaped).toBe(1)
+    expect((await jobOf(running.id)).status).toBe('RUNNING')
+    expect(await jobOf(silent.id)).toMatchObject({
+      status: 'FAILED',
+      errorCode: GENERATION_ERROR_CODES.CALLBACK_TIMEOUT,
+    })
   })
 
   it('租约过期的 outbox：预览图放回重做，提交类判失败，派发类补发', async () => {
@@ -398,26 +442,27 @@ describe('execution-sweeper（真库）', () => {
     expect((await outboxOf(dispatch.id)).status).toBe('COMPLETED')
   })
 
-  it('过了交接窗口没人取的「先搜再画」来源清掉，其余元数据原样；新的留着', async () => {
+  it('过了交接窗口没人取的「先搜再画」来源清掉，其余元数据原样；新的、还在跑的留着', async () => {
     const withGrounding = JSON.stringify({
       outputType: 'IMAGE',
       searchGrounding: { status: 'empty', sources: [] },
     })
-    const left = await seedJob({ externalRequestId: withGrounding })
-    await db.generationJob.update({
-      where: { id: left.id },
-      data: {
-        updatedAt: ago(EXECUTION_SWEEPER.SEARCH_GROUNDING_HANDOFF_MS + 60_000),
-      },
+    const expired = {
+      externalRequestId: withGrounding,
+      updatedAt: ago(EXECUTION_SWEEPER.SEARCH_GROUNDING_HANDOFF_MS + 60_000),
+    }
+    const left = await seedJob({ ...expired, status: 'COMPLETED' })
+    const running = await seedJob(expired)
+    const fresh = await seedJob({
+      externalRequestId: withGrounding,
+      status: 'COMPLETED',
     })
-    const fresh = await seedJob({ externalRequestId: withGrounding })
 
-    expect(
-      (await sweepStaleExecutions()).undeliveredSearchGroundingCleared,
-    ).toBe(1)
+    expect(await clearUndeliveredSearchGrounding()).toBe(1)
     expect((await jobOf(left.id)).externalRequestId).toBe(
       JSON.stringify({ outputType: 'IMAGE' }),
     )
+    expect((await jobOf(running.id)).externalRequestId).toBe(withGrounding)
     expect((await jobOf(fresh.id)).externalRequestId).toBe(withGrounding)
   })
 
@@ -456,5 +501,55 @@ describe('execution-sweeper（真库）', () => {
 
     const healthy = await seedJob()
     expect(await reconcileActiveGenerationJob(healthy)).toBeNull()
+  })
+
+  describe('reconcileExecutions：补预览图', () => {
+    async function seedPreview(name: string) {
+      const generation = await seedGeneration(me.id, {
+        storageKey: `generations/${me.id}/image/${name}.png`,
+      })
+      const job = await seedJob({ status: 'COMPLETED' })
+      return seedOutbox(job.id, {
+        kind: EXECUTION_OUTBOX_KINDS.IMAGE_PREVIEW_DERIVATIVES,
+        payload: {
+          generationId: generation.id,
+          sourceStorageKey: generation.storageKey,
+        },
+        attemptCount: 0,
+      })
+    }
+    const seedPreviews = (count: number) =>
+      Promise.all(
+        Array.from({ length: count }, (_, index) => seedPreview(`p${index}`)),
+      )
+
+    it('一批接一批补完，不止一批的量', async () => {
+      const count = EXECUTION_SWEEPER.PREVIEW_BATCH_SIZE + 1
+      const outboxes = await seedPreviews(count)
+
+      expect((await reconcileExecutions()).previewOutboxes).toEqual({
+        attempted: count,
+        completed: count,
+      })
+      for (const outbox of outboxes) {
+        expect((await outboxOf(outbox.id)).status).toBe('COMPLETED')
+      }
+    })
+
+    it('小图服务不可用：每条这一趟只试一次，留着下一趟再补', async () => {
+      worker.status = 500
+      const outboxes = await seedPreviews(EXECUTION_SWEEPER.PREVIEW_BATCH_SIZE)
+
+      expect((await reconcileExecutions()).previewOutboxes).toEqual({
+        attempted: EXECUTION_SWEEPER.PREVIEW_BATCH_SIZE,
+        completed: 0,
+      })
+      for (const outbox of outboxes) {
+        expect(await outboxOf(outbox.id)).toMatchObject({
+          status: 'PENDING',
+          attemptCount: 1,
+        })
+      }
+    })
   })
 })

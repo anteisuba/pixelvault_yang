@@ -2,9 +2,8 @@
  * 容器内的 ffmpeg 执行器（S9）。
  *
  * Worker 一步一个 HTTP 请求过来，这里 spawn 一次 ffmpeg。**每一步都幂等**：
- * 产物文件已经在就直接回 `{ reused: true }`，不重跑。这就是「断点续传」的下半句 ——
- * 上半句是 Workflow 的步缓存（已完成的步不会再执行），下半句是同一个容器实例被
- * 复用时**中间件还在盘上**。
+ * 产物文件已经在就直接回 `{ reused: true }`，不重跑 —— 渲染那一步失败重来时，同一台
+ * 容器还在、**中间件还在盘上**，已经做好的就不必再做。
  *
  * ⛔ 这里不认识「时间线」：它只收已经算好的命令参数。所有「这条片子长什么样」的
  * 算术都在 `src/lib/filtergraph.ts` 那一侧做完，于是它可以被逐字断言测试。
@@ -12,7 +11,7 @@
 
 import { spawn } from 'node:child_process'
 import { createWriteStream } from 'node:fs'
-import { mkdir, stat, readFile, rm } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
@@ -20,6 +19,10 @@ import { pipeline } from 'node:stream/promises'
 
 const WORK_DIR = process.env.RENDER_WORK_DIR || '/work'
 const PORT = Number(process.env.PORT || 8080)
+/** 单个素材的上限，与素材库视频上传上限同值（`src/constants/uploads.ts`）。 */
+const DOWNLOAD_MAX_BYTES = 5 * 1024 * 1024 * 1024
+/** 全站只有一台容器：一个素材拉太久就当场失败，别让后面的导出一直排着。 */
+const DOWNLOAD_TIMEOUT_MS = 10 * 60_000
 
 /** 正在跑的 ffmpeg 进程，按 jobId 存 —— 取消要能找到它。 */
 const running = new Map()
@@ -71,11 +74,29 @@ async function runFfmpeg(jobId, args, onProgress) {
 async function download(url, dest) {
   if (await exists(dest)) return { reused: true }
   await mkdir(dirname(dest), { recursive: true })
-  const response = await fetch(url)
+  const signal = AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS)
+  const response = await fetch(url, { signal })
   if (!response.ok || !response.body) {
     throw new Error(`download failed (${response.status}) for ${url}`)
   }
-  await pipeline(Readable.fromWeb(response.body), createWriteStream(dest))
+  // ⚠ 先写到旁边、写完再改名：半个文件留在原处，重试时会被当成已经下好的。
+  const partial = `${dest}.part`
+  await pipeline(
+    Readable.fromWeb(response.body),
+    async function* (source) {
+      let received = 0
+      for await (const chunk of source) {
+        received += chunk.length
+        if (received > DOWNLOAD_MAX_BYTES) {
+          throw new Error(`download too large for ${url}`)
+        }
+        yield chunk
+      }
+    },
+    createWriteStream(partial),
+    { signal },
+  )
+  await rename(partial, dest)
   return { reused: false }
 }
 
@@ -111,9 +132,15 @@ const routes = {
     }
     if (body.dest) await mkdir(dirname(body.dest), { recursive: true })
     let progress = ''
-    await runFfmpeg(body.jobId, body.args, (chunk) => {
-      progress = chunk
-    })
+    try {
+      await runFfmpeg(body.jobId, body.args, (chunk) => {
+        progress = chunk
+      })
+    } catch (error) {
+      // 没写完的产物留在盘上，重试时会被当成已经做好的直接复用。
+      if (body.dest) await rm(body.dest, { force: true })
+      throw error
+    }
     return { path: body.dest ?? null, reused: false, progress }
   },
 

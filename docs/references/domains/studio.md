@@ -12,7 +12,9 @@
 
 三上下文分治（性能边界，组件只订阅所需）：`StudioFormContext`（prompt/workflow/输出类型/面板/参数）· `StudioDataContext`（卡片/项目/上传/增强/Civitai token/引导/用量）· `StudioGenContext`（useUnifiedGenerate 生成态）。
 
-工作台草稿通过 `useStudioDraft` 按账号与 `image-natural`、`image-tags`、`video` 工作区隔离保存到 `sessionStorage`，同一标签页刷新后恢复各自提示词、模型、参数与参考图；不恢复生成授权、在飞请求或助手操作按钮。URL 回填支持重复的 `referenceImage` 参数，并在应用后移除已消费的回填参数，避免后续刷新覆盖新草稿。
+工作台草稿通过 `useStudioDraft` 按账号与 `image-natural`、`image-tags`、`video` 工作区隔离保存到 `sessionStorage`，同一标签页刷新后恢复各自提示词、模型、参数与参考图；不恢复生成授权或助手操作按钮。URL 回填支持重复的 `referenceImage` 参数，并在应用后移除已消费的回填参数，避免后续刷新覆盖新草稿。
+
+在跑的任务另记在这台设备的 `localStorage`（`src/lib/generation-run-memory.ts`，按台与账号分开，24 小时过期）：图片 / 视频 / 音频工作台、首页、LoRA 台、3D 台（先出的白模留到接着上贴图或另起一个）与配音台，刷新或离开再回来都接着看进度，⛔ 重新提交。还没拿到任务号的那一次不记；提交带 `clientRequestId`，没等到答复时再点一次会认回同一个任务（`src/services/submit-idempotency.service.ts`）。同一个任务同一时刻只有一个标签页跟着。
 
 ## 生成路径
 

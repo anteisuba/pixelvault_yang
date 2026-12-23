@@ -1,23 +1,26 @@
 'use client'
 
-import { useState, useCallback, useRef, useEffect } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useAuth } from '@clerk/nextjs'
 import { useTranslations } from 'next-intl'
 import { toast } from 'sonner'
+import { z } from 'zod'
 
-import { VIDEO_GENERATION } from '@/constants/config'
-import type {
-  Generate3DRequest,
-  GenerationRecord,
-  RetryMesh3DRequest,
-} from '@/types'
-import {
-  cancel3DAPI,
-  check3DStatusAPI,
-  continue3DAPI,
-  retryMesh3DAPI,
-  submit3DAPI,
-} from '@/lib/api-client'
+import { GENERATION_POLL, VIDEO_GENERATION } from '@/constants/config'
+import type { Generate3DRequest, GenerationRecord } from '@/types'
+import { cancel3DAPI, check3DStatusAPI, submit3DAPI } from '@/lib/api-client'
 import { getGenerationErrorMessage } from '@/lib/api-error-message'
+import {
+  claimRemembered,
+  forget,
+  generationMemoryKey,
+  remember,
+} from '@/lib/generation-run-memory'
+import {
+  pollGenerationStatus,
+  pollUnattended,
+  type GenerationPollOutcome,
+} from '@/lib/poll-generation-status'
 import { useErrorText } from '@/hooks/use-error-text'
 
 type Model3DStage =
@@ -25,7 +28,6 @@ type Model3DStage =
   | 'queued'
   | 'generating'
   | 'mesh'
-  | 'mesh_ready'
   | 'texture'
   | 'uploading'
 
@@ -48,30 +50,47 @@ interface UseGenerate3DReturn {
   provisionalModelUrl: string | null
   uploadProgress: UploadProgress | null
   generatedGeneration: GenerationRecord | null
-  /**
-   * PR3-α: active job ID, exposed so the UI can drive the staged actions
-   * (continue / retry-mesh / cancel) without threading it through props.
-   * `null` outside of an active run.
-   */
-  jobId: string | null
   generate: (params: Generate3DRequest) => Promise<void>
-  /** PR3-α: kick off Stage 2 from MESH_READY. */
-  continueRun: (options?: { seed?: number }) => Promise<void>
-  /** PR3-α: re-submit Stage 1 with optional new seed / multi-view / faces. */
-  retryMesh: (options?: Omit<RetryMesh3DRequest, 'jobId'>) => Promise<void>
-  /** PR3-α: abort the current job. Silent — no error toast. */
-  cancelRun: () => Promise<void>
+  /** 停下在跑的那个。回 `false` = 没停成（已提示），任务还在，台面照旧跟着。 */
+  cancelRun: () => Promise<boolean>
   reset: () => void
 }
 
+/** 混元 / TripoSR / Rodin 都要 1–3 分钟以上，6 秒问一次够用。 */
+const POLL_INTERVAL_MS = 6_000
+
+const RememberedModelJobSchema = z.object({
+  id: z.string(),
+  startedAt: z.number(),
+  /** 「先出白模」的第一步：出好了也留着，等用户接着上贴图或另起一个。 */
+  meshFirst: z.boolean(),
+  settled: z.boolean().optional(),
+})
+type RememberedModelJob = z.infer<typeof RememberedModelJobSchema>
+
+interface ModelRun {
+  controller: AbortController
+  /** 任务号还没到时是空的。 */
+  job: RememberedModelJob | null
+}
+
+/** 停下跟着的那一圈时为什么停：自己点了停，还是离开了这一页（任务照跑，要记着）。 */
+type StopReason = 'cancel' | 'leave' | 'reset'
+
 /**
- * Image-to-3D generation hook. Mirrors `useGenerateVideo` — submit-then-poll
- * against the fal queue. The result is a GenerationRecord with `outputType:
- * 'MODEL_3D'`; the GLB URL lives on `record.modelUrl`, and `record.url` is
- * the poster PNG (uploaded by the client `<ModelViewer>` once the mesh
- * renders, see M3 work).
+ * 3D 生成台：交上去 → 跟到有结局。查进度查不到不算失败，只有服务端说失败才算；刷新、去别的
+ * 页再回来都接着看（`generation-run-memory`）。
+ *
+ * `showLastMesh` = 台面空着时把上回出好、还没上贴图的白模放回来；从素材库点进来看别的
+ * 模型时不放。
  */
-export function useGenerate3D(): UseGenerate3DReturn {
+export function useGenerate3D({
+  showLastMesh,
+}: {
+  showLastMesh: boolean
+}): UseGenerate3DReturn {
+  const { userId } = useAuth()
+  const memoryKey = generationMemoryKey('model3d', userId)
   const [isGenerating, setIsGenerating] = useState(false)
   const [stage, setStage] = useState<Model3DStage>('idle')
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
@@ -85,310 +104,281 @@ export function useGenerate3D(): UseGenerate3DReturn {
   )
   const [generatedGeneration, setGeneratedGeneration] =
     useState<GenerationRecord | null>(null)
-  const [jobId, setJobId] = useState<string | null>(null)
-  // Mirror of `jobId` for the polling callback — useCallback captures stale
-  // state otherwise. The setState is for UI consumers; the ref is for the
-  // staged-mode actions to dispatch against the active job.
-  const jobIdRef = useRef<string | null>(null)
+  /** 在跑的那一轮（一次只有一轮，也就是生成键的锁）。 */
+  const runRef = useRef<ModelRun | null>(null)
+  /** 台面属于哪一轮：超过等待窗口才出完的，⛔ 盖掉后来那一轮的结果。 */
+  const stageRunRef = useRef<ModelRun | null>(null)
+  /** 离开这一页时中止。 */
+  const visitRef = useRef(new AbortController())
+  /** 台上那个白模对应的记录：接着上贴图或另起一个就不用再记。 */
+  const meshJobIdRef = useRef<string | null>(null)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
-  const pollCountRef = useRef(0)
-  const submitInFlightRef = useRef(false)
-  // Skip a tick if the previous status request is still in-flight. fal's
-  // 3D queue checks routinely take 5–15s on dev — without this guard, polls
-  // stack up and saturate the connection pool.
-  const inFlightRef = useRef(false)
   const t = useTranslations('Model3DGenerate')
+  const tCancel = useTranslations('GenerationCancel')
   const tErrors = useTranslations('Errors')
   const errText = useErrorText()
 
-  // Hunyuan3D and TripoSR routinely take 60–180s end-to-end. A 6s cadence
-  // keeps the UI responsive without overlapping the typical 5–15s status
-  // round-trip we see against fal.
-  const POLL_INTERVAL_MS = 6000
-
   const stopTimer = useCallback(() => {
-    if (timerRef.current) {
-      clearInterval(timerRef.current)
-      timerRef.current = null
-    }
+    if (timerRef.current) clearInterval(timerRef.current)
+    timerRef.current = null
   }, [])
 
-  const stopPolling = useCallback(() => {
-    if (pollRef.current) {
-      clearInterval(pollRef.current)
-      pollRef.current = null
-    }
-    pollCountRef.current = 0
-  }, [])
-
-  const startTimer = useCallback(() => {
-    stopTimer()
-    setElapsedSeconds(0)
-    timerRef.current = setInterval(() => {
-      setElapsedSeconds((prev) => prev + 1)
-    }, 1000)
-  }, [stopTimer])
-
-  const finish = useCallback(
-    (err?: string) => {
-      submitInFlightRef.current = false
-      stopPolling()
-      stopTimer()
-      setIsGenerating(false)
-      setStage('idle')
-      jobIdRef.current = null
-      setJobId(null)
-      if (err) {
-        setError(err)
-        toast.error(err)
-      }
-    },
-    [stopPolling, stopTimer],
-  )
-
-  // PR3-α: polling loop extracted so generate() + continueRun() + retryMesh()
-  // can all share it. Handles every stage transition and terminal states
-  // (COMPLETED, FAILED, cancelled-FAILED, MESH_READY pause).
-  const startPolling = useCallback(
-    (activeJobId: string) => {
-      stopPolling()
-      pollCountRef.current = 0
-      inFlightRef.current = false
-
-      pollRef.current = setInterval(async () => {
-        if (inFlightRef.current) return
-
-        pollCountRef.current += 1
-
-        // 轮询窗口是我们自己的上限，不是失败：窗口用完时多问服务端一次（权威状态），
-        // 只有它说失败才报失败；还在跑就如实说「仍在后台生成」，⛔ 不邀请重试。
-        const finalCheck =
-          pollCountRef.current > VIDEO_GENERATION.MAX_POLL_ATTEMPTS
-        if (finalCheck) stopPolling()
-
-        inFlightRef.current = true
-        try {
-          const statusResponse = await check3DStatusAPI(activeJobId)
-
-          if (!statusResponse.success || !statusResponse.data) {
-            if (finalCheck) {
-              finish()
-              toast.info(t('stillProcessing'))
-              return
-            }
-            if (pollCountRef.current <= 5) return
-            finish(
-              getGenerationErrorMessage(
-                tErrors,
-                statusResponse,
-                t('errorFallback'),
-              ),
-            )
-            return
-          }
-
-          const { status, generation, previewModelUrl, stage } =
-            statusResponse.data
-          const provisional =
-            statusResponse.data.status === 'IN_QUEUE' ||
-            statusResponse.data.status === 'IN_PROGRESS'
-              ? statusResponse.data.provisionalModelUrl
-              : undefined
-          const progress =
-            statusResponse.data.status === 'IN_QUEUE' ||
-            statusResponse.data.status === 'IN_PROGRESS'
-              ? statusResponse.data.uploadProgress
-              : undefined
-
-          if (previewModelUrl) {
-            setPreviewModelUrl(previewModelUrl)
-          }
-          if (provisional) {
-            setProvisionalModelUrl(provisional)
-          }
-          setUploadProgress(progress ?? null)
-          if (stage === 'mesh') {
-            setStage('mesh')
-          }
-          if (stage === 'texture') {
-            setStage('texture')
-          }
-          if (stage === 'uploading') {
-            setStage('uploading')
-          }
-
-          if (status === 'COMPLETED' && generation) {
-            setGeneratedGeneration(generation)
-            setProvisionalModelUrl(null)
-            setUploadProgress(null)
-            finish()
-            toast.success(t('toastSuccess'))
-            return
-          }
-
-          if (status === 'CANCELLED') {
-            // Real cancel (`GenerationJob.CANCELLED`, 2026-09) — a clean
-            // termination the user asked for, no error toast. The old
-            // `FAILED` + `cancelled: true` sentinel this replaced is gone
-            // from the server; don't resurrect that check here.
-            finish()
-            return
-          }
-
-          if (status === 'FAILED') {
-            finish(
-              getGenerationErrorMessage(
-                tErrors,
-                statusResponse.data,
-                t('errorFallback'),
-              ),
-            )
-            return
-          }
-
-          if (status === 'IN_PROGRESS') {
-            // PR3-α: staged-mode park. Stop polling — the next state change
-            // is driven by the user calling continue / retryMesh / cancel.
-            if (stage === 'mesh_ready') {
-              setStage('mesh_ready')
-              stopPolling()
-              return
-            }
-            setStage(stage ?? 'generating')
-          }
-
-          if (finalCheck) {
-            finish()
-            toast.info(t('stillProcessing'))
-          }
-        } catch {
-          finish(finalCheck ? undefined : t('errorUnexpected'))
-          if (finalCheck) toast.info(t('stillProcessing'))
-        } finally {
-          inFlightRef.current = false
-        }
-      }, POLL_INTERVAL_MS)
-    },
-    [finish, stopPolling, t, tErrors],
-  )
-
-  const generate = useCallback(
-    async (params: Generate3DRequest) => {
-      if (submitInFlightRef.current) return
-      submitInFlightRef.current = true
-      setIsGenerating(true)
-      setError(null)
-      setPreviewModelUrl(null)
-      setProvisionalModelUrl(null)
-      setUploadProgress(null)
-      setGeneratedGeneration(null)
-      setStage('queued')
-      startTimer()
-
-      try {
-        const submitResponse = await submit3DAPI(params)
-
-        if (!submitResponse.success || !submitResponse.data) {
-          finish(
-            getGenerationErrorMessage(
-              tErrors,
-              submitResponse,
-              t('errorFallback'),
-            ),
-          )
-          return
-        }
-
-        const newJobId = submitResponse.data.jobId
-        jobIdRef.current = newJobId
-        setJobId(newJobId)
-        setStage('generating')
-        startPolling(newJobId)
-      } catch (err) {
-        const message = errText.thrown(err, t('errorUnexpected'))
-        finish(message)
-      }
-    },
-    [errText, t, tErrors, startTimer, finish, startPolling],
-  )
-
-  // PR3-α: dispatch Stage 2 against the active staged job. The server
-  // validates state, so this is a no-op when the job isn't parked at
-  // MESH_READY.
-  const continueRun = useCallback(
-    async (options?: { seed?: number }) => {
-      const activeJobId = jobIdRef.current
-      if (!activeJobId) return
-      const response = await continue3DAPI({
-        jobId: activeJobId,
-        ...(options?.seed != null && { seed: options.seed }),
-      })
-      if (!response.success || !response.data) {
-        finish(getGenerationErrorMessage(tErrors, response, t('errorFallback')))
-        return
-      }
-      setStage('texture')
-      startPolling(activeJobId)
-    },
-    [finish, startPolling, t, tErrors],
-  )
-
-  // PR3-α: re-submit Stage 1 (Geometry). Forwards optional overrides for
-  // seed / multi-view / face count so the diagnosis dock can act on the
-  // user's selected reason.
-  const retryMesh = useCallback(
-    async (options?: Omit<RetryMesh3DRequest, 'jobId'>) => {
-      const activeJobId = jobIdRef.current
-      if (!activeJobId) return
-      const response = await retryMesh3DAPI({
-        jobId: activeJobId,
-        ...options,
-      })
-      if (!response.success || !response.data) {
-        finish(getGenerationErrorMessage(tErrors, response, t('errorFallback')))
-        return
-      }
-      setStage('mesh')
-      setPreviewModelUrl(null)
-      startPolling(activeJobId)
-    },
-    [finish, startPolling, t, tErrors],
-  )
-
-  // PR3-α: silent abort — the server marks the job FAILED + cancelled, but
-  // the hook just calls finish() without an error toast.
-  const cancelRun = useCallback(async () => {
-    const activeJobId = jobIdRef.current
-    if (!activeJobId) {
-      finish()
-      return
-    }
-    await cancel3DAPI({ jobId: activeJobId })
-    finish()
-  }, [finish])
-
-  const reset = useCallback(() => {
-    submitInFlightRef.current = false
+  const clearStage = useCallback(() => {
     setError(null)
     setPreviewModelUrl(null)
     setProvisionalModelUrl(null)
     setUploadProgress(null)
     setGeneratedGeneration(null)
-    setStage('idle')
-    setElapsedSeconds(0)
-    jobIdRef.current = null
-    setJobId(null)
+  }, [])
+
+  const begin = useCallback(
+    (startedAt: number, firstStage: Model3DStage) => {
+      const run: ModelRun = { controller: new AbortController(), job: null }
+      runRef.current = run
+      stageRunRef.current = run
+      clearStage()
+      setIsGenerating(true)
+      setStage(firstStage)
+      const tick = () =>
+        setElapsedSeconds(Math.floor((Date.now() - startedAt) / 1000))
+      stopTimer()
+      tick()
+      timerRef.current = setInterval(tick, 1000)
+      return run
+    },
+    [clearStage, stopTimer],
+  )
+
+  /** 台面放开：能再点生成。 */
+  const finish = useCallback(() => {
+    runRef.current = null
     stopTimer()
-    stopPolling()
-  }, [stopTimer, stopPolling])
+    setIsGenerating(false)
+    setStage('idle')
+    setProvisionalModelUrl(null)
+    setUploadProgress(null)
+  }, [stopTimer])
+
+  const probe = useCallback(async (jobId: string) => {
+    const response = await check3DStatusAPI(jobId)
+    const data = response.data
+    if (
+      runRef.current?.job?.id === jobId &&
+      (data?.status === 'IN_QUEUE' || data?.status === 'IN_PROGRESS')
+    ) {
+      if (data.previewModelUrl) setPreviewModelUrl(data.previewModelUrl)
+      if (data.provisionalModelUrl) {
+        setProvisionalModelUrl(data.provisionalModelUrl)
+      }
+      setUploadProgress(data.uploadProgress ?? null)
+      if (data.stage) setStage(data.stage)
+      else if (data.status === 'IN_PROGRESS') setStage('generating')
+    }
+    return response
+  }, [])
+
+  /** 有了结局。 */
+  const settle = useCallback(
+    (
+      job: RememberedModelJob,
+      outcome: Exclude<GenerationPollOutcome, { status: 'pending' }>,
+      onStage: boolean,
+    ) => {
+      if (memoryKey) forget(memoryKey, job.id)
+      if (outcome.status === 'failed') {
+        if (outcome.cancelled) return
+        const message = getGenerationErrorMessage(
+          tErrors,
+          outcome,
+          t('errorFallback'),
+        )
+        if (onStage) setError(message)
+        toast.error(message)
+        return
+      }
+      if (onStage) {
+        setGeneratedGeneration(outcome.generation)
+        if (job.meshFirst && memoryKey) {
+          remember(memoryKey, { ...job, settled: true })
+          meshJobIdRef.current = job.id
+        }
+      }
+      toast.success(t('toastSuccess'))
+    },
+    [memoryKey, t, tErrors],
+  )
+
+  const follow = useCallback(
+    async (run: ModelRun, job: RememberedModelJob, waitFirst: boolean) => {
+      run.job = job
+      if (memoryKey) remember(memoryKey, job)
+      const { signal } = run.controller
+      const outcome = await pollGenerationStatus(job.id, probe, {
+        maxAttempts: VIDEO_GENERATION.MAX_POLL_ATTEMPTS,
+        intervalMs: POLL_INTERVAL_MS,
+        fallbackError: '',
+        startedAt: job.startedAt,
+        waitFirst,
+        signal,
+        transientTolerance: GENERATION_POLL.BENCH_TRANSIENT_TOLERANCE,
+      })
+      if (signal.aborted) return
+      finish()
+      if (outcome.status !== 'pending') {
+        settle(job, outcome, true)
+        return
+      }
+      // 问不到 / 窗口用完都不是失败：台面先放开，隔得更久接着跟，直到服务端给出结局。
+      toast.info(t('stillProcessing'))
+      const late = await pollUnattended(job.id, probe, {
+        signal: visitRef.current.signal,
+      })
+      if (late.status !== 'pending')
+        settle(job, late, stageRunRef.current === run)
+    },
+    [finish, memoryKey, probe, settle, t],
+  )
+
+  /** 台上那个白模有了下文：不用再替他留着。 */
+  const forgetMesh = useCallback(() => {
+    if (memoryKey && meshJobIdRef.current) {
+      forget(memoryKey, meshJobIdRef.current)
+    }
+    meshJobIdRef.current = null
+  }, [memoryKey])
+
+  const generate = useCallback(
+    async (params: Generate3DRequest) => {
+      if (runRef.current) return
+      const startedAt = Date.now()
+      const run = begin(startedAt, 'queued')
+      const { signal } = run.controller
+      const response = await submit3DAPI(params)
+      const job = response.data && {
+        id: response.data.jobId,
+        startedAt,
+        meshFirst: params.rodinMeshFirst === true,
+      }
+
+      if (signal.aborted) {
+        if (!job) return
+        const reason: StopReason = signal.reason
+        if (reason === 'leave' && memoryKey) remember(memoryKey, job)
+        if (reason !== 'cancel') return
+        // 任务号到之前就点了停：到手立刻真停，没停成就放回台上接着跟。
+        const stopped = await cancel3DAPI({ jobId: job.id })
+        if (stopped.success) return
+        toast.error(errText.api(stopped, tCancel('cancelFailed')))
+        if (runRef.current || visitRef.current.signal.aborted) {
+          if (memoryKey) remember(memoryKey, job)
+        } else {
+          void follow(begin(startedAt, 'generating'), job, true)
+        }
+        return
+      }
+      if (!response.success || !job) {
+        finish()
+        const message = getGenerationErrorMessage(
+          tErrors,
+          response,
+          t('errorFallback'),
+        )
+        setError(message)
+        toast.error(message)
+        return
+      }
+      forgetMesh()
+      setStage('generating')
+      void follow(run, job, true)
+    },
+    [
+      begin,
+      errText,
+      finish,
+      follow,
+      forgetMesh,
+      memoryKey,
+      t,
+      tCancel,
+      tErrors,
+    ],
+  )
+
+  const cancelRun = useCallback(async () => {
+    const run = runRef.current
+    if (!run) return true
+    if (run.job) {
+      const response = await cancel3DAPI({ jobId: run.job.id })
+      // 等答复的这一会儿它自己有了结局：结果已经在台上，⛔ 再说「已取消」。
+      if (runRef.current !== run) return response.success
+      if (!response.success) {
+        toast.error(errText.api(response, tCancel('cancelFailed')))
+        return false
+      }
+      if (memoryKey) forget(memoryKey, run.job.id)
+    }
+    run.controller.abort('cancel' satisfies StopReason)
+    finish()
+    return true
+  }, [errText, finish, memoryKey, tCancel])
+
+  const leave = useCallback(
+    (reason: StopReason) => {
+      runRef.current?.controller.abort(reason)
+      stageRunRef.current = null
+      finish()
+      clearStage()
+      setElapsedSeconds(0)
+    },
+    [clearStage, finish],
+  )
+
+  /** 换了来源图 / 清空：另起一个，之前的不再接着看（出完照样在素材库里）。 */
+  const reset = useCallback(() => {
+    const jobId = runRef.current?.job?.id
+    if (memoryKey && jobId) forget(memoryKey, jobId)
+    forgetMesh()
+    leave('reset')
+  }, [forgetMesh, leave, memoryKey])
+
+  const resume = useEffectEvent(
+    async (key: string, jobs: readonly RememberedModelJob[]) => {
+      const [latest, ...older] = jobs
+      older.forEach((job) => forget(key, job.id))
+      if (!latest || runRef.current) return
+      if (!latest.settled) {
+        void follow(begin(latest.startedAt, 'generating'), latest, false)
+        return
+      }
+      if (!showLastMesh) return
+      const { data } = await check3DStatusAPI(latest.id)
+      if (runRef.current || data?.status !== 'COMPLETED') return
+      meshJobIdRef.current = latest.id
+      setGeneratedGeneration(data.generation)
+    },
+  )
 
   useEffect(() => {
+    const visit = new AbortController()
+    visitRef.current = visit
     return () => {
-      stopTimer()
-      stopPolling()
+      visit.abort()
+      leave('leave')
     }
-  }, [stopTimer, stopPolling])
+  }, [leave])
+
+  useEffect(() => {
+    // 登录状态还没读到时先不动：⛔ 把这一会儿里点的那一次清掉。
+    if (!memoryKey) return
+    let left = false
+    void claimRemembered(memoryKey, RememberedModelJobSchema).then((jobs) => {
+      if (!left) void resume(memoryKey, jobs)
+    })
+    return () => {
+      left = true
+      leave('leave')
+    }
+  }, [leave, memoryKey])
 
   return {
     isGenerating,
@@ -399,10 +389,7 @@ export function useGenerate3D(): UseGenerate3DReturn {
     provisionalModelUrl,
     uploadProgress,
     generatedGeneration,
-    jobId,
     generate,
-    continueRun,
-    retryMesh,
     cancelRun,
     reset,
   }

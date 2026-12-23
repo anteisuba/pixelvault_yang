@@ -14,6 +14,7 @@ import { AI_ADAPTER_TYPES } from '@/constants/providers'
 import { getH3ExemptClerkIds, isAdmin, isH3QuotaExempt } from '@/lib/admin'
 import { db } from '@/lib/db'
 import { ApiRequestError } from '@/lib/errors'
+import { markGenerationActivity } from '@/lib/generation-activity'
 import { Prisma } from '@/lib/generated/prisma/client'
 import type {
   ApiUsageLedger,
@@ -27,11 +28,13 @@ import type { MonthlyUsageSummary } from '@/types/usage'
 type UsageMutationClient = Pick<typeof db, 'generationJob' | 'apiUsageLedger'>
 type GenerationJobCreateClient = Pick<
   typeof db,
-  'generationJob' | 'user' | '$executeRaw'
+  'assistantConversation' | 'generationJob' | 'user' | '$executeRaw'
 >
 type RunnerQuotaClient = Pick<typeof db, 'generationJob' | 'user'>
 
 export interface CreateGenerationJobInput {
+  /** 提交去重算出来的任务 id（`submit-idempotency.service`）；不给 = 随机。 */
+  id?: string
   userId: string
   adapterType: string
   provider: string
@@ -706,25 +709,31 @@ export async function createGenerationJob(
 ): Promise<GenerationJob> {
   const input = {
     ...rawInput,
+    // ⚠ 调用方已在事务里时要用它的连接：再向连接池要一条，高峰时会互相等死。
     conversationId: await ownConversationId(
       rawInput.userId,
       rawInput.conversationId,
+      client ?? db,
     ),
   }
-  if (client) {
-    return createGenerationJobWithinLimits(input, client)
-  }
-
-  return db.$transaction((tx) => createGenerationJobWithinLimits(input, tx))
+  // 建任务只有这一个入口，「有活」的标记也在这里打（与建行同时进行，不多等一趟）。
+  const [job] = await Promise.all([
+    client
+      ? createGenerationJobWithinLimits(input, client)
+      : db.$transaction((tx) => createGenerationJobWithinLimits(input, tx)),
+    markGenerationActivity(),
+  ])
+  return job
 }
 
 /** 这段对话是本人的才记下；别人的 / 删了的 / 没给 = undefined。 */
 async function ownConversationId(
   userId: string,
   conversationId: string | undefined,
+  client: Pick<typeof db, 'assistantConversation'>,
 ): Promise<string | undefined> {
   if (!conversationId) return undefined
-  const owned = await db.assistantConversation.findFirst({
+  const owned = await client.assistantConversation.findFirst({
     where: { id: conversationId, userId },
     select: { id: true },
   })
@@ -884,6 +893,7 @@ function createGenerationJobRecord(
 ): Promise<GenerationJob> {
   return client.generationJob.create({
     data: {
+      id: input.id,
       userId: input.userId,
       adapterType: input.adapterType,
       provider: input.provider,

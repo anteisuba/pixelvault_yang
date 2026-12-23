@@ -7,6 +7,21 @@ import type {
 import { storableMimeTypeOr } from '../../../../src/lib/storable-mime'
 import { buildR2PublicUrl, R2_OBJECT_CACHE_CONTROL } from './image-io'
 
+/**
+ * 写进 R2 的内容。响应带长度就直接流过去：长片整个读进内存会顶到 Worker 的 128 MB
+ * 上限。没带长度（或长度是压缩后的）时 R2 不收流，只能先读完。
+ */
+async function readArtifactBody(
+  response: Response,
+): Promise<ReadableStream | ArrayBuffer> {
+  const { body, headers } = response
+  return body &&
+    headers.has('content-length') &&
+    !headers.has('content-encoding')
+    ? body
+    : response.arrayBuffer()
+}
+
 export async function downloadAndUploadModel3DArtifact(
   env: ExecutionEnv,
   context: WorkerModel3DRunContext,
@@ -20,10 +35,9 @@ export async function downloadAndUploadModel3DArtifact(
     )
   }
 
-  const buffer = await response.arrayBuffer()
   const glbR2Key = `3d/${context.runId}/model.glb`
 
-  await env.GENERATION_BUCKET.put(glbR2Key, buffer, {
+  await env.GENERATION_BUCKET.put(glbR2Key, await readArtifactBody(response), {
     httpMetadata: {
       contentType: storableMimeTypeOr(mimeType, 'model/gltf-binary'),
       cacheControl: R2_OBJECT_CACHE_CONTROL,
@@ -49,18 +63,21 @@ export async function downloadAndUploadAudioArtifact(
     )
   }
 
-  const audioBytes = await response.arrayBuffer()
   const outputFormat = context.providerInput.format ?? 'wav'
   const audioR2Key =
     context.providerInput.outputStorageKey ??
     `generations/worker/audio/${context.runId}/output.${outputFormat}`
 
-  await env.GENERATION_BUCKET.put(audioR2Key, audioBytes, {
-    httpMetadata: {
-      contentType: storableMimeTypeOr(mimeType, 'audio/mpeg'),
-      cacheControl: R2_OBJECT_CACHE_CONTROL,
+  await env.GENERATION_BUCKET.put(
+    audioR2Key,
+    await readArtifactBody(response),
+    {
+      httpMetadata: {
+        contentType: storableMimeTypeOr(mimeType, 'audio/mpeg'),
+        cacheControl: R2_OBJECT_CACHE_CONTROL,
+      },
     },
-  })
+  )
 
   return {
     artifactUrl: buildR2PublicUrl(env, audioR2Key),
@@ -114,14 +131,16 @@ export async function downloadAndUploadVideoArtifactToKey(
     )
   }
 
-  const videoBytes = await response.arrayBuffer()
-
-  await env.GENERATION_BUCKET.put(videoR2Key, videoBytes, {
-    httpMetadata: {
-      contentType: storableMimeTypeOr(mimeType, 'video/mp4'),
-      cacheControl: R2_OBJECT_CACHE_CONTROL,
+  await env.GENERATION_BUCKET.put(
+    videoR2Key,
+    await readArtifactBody(response),
+    {
+      httpMetadata: {
+        contentType: storableMimeTypeOr(mimeType, 'video/mp4'),
+        cacheControl: R2_OBJECT_CACHE_CONTROL,
+      },
     },
-  })
+  )
 
   return {
     artifactUrl: buildR2PublicUrl(env, videoR2Key),

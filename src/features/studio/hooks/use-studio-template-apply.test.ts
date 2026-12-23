@@ -22,6 +22,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@clerk/nextjs', () => ({
   useAuth: () => ({ isLoaded: true, isSignedIn: true, userId: 'user-a' }),
 }))
+vi.mock('@/i18n/navigation', () => ({
+  usePathname: () => '/studio/image',
+  useRouter: () => ({ push: vi.fn() }),
+}))
 vi.mock('sonner', () => ({ toast: mocks.toast }))
 
 const GPT_OPTION: StudioModelOption = {

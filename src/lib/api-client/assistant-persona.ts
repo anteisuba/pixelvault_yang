@@ -16,6 +16,7 @@ import type {
   VoiceBenchRewriteRequest,
 } from '@/types/voice-bench'
 import { apiFetch } from '@/lib/api-client/api-fetch'
+import { withSubmitRequestId } from '@/lib/api-client/submit-request-id'
 
 /**
  * 助手设置（persona）与项目规则的客户端封装
@@ -63,16 +64,21 @@ export async function updateAssistantPersonaAPI(
 export async function speakAssistantReplyAPI(
   request: AssistantSpeakRequest,
 ): Promise<ApiResult<AssistantSpeakResponseData>> {
-  try {
-    const response = await apiFetch(API_ENDPOINTS.ASSISTANT_SPEAK, {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify(request),
-    })
-    return await parseApiResult(response)
-  } catch (error) {
-    return toApiFailure(error)
-  }
+  return withSubmitRequestId<
+    AssistantSpeakRequest,
+    ApiResult<AssistantSpeakResponseData>
+  >(API_ENDPOINTS.ASSISTANT_SPEAK, request, async (body) => {
+    try {
+      const response = await apiFetch(API_ENDPOINTS.ASSISTANT_SPEAK, {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify(body),
+      })
+      return await parseApiResult(response)
+    } catch (error) {
+      return toApiFailure(error)
+    }
+  })
 }
 
 /** 配音台（③）：现在这一位的嗓子念过的台词；`tempVoiceCardId` = 本次临时音色念过的。 */

@@ -223,8 +223,6 @@ export const API_ENDPOINTS = {
   /** 3D generation (image-to-3D) */
   GENERATE_3D: '/api/generate-3d',
   GENERATE_3D_STATUS: '/api/generate-3d/status',
-  GENERATE_3D_CONTINUE: '/api/generate-3d/continue',
-  GENERATE_3D_RETRY_MESH: '/api/generate-3d/retry-mesh',
   GENERATE_3D_CANCEL: '/api/generate-3d/cancel',
 
   /** Multi-view generation (reference-edit chain for 3D inputs) */
@@ -834,8 +832,6 @@ export const VIDEO_GENERATION = {
   POLL_INTERVAL_MS: 3000,
   MAX_POLL_ATTEMPTS: 200,
   DEFAULT_ASPECT_RATIO: '16:9' as const,
-  /** Number of early 404 responses to tolerate before treating as error */
-  EARLY_POLL_TOLERANCE: 5,
 } as const
 
 /** Audio generation configuration */
@@ -881,6 +877,19 @@ export const GENERATION_POLL = {
   BACKOFF_BASE_MS: 1000,
   /** Upper bound for the exponential transient-retry backoff. */
   BACKOFF_MAX_MS: 15_000,
+  /** 工作台没有画布那样的补查兜底：断网一分钟以内不改口，之后才说「还在后台生成」。 */
+  BENCH_TRANSIENT_TOLERANCE: 8,
+  /** 任务跑得越久问得越疏：头 20 秒按各模态自己的间隔，到 1 分钟每 4 秒，之后每 8 秒。 */
+  FAST_UNTIL_MS: 20_000,
+  MEDIUM_UNTIL_MS: 60_000,
+  MEDIUM_INTERVAL_MS: 4_000,
+  SLOW_INTERVAL_MS: 8_000,
+  /** 问得太勤被限流（429）：等这么久再问，不算失败。 */
+  RATE_LIMITED_WAIT_MS: 15_000,
+  /** 前台那一圈已经不盯了还要跟着的：画布补查、超过等待窗口的、页面在后台但要发完成通知的。 */
+  UNATTENDED_INTERVAL_MS: 15_000,
+  /** 超过等待窗口后最多再跟这么久：服务端对没有回音的任务 1 小时就会判定，⛔ 卡片不会永远转。 */
+  UNATTENDED_WINDOW_MS: 2 * 60 * 60 * 1000,
 } as const
 
 /** Health check configuration */
@@ -918,9 +927,10 @@ export const PLATFORM_GENERATION_GUARD = {
    *
    * 加年龄上限让闸自愈：超过这个时长还没落终态的 job 不再挡新任务。这不是
    * 「把它判成失败」——行还是 RUNNING，等真回调来了照样能正常收尾；只是不再
-   * 让一条僵尸永久扣住配额。24h 远高于最慢的正常任务（3D 纹理管线分钟级）。
+   * 让一条僵尸永久扣住配额。90 分钟高于最慢的正常任务（出图排队 25 分钟 + 限流
+   * 重排 + 出图 10 分钟），也高于 `EXECUTION_SWEEPER.STALE_JOB_THRESHOLD_MS` 的判死线。
    */
-  ACTIVE_JOB_MAX_AGE_MS: 24 * 60 * 60 * 1000,
+  ACTIVE_JOB_MAX_AGE_MS: 90 * 60 * 1000,
 } as const
 
 /**
@@ -1169,8 +1179,8 @@ export const RATE_LIMIT_CONFIGS = {
   generateAudio: { limit: 5, windowSeconds: 60 },
   /** Cross-domain GenerationJob cancel — batch of up to GENERATION_CANCEL_MAX_BATCH per call */
   generationsCancel: { limit: 20, windowSeconds: 60 },
-  /** 各类生成的状态轮询口（视频 / 音频 / 3D / 多视角 / 工作室） */
-  generationStatus: { limit: 30, windowSeconds: 60 },
+  /** 各类生成的状态轮询口。一张卡一条轮询，画布能同时跑十几张：⛔ 别按「一个人看一张」收紧。 */
+  generationStatus: { limit: 600, windowSeconds: 60 },
   imageEdit: { limit: 10, windowSeconds: 60 },
   imageAnalyze: { limit: 10, windowSeconds: 60 },
   promptEnhance: { limit: 20, windowSeconds: 60 },

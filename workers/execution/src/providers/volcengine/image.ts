@@ -18,6 +18,10 @@ import {
   getWorkerImageOutputKey,
   readAdvancedRecord,
 } from '../../lib/image-io'
+import {
+  createProviderNoOutputError,
+  createProviderResponseError,
+} from '../../lib/provider-error'
 
 export const VOLCENGINE_BASE_URL = 'https://ark.cn-beijing.volces.com/api/v3'
 
@@ -308,10 +312,11 @@ export async function generateVolcEngineImage(
   })
 
   if (!response.ok) {
-    const errBody = await response.text().catch(() => '')
-    throw new Error(
-      `VolcEngine image generation failed (${response.status}): ${errBody.slice(0, 200)}`,
-    )
+    throw await createProviderResponseError(response, {
+      provider: context.providerId,
+      phase: 'generate_image',
+      fallbackMessage: `VolcEngine image generation failed (${response.status}).`,
+    })
   }
 
   const payload = (await response.json()) as Record<string, unknown>
@@ -326,7 +331,11 @@ export async function generateVolcEngineImage(
     : data[0]
   const imageUrl = base ? readStringField(base, 'url') : null
   if (!base || !imageUrl) {
-    throw new Error('VolcEngine response did not include an image URL.')
+    throw createProviderNoOutputError({
+      provider: context.providerId,
+      phase: 'generate_image',
+      message: 'VolcEngine response did not include an image URL.',
+    })
   }
 
   const baseKey = getWorkerImageOutputKey(context)

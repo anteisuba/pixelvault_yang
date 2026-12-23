@@ -6,8 +6,14 @@ export const EXECUTION_OUTBOX = {
 } as const
 
 /**
+ * 剪辑台导出在 `GenerationJob.adapterType` 里的标记。它跑在自己的 Worker 上，正常就能
+ * 超过 1 小时，判死另算（`EXECUTION_SWEEPER.STALE_RENDER_JOB_THRESHOLD_MS`）。
+ */
+export const RENDER_JOB_ADAPTER = 'render-video'
+
+/**
  * 派发 outbox（o-worker 第 6 步「派发只走一条路」）：建任务时同一事务里记下一行，
- * 派发不知道送没送到时，由状态轮询 / 每日 sweep 补发。Worker 按任务 id 幂等建
+ * 派发不知道送没送到时，由状态轮询 / 每 5 分钟的对账补发。Worker 按任务 id 幂等建
  * Workflow 实例，补发不会重复跑、不会重复扣费。现行做法见 docs/references/backend.md「派发 outbox」。
  */
 export const WORKER_DISPATCH_OUTBOX = {
@@ -20,7 +26,7 @@ export const WORKER_DISPATCH_OUTBOX = {
    * 远大于出图路由的 maxDuration，正常在途的不会被误判。
    */
   PREPARE_TIMEOUT_MS: 10 * 60 * 1000,
-  /** 每次 sweep 最多补发多少条。 */
+  /** 每次对账最多补发多少条。 */
   SWEEP_LIMIT: 50,
 } as const
 
@@ -34,11 +40,22 @@ export const EXECUTION_SWEEPER = {
    */
   STALE_JOB_THRESHOLD_MS: 60 * 60 * 1000,
   /**
+   * 剪辑台导出单独一条线：单步最长 30 分钟、可跑 3 次，全站一次只渲一条，正常就能
+   * 超过 1 小时。看 `updatedAt`（每帧进度都刷新；排队时不刷新，所以留宽）。
+   */
+  STALE_RENDER_JOB_THRESHOLD_MS: 3 * 60 * 60 * 1000,
+  /** 每 5 分钟那趟对账跑满这么久就不再开新的一条：单条最坏约 50 秒，路由上限 300 秒。 */
+  RECONCILE_BUDGET_MS: 40_000,
+  /** 对账里补预览图一批取几张，预算没用完就接着取下一批。 */
+  PREVIEW_BATCH_SIZE: 5,
+  /**
    * 「先搜再画」来源在任务行上暂放多久算没人取（发起者关了页面）。正常情况
-   * 前端下一次轮询就取走清掉；过了这个时间由每日 sweep 清。
+   * 前端下一次轮询就取走清掉；过了这个时间由每日清理清。
    */
   SEARCH_GROUNDING_HANDOFF_MS: 10 * 60 * 1000,
-  /** 每次 sweep 最多清多少条没人取的来源。 */
+  /** 每日清理只回看这么久内建的任务（用得上 `[status, createdAt]` 索引）；3 天 = 漏跑一次也补得上。 */
+  SEARCH_GROUNDING_LOOKBACK_MS: 3 * 24 * 60 * 60 * 1000,
+  /** 每次最多清多少条没人取的来源。 */
   SEARCH_GROUNDING_SWEEP_LIMIT: 500,
 } as const
 

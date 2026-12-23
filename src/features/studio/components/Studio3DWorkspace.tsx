@@ -478,7 +478,7 @@ export function Studio3DWorkspace({
     generate,
     reset,
     cancelRun,
-  } = useGenerate3D()
+  } = useGenerate3D({ showLastMesh: !deeplinkGenId && !deeplinkSourceId })
 
   // Fetch + hydrate a MODEL_3D row from the deeplink. Runs once per id so
   // changing models in the picker doesn't refetch. Silent on failure —
@@ -2995,11 +2995,7 @@ export function Studio3DWorkspace({
 
           {isGenerating && (
             /*
-             * PR3-α: silent abort — `cancelRun()` marks the job FAILED +
-             * cancelled server-side, the hook just calls finish() without an
-             * error toast (see use-generate-3d.ts). The confirm copy here
-             * (cancel3DLabel/-Confirm/-ConfirmYes/-ConfirmNo/-Toast) already
-             * shipped in Model3DGenerate messages ahead of this UI landing.
+             * `cancelRun()` 真停服务端那条；没停成时它自己会说，⛔ 这里再报「已取消」。
              */
             <ConfirmDialog
               trigger={
@@ -3018,8 +3014,8 @@ export function Studio3DWorkspace({
               cancelLabel={t('cancel3DConfirmNo')}
               confirmLabel={t('cancel3DConfirmYes')}
               onConfirm={() => {
-                void cancelRun().then(() => {
-                  toast.success(t('cancelled3DToast'))
+                void cancelRun().then((stopped) => {
+                  if (stopped) toast.success(t('cancelled3DToast'))
                 })
               }}
             />

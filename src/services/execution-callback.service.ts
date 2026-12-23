@@ -20,9 +20,14 @@ import {
   AudioVoiceMetaSchema,
   audioVoiceGenerationFields,
 } from '@/lib/audio-voice-meta'
-import { db } from '@/lib/db'
+import {
+  db,
+  isPermanentDatabaseError,
+  isTransientDatabaseError,
+} from '@/lib/db'
 import type { Prisma } from '@/lib/generated/prisma/client'
 import { ApiRequestError, GenerationValidationError } from '@/lib/errors'
+import { parseH3LatentsMetadata } from '@/lib/h3-latents'
 import { logger } from '@/lib/logger'
 import {
   GENERATION_STAGE,
@@ -44,6 +49,7 @@ import {
 import {
   createVideoPosterAsset,
   generateStorageKey,
+  getR2PublicUrl,
   streamUploadToR2,
 } from '@/services/storage/r2'
 import {
@@ -99,8 +105,10 @@ export interface ExecutionCallbackOptions {
  *    worker 其实可能还在轮询，之后照样发回 result。
  *  - `generation_wait_limit`：worker 等满自己的预算先停手，providerJobId 留在任务行上，
  *    之后认领到的结果从这里进来。
+ *  - `execution_worker_unavailable`：派发一直没等到 worker 应答就放弃了；请求其实可能送到了，
+ *    只是应答丢在路上，worker 那边照样跑完。
  *
- * 这两类任务收到**成功**的 result 仍要落库，并把状态从 FAILED 纠正回 COMPLETED；
+ * 这几类任务收到**成功**的 result 仍要落库，并把状态从 FAILED 纠正回 COMPLETED；
  * 迟到的失败回执照旧忽略（已经是失败了）。计费只在 finalize 写一次 ApiUsageLedger，
  * 失败路径从不写，所以复活不会重复记账；`claimRunningJobForFinalize` 的 CAS 保证
  * 同一任务只能被认领落库一次。⛔ CANCELLED（用户主动取消）和其它失败码永不复活。
@@ -108,6 +116,7 @@ export interface ExecutionCallbackOptions {
 const REVIVABLE_FAILURE_CODES: readonly string[] = [
   GENERATION_ERROR_CODES.CALLBACK_TIMEOUT,
   GENERATION_ERROR_CODES.GENERATION_WAIT_LIMIT,
+  GENERATION_ERROR_CODES.EXECUTION_WORKER_UNAVAILABLE,
 ]
 
 function isRevivableFailedJob(job: {
@@ -238,7 +247,7 @@ const WorkerJobMetadataSchema = ExecutionCallbackResultDataSchema.pick({
     /**
      * 「先搜再画」来源的暂放位：worker 出图那一步用 status 回调写进来，
      * `checkImageGenerationStatus` 第一次读到「完成」时交给发起者并当场清掉，
-     * 没人取的由每日 sweep 清（⛔ 不进 Generation）。坏数据只丢这一格，
+     * 没人取的由每日清理清掉（⛔ 不进 Generation）。坏数据只丢这一格，
      * 不能拖垮整份元数据 —— finalize 还要靠它落库。
      */
     searchGrounding: SearchGroundingResultSchema.optional().catch(undefined),
@@ -307,6 +316,42 @@ function parseResultData(payload: ExecutionCallbackPayload) {
   }
 
   return result.data
+}
+
+/**
+ * Worker 说「文件已经在我们的 R2 里」时，那把 key 必须是这个任务的：Worker 拼的每一种路径都带
+ * 任务主人的用户 id 或任务 id（图层、H3 latents 也是）。对不上就拒收，任务原样留着等真正的结果。
+ */
+function assertStorageKeysBelongToJob(
+  job: { id: string; userId: string },
+  resultData: ReturnType<typeof parseResultData>,
+): void {
+  const latents = parseH3LatentsMetadata(resultData.providerMetadata?.h3Latents)
+  const foreignKey = [
+    resultData.imageR2Key,
+    resultData.videoR2Key,
+    resultData.audioR2Key,
+    resultData.glbR2Key,
+    latents?.pass1Key,
+    latents?.pass2Key,
+    ...(resultData.layers ?? []).map((layer) => layer.imageR2Key),
+  ].find(
+    (key) =>
+      key !== undefined &&
+      (key.split('/').includes('..') ||
+        !(
+          key.startsWith(`generations/${job.userId}/`) || key.includes(job.id)
+        )),
+  )
+  if (foreignKey === undefined) return
+
+  logger.error('Execution callback refused: storage key is not this run’s', {
+    runId: job.id,
+    storageKey: foreignKey,
+  })
+  throw new GenerationValidationError([
+    { field: 'data', message: 'Storage key does not belong to this run.' },
+  ])
 }
 
 function toPrismaJson(value: unknown): Prisma.InputJsonValue {
@@ -491,6 +536,26 @@ class ConcurrentCallbackError extends Error {
   }
 }
 
+/**
+ * 落库没成、但成品没丢（文件已在我们的 R2，或只是数据库一时不可用）：原样抛出，路由回 5xx，
+ * Worker 会重发这条回执；事务已回滚，重来不会落两份。⛔ 在这里判失败 = 付过钱的成品没人认领。
+ * 重发也不会成的那几种不抛：让调用方当场判失败，⛔ 让人对着转圈等几小时重试。
+ */
+function rethrowForCallbackRetry(
+  error: unknown,
+  runId: string,
+  workerUploadedKey: string | undefined,
+): void {
+  if (isPermanentDatabaseError(error)) return
+  if (!workerUploadedKey && !isTransientDatabaseError(error)) return
+  logger.error('Execution result not saved; waiting for the callback retry', {
+    runId,
+    storageKey: workerUploadedKey,
+    error: error instanceof Error ? error.message : String(error),
+  })
+  throw error
+}
+
 async function getConcurrentCallbackResult(
   runId: string,
 ): Promise<CallbackResult> {
@@ -667,6 +732,7 @@ async function finalizeExecutionResult(
   }
 
   const resultData = parseResultData(payload)
+  assertStorageKeysBelongToJob(job, resultData)
   const metadata = parseWorkerJobMetadata(job.externalRequestId)
   const outputType = metadata.outputType ?? 'VIDEO'
 
@@ -677,6 +743,13 @@ async function finalizeExecutionResult(
   if (outputType === 'IMAGE') {
     return finalizeImageResult(payload, resultData, job, metadata, options)
   }
+
+  const workerUploadedKey =
+    outputType === 'AUDIO'
+      ? resultData.audioR2Key
+      : outputType === 'VIDEO'
+        ? resultData.videoR2Key
+        : undefined
 
   try {
     const timer = new GenerationStageTimer({
@@ -694,12 +767,6 @@ async function finalizeExecutionResult(
       resultData.mimeType,
       getDefaultMimeType(outputType),
     )
-    const workerUploadedKey =
-      outputType === 'AUDIO'
-        ? resultData.audioR2Key
-        : outputType === 'VIDEO'
-          ? resultData.videoR2Key
-          : undefined
     const storageKey =
       workerUploadedKey ??
       generateStorageKey(
@@ -736,7 +803,7 @@ async function finalizeExecutionResult(
     }
 
     const uploadResult = workerUploadedKey
-      ? { publicUrl: resultData.artifactUrl }
+      ? { publicUrl: getR2PublicUrl(workerUploadedKey) }
       : await timer.measure(GENERATION_STAGE.R2_UPLOAD, () =>
           streamUploadToR2({
             sourceUrl: resultData.artifactUrl,
@@ -871,6 +938,8 @@ async function finalizeExecutionResult(
       return getConcurrentCallbackResult(job.id)
     }
 
+    rethrowForCallbackRetry(error, job.id, workerUploadedKey)
+
     const message =
       error instanceof Error
         ? error.message
@@ -915,7 +984,8 @@ async function finalizeModel3DResult(
   },
   metadata: ReturnType<typeof parseWorkerJobMetadata>,
 ): Promise<CallbackResult> {
-  if (!resultData.glbR2Key) {
+  const glbR2Key = resultData.glbR2Key
+  if (!glbR2Key) {
     const message = 'MODEL_3D callback missing glbR2Key'
     const failureResult = await failCallbackJob(job.id, {
       errorMessage: message,
@@ -951,6 +1021,7 @@ async function finalizeModel3DResult(
   )
 
   try {
+    const modelUrl = getR2PublicUrl(glbR2Key)
     const generation = await timer.measure(GENERATION_STAGE.DB_FINALIZE, () =>
       db.$transaction(async (tx) => {
         if (!(await claimRunningJobForFinalize(tx, job.id))) {
@@ -958,11 +1029,11 @@ async function finalizeModel3DResult(
         }
         const createdGeneration = await createGeneration(
           {
-            url: resultData.artifactUrl,
-            storageKey: resultData.glbR2Key!,
+            url: modelUrl,
+            storageKey: glbR2Key,
             mimeType: 'model/gltf-binary',
-            modelUrl: resultData.artifactUrl,
-            modelStorageKey: resultData.glbR2Key,
+            modelUrl,
+            modelStorageKey: glbR2Key,
             width: 0,
             height: 0,
             referenceImageUrl: metadata.referenceImageUrl,
@@ -1048,12 +1119,19 @@ async function finalizeModel3DResult(
       return getConcurrentCallbackResult(job.id)
     }
 
+    // GLB 一定已经在我们的 R2 里：等重发，只有重发也不会成的才判失败。
+    rethrowForCallbackRetry(error, job.id, glbR2Key)
+
     const message =
       error instanceof Error
         ? error.message
-        : 'MODEL_3D result finalization failed'
-
-    const failureResult = await failCallbackJob(job.id, {
+        : 'Execution result finalization failed'
+    logger.error('Execution callback result finalization failed', {
+      runId: job.id,
+      failureKind: 'finalization',
+      error: message,
+    })
+    return failCallbackJob(job.id, {
       requestCount: resultData.requestCount,
       errorMessage: message,
       errorCode: GENERATION_ERROR_CODES.STORAGE_UPLOAD_FAILED,
@@ -1064,14 +1142,6 @@ async function finalizeModel3DResult(
         providerMetadata: resultData.providerMetadata,
       }),
     })
-
-    logger.error('Execution callback MODEL_3D result finalization failed', {
-      runId: job.id,
-      failureKind: 'finalization',
-      error: message,
-    })
-
-    return failureResult
   }
 }
 
@@ -1119,7 +1189,7 @@ async function finalizeImageResult(
 
   try {
     const uploadResult = workerUploadedKey
-      ? { publicUrl: resultData.artifactUrl }
+      ? { publicUrl: getR2PublicUrl(workerUploadedKey) }
       : await timer.measure(GENERATION_STAGE.R2_UPLOAD, () =>
           streamUploadToR2({
             sourceUrl: resultData.artifactUrl,
@@ -1200,7 +1270,7 @@ async function finalizeImageResult(
             // 传进 R2 了，这里存的是我们自己的 URL，不是 Ark 那条 24 小时链接。
             layers: resultData.layers?.map((layer) => ({
               zIndex: layer.zIndex,
-              url: layer.artifactUrl,
+              url: getR2PublicUrl(layer.imageR2Key),
               storageKey: layer.imageR2Key,
               mimeType: layer.mimeType,
               width: layer.width,
@@ -1287,7 +1357,7 @@ async function finalizeImageResult(
     // Thumbnail/preview derivatives — best effort, never block finalization.
     // The outbox row is the durable record; it is processed right after the
     // callback responds, and an attempt that fails or gets cut short stays in
-    // the outbox for the daily sweep cron.
+    // the outbox for the five-minute reconcile cron.
     // SVG 不做衍生图：缩略图管线只吃位图，列表直接用矢量原件（<img> 显示安全）。
     const previewOutbox = isSvgMimeType(mimeType)
       ? null
@@ -1341,6 +1411,8 @@ async function finalizeImageResult(
       })
       return getConcurrentCallbackResult(job.id)
     }
+
+    rethrowForCallbackRetry(error, job.id, workerUploadedKey)
 
     const message =
       error instanceof Error

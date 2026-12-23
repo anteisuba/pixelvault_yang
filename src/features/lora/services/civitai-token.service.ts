@@ -124,19 +124,3 @@ export async function getCivitaiTokenByInternalUserId(
     return null
   }
 }
-
-/**
- * Inject Civitai token into a LoRA URL that doesn't already have a token param.
- * Returns the URL unchanged if it's not a civitai.com URL or already has a token.
- */
-export function injectCivitaiToken(url: string, token: string): string {
-  if (!url.includes('civitai.com')) return url
-  try {
-    const parsed = new URL(url)
-    if (parsed.searchParams.has('token')) return url
-    parsed.searchParams.set('token', token)
-    return parsed.toString()
-  } catch {
-    return url
-  }
-}

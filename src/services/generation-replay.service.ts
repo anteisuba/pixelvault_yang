@@ -28,7 +28,7 @@ const VALID_ASPECT_RATIOS: readonly AspectRatio[] = [
  *   - Generation must be public OR owned by the viewer.
  *   - Prompt text (prompt / negative / NovelAI character layout) only goes to
  *     the owner, or to anyone when `isPromptPublic` — the same rule the gallery
- *     list and detail reads apply (`redactPrompts`). Without it, 「用这张」on a
+ *     list and detail reads apply (`redactHiddenPrompt`). Without it, 「用这张」on a
  *     public image with a hidden prompt handed the hidden prompt to any viewer.
  *   - LoRA assets must be public OR owned by the viewer. Anything else
  *     contributes to `hasHiddenLoras` but is not surfaced individually.

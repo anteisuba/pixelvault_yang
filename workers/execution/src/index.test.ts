@@ -26,7 +26,6 @@ import {
   generateOpenAIImage,
   generateVolcEngineImage,
   hexToBytes,
-  isCallbackKind,
   isImageResolutionTier,
   isModel3DWorkflowId,
   isWorkerWorkflowId,
@@ -393,13 +392,6 @@ describe('workflow dispatch', () => {
 })
 
 describe('type guards', () => {
-  it('isCallbackKind accepts only the known kinds', () => {
-    expect(isCallbackKind('ping')).toBe(true)
-    expect(isCallbackKind('status')).toBe(true)
-    expect(isCallbackKind('result')).toBe(true)
-    expect(isCallbackKind('bogus')).toBe(false)
-  })
-
   it('isWorkerWorkflowId accepts only the queue workflow ids', () => {
     expect(isWorkerWorkflowId('CINEMATIC_SHORT_VIDEO')).toBe(true)
     expect(isWorkerWorkflowId('FAL_QUEUE')).toBe(true)
@@ -784,7 +776,7 @@ describe('signBody / verifySignedBody', () => {
   it('accepts a request whose signature matches the shared secret', async () => {
     const secret = 'top-secret'
     const body = JSON.stringify({ hello: 'world' })
-    const url = 'https://execution.example.com/echo'
+    const url = 'https://execution.example.com/tag-image'
 
     const request = new Request(url, {
       method: 'POST',
@@ -797,7 +789,7 @@ describe('signBody / verifySignedBody', () => {
 
   it('rejects a request signed with a different secret', async () => {
     const body = JSON.stringify({ hello: 'world' })
-    const url = 'https://execution.example.com/echo'
+    const url = 'https://execution.example.com/tag-image'
 
     const request = new Request(url, {
       method: 'POST',
@@ -813,7 +805,7 @@ describe('signBody / verifySignedBody', () => {
   })
 
   it('rejects a request with no signature header', async () => {
-    const request = new Request('https://execution.example.com/echo', {
+    const request = new Request('https://execution.example.com/tag-image', {
       method: 'POST',
       body: JSON.stringify({ hello: 'world' }),
     })
@@ -824,7 +816,7 @@ describe('signBody / verifySignedBody', () => {
   it('rejects a request after its timestamp expires', async () => {
     const secret = 'top-secret'
     const body = JSON.stringify({ hello: 'world' })
-    const url = 'https://execution.example.com/echo'
+    const url = 'https://execution.example.com/tag-image'
     const request = new Request(url, {
       method: 'POST',
       headers: await createSignedRequestHeaders({

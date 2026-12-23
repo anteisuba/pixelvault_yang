@@ -5,7 +5,7 @@ import type { ResolveKeyRequest, ResolveKeyResponse } from '@/types'
 import { db } from '@/lib/db'
 import { ApiRequestError } from '@/lib/errors'
 import { logger } from '@/lib/logger'
-import { getSystemApiKey, getSystemCivitaiToken } from '@/lib/platform-keys'
+import { getSystemApiKey } from '@/lib/platform-keys'
 import { getApiKeyValueById } from '@/services/apiKey.service'
 import { getCivitaiTokenByInternalUserId } from '@/features/lora/server'
 
@@ -52,10 +52,10 @@ export async function resolveExecutionApiKey(
       throwForbidden()
     }
 
-    const userCivitaiToken = await getCivitaiTokenByInternalUserId(
+    // 用户自己的服务商账号配用户自己的 Civitai token。⛔ 别退回平台 token。
+    const civitaiToken = await getCivitaiTokenByInternalUserId(
       job.userId,
     ).catch(() => null)
-    const civitaiToken = userCivitaiToken ?? getSystemCivitaiToken()
 
     if (!civitaiToken) {
       logger.warn('Execution Civitai token resolve denied; token missing', {
@@ -68,7 +68,6 @@ export async function resolveExecutionApiKey(
     logger.info('Execution Civitai token resolved for worker', {
       runId: request.runId,
       adapterType: job.adapterType,
-      tokenSource: userCivitaiToken ? 'user' : 'system',
     })
 
     return { apiKey: civitaiToken }

@@ -113,12 +113,12 @@ describe('resolveExecutionApiKey（真库）', () => {
     ).rejects.toMatchObject(forbidden)
   })
 
-  it('Civitai token：主人自己存的优先，没有用平台的；都没有 / 不支持的 adapter 403', async () => {
+  it('Civitai token：只给主人自己存的，⛔ 平台的；没存 / 不支持的 adapter 403', async () => {
     vi.stubEnv('CIVITAI_API_TOKEN', 'test-platform-civitai')
     const job = await seedJob(AI_ADAPTER_TYPES.REPLICATE)
-    expect(
-      await resolveExecutionApiKey({ runId: job.id, keyKind: 'civitai' }),
-    ).toEqual({ apiKey: 'test-platform-civitai' })
+    await expect(
+      resolveExecutionApiKey({ runId: job.id, keyKind: 'civitai' }),
+    ).rejects.toMatchObject(forbidden)
 
     // 走真的存 token 那条路（真加密）
     vi.stubEnv('CIVITAI_TOKEN_SECRET', 'b'.repeat(64))
@@ -130,12 +130,6 @@ describe('resolveExecutionApiKey（真库）', () => {
     const openai = await seedJob(AI_ADAPTER_TYPES.OPENAI)
     await expect(
       resolveExecutionApiKey({ runId: openai.id, keyKind: 'civitai' }),
-    ).rejects.toMatchObject(forbidden)
-
-    await db.user.update({ where: { id: me.id }, data: { civitaiToken: null } })
-    vi.stubEnv('CIVITAI_API_TOKEN', '')
-    await expect(
-      resolveExecutionApiKey({ runId: job.id, keyKind: 'civitai' }),
     ).rejects.toMatchObject(forbidden)
   })
 })

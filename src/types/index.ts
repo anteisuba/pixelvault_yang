@@ -423,13 +423,8 @@ export const AdvancedParamsSchema = z.object({
   inpaintMask: z.string().optional(),
   /** LoRA models to apply (up to 5, FAL/Replicate only) */
   loras: z.array(LoraSchema).max(5).optional(),
-  /** v2 runner：R2 缓存或直拉 LoRA 规格（服务端 prepareRunnerLoras 注入，不由客户端填）。 */
-  runnerLoras: z.array(RunnerLoraSpecSchema).max(10).optional(),
-  /** Modal 直写 R2 成图的预签名 PUT URL（服务端按 outputStorageKey 生成，不入库）。 */
-  runnerOutputUploadUrl: z.string().url().optional(),
-  // v3 runner 底模按需下载：checkpointVersionId/Name = 客户端从源图配方转发的底模
-  // 引用；runnerCheckpoint = 服务端分级(T1)解析出的精确下载规格（fork GPU 侧下）；
-  // runnerCheckpointApproximate = T2 近似（无精确底模、用兼容档，UI 提示差异）。
+  // runner 底模按需下载：客户端从源图配方转发的底模引用；解析出的下载规格由服务端
+  // 补进 `RunnerDispatchParams`。
   checkpointVersionId: z.number().int().positive().optional(),
   checkpointName: z.string().max(200).optional(),
   checkpointHash: z
@@ -439,8 +434,6 @@ export const AdvancedParamsSchema = z.object({
   // LoRA 声明的 baseModel（原始 Civitai 串）——无精确底模时的权威架构信号，服务端
   // 分级用它把 DiT「Anima」正确拦成 T3（而非按 checkpoint 名字误判近似）。
   loraBaseModel: z.string().max(120).optional(),
-  runnerCheckpoint: RunnerCheckpointSpecSchema.optional(),
-  runnerCheckpointApproximate: z.boolean().optional(),
   /**
    * 「先搜再画」：出图前用 Google 搜索（网页 + 图片）找资料，只对
    * `supportsSearchGrounding` 的型号生效（服务端对别的型号会去掉）。它留在
@@ -451,6 +444,21 @@ export const AdvancedParamsSchema = z.object({
 })
 
 export type AdvancedParams = z.infer<typeof AdvancedParamsSchema>
+
+/**
+ * 派发 Runner 任务前由服务端补的几格，只随任务发给 Worker。
+ * ⛔ 不进 `AdvancedParamsSchema`：那是客户端请求的 schema。
+ */
+export type RunnerDispatchParams = AdvancedParams & {
+  /** LoRA 的文件名与下载规格（`prepareRunnerLoras`）。 */
+  runnerLoras?: RunnerLoraSpec[]
+  /** Modal 直写 R2 成图的预签名 PUT URL（按 outputStorageKey 生成，不入库）。 */
+  runnerOutputUploadUrl?: string
+  /** 分级 T1：解析出的精确底模下载规格，由 GPU 侧下载。 */
+  runnerCheckpoint?: RunnerCheckpointSpec
+  /** 分级 T2：没有精确底模，用了兼容档。 */
+  runnerCheckpointApproximate?: boolean
+}
 
 // ─── Comfy Runner (ComfyUI on Modal) ────────────────────
 // Recipe→workflow mapping itself lives in the Cloudflare Worker (a separate

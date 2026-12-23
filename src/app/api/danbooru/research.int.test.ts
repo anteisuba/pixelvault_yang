@@ -1,6 +1,6 @@
 /**
  * L2a 真库：查资料 / 标签那一圈零散接口——Danbooru 资料（catalog）、收藏、样图代取、
- * NovelAI 标签联想、model-keyword 触发词、标签堆、用量汇总、图片代理。
+ * NovelAI 标签联想、model-keyword 触发词、标签堆、用量汇总。
  * 只假边界：Clerk 登录、限流、外部服务（fetch、DNS）。服务与库全真：核库里的行、
  * 发给外部的请求与返回值。
  */
@@ -46,7 +46,6 @@ import {
   PUT as PUT_STACK,
 } from '@/app/api/prompt-tags/stack/route'
 import { GET as GET_USAGE } from '@/app/api/usage-summary/route'
-import { GET as GET_PROXY } from '@/app/api/image/proxy/route'
 import { db } from '@/lib/db'
 import { __resetModelKeywordCacheForTests } from '@/services/model-keyword.service'
 import { createTestUser, resetDatabase, seedAssistantKey } from '@/test/int/db'
@@ -437,60 +436,5 @@ describe('GET /api/usage-summary（真库）', () => {
     })
     mockUnauthenticated()
     expect((await GET_USAGE()).status).toBe(401)
-  })
-})
-
-describe('GET /api/image/proxy（真服务）', () => {
-  const proxy = (url: string) =>
-    GET_PROXY(createGET('/api/image/proxy', { url }))
-
-  it('外站图代取原样回', async () => {
-    respond((url) =>
-      url.hostname === 'images.example.com'
-        ? new Response(PNG, { headers: { 'content-type': 'image/png' } })
-        : undefined,
-    )
-    const res = await proxy('https://images.example.com/a.png')
-    expect(res.status).toBe(200)
-    expect(res.headers.get('Content-Type')).toBe('image/png')
-    expect(Buffer.from(await res.arrayBuffer())).toEqual(PNG)
-  })
-
-  it('我们自己桶里的图直接 302 过去，不代取', async () => {
-    const owned = 'https://pub-5346558f8dc549f9ba5217489fe5395e.r2.dev/a.png'
-    const res = await proxy(owned)
-    expect(res.status).toBe(302)
-    expect(res.headers.get('location')).toBe(owned)
-    expect(sent).toHaveLength(0)
-  })
-
-  it('上游失败 502；不是图 400；内网 / 非 http 400 不发请求', async () => {
-    respond((url) =>
-      url.pathname === '/page'
-        ? new Response('<html>', { headers: { 'content-type': 'text/html' } })
-        : undefined,
-    )
-    expect((await proxy('https://images.example.com/missing.png')).status).toBe(
-      502,
-    )
-    expect((await proxy('https://images.example.com/page')).status).toBe(400)
-
-    sent = []
-    for (const url of [
-      'http://127.0.0.1/a.png',
-      'file:///etc/passwd',
-      'nope',
-    ]) {
-      expect((await proxy(url)).status).toBe(400)
-    }
-    expect(sent).toHaveLength(0)
-  })
-
-  it('限流 429；没登录 401', async () => {
-    mockRateLimitExceeded()
-    expect((await proxy('https://images.example.com/a.png')).status).toBe(429)
-    mockUnauthenticated()
-    expect((await proxy('https://images.example.com/a.png')).status).toBe(401)
-    expect(sent).toHaveLength(0)
   })
 })

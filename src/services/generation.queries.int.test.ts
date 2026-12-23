@@ -85,6 +85,7 @@ describe('getPublicGenerations · 画廊', () => {
       id: 'secret-cat',
       prompt: 'secret cat',
       negativePrompt: 'negative',
+      referenceImageUrl: 'https://example.com/secret-ref.png',
       isPublic: true,
       isPromptPublic: false,
       createdAt: day(2),
@@ -106,6 +107,7 @@ describe('getPublicGenerations · 画廊', () => {
     expect(result[1]).toMatchObject({
       prompt: '',
       negativePrompt: null,
+      referenceImageUrl: null,
       creator: { username: other.username, displayName: other.displayName },
       likeCount: 1,
       isLiked: true,

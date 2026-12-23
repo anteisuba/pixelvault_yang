@@ -212,12 +212,10 @@ export { generateOpenAIImage }
 export { reportExecutionStage, reportProviderJobId }
 
 const HEALTH_PATH = '/health'
-const ECHO_PATH = '/echo'
 const CINEMATIC_SHORT_VIDEO_PATH = '/workflows/cinematic-short-video'
 const FAL_QUEUE_PATH = '/workflows/fal-queue'
 const HYPER3D_RODIN_PATH = '/workflows/hyper3d-rodin'
 const HUNYUAN3D_PATH = '/workflows/hunyuan3d'
-const CALLBACK_KINDS = ['ping', 'status', 'result'] as const
 const QUEUE_WORKFLOW_IDS = ['CINEMATIC_SHORT_VIDEO', 'FAL_QUEUE'] as const
 const HYPER3D_RODIN_WORKFLOW_ID = 'HYPER3D_RODIN'
 const HUNYUAN3D_WORKFLOW_ID = 'HUNYUAN3D'
@@ -241,7 +239,6 @@ const LLM_CALL_LOG_MAX_STRING = 120
  */
 const RESOLVE_KEY_PATH = '/api/internal/execution/resolve-key'
 
-type CallbackKind = (typeof CALLBACK_KINDS)[number]
 type WorkerWorkflowId = (typeof QUEUE_WORKFLOW_IDS)[number]
 
 interface R2Bucket {
@@ -293,13 +290,6 @@ export interface ExecutionEnv {
   R2_PUBLIC_URL: string
   /** Cloudflare Images 绑定（wrangler.jsonc `images`），做缩略图 / 预览图 / 视频海报。 */
   IMAGES?: ImagesBinding
-}
-
-interface ExecutionCallbackPayload {
-  runId: string
-  kind: CallbackKind
-  ts: string
-  data?: unknown
 }
 
 interface WorkerRunContextBase {
@@ -515,54 +505,8 @@ function jsonResponse(body: unknown, init?: ResponseInit): Response {
   })
 }
 
-function readCallbackKind(value: Record<string, unknown>): CallbackKind {
-  const kind = value.kind
-  return isCallbackKind(kind) ? kind : 'ping'
-}
-
-async function readJson(request: Request): Promise<unknown> {
-  try {
-    return await request.json()
-  } catch {
-    return null
-  }
-}
-
-export function isCallbackKind(value: unknown): value is CallbackKind {
-  return CALLBACK_KINDS.some((candidate) => candidate === value)
-}
-
 export function isWorkerWorkflowId(value: unknown): value is WorkerWorkflowId {
   return QUEUE_WORKFLOW_IDS.some((candidate) => candidate === value)
-}
-
-function buildCallbackPayload(input: unknown): ExecutionCallbackPayload {
-  if (!isRecord(input)) {
-    return {
-      runId: crypto.randomUUID(),
-      kind: 'ping',
-      ts: new Date().toISOString(),
-      data: input,
-    }
-  }
-
-  return {
-    runId: readStringField(input, 'runId') ?? crypto.randomUUID(),
-    kind: readCallbackKind(input),
-    ts: new Date().toISOString(),
-    data: input,
-  }
-}
-
-function readRequiredCallbackEnv(env: ExecutionEnv) {
-  if (!env.INTERNAL_CALLBACK_URL || !env.INTERNAL_CALLBACK_SECRET) {
-    return null
-  }
-
-  return {
-    callbackUrl: env.INTERNAL_CALLBACK_URL,
-    callbackSecret: env.INTERNAL_CALLBACK_SECRET,
-  }
 }
 
 function readRequiredSecret(env: ExecutionEnv): string | null {
@@ -571,42 +515,6 @@ function readRequiredSecret(env: ExecutionEnv): string | null {
 
 async function handleHealth(): Promise<Response> {
   return jsonResponse({ ok: true, ts: new Date().toISOString() })
-}
-
-async function handleEcho(
-  request: Request,
-  env: ExecutionEnv,
-): Promise<Response> {
-  const configuredEnv = readRequiredCallbackEnv(env)
-
-  if (!configuredEnv) {
-    return jsonResponse(
-      { ok: false, error: 'Internal callback environment is not configured.' },
-      { status: 500 },
-    )
-  }
-
-  const input = await readJson(request)
-  const callbackPayload = buildCallbackPayload(input)
-
-  try {
-    const callbackResponse = await postSignedJson(
-      configuredEnv.callbackUrl,
-      configuredEnv.callbackSecret,
-      callbackPayload,
-    )
-
-    return jsonResponse({
-      ok: callbackResponse.ok,
-      callbackStatus: callbackResponse.status,
-      runId: callbackPayload.runId,
-    })
-  } catch {
-    return jsonResponse(
-      { ok: false, error: 'Internal callback request failed.' },
-      { status: 502 },
-    )
-  }
 }
 
 function parseH3UploadTarget(value: unknown): WorkerH3UploadTarget | undefined {
@@ -2677,10 +2585,6 @@ const executionWorker = {
 
     if (request.method === 'GET' && url.pathname === HEALTH_PATH) {
       return handleHealth()
-    }
-
-    if (request.method === 'POST' && url.pathname === ECHO_PATH) {
-      return handleEcho(request, env)
     }
 
     if (

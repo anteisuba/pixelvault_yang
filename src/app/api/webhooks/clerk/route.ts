@@ -4,7 +4,7 @@ import { Webhook } from 'svix'
 
 import {
   provisionVerifiedClerkUser,
-  softDeleteUser,
+  closeUserAccount,
 } from '@/services/user.service'
 import { clerkAvatarToStore } from '@/lib/account-avatar'
 import { logger } from '@/lib/logger'
@@ -86,7 +86,7 @@ export async function POST(request: Request) {
     })
   } else if (event.type === 'user.deleted') {
     if (event.data.id) {
-      await softDeleteUser(event.data.id)
+      await closeUserAccount(event.data.id)
     } else {
       logger.warn('Clerk user.deleted event missing user id')
     }

@@ -31,6 +31,7 @@ import {
 } from '@/lib/generation-observability'
 import { createGeneration } from '@/services/generation.service'
 import { buildRecipeSnapshotForUser } from '@/features/prompts/server'
+import { storableMimeTypeOr } from '@/lib/storable-mime'
 import { isSvgMimeType } from '@/lib/svg-image'
 import {
   buildImageRecipeDraft,
@@ -271,6 +272,13 @@ export function getImageInputCount(metadata: {
   return (
     metadata.referenceImages?.length ?? (metadata.referenceImageUrl ? 1 : 0)
   )
+}
+
+/** SVG 只有 worker 清洗后自己存的那一种，照记；其余按能存的名单收。 */
+function resultMimeType(reported: string | undefined, fallback: string) {
+  return isSvgMimeType(reported) && reported
+    ? reported
+    : storableMimeTypeOr(reported, fallback)
 }
 
 function getDefaultMimeType(outputType: 'VIDEO' | 'AUDIO'): string {
@@ -682,7 +690,10 @@ async function finalizeExecutionResult(
       GENERATION_STAGE.PROVIDER_WAIT_POLL,
       Date.now() - job.createdAt.getTime(),
     )
-    const mimeType = resultData.mimeType ?? getDefaultMimeType(outputType)
+    const mimeType = resultMimeType(
+      resultData.mimeType,
+      getDefaultMimeType(outputType),
+    )
     const workerUploadedKey =
       outputType === 'AUDIO'
         ? resultData.audioR2Key
@@ -1093,7 +1104,7 @@ async function finalizeImageResult(
     Date.now() - job.createdAt.getTime(),
   )
 
-  const mimeType = resultData.mimeType ?? 'image/png'
+  const mimeType = resultMimeType(resultData.mimeType, 'image/png')
   const workerUploadedKey = resultData.imageR2Key
   const storageKey =
     workerUploadedKey ?? generateStorageKey('IMAGE', job.userId)

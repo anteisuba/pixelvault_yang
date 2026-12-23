@@ -251,7 +251,7 @@ export async function resolveRunApiKey(
   return payload.data.apiKey
 }
 
-/** Civitai 下载 token：用户的或平台的；拿不到回 null（有的 LoRA 不需要）。 */
+/** 用户自己存的 Civitai 下载 token；没存回 null（有的 LoRA 不需要）。 */
 export async function resolveRunCivitaiToken(
   env: BridgeEnv,
   context: Pick<BridgeRunContext, 'resolveKeyUrl' | 'runId'>,

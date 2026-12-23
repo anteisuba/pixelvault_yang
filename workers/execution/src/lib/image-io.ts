@@ -1,6 +1,7 @@
 import type { ExecutionEnv, WorkerImageRunContext } from '../index'
 import { bytesToBase64 } from './bytes'
 import { GENERATION_ERROR_CODES } from '../../../../src/constants/generation-errors'
+import { storableMimeTypeOr } from '../../../../src/lib/storable-mime'
 import { base64ToBytes } from './bytes'
 import { isRecord, readNumberField, readStringField } from './fields'
 import { WorkerProviderError } from './provider-error'
@@ -62,9 +63,10 @@ export async function readReferenceImageAsBase64(
 export async function uploadImageBytesToKey(
   env: ExecutionEnv,
   bytes: ArrayBuffer | Uint8Array,
-  mimeType: string,
+  reportedMimeType: string,
   imageR2Key: string,
 ): Promise<{ artifactUrl: string; imageR2Key: string; mimeType: string }> {
+  const mimeType = storableMimeTypeOr(reportedMimeType, 'image/png')
   await env.GENERATION_BUCKET.put(imageR2Key, bytes, {
     httpMetadata: {
       contentType: mimeType,
@@ -110,20 +112,26 @@ export function getImageLoraInputs(
   })
 }
 
+/** 按整段主机名认：token 会跟着这个判断发出去，⛔ 用 `includes` 在整串地址里找。 */
+export function isCivitaiUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url)
+    return parsed.protocol === 'https:' && parsed.hostname === 'civitai.com'
+  } catch {
+    return false
+  }
+}
+
 export function injectCivitaiToken(
   url: string,
   civitaiToken: string | null,
 ): string {
-  if (!civitaiToken || !url.includes('civitai.com')) return url
-  try {
-    const parsed = new URL(url)
-    if (!parsed.searchParams.has('token')) {
-      parsed.searchParams.set('token', civitaiToken)
-    }
-    return parsed.toString()
-  } catch {
-    return url
+  if (!civitaiToken || !isCivitaiUrl(url)) return url
+  const parsed = new URL(url)
+  if (!parsed.searchParams.has('token')) {
+    parsed.searchParams.set('token', civitaiToken)
   }
+  return parsed.toString()
 }
 
 export async function downloadAndUploadImageArtifactToKey(
@@ -141,8 +149,10 @@ export async function downloadAndUploadImageArtifactToKey(
   }
 
   const imageBytes = await response.arrayBuffer()
-  const mimeType =
-    response.headers.get('content-type')?.split(';')[0] ?? fallbackMimeType
+  const mimeType = storableMimeTypeOr(
+    response.headers.get('content-type'),
+    fallbackMimeType,
+  )
 
   await env.GENERATION_BUCKET.put(imageR2Key, imageBytes, {
     httpMetadata: {
@@ -419,7 +429,5 @@ export function createImageEditBody(
 }
 
 export function hasCivitaiLora(context: WorkerImageRunContext): boolean {
-  return getImageLoraInputs(context).some((lora) =>
-    lora.url.includes('civitai.com'),
-  )
+  return getImageLoraInputs(context).some((lora) => isCivitaiUrl(lora.url))
 }

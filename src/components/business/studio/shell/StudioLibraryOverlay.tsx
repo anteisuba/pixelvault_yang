@@ -86,6 +86,12 @@ export const StudioLibraryAssistantOpenContext = createContext(false)
 /** 外壳把 `@library` 那一格包在这里面：库知道自己是拦截路由那一份还是 `children` 那一份。 */
 export const StudioLibrarySlotContext = createContext(false)
 
+/**
+ * 登记着的叠层。同一类会同时挂着两份：`page.tsx` 那一份包着还在路上的正文，`loading.tsx` 的占位
+ * 那一份等正文到了才收（两份谁先登记不一定）。全都收掉了才算库关了，⛔ 占位一收就当库关了。
+ */
+const openRegistrations = new Map<symbol, StudioShellOverlayId>()
+
 export function StudioLibraryOverlay({
   category,
   children,
@@ -112,12 +118,18 @@ export function StudioLibraryOverlay({
 
   useEffect(() => {
     if (!setOpenCategory || !active) return
+    const registration = Symbol(category)
+    openRegistrations.set(registration, category)
     setOpenCategory(category)
     setLibraryViewCategory(category)
     if (takeLibraryOpenedByAssistant()) setAssistantOpen?.(true)
     return () => {
-      setOpenCategory(null)
-      setLibraryViewCategory(null)
+      // 还有别的份登记着（占位收了、正文还在；换类时新那一类已经挂上）就交给它：⛔ 清成「没开」——
+      // 库还画着，外壳却当它收了（对话没有收起、头像叫不出助手、助手不知道在看哪类）。
+      openRegistrations.delete(registration)
+      const remaining = [...openRegistrations.values()].at(-1) ?? null
+      setOpenCategory(remaining)
+      setLibraryViewCategory(remaining)
     }
   }, [active, category, setAssistantOpen, setOpenCategory])
 

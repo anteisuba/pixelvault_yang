@@ -31,12 +31,16 @@ vi.mock('@aws-sdk/client-s3', () => {
   function MockHeadObjectCommand(params: unknown) {
     return { _type: 'head', params }
   }
+  function MockListObjectsV2Command(params: unknown) {
+    return { _type: 'list', params }
+  }
   return {
     S3Client: MockS3Client,
     PutObjectCommand: MockPutObjectCommand,
     DeleteObjectCommand: MockDeleteObjectCommand,
     GetObjectCommand: MockGetObjectCommand,
     HeadObjectCommand: MockHeadObjectCommand,
+    ListObjectsV2Command: MockListObjectsV2Command,
   }
 })
 
@@ -72,6 +76,7 @@ import {
   R2SourceChecksumMismatchError,
   R2SourceHttpError,
   deleteFromR2,
+  deleteR2Folder,
   isOwnedStorageUrl,
   uploadFromHttpToR2,
   getR2ObjectMetadata,
@@ -816,6 +821,79 @@ describe('deleteFromR2', () => {
   it('sends DeleteObjectCommand', async () => {
     await deleteFromR2('test/key.png')
     expect(mockSend).toHaveBeenCalledOnce()
+  })
+})
+
+describe('deleteR2Folder', () => {
+  const MINE = '0b1f6f0e-7a55-4a35-9a57-0f7f5f0c2a11'
+  const OTHER = '9c2d8e4b-1f3a-4c6d-8e9f-a1b2c3d4e5f6'
+  /** 假桶：一页最多列 2 个，删了的下次就列不到。 */
+  const bucket = new Set<string>()
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    bucket.clear()
+    for (const id of [MINE, OTHER]) {
+      for (const name of ['a', 'b', 'c']) {
+        bucket.add(`generations/${id}/image/${name}.png`)
+      }
+    }
+    mockSend.mockImplementation(
+      async (command: {
+        _type: string
+        params: { Key: string; Prefix: string }
+      }) => {
+        if (command._type === 'delete') {
+          bucket.delete(command.params.Key)
+          return {}
+        }
+        const found = [...bucket].filter((key) =>
+          key.startsWith(command.params.Prefix),
+        )
+        return {
+          Contents: found.slice(0, 2).map((Key) => ({ Key })),
+          IsTruncated: found.length > 2,
+        }
+      },
+    )
+  })
+
+  const left = (id: string) =>
+    [...bucket].filter((key) => key.startsWith(`generations/${id}/`)).length
+
+  it('empties one person’s folder page by page and nobody else’s', async () => {
+    expect(await deleteR2Folder(`generations/${MINE}/`, () => true)).toBe(true)
+    expect(left(MINE)).toBe(0)
+    expect(left(OTHER)).toBe(3)
+  })
+
+  it('stops when time is up and says there is more', async () => {
+    const answers = [true, false]
+    const hasTime = () => answers.shift() ?? false
+    expect(await deleteR2Folder(`generations/${MINE}/`, hasTime)).toBe(false)
+    expect(left(MINE)).toBe(1)
+    expect(await deleteR2Folder(`generations/${MINE}/`, () => true)).toBe(true)
+    expect(left(MINE)).toBe(0)
+  })
+
+  it.each(['', '/', 'generations/', 'generations/image/', `${MINE}/`])(
+    'refuses %j: it is not one person’s folder',
+    async (prefix) => {
+      await expect(deleteR2Folder(prefix, () => true)).rejects.toThrow(
+        /Refusing/,
+      )
+      expect(bucket.size).toBe(6)
+    },
+  )
+
+  it('fails when an object cannot be deleted', async () => {
+    mockSend.mockImplementation(async (command: { _type: string }) => {
+      if (command._type === 'delete') throw new Error('R2 is down')
+      return { Contents: [{ Key: `generations/${MINE}/image/a.png` }] }
+    })
+    await expect(
+      deleteR2Folder(`generations/${MINE}/`, () => true),
+    ).rejects.toThrow('R2 is down')
   })
 })
 

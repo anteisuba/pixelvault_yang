@@ -11,7 +11,8 @@
       "usage": "用量",
       "preferences": "偏好",
       "assistant": "助手",
-      "connections": "连接"
+      "connections": "连接",
+      "account": "账号"
     },
     "keys": {
       "loading": "正在读取你的 key…",
@@ -169,6 +170,26 @@
         "description": "在它们的「连接器」里添加自定义连接器，填这个地址，登录 ANTEI 同意一次就连上了。连上后会出现在上面的列表里，默认只看。",
         "urlLabel": "连接器地址",
         "copy": "复制地址"
+      }
+    },
+    "account": {
+      "email": "登录邮箱",
+      "export": "导出我的数据",
+      "exportHint": "你的记录和作品链接，存成一个文件",
+      "exportAction": "导出",
+      "exporting": "正在导出",
+      "exported": "已下载",
+      "exportFailed": "没导出成功，再试一次",
+      "close": "注销账号",
+      "closeAction": "注销",
+      "closing": "正在注销",
+      "closeFailed": "没注销成功，再试一次",
+      "closeDialog": {
+        "title": "注销这个账号？",
+        "description": "作品立刻下线，文件和记录在 30 天内删除，删了就找不回来了。",
+        "phraseLabel": "输入 {email} 确认",
+        "cancel": "取消",
+        "confirm": "注销账号"
       }
     }
   }

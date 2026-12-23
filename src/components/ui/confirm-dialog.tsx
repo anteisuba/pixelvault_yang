@@ -37,11 +37,11 @@ interface ConfirmDialogProps {
   onConfirm: () => void
   variant?: 'destructive' | 'default'
   /**
-   * 要先打一遍这几个字，确认键才能按（owner 2026-10-08：注销账号要输入「注销」）。
+   * 要先照着打一遍，确认键才能按（注销账号要打登录邮箱；不分大小写）。
    * 不给 = 不用打字。
    */
   confirmPhrase?: string
-  /** 输入框上那句说明（「输入「注销」确认」）。给了 `confirmPhrase` 就必须给。 */
+  /** 输入框上那句说明（「输入 … 确认」）。给了 `confirmPhrase` 就必须给。 */
   confirmPhraseLabel?: string
   /** 关窗后焦点落哪（桌面弹窗）：删掉的那一项本来是焦点的去处时由调用方接走。 */
   onCloseAutoFocus?: (event: Event) => void
@@ -70,7 +70,8 @@ export function ConfirmDialog({
   const [typed, setTyped] = useState('')
   const inputId = useId()
   const phraseMatched =
-    confirmPhrase === undefined || typed.trim() === confirmPhrase
+    confirmPhrase === undefined ||
+    typed.trim().toLowerCase() === confirmPhrase.toLowerCase()
   const [innerOpen, setInnerOpen] = useState(false)
   const sheetOpen = openProp ?? innerOpen
   const setSheetOpen = (next: boolean) => {
@@ -82,13 +83,18 @@ export function ConfirmDialog({
   const phraseField =
     confirmPhrase !== undefined ? (
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={inputId} className="text-2sm text-muted-foreground">
+        <label
+          htmlFor={inputId}
+          className="break-words text-2sm text-muted-foreground"
+        >
           {confirmPhraseLabel}
         </label>
         <Input
           id={inputId}
           value={typed}
           autoComplete="off"
+          autoCapitalize="none"
+          autoCorrect="off"
           spellCheck={false}
           onChange={(event) => setTyped(event.target.value)}
         />

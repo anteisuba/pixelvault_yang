@@ -22,6 +22,7 @@ vi.mock('@/lib/logger', () => ({
 vi.mock('server-only', () => ({}))
 
 import {
+  createApiDownloadRoute,
   createApiGetRoute,
   createApiInternalRoute,
   createApiRoute,
@@ -505,6 +506,58 @@ describe('createApiGetRoute', () => {
         data: { taskType: 'portrait' },
       }),
     )
+  })
+})
+
+describe('createApiDownloadRoute', () => {
+  const handler =
+    vi.fn<Parameters<typeof createApiDownloadRoute>[0]['handler']>()
+  const DOWNLOAD = createApiDownloadRoute({
+    routeName: 'GET /api/test/download',
+    rateLimit: { limit: 5, windowSeconds: 3600 },
+    handler,
+  })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockAuthenticated()
+    mockRateLimitAllowed()
+    handler.mockResolvedValue({
+      fileName: 'data.json',
+      contentType: 'application/json',
+      body: new Response('{"a":1}').body!,
+    })
+  })
+
+  it('streams the file as an attachment nobody else may cache', async () => {
+    const response = await DOWNLOAD()
+
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toBe('application/json')
+    expect(response.headers.get('content-disposition')).toBe(
+      'attachment; filename="data.json"',
+    )
+    expect(response.headers.get('cache-control')).toBe('private, no-store')
+    expect(await response.text()).toBe('{"a":1}')
+  })
+
+  it('answers in JSON when it cannot start: signed out, too often, broken', async () => {
+    mockUnauthenticated()
+    expect((await DOWNLOAD()).status).toBe(401)
+
+    mockAuthenticated()
+    mockRateLimitExceeded()
+    expect((await DOWNLOAD()).status).toBe(429)
+    expect(handler).not.toHaveBeenCalled()
+
+    mockRateLimitAllowed()
+    handler.mockRejectedValue(new Error('database is down'))
+    const response = await DOWNLOAD()
+    expect(response.status).toBe(500)
+    expect(await parseJSON(response)).toMatchObject({
+      success: false,
+      errorCode: 'INTERNAL_ERROR',
+    })
   })
 })
 

@@ -1,7 +1,7 @@
 # 设置整页施工图 — settings
 
 > **状态：现行基准（2026-09-18 落地，进度表第 13 / 14 项）。**
-> 范围：`/settings` 这一条路由树 —— 五个分区的职责、key 行的四态、「全站所有 key 入口最终去哪儿」，以及让外部 Claude 进来的令牌（§7）。
+> 范围：`/settings` 这一条路由树 —— 六个分区的职责、key 行的四态、「全站所有 key 入口最终去哪儿」，让外部 Claude 进来的令牌（§7），以及导出数据与注销账号（§9）。
 > 不管各业务域皮肤，也不管缺 key 时的**就地**配置（那是 `QuickSetupDialog`，Hard Rule 8）。
 
 ---
@@ -10,9 +10,9 @@
 
 设置页是**通盘管理**的地方：一次看清所有渠道、这个月花了多少、偏好和助手人设。
 
-| 负责                                                    | 不负责                                    |
-| ------------------------------------------------------- | ----------------------------------------- |
-| 通盘查看与修改账户级配置 · 退出登录 · 全站唯一 key 管理 | 生成、参数、缺 key 时的就地补录（走弹层） |
+| 负责                                                                          | 不负责                                    |
+| ----------------------------------------------------------------------------- | ----------------------------------------- |
+| 通盘查看与修改账户级配置 · 导出数据 · 注销账号 · 退出登录 · 全站唯一 key 管理 | 生成、参数、缺 key 时的就地补录（走弹层） |
 
 **全站只有这一个 key 管理界面。** 旧的两个抽屉（侧栏 `ApiKeyDrawerTrigger` + 画布 `ShellApiKeys`）与它们共用的 `ApiKeyManager` 已在同一轮整删。⛔ 不许再造第二份 key 界面——这正是上一形态的病：同一件事三个入口、三种长相。
 
@@ -23,7 +23,7 @@
 | 路由                  | 行为                                                                                                                                                                                 |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `/settings`           | 自身**没有内容**。桌面（`≥1024`）重定向到 `/settings/keys`；手机停在一级列表 = 底栏「我的」页（主页卡 · 提示词 · 各分区 · 偏好就地摊开 · 退出登录，iOS 稿 2026-10-16），点行进二级页 |
-| `/settings/[section]` | 五个分区：`keys` · `usage` · `preferences` · `assistant` · `connections`；其余 section **404**，不是空页                                                                             |
+| `/settings/[section]` | 六个分区：`keys` · `usage` · `preferences` · `assistant` · `connections` · `account`；其余 section **404**，不是空页                                                                 |
 
 - 分区词表与次序住 `src/features/settings/constants.ts`；**次序就是导航次序**，默认落点 = 第一项，⛔ 不另写一个字面量。
 - 桌面的重定向判据是**挂载时读一次 `window.innerWidth`**，不是 `useIsMobile()`——后者首帧恒为 false，手机会被弹去 keys 再也回不到列表。读一次也意味着窗口后来被拉宽不该把人从列表里弹走。
@@ -130,7 +130,7 @@ provider · 本月请求次数 · 估算花费，末行合计；runner 另有一
 
 ## 8 · 动效（owner 2026-10-08 设置页原型 v1 `Scp29Uk4yzuMG2foDn6y76` 定稿）
 
-结构一格不动（灰底白卡 · 左 200 导航 · 开关 + 下拉 · 五个分区照旧），只换皮加动效。弹簧只用 `SPRING` 预设（最多一丝过冲），同一下的几件事同时起；⛔ 发光 / 渐变；`prefers-reduced-motion` 下全部直接到终态。
+结构一格不动（灰底白卡 · 左 200 导航 · 开关 + 下拉 · 分区照旧），只换皮加动效。弹簧只用 `SPRING` 预设（最多一丝过冲），同一下的几件事同时起；⛔ 发光 / 渐变；`prefers-reduced-motion` 下全部直接到终态。
 
 | 哪里        | 怎么动                                                                                                                                                                                                                                                                                                                                                         | 实现                                                                  |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
@@ -142,8 +142,17 @@ provider · 本月请求次数 · 估算花费，末行合计；runner 另有一
 | preferences | 下拉从触发器弹簧放大、关着那一拍不吃指针；开关拨子 `--spring-slot`；显示名失焦即存，框边先转圈再闪「✓ 已保存」，⛔ 不弹 toast（失败仍走底部黑条）                                                                                                                                                                                                              | `SelectContent motionPreset="spring"` · `Switch` · `DisplayNameField` |
 | assistant   | 「说话风格」照旧是分段条；记忆筛选的黑丸在 chip 间滑；就地改回车存后时间那一格闪「✓ 已保存」；删一条见 §6.1（键上确认 + 收起糊掉 + 撤销黑条）；全部清空正中弹窗；空态是统一 `EmptyState`                                                                                                                                                                       | `AssistantMemoryPane`                                                 |
 | connections | 虚线「填名字」那一行长高出来；回车后**同一格**长成黑框卡（糊一下换进来）；复制键变「✓ 已复制」；「我复制好了」同一格收回普通一行；吊销过正中弹窗，那一行收起 + 底部黑条                                                                                                                                                                                        | `SettingsConnectionsSection` 的 `GrowingSlot`（一个 key 传到底）      |
+| account     | 「正在导出」「正在注销」在键里转圈，导出完闪「✓ 已下载」；注销弹窗从键长到正中                                                                                                                                                                                                                                                                                 | `SettingsAccountSection`（`FeedbackButton` · `ConfirmDialog`）        |
 
 ⚠ `AssistantMemoryPane` 是工作台 ⋯「助手设置」弹窗与本页**同一份内容**，以上记忆区的动效两个入口一起变。
+
+## 9 · account —— 带走与离开
+
+三行，没有说明段落：登录邮箱（只读，Clerk 的主邮箱）· 导出我的数据 · 注销账号。后端规则见 `../backend.md`「注销账号」。手机上它是「我的」里助手 / 连接那一组的第三行。
+
+- **导出**：一个 JSON 文件，里面是记录和作品链接（⛔ 不是图片本体）。整份收完才存盘，半路断了在底部黑条说没导出成功。
+- **注销**：页面上是一颗白药丸红字（实心红只给弹窗里的确认键）。弹窗一句话说清后果：作品立刻下线，文件和记录 30 天内删除、找不回来；照着登录邮箱输一遍（不分大小写）红键才亮，服务端再核一次。邮箱还没读到时注销键按不动。
+- 注销成功：退出登录，整页回首页。没成功：说一句原因，人留在这一页，账号没变。
 
 ## Source of Truth
 
@@ -152,9 +161,12 @@ provider · 本月请求次数 · 估算花费，末行合计；runner 另有一
 - 记忆 `src/features/assistant/services/assistant-memory.service.ts` · `src/constants/assistant-memory.ts` · `src/features/assistant/hooks/use-assistant-memories.ts` · `src/app/api/assistant-memories/**`
 - key 行数据 `src/features/settings/hooks/use-provider-key-rows.ts` · 用量 `src/features/settings/hooks/use-monthly-usage.ts` + `src/services/usage.service.ts`
 - 入口收口 `src/hooks/use-open-key-settings.ts` · 画布侧 `shell/ShellKeySettings.tsx`
+- 账号 `SettingsAccountSection.tsx` · `src/lib/api-client/account.ts` · 接口 `src/app/api/account/**` · 服务 `src/services/account.service.ts`（注销、清理）与 `src/services/account-export.service.ts`
 - 连接 `SettingsConnectionsSection.tsx` · `src/features/settings/hooks/use-mcp-tokens.ts` · 命令与上限 `src/constants/mcp.ts` · 接口 `src/app/api/mcp/tokens/**`
 
 ## Last Verified
+
+**2026-12-23 · 账号分区落地（§9）。** 邮箱输对才能注销、没注销成留在原页、导出断流不留半个文件（`SettingsAccountSection.test`）；注销、清理、导出的后端走真库用例（`account.service.int.test.ts`）。**未验**：真机目检；真 Clerk 与真 R2 上的注销与清理。
 
 **2026-10-08 · 加载中（`loading.md`「页面 / 列表加载」）。** keys 名单加载改为静止灰条 + 到达时 `LoadReveal` 逐行一糊变清 + `useSlowLoadingNotice`。**未验**：真机目检。
 

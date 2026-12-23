@@ -124,6 +124,15 @@ export function fakeR2Module(real: R2Module): R2Module {
     deleteManyFromR2: vi.fn(async (keys: string[]) => {
       for (const key of keys) fakeBucket.objects.delete(key)
     }),
+    deleteAllFromR2: vi.fn(async (keys: readonly string[]) => {
+      for (const key of keys) fakeBucket.objects.delete(key)
+    }),
+    deleteR2Folder: vi.fn(async (prefix: string) => {
+      for (const key of [...fakeBucket.objects.keys()]) {
+        if (key.startsWith(prefix)) fakeBucket.objects.delete(key)
+      }
+      return true
+    }),
     createPresignedR2GetUrl: vi.fn(
       async ({ key }: { key: string }) => `${FAKE_CDN}/${key}?signed`,
     ),

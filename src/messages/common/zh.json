@@ -460,6 +460,9 @@
       "missing": "此模型需要 API Key。",
       "invalid": "API Key 无效，请检查后重试。"
     },
+    "account": {
+      "emailMismatch": "邮箱和这个账号对不上，请照着登录邮箱再输一遍。"
+    },
     "profile": {
       "loadFailed": "加载资料失败。",
       "updateFailed": "更新资料失败。",

@@ -19,6 +19,7 @@ import {
   ProviderTransientError,
   isGenerationError,
 } from '@/lib/errors'
+import { buildContentDisposition } from '@/services/download.service'
 import { isGenerateImageServiceError } from '@/services/image/generate-image.service'
 
 // ─── Types ───────────────────────────────────────────────────────
@@ -412,6 +413,58 @@ export function createApiRoute<TSchema extends z.ZodType, TResult>(
           headers: buildRateLimitHeaders(config.rateLimit.limit, remaining),
         },
       )
+    } catch (error) {
+      return handleRouteError(config.routeName, startedAt, error, {
+        clerkId: routeClerkId,
+      })
+    }
+  }
+  return withRouteDeadline(config.maxDuration, handler)
+}
+
+interface DownloadRouteConfig extends RouteTiming {
+  routeName: string
+  rateLimit: { limit: number; windowSeconds: number }
+  handler: (clerkId: string) => Promise<{
+    fileName: string
+    contentType: string
+    body: ReadableStream<Uint8Array>
+  }>
+}
+
+/**
+ * 登录后下载一个边生成边发的文件。开流之前出错照常回 JSON；流开了以后出错只能断流，
+ * 浏览器那边算下载失败。
+ */
+export function createApiDownloadRoute(config: DownloadRouteConfig) {
+  const handler = async function handler(): Promise<NextResponse> {
+    const startedAt = Date.now()
+    let routeClerkId: string | null = null
+
+    try {
+      const clerkId = await getClerkId(true)
+      if (!clerkId) throw new AuthError()
+      routeClerkId = clerkId
+
+      const { errorResponse } = await applyUserRateLimit(
+        config.routeName,
+        clerkId,
+        config.rateLimit,
+      )
+      if (errorResponse) return errorResponse
+
+      const { body, contentType, fileName } = await config.handler(clerkId)
+      logger.info(config.routeName, {
+        userId: clerkId,
+        durationMs: Date.now() - startedAt,
+      })
+      return new NextResponse(body, {
+        headers: {
+          'Content-Type': contentType,
+          'Content-Disposition': buildContentDisposition(fileName),
+          'Cache-Control': 'private, no-store',
+        },
+      })
     } catch (error) {
       return handleRouteError(config.routeName, startedAt, error, {
         clerkId: routeClerkId,

@@ -25,6 +25,7 @@ vi.mock('@/services/storage/r2', async (importOriginal) =>
   (await import('@/test/int/fake-r2')).fakeR2Module(await importOriginal()),
 )
 
+import { closedAccountEmail } from '@/constants/account'
 import { db } from '@/lib/db'
 import {
   ensureUser,
@@ -598,6 +599,17 @@ describe('refreshAvatarFromClerk / closeUserAccount', () => {
     expect(await db.userApiKey.count({ where: { userId: me.id } })).toBe(0)
     expect(await db.mcpToken.count({ where: { userId: me.id } })).toBe(0)
     expect(fakeBucket.objects.has('avatar.png')).toBe(false)
+
+    // 晚到的 `user.updated`：⛔ 把邮箱和名字写回已注销的行。
+    await provisionVerifiedClerkUser({
+      clerkId: me.clerkId,
+      email,
+      displayName: 'Back again',
+      emailVerificationStatus: 'verified',
+    })
+    expect(
+      await db.user.findUniqueOrThrow({ where: { id: me.id } }),
+    ).toMatchObject({ email: closedAccountEmail(me.id), displayName: null })
 
     // 同一个邮箱回来：新号，⛔ 接回旧资料。
     const returned = await provisionVerifiedClerkUser({

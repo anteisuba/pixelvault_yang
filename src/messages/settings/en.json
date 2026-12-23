@@ -11,7 +11,8 @@
       "usage": "Usage",
       "preferences": "Preferences",
       "assistant": "Assistant",
-      "connections": "Connections"
+      "connections": "Connections",
+      "account": "Account"
     },
     "keys": {
       "loading": "Loading your keys…",
@@ -169,6 +170,26 @@
         "description": "Add a custom connector in their Connectors settings with this address, then sign in to ANTEI and approve once. It then shows up in the list above, view-only to start.",
         "urlLabel": "Connector address",
         "copy": "Copy address"
+      }
+    },
+    "account": {
+      "email": "Sign-in email",
+      "export": "Export my data",
+      "exportHint": "Your records and links to your works, in one file",
+      "exportAction": "Export",
+      "exporting": "Exporting",
+      "exported": "Downloaded",
+      "exportFailed": "Couldn't export your data. Try again.",
+      "close": "Close account",
+      "closeAction": "Close account",
+      "closing": "Closing account",
+      "closeFailed": "Couldn't close your account. Try again.",
+      "closeDialog": {
+        "title": "Close this account?",
+        "description": "Your works go offline right away, and your files and records are deleted within 30 days and can't be recovered.",
+        "phraseLabel": "Type {email} to confirm",
+        "cancel": "Cancel",
+        "confirm": "Close account"
       }
     }
   }

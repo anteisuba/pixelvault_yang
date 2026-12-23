@@ -119,6 +119,7 @@ describe('SettingsIndexView（手机一级列表）', () => {
       '/settings/usage',
       '/settings/assistant',
       '/settings/connections',
+      '/settings/account',
       // 偏好行里的语言切换：三种语言各一个，留在本页换语言（整页导航，带语言前缀）
       '/en/settings',
       '/ja/settings',

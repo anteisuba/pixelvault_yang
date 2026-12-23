@@ -4,7 +4,7 @@
     "updatedLabel": "Last updated",
     "privacy": {
       "title": "Privacy Policy",
-      "updated": "November 11, 2026",
+      "updated": "December 23, 2026",
       "intro": "ANTEI is a bring-your-own-key AI gallery. This policy explains what we store, what leaves our servers, who processes it on our behalf, and the control you have over it.",
       "sections": [
         {
@@ -49,7 +49,7 @@
         },
         {
           "heading": "How long we keep it",
-          "body": "Files and generation records stay until you delete them or close your account. When you close an account we delete your files and records; backups holding copies roll off within 30 days. Credit and payment records are kept as long as accounting rules require. Assistant turn records are kept for 30 days, and only your latest 200. Error reports are kept for up to 90 days."
+          "body": "Files and generation records stay until you delete them or close your account. When you close an account your works go offline right away, and we delete your files and records within 30 days; backups holding copies roll off within 30 days after that. Credit and payment records are kept as long as accounting rules require. Assistant turn records are kept for 30 days, and only your latest 200. Error reports are kept for up to 90 days."
         },
         {
           "heading": "Cookies and local storage",
@@ -69,8 +69,8 @@
           "items": [
             "Get a copy of the data we hold about you.",
             "Correct anything inaccurate.",
-            "Delete an individual result, a whole collection, or your entire account.",
-            "Export your files and generation records.",
+            "Delete an individual result, a whole collection, or your entire account (Settings › Account).",
+            "Export your records and links to your files (Settings › Account).",
             "Object to or restrict a particular use of your data.",
             "Complain to your local data protection authority if you think we got it wrong."
           ]

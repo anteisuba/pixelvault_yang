@@ -11,7 +11,8 @@
       "usage": "使用量",
       "preferences": "環境設定",
       "assistant": "アシスタント",
-      "connections": "連携"
+      "connections": "連携",
+      "account": "アカウント"
     },
     "keys": {
       "loading": "キーを読み込み中…",
@@ -169,6 +170,26 @@
         "description": "それぞれの「コネクタ」設定でカスタムコネクタを追加してこのアドレスを入れ、ANTEI にログインして一度承認すれば接続されます。接続後は上の一覧に表示され、最初は閲覧のみです。",
         "urlLabel": "コネクタのアドレス",
         "copy": "アドレスをコピー"
+      }
+    },
+    "account": {
+      "email": "ログイン用メールアドレス",
+      "export": "データをエクスポート",
+      "exportHint": "記録と作品へのリンクを 1 つのファイルに保存します",
+      "exportAction": "エクスポート",
+      "exporting": "エクスポート中",
+      "exported": "ダウンロードしました",
+      "exportFailed": "エクスポートできませんでした。もう一度お試しください。",
+      "close": "アカウントを閉鎖",
+      "closeAction": "閉鎖する",
+      "closing": "閉鎖しています",
+      "closeFailed": "閉鎖できませんでした。もう一度お試しください。",
+      "closeDialog": {
+        "title": "このアカウントを閉鎖しますか？",
+        "description": "作品はすぐに非公開になり、ファイルと記録は 30 日以内に削除され、元に戻せません。",
+        "phraseLabel": "確認のため {email} と入力してください",
+        "cancel": "キャンセル",
+        "confirm": "アカウントを閉鎖"
       }
     }
   }

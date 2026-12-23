@@ -460,6 +460,9 @@
       "missing": "API key is required for this model.",
       "invalid": "Invalid API key. Please check and try again."
     },
+    "account": {
+      "emailMismatch": "That email doesn't match this account. Enter your sign-in email."
+    },
     "profile": {
       "loadFailed": "Couldn't load your profile.",
       "updateFailed": "Couldn't update your profile.",

@@ -70,8 +70,8 @@ describe('SettingsShell', () => {
     fireEvent.keyDown(navLink('Settings:sections.keys'), { key: 'ArrowDown' })
     expect(navigation.push).toHaveBeenLastCalledWith('/settings/usage')
     fireEvent.keyDown(navLink('Settings:sections.keys'), { key: 'ArrowUp' })
-    expect(navigation.push).toHaveBeenLastCalledWith('/settings/connections')
-    expect(navLink('Settings:sections.connections')).toHaveFocus()
+    expect(navigation.push).toHaveBeenLastCalledWith('/settings/account')
+    expect(navLink('Settings:sections.account')).toHaveFocus()
   })
 
   it('keeps ?from= on the arrow-key route', () => {

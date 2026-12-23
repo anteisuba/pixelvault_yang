@@ -144,8 +144,17 @@ const GEMINI_PROMPT_FORMULA =
   'Write a narrative paragraph, never a comma-separated attribute list: subject, action, location, composition, then style and lighting as full sentences. Describe what should be in frame in positive terms — "an empty street at dawn" works, asking for the absence of cars does not, because a negated thing tends to appear. Aspect ratio is a request parameter, never prose. With several reference images say what each one contributes: the jacket from the second image worn by the person in the first. When editing, name the single element that changes and close with "Do not change any other elements." The API does not take a negative prompt.'
 
 /** 来源 https://www.volcengine.com/docs/82379/1829186 */
-const SEEDREAM_PROMPT_SYNTAX =
-  'Chinese and English both work; stay under roughly 300 characters. Generation prompts read subject + action + environment, then camera, lighting and style as short clauses — not tags, not weights. Text to be rendered goes inside English double quotes. For a set, say how many images and what varies between them, e.g. a 4-image set, one per season. A negative prompt field exists here: fill it with plain nouns and short phrases.'
+const SEEDREAM_PROMPT_BASE =
+  'Chinese and English both work; stay under roughly 300 characters. Generation prompts read subject + action + environment, then camera, lighting and style as short clauses — not tags, not weights. Text to be rendered goes inside English double quotes. For a set, say how many images and what varies between them, e.g. a 4-image set, one per season.'
+
+/** fal 的条目：fal 驱动会带 `negative_prompt`（没核实端点收不收），说法照旧。 */
+const SEEDREAM_PROMPT_SYNTAX = `${SEEDREAM_PROMPT_BASE} A negative prompt field exists here: fill it with plain nouns and short phrases.`
+
+/**
+ * 火山方舟 / BytePlus 直连：接口没有负向字段，驱动也不发
+ * （`workers/execution/src/providers/volcengine/image.ts`，2026-12-24 对过官方接口页）。
+ */
+const SEEDREAM_NATIVE_PROMPT_SYNTAX = `${SEEDREAM_PROMPT_BASE} There is no negative prompt field: say what to leave out in the prompt itself, and name what must stay.`
 
 /** 来源 https://www.volcengine.com/docs/82379/1829186 */
 const SEEDREAM_EDIT_DIALECT =
@@ -341,8 +350,8 @@ export const MODEL_STRENGTHS: Partial<Record<AI_MODELS, ModelStrength>> = {
   [AI_MODELS.SEEDREAM_50_VOLCENGINE]: {
     bestFor: ['general', 'cinematic', 'portrait', 'chinese-text-in-image'],
     promptStyle: 'natural-language',
-    negativePrompt: 'supported',
-    enhanceHint: `Seedream 5.0 on 火山方舟 (cn station) — the entry that still does 组图生成, so say the panel count in the prompt. Chinese prompts are first-class here. ${SEEDREAM_PROMPT_SYNTAX}`,
+    negativePrompt: 'unsupported',
+    enhanceHint: `Seedream 5.0 on 火山方舟 (cn station) — the entry that still does 组图生成, so say the panel count in the prompt. Chinese prompts are first-class here. ${SEEDREAM_NATIVE_PROMPT_SYNTAX}`,
     editHint: SEEDREAM_EDIT_DIALECT,
   },
   [AI_MODELS.SEEDREAM_50_PRO_VOLCENGINE]: {
@@ -355,8 +364,8 @@ export const MODEL_STRENGTHS: Partial<Record<AI_MODELS, ModelStrength>> = {
       'chinese-text-in-image',
     ],
     promptStyle: 'natural-language',
-    negativePrompt: 'supported',
-    enhanceHint: `Seedream 5.0 Pro on 火山方舟 (cn station) — single-image only (text-to-image, one-image edit, multi-reference), so do not ask it for a panel set; use the base 5.0 id for that. Dense layout and typography instructions pay off. ${SEEDREAM_PROMPT_SYNTAX}`,
+    negativePrompt: 'unsupported',
+    enhanceHint: `Seedream 5.0 Pro on 火山方舟 (cn station) — single-image only (text-to-image, one-image edit, multi-reference), so do not ask it for a panel set; use the base 5.0 id for that. Dense layout and typography instructions pay off. ${SEEDREAM_NATIVE_PROMPT_SYNTAX}`,
     editHint: SEEDREAM_EDIT_DIALECT,
     routerWeights: {
       referenceFit: 0.72,
@@ -368,8 +377,8 @@ export const MODEL_STRENGTHS: Partial<Record<AI_MODELS, ModelStrength>> = {
   [AI_MODELS.SEEDREAM_50_LITE_VOLCENGINE]: {
     bestFor: ['general', 'landscape', 'portrait'],
     promptStyle: 'natural-language',
-    negativePrompt: 'supported',
-    enhanceHint: `Seedream 5.0 Lite on 火山方舟 (cn station) — the cheap tier; keep prompts short and concrete, Chinese or English. ${SEEDREAM_PROMPT_SYNTAX}`,
+    negativePrompt: 'unsupported',
+    enhanceHint: `Seedream 5.0 Lite on 火山方舟 (cn station) — the cheap tier; keep prompts short and concrete, Chinese or English. ${SEEDREAM_NATIVE_PROMPT_SYNTAX}`,
     editHint: SEEDREAM_EDIT_DIALECT,
     routerWeights: {
       referenceFit: 0.65,
@@ -381,8 +390,8 @@ export const MODEL_STRENGTHS: Partial<Record<AI_MODELS, ModelStrength>> = {
   [AI_MODELS.SEEDREAM_50_PRO_BYTEPLUS]: {
     bestFor: ['general', 'cinematic', 'landscape', 'portrait', 'text-in-image'],
     promptStyle: 'natural-language',
-    negativePrompt: 'supported',
-    enhanceHint: `Seedream 5.0 Pro on BytePlus ModelArk (international station) — same model and same dialect as the 火山 entry, different keys and region. Dense layout and typography instructions pay off. ${SEEDREAM_PROMPT_SYNTAX}`,
+    negativePrompt: 'unsupported',
+    enhanceHint: `Seedream 5.0 Pro on BytePlus ModelArk (international station) — same model and same dialect as the 火山 entry, different keys and region. Dense layout and typography instructions pay off. ${SEEDREAM_NATIVE_PROMPT_SYNTAX}`,
     editHint: SEEDREAM_EDIT_DIALECT,
     routerWeights: {
       referenceFit: 0.72,
@@ -394,8 +403,8 @@ export const MODEL_STRENGTHS: Partial<Record<AI_MODELS, ModelStrength>> = {
   [AI_MODELS.SEEDREAM_50_LITE_BYTEPLUS]: {
     bestFor: ['general', 'landscape', 'portrait'],
     promptStyle: 'natural-language',
-    negativePrompt: 'supported',
-    enhanceHint: `Seedream 5.0 Lite on BytePlus ModelArk (international station) — the cheap tier; keep prompts short and concrete. ${SEEDREAM_PROMPT_SYNTAX}`,
+    negativePrompt: 'unsupported',
+    enhanceHint: `Seedream 5.0 Lite on BytePlus ModelArk (international station) — the cheap tier; keep prompts short and concrete. ${SEEDREAM_NATIVE_PROMPT_SYNTAX}`,
     editHint: SEEDREAM_EDIT_DIALECT,
     routerWeights: {
       referenceFit: 0.65,
@@ -416,8 +425,8 @@ export const MODEL_STRENGTHS: Partial<Record<AI_MODELS, ModelStrength>> = {
       'chinese-text-in-image',
     ],
     promptStyle: 'natural-language',
-    negativePrompt: 'supported',
-    enhanceHint: `Seedream 5.5 on 火山方舟 (cn station) — single-image only. Strongest Seedream for repeated edits of the same subject and for small text; for an edit, say what to change and what to keep. Chinese prompts are first-class. ${SEEDREAM_PROMPT_SYNTAX}`,
+    negativePrompt: 'unsupported',
+    enhanceHint: `Seedream 5.5 on 火山方舟 (cn station) — single-image only. Strongest Seedream for repeated edits of the same subject and for small text; for an edit, say what to change and what to keep. Chinese prompts are first-class. ${SEEDREAM_NATIVE_PROMPT_SYNTAX}`,
     editHint: SEEDREAM_EDIT_DIALECT,
     routerWeights: {
       referenceFit: 0.75,
@@ -429,8 +438,8 @@ export const MODEL_STRENGTHS: Partial<Record<AI_MODELS, ModelStrength>> = {
   [AI_MODELS.SEEDREAM_55_BYTEPLUS]: {
     bestFor: ['general', 'cinematic', 'landscape', 'portrait', 'text-in-image'],
     promptStyle: 'natural-language',
-    negativePrompt: 'supported',
-    enhanceHint: `Seedream 5.5 on BytePlus ModelArk (international station) — same model and dialect as the 火山 entry. Strongest Seedream for repeated edits of the same subject and for small text; for an edit, say what to change and what to keep. ${SEEDREAM_PROMPT_SYNTAX}`,
+    negativePrompt: 'unsupported',
+    enhanceHint: `Seedream 5.5 on BytePlus ModelArk (international station) — same model and dialect as the 火山 entry. Strongest Seedream for repeated edits of the same subject and for small text; for an edit, say what to change and what to keep. ${SEEDREAM_NATIVE_PROMPT_SYNTAX}`,
     editHint: SEEDREAM_EDIT_DIALECT,
     routerWeights: {
       referenceFit: 0.75,
@@ -456,8 +465,8 @@ export const MODEL_STRENGTHS: Partial<Record<AI_MODELS, ModelStrength>> = {
   [AI_MODELS.SEEDREAM_45_VOLCENGINE]: {
     bestFor: ['general', 'cinematic', 'landscape', 'portrait'],
     promptStyle: 'natural-language',
-    negativePrompt: 'supported',
-    enhanceHint: `Seedream 4.5 on 火山方舟 (retired — kept so archived generations still resolve a dialect). Chinese prompts are first-class. ${SEEDREAM_PROMPT_SYNTAX}`,
+    negativePrompt: 'unsupported',
+    enhanceHint: `Seedream 4.5 on 火山方舟 (retired — kept so archived generations still resolve a dialect). Chinese prompts are first-class. ${SEEDREAM_NATIVE_PROMPT_SYNTAX}`,
     editHint: SEEDREAM_EDIT_DIALECT,
   },
   // ── Ideogram / Recraft（排版与品牌线）───────────────────────────

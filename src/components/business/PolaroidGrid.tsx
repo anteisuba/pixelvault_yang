@@ -60,7 +60,7 @@ export function PolaroidGrid({
           description={t('noPublicImagesHint')}
           action={
             isOwnProfile ? (
-              <Button asChild size="sm" className="rounded-full coarse:h-11">
+              <Button asChild size="sm">
                 <Link href={ROUTES.STUDIO}>{t('startCreating')}</Link>
               </Button>
             ) : undefined
@@ -77,18 +77,7 @@ export function PolaroidGrid({
         {generations.map((gen) => (
           <PolaroidCard
             key={gen.id}
-            id={gen.id}
-            url={gen.url}
-            outputType={gen.outputType}
-            prompt={gen.prompt}
-            model={gen.model}
-            createdAt={gen.createdAt}
-            width={gen.width}
-            height={gen.height}
-            likeCount={gen.likeCount}
-            isLiked={gen.isLiked}
-            isFeatured={gen.isFeatured}
-            isPromptPublic={gen.isPromptPublic}
+            generation={gen}
             totalImages={totalImages}
             isOwnProfile={isOwnProfile}
             onLike={onLike}
@@ -106,7 +95,6 @@ export function PolaroidGrid({
             variant="secondary"
             onClick={onLoadMore}
             disabled={isLoadingMore}
-            className="rounded-full border-border/60 hover:border-primary/25 hover:bg-primary/5"
           >
             {isLoadingMore ? (
               <>

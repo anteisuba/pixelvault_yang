@@ -39,6 +39,7 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from '@/components/ui/responsive-dialog'
+import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Switch } from '@/components/ui/switch'
 import type { useCharacterGrowth } from '@/features/cards/hooks'
@@ -160,7 +161,7 @@ function Chip({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        'touch-target-y flex h-8 max-w-full items-center gap-1 rounded-full px-3 text-2sm font-medium outline-none transition-colors duration-fast ease-standard focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none',
+        'touch-target-y flex h-8 max-w-full items-center gap-1 rounded-full px-3 text-2sm outline-none transition-colors duration-fast ease-standard focus-visible:shadow-focus disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none',
         removable && 'pr-2',
         selected
           ? 'bg-primary text-primary-foreground'
@@ -171,7 +172,7 @@ function Chip({
       {removable ? (
         <span
           aria-hidden
-          className="flex size-4.5 shrink-0 items-center justify-center rounded-full bg-primary-foreground/20"
+          className="flex size-4.5 shrink-0 items-center justify-center rounded-full bg-on-primary-soft"
         >
           <X className="size-3" />
         </span>
@@ -562,14 +563,14 @@ function OutingDialog({
         data-testid="character-outing-dialog"
       >
         <ResponsiveDialogHeader className="flex shrink-0 flex-row items-center justify-between gap-2 p-0 text-left max-md:border-b max-md:border-border/50 max-md:bg-card max-md:px-4 max-md:pt-1.5 max-md:pb-3">
-          <ResponsiveDialogTitle className="text-base font-semibold">
+          <ResponsiveDialogTitle className="text-md font-semibold">
             {tOuting('title')}
           </ResponsiveDialogTitle>
           <button
             type="button"
             aria-label={tCommon('close')}
             onClick={() => onOpenChange(false)}
-            className="touch-target grid size-8 shrink-0 place-items-center rounded-full bg-muted text-foreground/80 outline-none transition-colors duration-fast active:bg-fill-strong focus-visible:ring-2 focus-visible:ring-ring md:hidden"
+            className="touch-target grid size-8 shrink-0 place-items-center rounded-full bg-muted text-ink-2 outline-none transition-colors duration-fast active:bg-fill-strong focus-visible:shadow-focus md:hidden"
           >
             <X className="size-4" aria-hidden />
           </button>
@@ -577,28 +578,25 @@ function OutingDialog({
 
         <div className="flex min-h-0 flex-1 flex-col gap-5 max-md:gap-3 max-md:overflow-y-auto max-md:overscroll-contain max-md:bg-bubble max-md:px-3 max-md:py-3 max-md:dark:bg-background">
           <section className="flex flex-col gap-2 max-md:rounded-2xl max-md:bg-card max-md:p-3.5 max-md:shadow-ring">
-            <h3 className="text-xs font-medium text-muted-foreground">
+            <h3 className="text-2xs text-muted-foreground">
               {tOuting('topic')}
-              <span className="font-normal opacity-70">
-                {' '}
-                · {tOuting('topicOptional')}
-              </span>
+              <span> · {tOuting('topicOptional')}</span>
             </h3>
             <div className="relative">
-              <input
+              <Input
                 value={topicText}
                 maxLength={CHARACTER_TOPIC.maxChars}
                 placeholder={tOuting('topicPlaceholder')}
                 aria-label={tOuting('topic')}
                 onChange={(event) => changeTopic(event.target.value)}
-                className="h-10 w-full rounded-xl bg-muted pr-10 pl-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring lg:h-9 lg:text-2sm"
+                className="pr-10"
               />
               {topicText ? (
                 <button
                   type="button"
                   aria-label={tOuting('topicClear')}
                   onClick={() => changeTopic('')}
-                  className="touch-target absolute top-1/2 right-2 flex size-7 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground outline-none hover:tint-hover focus-visible:ring-2 focus-visible:ring-ring"
+                  className="touch-target absolute top-1/2 right-2 flex size-7 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground outline-none hover:tint-hover focus-visible:shadow-focus"
                 >
                   <X className="size-3.5" aria-hidden />
                 </button>
@@ -615,10 +613,10 @@ function OutingDialog({
                       key={text}
                       type="button"
                       onClick={() => changeTopic(text)}
-                      className="touch-target-y flex h-8 max-w-full items-center gap-1.5 rounded-full bg-muted px-3 text-left text-xs text-ink-2 outline-none transition-colors duration-fast ease-standard hover:tint-hover active:bg-fill-strong focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+                      className="touch-target-y flex h-8 max-w-full items-center gap-1.5 rounded-full bg-muted px-3 text-left text-2sm text-ink-2 outline-none transition-colors duration-fast ease-standard hover:tint-hover active:bg-fill-strong focus-visible:shadow-focus motion-reduce:transition-none"
                     >
                       {text === lastTopic ? (
-                        <span className="shrink-0 whitespace-nowrap rounded-full bg-card px-1.5 py-0.5 text-2xs font-medium text-muted-foreground shadow-ring">
+                        <span className="shrink-0 whitespace-nowrap rounded-full bg-card px-1.5 py-0.5 text-2xs text-muted-foreground shadow-ring">
                           {tOuting('exampleLast')}
                         </span>
                       ) : null}
@@ -629,12 +627,12 @@ function OutingDialog({
               </div>
             ) : null}
             {topicPreview?.vague ? (
-              <p className="text-xs text-muted-foreground">
+              <p className="text-2xs text-muted-foreground">
                 {tOuting('topicVague')}
               </p>
             ) : null}
             {topicMatched ? (
-              <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+              <p className="flex flex-wrap items-center gap-1.5 text-2xs text-muted-foreground">
                 <span>{tOuting('topicSeenAs')}</span>
                 {topicPreview.tags.map((tag) => (
                   <span
@@ -648,14 +646,14 @@ function OutingDialog({
               </p>
             ) : null}
             {topicUnmatched ? (
-              <p className="text-xs text-muted-foreground">
+              <p className="text-2xs text-muted-foreground">
                 {tOuting('topicUnmatched')}
               </p>
             ) : null}
           </section>
 
           <section className="flex flex-col gap-2 max-md:rounded-2xl max-md:bg-card max-md:p-3.5 max-md:shadow-ring">
-            <h3 className="text-xs font-medium text-muted-foreground">
+            <h3 className="text-2xs text-muted-foreground">
               {tOuting('model')}
             </h3>
             <div className="flex flex-wrap items-center gap-2">
@@ -682,7 +680,7 @@ function OutingDialog({
           </section>
 
           <section className="flex flex-col gap-2 max-md:rounded-2xl max-md:bg-card max-md:p-3.5 max-md:shadow-ring">
-            <h3 className="text-xs font-medium text-muted-foreground">
+            <h3 className="text-2xs text-muted-foreground">
               {tOuting('sources')}
             </h3>
             <div className="flex flex-wrap gap-1.5">
@@ -754,7 +752,7 @@ function OutingDialog({
                           list.filter((item) => item.url !== link.url),
                         )
                       }
-                      className="touch-target flex size-5 items-center justify-center rounded-full outline-none hover:tint-hover focus-visible:ring-2 focus-visible:ring-ring"
+                      className="touch-target flex size-5 items-center justify-center rounded-full outline-none hover:tint-hover focus-visible:shadow-focus"
                     >
                       <X className="size-3" aria-hidden />
                     </button>
@@ -762,7 +760,7 @@ function OutingDialog({
                 )
               })}
               {adding ? (
-                <input
+                <Input
                   autoFocus
                   value={siteText}
                   maxLength={CHARACTER_OUTING.siteChars}
@@ -785,14 +783,14 @@ function OutingDialog({
                   onBlur={() => {
                     if (!siteText.trim()) setAdding(false)
                   }}
-                  className="h-8 w-64 max-w-full rounded-full bg-muted px-3.5 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring lg:text-2sm"
+                  className="h-8 w-64 max-w-full coarse:h-8"
                 />
               ) : sites.length < CHARACTER_OUTING.maxSites ||
                 pinned.length < CHARACTER_OUTING_VIDEO.maxPinned ? (
                 <button
                   type="button"
                   onClick={() => setAdding(true)}
-                  className="touch-target-y flex h-8 items-center gap-1 rounded-full border border-dashed border-border px-3 text-2sm text-muted-foreground outline-none transition-colors duration-fast ease-standard hover:text-foreground active:bg-muted focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+                  className="touch-target-y flex h-8 items-center gap-1 rounded-full border border-dashed border-border px-3 text-2sm text-muted-foreground outline-none transition-colors duration-fast ease-standard hover:text-foreground active:bg-muted focus-visible:shadow-focus motion-reduce:transition-none"
                 >
                   <Plus className="size-3.5" aria-hidden />
                   {tOuting('addSite')}
@@ -801,7 +799,7 @@ function OutingDialog({
             </div>
             {netless ? (
               <div className="flex flex-col items-start gap-2">
-                <p className="flex items-center gap-2 text-xs text-status-warning">
+                <p className="flex items-center gap-2 text-2sm text-status-warning">
                   <span
                     aria-hidden
                     className="size-1.5 shrink-0 rounded-full bg-status-warning"
@@ -840,7 +838,7 @@ function OutingDialog({
                 ) : null}
               </div>
             ) : topicSources.length > 0 || topicSites.length > 0 ? (
-              <p className="text-xs text-muted-foreground">
+              <p className="text-2xs text-muted-foreground">
                 {tOuting(
                   topicMatched ? 'topicChipHint' : 'topicChipHintLoose',
                   {
@@ -849,16 +847,11 @@ function OutingDialog({
                 )}
               </p>
             ) : null}
-            {pinned.length ? (
-              <p className="text-xs text-muted-foreground">
-                {tOuting('pinnedHint')}
-              </p>
-            ) : null}
           </section>
 
           {videoRows.length ? (
             <section className="flex flex-col gap-2 max-md:rounded-2xl max-md:bg-card max-md:p-3.5 max-md:shadow-ring">
-              <h3 className="text-xs font-medium text-muted-foreground">
+              <h3 className="text-2xs text-muted-foreground">
                 {tOuting('videos')}
               </h3>
               <ul className="flex flex-col gap-1.5">
@@ -866,15 +859,15 @@ function OutingDialog({
                   <li key={source}>
                     <label
                       className={cn(
-                        'flex items-center gap-3 rounded-xl bg-muted/80 px-3.5 py-2.5',
+                        'flex items-center gap-3 rounded-xl bg-muted px-3.5 py-2.5',
                         hint.disabled ? 'cursor-not-allowed' : 'cursor-pointer',
                       )}
                     >
                       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className="text-2sm font-medium">
+                        <span className="text-2sm">
                           {t(SOURCE_KEYS[source])}
                         </span>
-                        <span className="text-xs text-muted-foreground">
+                        <span className="text-2xs text-muted-foreground">
                           {tOuting(`hint.${hint.key}`)}
                         </span>
                       </span>
@@ -899,11 +892,11 @@ function OutingDialog({
 
           <section className="flex flex-col gap-2 max-md:rounded-2xl max-md:bg-card max-md:p-3.5 max-md:shadow-ring">
             <div className="flex items-baseline justify-between gap-2">
-              <h3 className="text-xs font-medium text-muted-foreground">
+              <h3 className="text-2xs text-muted-foreground">
                 {tOuting('budget')}
               </h3>
               {points !== null ? (
-                <p className="text-xs text-muted-foreground">
+                <p className="text-2xs text-muted-foreground">
                   {tOuting('articles', {
                     count: Math.max(
                       1,
@@ -930,7 +923,7 @@ function OutingDialog({
                 </Chip>
               ))}
               {custom ? (
-                <input
+                <Input
                   autoFocus
                   inputMode="numeric"
                   value={customText}
@@ -945,7 +938,7 @@ function OutingDialog({
                       setCustom(false)
                     }
                   }}
-                  className="h-8 w-20 rounded-full bg-muted px-3.5 text-base tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring lg:text-2sm"
+                  className="h-8 w-20 tabular-nums coarse:h-8"
                 />
               ) : (
                 <Chip selected={false} onClick={() => setCustom(true)}>
@@ -961,7 +954,7 @@ function OutingDialog({
             type="button"
             disabled={starting || points === null}
             onClick={() => void start()}
-            className="touch-target-y h-9 rounded-full bg-primary px-5 text-2sm font-semibold text-primary-foreground outline-none transition-transform duration-fast ease-standard hover:tint-hover active:scale-98 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-45 max-md:mb-3 max-md:h-11 max-md:w-full max-md:text-sm"
+            className="touch-target-y h-9 rounded-full bg-primary px-5 text-2sm font-semibold text-primary-foreground outline-none transition-transform duration-fast ease-standard hover:tint-hover active:scale-98 focus-visible:shadow-focus disabled:opacity-45 max-md:mb-3 max-md:h-11 max-md:w-full max-md:text-md"
           >
             {tOuting('start')}
           </button>
@@ -985,7 +978,7 @@ function WhiteButton({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="touch-target-y h-8 shrink-0 rounded-full bg-muted px-3.5 text-2sm font-medium outline-none transition-colors duration-fast ease-standard hover:tint-hover active:bg-fill-strong focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-45 motion-reduce:transition-none"
+      className="touch-target-y h-8 shrink-0 rounded-full bg-muted px-3.5 text-2sm outline-none transition-colors duration-fast ease-standard hover:tint-hover active:bg-fill-strong focus-visible:shadow-focus disabled:opacity-45 motion-reduce:transition-none"
     >
       {children}
     </button>
@@ -1123,7 +1116,7 @@ export function OutingCard({
                 setPrefill(last.topic?.text ?? '')
                 setDialogOpen(true)
               }}
-              className="w-full min-w-0 max-w-full self-start truncate text-left text-xs text-muted-foreground transition-colors duration-fast ease-standard hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none"
+              className="touch-target-y w-full min-w-0 max-w-full self-start truncate text-left text-2xs text-muted-foreground transition-colors duration-fast ease-standard hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none"
             >
               {tOuting('topicLast', { topic: last.topic.text })}
             </button>

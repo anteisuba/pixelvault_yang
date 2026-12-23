@@ -7,7 +7,6 @@ import {
   FolderX,
   Bookmark,
   LayoutGrid,
-  Search,
 } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 
@@ -21,7 +20,8 @@ import {
 } from '@/lib/folder-tree'
 import { cn } from '@/lib/utils'
 import type { ProjectRecord } from '@/types'
-import { Input } from '@/components/ui/input'
+import { Button } from '@/components/ui/button'
+import { SearchField } from '@/components/ui/search-field'
 
 /**
  * picker 的文件夹导航栏 —— `docs/references/pages/assets.md` §8.1。
@@ -140,22 +140,19 @@ export function AssetPickerFolderNav({
         className,
       )}
     >
-      <div className="relative p-1.5 md:px-3 md:pt-3.5 md:pb-1.5">
-        <Search className="pointer-events-none absolute left-3.5 top-1/2 size-3 -translate-y-1/2 text-muted-foreground md:left-6.5 md:size-3.5" />
-        <Input
-          type="search"
+      <div className="p-1.5 md:px-3 md:pt-3.5 md:pb-1.5">
+        <SearchField
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={setQuery}
           placeholder={t('folderSearch')}
-          aria-label={t('folderSearch')}
-          className="h-11 pl-7 pr-1.5 md:h-9 md:pl-9"
+          label={t('folderSearch')}
         />
       </div>
 
       <div className="studio-scrollbar min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5 md:px-3">
         {q ? (
           flatMatches.length === 0 ? (
-            <p className="px-2 py-3 text-center text-sm md:text-2xs text-muted-foreground">
+            <p className="px-2 py-3 text-center text-2sm text-muted-foreground">
               {t('folderSearchEmpty')}
             </p>
           ) : (
@@ -239,7 +236,7 @@ export function AssetPickerFolderNav({
 
 function NavGroupLabel({ children }: { children: React.ReactNode }) {
   return (
-    <p className="px-2 pb-0.5 pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground md:pt-3.5 md:pb-1 md:font-normal md:normal-case md:tracking-normal">
+    <p className="px-2 pb-0.5 pt-2 text-2xs text-muted-foreground md:pt-3.5 md:pb-1">
       {children}
     </p>
   )
@@ -271,10 +268,8 @@ function NavRow({
   return (
     <div
       className={cn(
-        'relative flex h-11 items-center rounded-md pr-1.5 transition-colors md:h-8.5 md:rounded-lg md:pr-2',
-        active
-          ? 'bg-muted/60 md:bg-muted'
-          : 'hover:bg-muted/40 md:hover:tint-hover',
+        'relative flex h-11 items-center rounded-md pr-1.5 transition-colors md:h-8 md:pr-2',
+        active ? 'bg-muted' : 'hover:tint-hover',
       )}
       style={{ paddingLeft: folderIndentPx('picker', depth) }}
     >
@@ -286,12 +281,15 @@ function NavRow({
         />
       )}
       {onToggle ? (
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="icon-xs"
           onClick={onToggle}
           aria-expanded={expanded}
           aria-label={label}
-          className="flex h-full w-6 md:w-4 shrink-0 items-center justify-center text-muted-foreground"
+          // 24 的键占 16 的位置：图标与没有子夹的那些行照旧对齐。
+          className="md:-mx-1"
         >
           <ChevronRight
             className={cn(
@@ -299,14 +297,14 @@ function NavRow({
               expanded && 'rotate-90',
             )}
           />
-        </button>
+        </Button>
       ) : (
         <span className="size-4 shrink-0" />
       )}
       <button
         type="button"
         onClick={onSelect}
-        className="flex h-full min-w-0 flex-1 items-center gap-2 text-left"
+        className="touch-target-y flex h-full min-w-0 flex-1 items-center gap-2 rounded-md text-left outline-none focus-visible:shadow-focus"
       >
         <span
           className={cn('text-muted-foreground', active && 'text-foreground')}
@@ -315,21 +313,19 @@ function NavRow({
         </span>
         <span
           className={cn(
-            'min-w-0 flex-1 truncate text-sm md:text-2sm',
-            active
-              ? 'font-medium text-foreground md:font-semibold'
-              : 'text-foreground/80 md:text-foreground',
+            'min-w-0 flex-1 truncate text-md text-foreground md:text-2sm',
+            active && 'font-semibold',
           )}
         >
           {label}
         </span>
         {path && (
-          <span className="max-w-16 shrink-0 truncate text-xs md:text-3xs text-muted-foreground">
+          <span className="max-w-16 shrink-0 truncate text-2xs text-muted-foreground">
             {path}
           </span>
         )}
         {typeof count === 'number' && (
-          <span className="text-soft-count shrink-0 text-xs md:font-mono md:text-2xs md:text-muted-foreground md:tabular-nums">
+          <span className="shrink-0 font-mono text-2xs text-muted-foreground tabular-nums">
             {count}
           </span>
         )}

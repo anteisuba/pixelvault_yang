@@ -73,6 +73,7 @@ import { StudioOperatorWebVideoPlayer } from '@/features/assistant/components/op
 import { StudioOperatorReferenceText } from '@/features/assistant/components/operator/StudioOperatorMessageBody'
 import { usePictureNumberReferences } from '@/hooks/use-picture-number-references'
 import { describeOperatorStepDetail } from '@/lib/studio-operator-history'
+import { IconTooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { resolveWebVideo } from '@/lib/web-video'
 import type { AssistantOperatorStep } from '@/types/assistant-operator'
@@ -291,7 +292,7 @@ export const StudioOperatorLogItem = memo(function StudioOperatorLogItem({
           type="button"
           onClick={() => setOpen((value) => !value)}
           aria-expanded={open}
-          className="flex min-w-0 flex-1 gap-2 text-left"
+          className="touch-target-y flex min-w-0 flex-1 gap-2 rounded-sm text-left hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
         >
           <span
             data-testid="operator-log-title"
@@ -304,7 +305,7 @@ export const StudioOperatorLogItem = memo(function StudioOperatorLogItem({
           >
             <StepTitle title={step.title} />
           </span>
-          <span className="min-w-0 flex-1 text-foreground/80">
+          <span className="min-w-0 flex-1 text-ink-2">
             {isRejected ? (
               <span
                 className={
@@ -337,14 +338,14 @@ export const StudioOperatorLogItem = memo(function StudioOperatorLogItem({
             delay: reduceMotion ? 0 : STUDIO_OPERATOR_REFERENCE_STAGGER_SECONDS,
             ease: EASE_POP_STRONG,
           }}
-          className="mt-2 block w-16 cursor-zoom-in overflow-hidden rounded-lg border border-primary/30"
+          className="touch-target mt-2 block w-16 cursor-zoom-in overflow-hidden rounded-md bg-muted focus-visible:outline-none focus-visible:shadow-focus"
         >
           <Image
             src={step.payload.thumbnailUrl ?? step.payload.url}
             alt={step.title}
             width={128}
             height={170}
-            className="aspect-[3/4] h-auto w-full object-cover"
+            className="aspect-3/4 h-auto w-full object-cover"
           />
         </motion.button>
       ) : null}
@@ -361,25 +362,25 @@ export const StudioOperatorLogItem = memo(function StudioOperatorLogItem({
           data-testid="operator-folder-vision-evidence"
         >
           {step.result.findings.map((finding) => (
-            <button
-              key={finding.assetId}
-              type="button"
-              data-testid="operator-folder-vision-image"
-              onClick={() =>
-                openOperatorLightbox(finding.url, finding.observation)
-              }
-              title={finding.observation}
-              aria-label={finding.observation}
-              className="size-14 cursor-zoom-in overflow-hidden rounded-lg border border-border/70 bg-muted transition-colors duration-fast ease-standard hover:border-primary/50"
-            >
-              <Image
-                src={finding.thumbnailUrl ?? finding.url}
-                alt={finding.observation}
-                width={112}
-                height={112}
-                className="size-full object-cover"
-              />
-            </button>
+            <IconTooltip key={finding.assetId} label={finding.observation}>
+              <button
+                type="button"
+                data-testid="operator-folder-vision-image"
+                onClick={() =>
+                  openOperatorLightbox(finding.url, finding.observation)
+                }
+                aria-label={finding.observation}
+                className="touch-target size-14 cursor-zoom-in overflow-hidden rounded-md bg-muted focus-visible:outline-none focus-visible:shadow-focus"
+              >
+                <Image
+                  src={finding.thumbnailUrl ?? finding.url}
+                  alt={finding.observation}
+                  width={112}
+                  height={112}
+                  className="size-full object-cover"
+                />
+              </button>
+            </IconTooltip>
           ))}
         </div>
       ) : null}
@@ -461,9 +462,9 @@ export const StudioOperatorLogItem = memo(function StudioOperatorLogItem({
                         current === item.url ? null : (item.url ?? null),
                       )
                     }
-                    className="block w-full truncate text-left text-2sm text-foreground underline-offset-2 transition-colors duration-fast ease-standard hover:text-primary hover:underline"
+                    className="touch-target-y block w-full rounded-sm text-left text-2sm text-foreground underline-offset-2 focus-visible:outline-none focus-visible:shadow-focus transition-colors duration-fast ease-standard hover:text-primary hover:underline"
                   >
-                    {item.title}
+                    <span className="block truncate">{item.title}</span>
                   </button>
                 ) : item.url ? (
                   <a

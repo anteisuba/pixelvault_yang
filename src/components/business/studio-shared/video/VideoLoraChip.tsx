@@ -6,11 +6,13 @@ import { useTranslations } from 'next-intl'
 
 import type { LoraAssetRecord } from '@/types'
 import { LoraPickerDialog } from '@/features/lora'
+import { Button } from '@/components/ui/button'
 import {
   ResponsivePopover,
   ResponsivePopoverContent,
   ResponsivePopoverTrigger,
 } from '@/components/ui/responsive-popover'
+import { Slider } from '@/components/ui/slider'
 import {
   studioOutlineChipClass,
   studioOutlineChipCompactClass,
@@ -150,8 +152,8 @@ export function VideoLoraChip({
               'touch-target-y',
               compact
                 ? cn(
-                    'nodrag nopan inline-flex h-7 items-center gap-1 rounded-full border-0 bg-surface-fill px-2.5 text-2sm text-foreground transition-colors duration-fast hover:bg-surface-fill-hover focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45',
-                    count > 0 && 'bg-surface-fill-track font-medium',
+                    'nodrag nopan inline-flex h-7 items-center gap-1 rounded-full border-0 bg-surface-fill px-2.5 text-2sm text-foreground transition-colors duration-fast hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45',
+                    count > 0 && 'bg-surface-fill-track',
                   )
                 : cn(
                     studioOutlineChipClass,
@@ -188,16 +190,16 @@ export function VideoLoraChip({
         >
           <div className="flex flex-col gap-2.5">
             <div className="flex items-baseline justify-between gap-2">
-              <span className="text-2xs font-medium text-muted-foreground">
+              <span className="text-2xs text-muted-foreground">
                 {t('title')}
               </span>
-              <span className="font-mono text-2xs tabular-nums text-muted-foreground/80">
+              <span className="font-mono text-2xs tabular-nums text-muted-foreground">
                 {count}/{MAX_VIDEO_LORAS}
               </span>
             </div>
 
             {count === 0 ? (
-              <p className="py-2 text-2xs text-muted-foreground/80">
+              <p className="py-2 text-2xs text-muted-foreground">
                 {t('empty', { max: MAX_VIDEO_LORAS })}
               </p>
             ) : (
@@ -208,50 +210,52 @@ export function VideoLoraChip({
                     className="flex flex-col gap-1.5 rounded-lg border border-border/60 bg-background/60 px-2.5 py-2"
                   >
                     <div className="flex items-center gap-1.5">
-                      <span className="min-w-0 flex-1 truncate text-2xs font-medium text-foreground">
+                      <span className="min-w-0 flex-1 truncate text-2xs text-foreground">
                         {displayNameOf(item)}
                       </span>
                       <span className="shrink-0 font-mono text-2xs tabular-nums text-muted-foreground">
                         {item.scale.toFixed(2)}
                       </span>
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="icon-xs"
                         onClick={() => handleRemove(index)}
                         aria-label={t('remove')}
-                        className="touch-target grid size-5 shrink-0 place-items-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        className="size-5"
                       >
-                        <X className="size-3" />
-                      </button>
+                        <X />
+                      </Button>
                     </div>
-                    <input
-                      type="range"
+                    <Slider
                       min={0}
                       max={2}
                       step={0.05}
-                      value={item.scale}
+                      value={[item.scale]}
                       aria-label={t('strength')}
-                      onChange={(event) =>
-                        handleScaleChange(index, Number(event.target.value))
-                      }
-                      className="h-1.5 w-full cursor-pointer accent-foreground"
+                      onValueChange={([next]) => {
+                        if (next !== undefined) handleScaleChange(index, next)
+                      }}
                     />
                   </div>
                 ))}
               </div>
             )}
 
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
               disabled={!canAddMore}
               onClick={() => {
                 setOpen(false)
                 setPickerOpen(true)
               }}
-              className="touch-target-y inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-border bg-background/50 px-2.5 text-2xs font-medium text-foreground transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-45"
+              className="w-full"
             >
               <Plus className="size-3.5" aria-hidden />
               {canAddMore ? t('add') : t('limitHint', { max: MAX_VIDEO_LORAS })}
-            </button>
+            </Button>
           </div>
         </ResponsivePopoverContent>
       </ResponsivePopover>

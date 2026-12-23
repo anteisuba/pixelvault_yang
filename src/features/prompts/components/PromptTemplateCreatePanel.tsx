@@ -80,7 +80,7 @@ const TAG_TEMPLATE_PARAMS = {
   promptDialect: 'tags',
   origin: 'prompts',
 } satisfies z.infer<typeof TagTemplateParamsSchema>
-const FIELD_LABEL = 'text-xs font-semibold text-muted-foreground'
+const FIELD_LABEL = 'text-2xs text-muted-foreground'
 
 function getModelOption(modelId: string) {
   return MODEL_OPTIONS.find((option) => option.id === modelId)
@@ -297,7 +297,7 @@ export function PromptTemplateCreatePanel({
       {renderTrigger === null ? null : renderTrigger ? (
         renderTrigger(open)
       ) : (
-        <Button type="button" className="rounded-full" onClick={open}>
+        <Button type="button" onClick={open}>
           <Plus className="size-4" />
           {t('createAction')}
         </Button>
@@ -309,7 +309,7 @@ export function PromptTemplateCreatePanel({
         }}
       >
         <ResponsiveDialogContent
-          className="sm:max-h-[85svh] sm:max-w-2xl sm:overflow-y-auto"
+          className="sm:max-h-5/6 sm:max-w-2xl sm:overflow-y-auto"
           flushMobileBottom
           // 标签格的联想挂在弹窗外面：点它不算「点外面」，联想开着时 Esc 先收联想。
           onPointerDownOutside={(event) => {
@@ -388,7 +388,6 @@ export function PromptTemplateCreatePanel({
                           <StudioTagTextField
                             variant="form"
                             label={t('tagsLabel')}
-                            note={t('tagsNote')}
                             polarity="positive"
                             chips={tags}
                             onChange={setTags}
@@ -400,7 +399,7 @@ export function PromptTemplateCreatePanel({
                             chips={negativeTags}
                             onChange={setNegativeTags}
                           />
-                          <p className="text-xs leading-4.5 text-muted-foreground">
+                          <p className="text-2xs leading-4.5 text-muted-foreground">
                             {t('createTagsNote')}
                           </p>
                         </>
@@ -508,7 +507,7 @@ export function PromptTemplateCreatePanel({
             </div>
 
             {formError && (
-              <p role="alert" className="text-sm text-destructive">
+              <p role="alert" className="text-2sm text-destructive">
                 {formError}
               </p>
             )}

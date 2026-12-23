@@ -5,6 +5,7 @@ import { XIcon } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 import { Dialog as SheetPrimitive } from 'radix-ui'
 
+import { buttonVariants } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { isTouchPrimary } from '@/lib/touch'
 
@@ -102,8 +103,15 @@ function SheetContent({
       >
         {children}
         {showCloseButton && (
-          <SheetPrimitive.Close className="absolute top-4 right-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden disabled:pointer-events-none data-[state=open]:bg-secondary">
-            <XIcon className="size-4" />
+          <SheetPrimitive.Close
+            // 右上 × 与弹窗同一颗：32 的白圆图标键（ui-spec.md §9「图标键」）。
+            className={buttonVariants({
+              variant: 'secondary',
+              size: 'icon-sm',
+              className: 'absolute top-3 right-3',
+            })}
+          >
+            <XIcon />
             <span className="sr-only">{resolvedCloseLabel}</span>
           </SheetPrimitive.Close>
         )}
@@ -139,7 +147,10 @@ function SheetTitle({
   return (
     <SheetPrimitive.Title
       data-slot="sheet-title"
-      className={cn('font-semibold text-foreground', className)}
+      className={cn(
+        'text-md leading-snug font-semibold text-foreground',
+        className,
+      )}
       {...props}
     />
   )
@@ -152,7 +163,7 @@ function SheetDescription({
   return (
     <SheetPrimitive.Description
       data-slot="sheet-description"
-      className={cn('text-sm text-muted-foreground', className)}
+      className={cn('text-2sm text-muted-foreground', className)}
       {...props}
     />
   )

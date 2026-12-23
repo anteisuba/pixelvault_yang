@@ -9,6 +9,7 @@ import { TTS_SPEED_RANGE, TTS_SPEED_STEPS } from '@/constants/audio-options'
 import { VOICE_CUE_GROUPS } from '@/constants/chat-voice'
 import { EASE_STANDARD, SHELL_MOTION } from '@/constants/motion'
 import { AI_ADAPTER_TYPES } from '@/constants/providers'
+import { ROUTES } from '@/constants/routes'
 import { studioShellPullAnchorProps } from '@/constants/studio-shell'
 import {
   STUDIO_OPERATOR_VOICE,
@@ -53,8 +54,12 @@ import {
   ResponsivePopoverTrigger,
 } from '@/components/ui/responsive-popover'
 import { Spinner } from '@/components/ui/spinner'
+import { Textarea } from '@/components/ui/textarea'
+import { IconTooltip } from '@/components/ui/tooltip'
 import { useAssistantPersona } from '@/hooks/use-assistant-persona'
+import { useChatCharacters } from '@/hooks/use-chat-characters'
 import { useErrorText } from '@/hooks/use-error-text'
+import { Link } from '@/i18n/navigation'
 import {
   playOperatorVoice,
   stopOperatorVoice,
@@ -79,10 +84,7 @@ const MODEL_LABEL_KEYS = ['free', 'pro', 'drama'] as const
 const VOICE_STARTER_EXAMPLE_IDS = ['a', 'b', 'c'] as const
 
 const ROW_CLASS =
-  'flex shrink-0 items-start gap-3 rounded-2xl border border-border/70 bg-muted/65 px-3.5 py-3 transition-[background-color,border-color,box-shadow] duration-fast ease-standard hover:border-border hover:bg-muted/95 motion-reduce:transition-none max-lg:border-0 max-lg:bg-card max-lg:shadow-ring'
-
-const ROUND_KEY_CLASS =
-  'touch-target grid size-8 shrink-0 place-items-center rounded-full transition-[background-color,color,transform] duration-fast ease-standard active:scale-95 focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none [&>svg]:size-3.5'
+  'flex shrink-0 items-start gap-3 rounded-16 bg-muted px-3.5 py-3 transition-[background-color,box-shadow] duration-fast ease-standard motion-reduce:transition-none max-lg:bg-card max-lg:shadow-ring'
 
 /** 一句台词的字：句首方括号语气收成精致等宽胶囊摆前面，正文照常。 */
 function LineText({ text, muted }: { text: string; muted?: boolean }) {
@@ -99,7 +101,7 @@ function LineText({ text, muted }: { text: string; muted?: boolean }) {
           {cues.map((cue, index) => (
             <span
               key={`${cue}-${index}`}
-              className="inline-flex items-center rounded-md border border-border/80 bg-background/90 px-1.5 py-0.5 font-mono text-2xs leading-tight text-ink-2"
+              className="inline-flex items-center rounded-sm bg-fill-strong px-1.5 py-0.5 font-mono text-2xs text-ink-2"
             >
               {cue}
             </span>
@@ -285,6 +287,10 @@ export function VoiceBench() {
   // 默认助手没有嗓子 —— 但带着临时音色来的照样能念（念的是那副，⛔ 去绑谁）。
   const noPersona =
     bench.data !== null && bench.data.characterCardId === null && !tempVoice
+  // 一个角色都没有时「换一个角色」点开是空的：改带人去音色库挑一副（那里能「用这副嗓子配音」）。
+  const characters = useChatCharacters(noPersona)
+  const noCharacters =
+    !characters.isLoading && characters.characters.length === 0
 
   return (
     <div
@@ -336,15 +342,27 @@ export function VoiceBench() {
 
       {noPersona ? (
         <div className="grid flex-1 place-items-center">
-          <EmptyState
-            title={t('noPersonaTitle')}
-            description={t('noPersonaBody')}
-            action={
-              <StudioOperatorAvatarSwitcher>
-                <Button>{t('switchPersona')}</Button>
-              </StudioOperatorAvatarSwitcher>
-            }
-          />
+          {noCharacters ? (
+            <EmptyState
+              title={t('noCharacterTitle')}
+              description={t('noCharacterBody')}
+              action={
+                <Button asChild>
+                  <Link href={ROUTES.VOICES}>{t('goVoiceLibrary')}</Link>
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              title={t('noPersonaTitle')}
+              description={t('noPersonaBody')}
+              action={
+                <StudioOperatorAvatarSwitcher>
+                  <Button>{t('switchPersona')}</Button>
+                </StudioOperatorAvatarSwitcher>
+              }
+            />
+          )}
         </div>
       ) : (
         <>
@@ -432,7 +450,8 @@ export function VoiceBench() {
                 onDismiss={() => setArrival(null)}
               />
             ) : null}
-            <textarea
+            <Textarea
+              bare
               ref={inputRef}
               value={draft}
               readOnly={rewriting}
@@ -447,10 +466,9 @@ export function VoiceBench() {
                   submit()
                 }
               }}
-              rows={2}
               aria-label={t('placeholder')}
               placeholder={t('placeholder')}
-              className="max-h-40 w-full resize-none bg-transparent text-base leading-reading text-foreground outline-none placeholder:text-muted-foreground lg:text-md"
+              className="max-h-40 min-h-14 resize-none leading-reading md:text-md"
             />
             <div className="flex min-w-0 items-center gap-2">
               <div className="studio-mobile-chip-row scrollbar-none -my-1 flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1 pr-1 lg:gap-1.5">
@@ -497,16 +515,18 @@ export function VoiceBench() {
                 </Button>
               </div>
               {/* 和对话输入框同一颗发送键（用户 10-27「换成通用的」），手机端恒钉在最右不挤出屏。 */}
-              <button
-                type="submit"
-                disabled={!draft.trim() || rewriting}
-                aria-label={t('speak')}
-                title={t('speak')}
-                data-testid="voice-bench-speak"
-                className="touch-target grid size-9 shrink-0 place-items-center rounded-full bg-foreground text-background transition-[background-color,color,transform] duration-fast ease-standard hover:tint-hover active:scale-95 focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none disabled:cursor-not-allowed disabled:bg-surface-fill-track disabled:text-muted-foreground lg:size-8"
-              >
-                <ArrowUp className="size-4" aria-hidden />
-              </button>
+              <IconTooltip label={t('speak')}>
+                <Button
+                  type="submit"
+                  size="icon"
+                  disabled={!draft.trim() || rewriting}
+                  aria-label={t('speak')}
+                  data-testid="voice-bench-speak"
+                  className="lg:size-8"
+                >
+                  <ArrowUp aria-hidden />
+                </Button>
+              </IconTooltip>
             </div>
           </form>
         </>
@@ -635,7 +655,7 @@ function CueMenu({
           type="button"
           data-testid="voice-bench-cues"
           data-picked={picked.length ? picked.join(' ') : undefined}
-          title={picked.length ? `${t('cue')}: ${label}` : undefined}
+          aria-label={picked.length ? `${t('cue')} · ${label}` : undefined}
           className={cn(
             studioOutlineChipClass,
             'max-w-48 shrink-0 data-[state=open]:bg-fill-strong data-[state=open]:text-foreground',
@@ -665,12 +685,14 @@ function CueMenu({
                 <button
                   key={cue.id}
                   type="button"
-                  title={`[${cue.tag}]`}
                   onClick={() => {
                     onPick(cue.tag)
                     setOpen(false)
                   }}
-                  className="h-8 coarse:min-h-11 rounded-full bg-muted px-3 coarse:px-3.5 text-2sm text-foreground transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none"
+                  className={cn(
+                    studioOutlineChipClass,
+                    'px-3 text-foreground coarse:h-11 coarse:px-3.5',
+                  )}
                 >
                   {t(`cues.${cue.id}`)}
                 </button>
@@ -759,40 +781,34 @@ function BenchLineRow({
     <div
       data-testid="voice-bench-line"
       data-playing={playing || undefined}
-      className={cn(
-        ROW_CLASS,
-        playing && 'border-foreground/25 bg-card shadow-soft hover:bg-card',
-      )}
+      className={cn(ROW_CLASS, playing && 'bg-card shadow-soft')}
     >
       <RowAvatar url={avatarUrl} name={name} />
       <LineText text={line.text} />
       <div className="mt-0.5 flex shrink-0 items-center gap-1.5">
-        <button
+        <Button
           type="button"
+          variant="secondary"
+          size="icon-sm"
           aria-label={playing ? t('stop') : t('play')}
           aria-pressed={playing}
           onClick={() =>
             playing ? stopOperatorVoice() : playOperatorVoice(line.id, line.url)
           }
-          className={cn(
-            ROUND_KEY_CLASS,
-            'bg-primary text-primary-foreground shadow-soft hover:tint-hover',
-          )}
         >
           {playing ? <Square weight="fill" /> : <Play weight="fill" />}
-        </button>
-        <button
-          type="button"
-          aria-label={t('editLine')}
-          title={t('editLine')}
-          onClick={onEdit}
-          className={cn(
-            ROUND_KEY_CLASS,
-            'text-ink-2 hover:tint-hover hover:text-foreground',
-          )}
-        >
-          <PencilLine />
-        </button>
+        </Button>
+        <IconTooltip label={t('editLine')}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t('editLine')}
+            onClick={onEdit}
+          >
+            <PencilLine />
+          </Button>
+        </IconTooltip>
       </div>
     </div>
   )

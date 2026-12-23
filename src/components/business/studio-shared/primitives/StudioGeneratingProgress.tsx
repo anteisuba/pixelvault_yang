@@ -15,6 +15,7 @@ import {
   type GenerationEdgeBox,
   type GenerationEdgePlacement,
 } from '@/lib/generation-progress'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 export interface StudioGenerationFailure {
@@ -306,7 +307,7 @@ export function StudioGeneratingProgress({
         </span>
       ) : failure ? (
         <div className="pointer-events-auto flex max-w-full animate-in flex-col items-center gap-3 px-6 text-center fade-in-0 duration-base ease-linear @max-4xs/progress:gap-2 @max-4xs/progress:px-2.5 motion-reduce:animate-none">
-          <p className="text-sm leading-5 text-foreground/80 @max-4xs/progress:text-xs">
+          <p className="text-2sm leading-5 text-ink-2 @max-4xs/progress:text-2xs">
             <span
               className={cn(
                 failure.shortMessage && '@max-4xs/progress:sr-only',
@@ -321,13 +322,14 @@ export function StudioGeneratingProgress({
             ) : null}
           </p>
           {failure.onRetry ? (
-            <button
+            <Button
               type="button"
+              size="sm"
               onClick={failure.onRetry}
-              className="inline-flex h-8 items-center rounded-full bg-primary px-3.5 text-xs font-semibold text-primary-foreground transition-colors duration-fast ease-linear hover:bg-primary/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 @max-4xs/progress:h-6.5 @max-4xs/progress:px-2.5"
+              className="@max-4xs/progress:h-6 @max-4xs/progress:px-2.5 @max-4xs/progress:text-2xs"
             >
               {failure.retryLabel}
-            </button>
+            </Button>
           ) : null}
         </div>
       ) : (
@@ -360,7 +362,7 @@ export function StudioGeneratingProgress({
           </p>
           <span
             className={cn(
-              'relative inline-flex text-sm text-muted-foreground @max-4xs/progress:sr-only',
+              'relative inline-flex text-2sm text-muted-foreground @max-4xs/progress:sr-only',
               hideStageLabel && 'sr-only',
             )}
           >

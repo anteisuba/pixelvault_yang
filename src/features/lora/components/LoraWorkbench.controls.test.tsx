@@ -579,11 +579,13 @@ describe('LoraWorkbench 挑 LoRA 与分区深链（桌面）', () => {
         name: 'LoraWorkbench.benchLibrary:close',
       }),
     )
-    expect(
-      screen.queryByRole('region', {
-        name: 'LoraWorkbench.benchLibrary:title',
-      }),
-    ).toBeNull()
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('region', {
+          name: 'LoraWorkbench.benchLibrary:title',
+        }),
+      ).toBeNull(),
+    )
   })
 
   // 桌面台上没有「生成 / 训练」切换了（ui-spec ㊲）：训练从 LoRA 库「自训」第一格进来

@@ -10,6 +10,7 @@ import {
 } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 
+import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,6 +18,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { Progress } from '@/components/ui/progress'
 import type { UploadQueueItem } from '@/features/assets/hooks/use-asset-upload-queue'
 import { flattenFolderTree, folderIndentPx } from '@/lib/folder-tree'
 import { cn } from '@/lib/utils'
@@ -74,15 +76,15 @@ export function AssetUploadQueuePanel({
       aria-label={t('uploadQueueTitle')}
       // 手机贴在底部安全区上沿（`bottom-safe-bottom`），桌面回到右下角。
       className={cn(
-        'fixed bottom-safe-bottom right-0 z-40 w-full border-t border-border bg-popover shadow-lg sm:right-4 sm:mb-4 sm:w-80 sm:rounded-xl sm:border lg:bottom-4 lg:mb-0',
+        'fixed bottom-safe-bottom right-0 z-40 w-full rounded-t-12 bg-popover shadow-pop sm:right-4 sm:mb-4 sm:w-80 sm:rounded-12 lg:bottom-4 lg:mb-0',
         className,
       )}
     >
       <header className="flex items-center gap-2 border-b border-border px-3 py-2">
-        <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
+        <span className="min-w-0 flex-1 truncate text-2sm font-semibold text-foreground">
           {t('uploadQueueTitle')}
         </span>
-        <span className="text-soft-count shrink-0 text-2xs">
+        <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">
           {t('uploadQueueSummary', {
             total: items.length,
             done: doneCount,
@@ -97,7 +99,7 @@ export function AssetUploadQueuePanel({
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              className="flex w-full items-center gap-1.5 border-b border-border px-3 py-1.5 text-2xs text-muted-foreground transition-colors hover:text-foreground"
+              className="touch-target-y flex h-8 w-full items-center gap-1.5 border-b border-border px-3 text-2xs text-ink-2 transition-colors duration-fast ease-standard hover:tint-hover hover:text-foreground"
             >
               <FolderInput className="size-3 shrink-0" />
               <span className="min-w-0 truncate">
@@ -151,73 +153,81 @@ export function AssetUploadQueuePanel({
                 {item.fileName}
               </span>
               {item.status === 'uploading' && (
-                <span className="mt-0.5 block h-1 w-full overflow-hidden rounded-full bg-muted">
-                  <span
-                    className="block h-full rounded-full bg-foreground transition-[width] duration-200"
-                    style={{ width: `${item.progress}%` }}
-                  />
-                </span>
+                <Progress
+                  value={item.progress}
+                  aria-label={item.fileName}
+                  className="mt-0.5 h-1 bg-muted"
+                />
               )}
               {item.status === 'error' && (
-                <span className="block truncate text-destructive">
+                <span className="block truncate text-status-risk">
                   {item.error ?? t('uploadFailed')}
                 </span>
               )}
             </span>
             {item.status === 'uploading' && (
-              <span className="text-soft-count shrink-0">{item.progress}%</span>
+              <span className="shrink-0 font-mono text-muted-foreground tabular-nums">
+                {item.progress}%
+              </span>
             )}
             {item.status === 'done' && (
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="xs"
                 onClick={() => onReveal(item)}
-                className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-muted-foreground transition-colors hover:text-foreground"
               >
-                <Check className="size-3" />
+                <Check />
                 {t('uploadQueueReveal')}
-              </button>
+              </Button>
             )}
             {item.status === 'error' && (
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon-xs"
                 onClick={() => onRetry(item.id)}
                 aria-label={t('uploadQueueRetry')}
-                className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground"
               >
-                <RotateCcw className="size-3" />
-              </button>
+                <RotateCcw />
+              </Button>
             )}
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-xs"
               onClick={() => onRemove(item.id)}
               aria-label={t('uploadQueueRemove')}
-              className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground"
             >
-              <X className="size-3" />
-            </button>
+              <X />
+            </Button>
           </li>
         ))}
       </ul>
 
       <footer className="flex items-center gap-2 border-t border-border px-3 py-1.5">
         {errorCount > 0 && (
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="xs"
             onClick={onRetryAll}
-            className="flex items-center gap-1 text-2xs text-destructive transition-opacity hover:opacity-80"
+            className="-ml-2 text-status-risk hover:text-status-risk"
           >
-            <AlertCircle className="size-3" />
+            <AlertCircle />
             {t('uploadQueueRetryAll')}
-          </button>
+          </Button>
         )}
         {doneCount > 0 && (
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="xs"
             onClick={onClearCompleted}
-            className="ml-auto text-2xs text-muted-foreground transition-colors hover:text-foreground"
+            className="-mr-2.5 ml-auto"
           >
             {t('uploadQueueClearDone')}
-          </button>
+          </Button>
         )}
       </footer>
     </section>

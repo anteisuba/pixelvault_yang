@@ -15,6 +15,7 @@
 
 import { useTranslations } from 'next-intl'
 
+import { Button } from '@/components/ui/button'
 import { formatUnitPriceAmount } from '@/constants/models/unit-prices'
 
 import { ChipPopover } from '../chrome/ChipPopover'
@@ -40,7 +41,7 @@ export interface ImageSendReadoutProps {
 }
 
 const readoutClass =
-  'nodrag nopan h-7 shrink-0 rounded-full px-2 text-2sm tabular-nums transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-surface-fill-track'
+  'nodrag nopan px-2 tabular-nums data-[state=open]:bg-fill-strong'
 
 export function ImageSendReadout({
   unit,
@@ -56,14 +57,15 @@ export function ImageSendReadout({
   if (missingKey && switchTo && onSwitch) {
     const names = { from: switchTo.from, to: switchTo.to }
     return (
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="sm"
         data-image-send-readout="switch-channel"
         disabled={disabled}
         onClick={onSwitch}
         aria-label={t('switchChannelLabel', names)}
-        title={t('switchChannelLabel', names)}
-        className={`${readoutClass} min-w-0 truncate text-status-warning`}
+        className={`${readoutClass} min-w-0 shrink truncate text-status-warning`}
       >
         {switchTo.unit === null
           ? t('switchChannel', names)
@@ -71,20 +73,22 @@ export function ImageSendReadout({
               ...names,
               price: formatUnitPriceAmount(switchTo.unit * count),
             })}
-      </button>
+      </Button>
     )
   }
   if (missingKey) {
     return (
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="sm"
         data-image-send-readout="missing-key"
         disabled={disabled}
         onClick={onSetupKey}
         className={`${readoutClass} text-status-warning`}
       >
         {t('needsKey')}
-      </button>
+      </Button>
     )
   }
   if (novelAiAnlasCost && novelAiAnlasCost > 0) {
@@ -94,15 +98,17 @@ export function ImageSendReadout({
         width={240}
         ariaLabel={t('anlasTitle')}
         trigger={
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             data-image-send-readout="anlas"
             aria-label={t('anlasLabel', { amount: totalAnlas })}
             disabled={disabled}
-            className={`${readoutClass} text-muted-foreground`}
+            className={readoutClass}
           >
             {t('anlasEstimate', { amount: totalAnlas })}
-          </button>
+          </Button>
         }
       >
         <div className="flex flex-col gap-1.5 text-2xs">
@@ -126,19 +132,21 @@ export function ImageSendReadout({
       width={240}
       ariaLabel={t('estimateTitle')}
       trigger={
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           data-image-send-readout="price"
           aria-label={t('estimateLabel', { amount: total })}
           disabled={disabled}
-          className={`${readoutClass} text-muted-foreground`}
+          className={readoutClass}
         >
           {t('estimate', { amount: total })}
-        </button>
+        </Button>
       }
     >
       <div className="flex flex-col gap-1.5 text-2xs">
-        <span className=" text-foreground">{t('estimateTitle')}</span>
+        <span className="text-foreground">{t('estimateTitle')}</span>
         <span className="text-foreground tabular-nums">
           {t('estimateDetail', {
             unit: formatUnitPriceAmount(unit),

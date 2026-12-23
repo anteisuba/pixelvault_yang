@@ -21,6 +21,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
@@ -38,6 +39,8 @@ import { useBrokenThumbs } from '../nodes/v4/chrome/NodeMediaMissing'
 
 export interface MobileRefStripProps {
   readonly items: readonly VideoRailEntry[]
+  /** 点一格 = 打开这张镜头的抽屉（换角色 / 打开来源 / 移除都在那条参考轨的菜单里）。 */
+  onOpen(): void
   /** 长按移除（断边）。 */
   onRemove(edgeId: string): void
   /** 加号：先选组，再选来路。 */
@@ -66,6 +69,7 @@ function WaveformGlyph() {
 
 export function MobileRefStrip({
   items,
+  onOpen,
   onRemove,
   candidatesOf,
   onPickFromCanvas,
@@ -98,7 +102,7 @@ export function MobileRefStrip({
     <div
       data-mobile-ref-strip
       // 条内横滑**不带动列表**：`touch-pan-x` 把纵向手势留给外层。
-      className="scrollbar-none flex touch-pan-x items-center gap-2 overflow-x-auto px-3 pb-3 pt-2.5"
+      className="scrollbar-none flex min-w-0 flex-1 touch-pan-x items-center gap-2 overflow-x-auto px-3 pt-2.5 pb-3"
     >
       {VIDEO_RAIL_GROUPS.map((group, groupIndex) => {
         const groupItems = items.filter((item) => item.group === group)
@@ -120,6 +124,7 @@ export function MobileRefStrip({
                   index: item.index,
                   name: item.sourceName,
                 })}
+                onClick={onOpen}
                 onPointerDown={() => armLongPress(item.edgeId)}
                 onPointerUp={disarmLongPress}
                 onPointerCancel={disarmLongPress}
@@ -130,16 +135,16 @@ export function MobileRefStrip({
                   height: NODE_MOBILE_RAIL.stripThumbSize,
                 }}
                 className={cn(
-                  'relative shrink-0 rounded-node-thumb bg-surface-fill',
-                  'transition-transform duration-fast ease-standard active:scale-96',
-                  'focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                  'disabled:pointer-events-none disabled:opacity-60',
+                  'touch-target shrink-0 rounded-node-thumb bg-surface-fill',
+                  'transition-transform duration-fast ease-standard active:scale-98',
+                  'focus-visible:shadow-focus focus-visible:outline-none',
+                  'disabled:pointer-events-none disabled:opacity-45',
                 )}
               >
                 {item.group === VIDEO_RAIL_GROUP_IDS.voice ? (
                   <span className="flex size-full flex-col items-center justify-center gap-0.5">
                     <WaveformGlyph />
-                    <span className="block max-w-full truncate text-3xs leading-3 text-muted-foreground">
+                    <span className="block max-w-full truncate text-2xs leading-3 text-muted-foreground">
                       {item.sourceName.slice(0, VOICE_INITIALS)}
                     </span>
                   </span>
@@ -164,7 +169,7 @@ export function MobileRefStrip({
                 )}
                 <span
                   aria-hidden
-                  className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-3xs font-semibold text-primary-foreground tabular-nums"
+                  className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-2xs font-semibold text-primary-foreground tabular-nums"
                 >
                   {item.index}
                 </span>
@@ -172,7 +177,7 @@ export function MobileRefStrip({
                 item.slot === NODE_SLOT_IDS.lastFrame ? (
                   <span
                     aria-hidden
-                    className="absolute bottom-0 left-0 rounded-bl-node-thumb rounded-tr-md bg-black/70 px-1 text-3xs text-white"
+                    className="absolute bottom-0 left-0 rounded-tr-md rounded-bl-node-thumb bg-black/70 px-1.25 text-2xs text-white"
                   >
                     {tVideo(`rail.roleBadge.${item.slot}`)}
                   </span>
@@ -196,7 +201,7 @@ export function MobileRefStrip({
               width: NODE_MOBILE_RAIL.stripThumbSize,
               height: NODE_MOBILE_RAIL.stripThumbSize,
             }}
-            className="flex shrink-0 items-center justify-center rounded-node-thumb border border-dashed border-border text-muted-foreground transition-colors duration-fast ease-standard active:bg-accent disabled:pointer-events-none disabled:opacity-50"
+            className="touch-target flex shrink-0 items-center justify-center rounded-node-thumb border border-dashed border-border text-muted-foreground transition-colors duration-fast ease-standard active:tint-hover focus-visible:shadow-focus focus-visible:outline-none disabled:pointer-events-none disabled:opacity-45"
           >
             <Plus aria-hidden className="size-4" />
           </button>
@@ -205,9 +210,9 @@ export function MobileRefStrip({
           {VIDEO_RAIL_GROUPS.map((group, index) => (
             <div key={group}>
               {index > 0 ? <DropdownMenuSeparator /> : null}
-              <div className="px-2 py-1.5 text-3xs tracking-node-sec text-muted-foreground">
+              <DropdownMenuLabel>
                 {tVideo(`rail.group.${group}`)}
-              </div>
+              </DropdownMenuLabel>
               {candidatesOf(group)
                 .slice(0, 5)
                 .map((candidate) => (

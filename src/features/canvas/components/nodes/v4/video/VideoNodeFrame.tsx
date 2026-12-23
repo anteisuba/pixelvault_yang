@@ -32,6 +32,7 @@ import {
   SPRING,
 } from '@/constants/motion'
 import { NODE_V4_CHROME } from '@/constants/node-studio'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 import { NodeFrame } from '../chrome'
@@ -149,8 +150,10 @@ export function VideoNodeFrame({
       }
       footer={
         <div className="flex items-center gap-2">
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="sm"
             data-video-frame-assist
             aria-expanded={assistOpen}
             onClick={() => {
@@ -160,20 +163,14 @@ export function VideoNodeFrame({
                 setAssistOpen(true)
               }
             }}
-            className={cn(
-              'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-2sm transition duration-fast ease-standard active:scale-96',
-              ' focus-visible:outline-none focus-visible:shadow-focus',
-              assistOpen
-                ? 'bg-foreground text-background'
-                : 'bg-surface-fill text-foreground hover:tint-hover',
-            )}
+            className={cn(assistOpen && 'bg-foreground text-background')}
           >
             <Sparkles aria-hidden className="size-3.5" />
             {tVideo('frame.askAssistant')}
-          </button>
+          </Button>
           <span
             data-video-frame-readout
-            className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground/75"
+            className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground"
           >
             {footerReadout}
           </span>
@@ -261,24 +258,26 @@ export function VideoNodeFrame({
                     {t('player.empty')}
                   </span>
                   <span className="flex items-center gap-2">
-                    <button
+                    <Button
                       type="button"
+                      variant="secondary"
+                      size="sm"
                       data-video-frame-upload
                       onClick={onUpload}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-full bg-surface-fill px-3 text-2sm text-foreground transition duration-fast ease-standard hover:tint-hover active:scale-96 focus-visible:outline-none focus-visible:shadow-focus"
                     >
                       <Upload aria-hidden className="size-3.5" />
                       {tVideo('frame.upload')}
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
+                      variant="secondary"
+                      size="sm"
                       data-video-frame-library
                       onClick={onLibrary}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-full bg-surface-fill px-3 text-2sm text-foreground transition duration-fast ease-standard hover:tint-hover active:scale-96 focus-visible:outline-none focus-visible:shadow-focus"
                     >
                       <Library aria-hidden className="size-3.5" />
                       {tVideo('frame.library')}
-                    </button>
+                    </Button>
                   </span>
                 </div>
               )}
@@ -305,8 +304,8 @@ export function VideoNodeFrame({
                     type="button"
                     data-video-frame-ref-add
                     aria-label={tVideo('frame.referenceAdd')}
-                    className="flex size-11 shrink-0 items-center justify-center rounded-lg border border-dashed border-foreground/24 text-muted-foreground transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
-                    whileTap={reduce ? undefined : { scale: 0.96 }}
+                    className="touch-target flex size-11 shrink-0 items-center justify-center rounded-lg border border-dashed border-foreground/24 text-muted-foreground transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
+                    whileTap={reduce ? undefined : { scale: 0.98 }}
                     transition={SPRING.press}
                   >
                     <Plus aria-hidden className="size-4" />
@@ -357,7 +356,7 @@ export function VideoNodeFrame({
                 ) : null}
               </DropdownMenuPrimitive.Root>
             ) : null}
-            <span className="ml-1 shrink-0 text-2xs text-muted-foreground/75">
+            <span className="ml-1 shrink-0 text-2xs text-muted-foreground">
               {tVideo('frame.referenceHint')}
             </span>
           </div>

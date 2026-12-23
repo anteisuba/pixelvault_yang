@@ -60,16 +60,45 @@ import { useSearchExpansion } from '@/hooks/use-search-expansion'
 import { useRouter } from '@/i18n/navigation'
 import type { AppLocale } from '@/i18n/routing'
 import { setRecipeFavoriteAPI } from '@/lib/api-client/recipes'
+import type {
+  RecipeTemplateKind,
+  TagTemplateSource,
+} from '@/lib/recipe-template-kind'
 import { withWordMatches } from '@/lib/search-words'
 import { parseTagChips } from '@/lib/tag-composer'
 import { screenItemProps } from '@/lib/assistant-screen-scan'
+import type { OutputType } from '@/types'
 
 import {
   PromptTemplateCreatePanel,
   type PromptTemplateCreateInitialValues,
 } from './PromptTemplateCreatePanel'
 import { PromptTemplateDetailPage } from './PromptTemplateDetailPage'
-import type { PromptTemplateListItem } from './PromptTemplateList'
+
+/** 卡片上那一行「名字 权重」（旧存的补不到名字就是 `null`）。 */
+export interface PromptTemplateLoraMix {
+  baseId: string | null
+  items: { name: string | null; scale: number }[]
+}
+
+export interface PromptTemplateListItem {
+  id: string
+  outputType: OutputType
+  name: string
+  compiledPrompt: string
+  modelId: string
+  version: number
+  createdAt: string
+  /** First image generated with this template (cover). Null → text fallback. */
+  coverThumbnailUrl?: string | null
+  templateKind: RecipeTemplateKind
+  /** 标签模板从哪来；别的模板 `null`。 */
+  tagSource: TagTemplateSource | null
+  lora: PromptTemplateLoraMix | null
+  lastUsedAt: string | null
+  /** 库左栏「收藏」（`Recipe.isFavorite`）。 */
+  isFavorite: boolean
+}
 
 /**
  * **提示词库**（手机桌面同一份，ui-spec §9「库 `LibraryPage`」，样件 E S21）：库同一副骨架。
@@ -329,14 +358,15 @@ export function PromptLibraryDesk({
                   ]}
                   onChange={setSort}
                 />
-                <button
+                <Button
                   type="button"
+                  size="icon"
                   aria-label={t('createAction')}
                   onClick={() => setCreateOpen(true)}
-                  className="touch-target grid size-9 shrink-0 place-items-center rounded-full bg-foreground text-background shadow-soft transition-transform duration-fast ease-standard active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden"
+                  className="shadow-soft md:hidden"
                 >
                   <Plus className="size-4.5" aria-hidden />
-                </button>
+                </Button>
               </>
             }
           />
@@ -441,7 +471,7 @@ function PromptLibraryTile({
           type="button"
           aria-label={`${t('viewDetail')}: ${title}`}
           onClick={onOpen}
-          className="absolute inset-0 z-10 rounded-12 focus-visible:outline-none focus-visible:shadow-focus"
+          className="touch-target absolute inset-0 z-10 rounded-12 focus-visible:outline-none focus-visible:shadow-focus"
         />
         {cover ? (
           <img
@@ -455,12 +485,12 @@ function PromptLibraryTile({
         ) : (
           <div
             aria-hidden
-            className="absolute inset-0 overflow-hidden bg-surface-companion/75 p-3.5 dark:bg-muted md:p-3 md:pb-11"
+            className="absolute inset-0 overflow-hidden bg-muted p-3.5 md:p-3 md:pb-11"
           >
-            <p className="line-clamp-7 whitespace-pre-wrap break-words text-xs leading-5 text-ink-2">
+            <p className="line-clamp-7 whitespace-pre-wrap break-words text-2xs leading-5 text-ink-2">
               {recipe.compiledPrompt}
             </p>
-            <span className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-linear-to-t from-surface-companion/95 to-transparent dark:from-muted" />
+            <span className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-linear-to-t from-muted to-transparent" />
           </div>
         )}
         <MediaTileShade />
@@ -514,7 +544,7 @@ function PromptLibraryTile({
           type="button"
           tabIndex={-1}
           onClick={onOpen}
-          className="min-w-0 flex-1 text-left"
+          className="touch-target-y min-w-0 flex-1 text-left"
         >
           <MediaTileCaption name={title} meta={meta} />
         </button>
@@ -524,7 +554,7 @@ function PromptLibraryTile({
               <button
                 type="button"
                 aria-label={t('moreActions')}
-                className="touch-target grid size-7 place-items-center rounded-full text-muted-foreground transition-colors duration-fast active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="touch-target grid size-7 place-items-center rounded-full text-muted-foreground transition-colors duration-fast active:bg-muted focus-visible:outline-none focus-visible:shadow-focus"
               >
                 <MoreHorizontal className="size-4" aria-hidden />
               </button>

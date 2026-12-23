@@ -1,0 +1,8 @@
+{
+  "GlobalError": {
+    "title": "出了点问题",
+    "description": "页面没打开，我们已经收到通知。",
+    "action": "重试",
+    "home": "返回首页"
+  }
+}

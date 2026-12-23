@@ -25,6 +25,12 @@ import { getWorkflowStudioDefaults, WORKFLOWS } from '@/constants/workflows'
 import { FEATURE_FLAGS } from '@/constants/feature-flags'
 import { AI_ADAPTER_TYPES } from '@/constants/providers'
 
+/** The free models the image bench lists, in the order people see them. */
+const FREE_IMAGE_BENCH_MODELS = [
+  AI_MODELS.Z_IMAGE_TURBO_RUNNER,
+  AI_MODELS.QWEN_IMAGE_21_RUNNER,
+]
+
 describe('models', () => {
   it('registers Ideogram 4.5 on its official route without changing retired archives', () => {
     const model = getModelById(AI_MODELS.IDEOGRAM_45)
@@ -235,11 +241,13 @@ describe('models', () => {
 
     for (const model of imageModels) {
       const kind = resolveImageKind(model)
-      // Only LoRA bases take LoRA files (Kontext Max once claimed it falsely).
+      // Only LoRA bases take LoRA files (Kontext Max once claimed it falsely);
+      // Z-Image Turbo is listed on both benches.
       expect(model.supportsLora === true, model.id).toBe(
-        kind === IMAGE_KIND.LORA_BASE,
+        kind === IMAGE_KIND.LORA_BASE ||
+          model.id === AI_MODELS.Z_IMAGE_TURBO_RUNNER,
       )
-      if (model.id === AI_MODELS.QWEN_IMAGE_21_RUNNER) {
+      if (FREE_IMAGE_BENCH_MODELS.includes(model.id)) {
         expect(kind).toBe(IMAGE_KIND.GENERATE)
         // Availability follows the runner flag, like every other runner entry.
         expect(model.available).toBe(FEATURE_FLAGS.comfyRunner)
@@ -254,10 +262,19 @@ describe('models', () => {
     for (const base of LORA_BASE_MODELS) {
       if (!base.providerModelId) continue
       const model = getModelById(base.providerModelId)
-      expect(model && resolveImageKind(model), base.id).toBe(
-        IMAGE_KIND.LORA_BASE,
-      )
+      expect(model?.supportsLora, base.id).toBe(true)
     }
+
+    // People without a key start on the first free model of the image bench.
+    expect(
+      imageModels
+        .filter(
+          (model) =>
+            model.adapterType === AI_ADAPTER_TYPES.RUNNER &&
+            resolveImageKind(model) === IMAGE_KIND.GENERATE,
+        )
+        .map((model) => model.id),
+    ).toEqual(FREE_IMAGE_BENCH_MODELS)
   })
 
   it('keeps edit endpoints and LoRA bases out of generation pickers', () => {

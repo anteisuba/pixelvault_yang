@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from 'react'
 import dynamic from 'next/dynamic'
-import { motion, useReducedMotion } from 'motion/react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import {
   Ban,
   Bot,
@@ -25,7 +25,7 @@ import { useTranslations } from 'next-intl'
 import { toast } from 'sonner'
 
 import { isBuiltInModel, getModelMessageKey } from '@/constants/models'
-import { EASE_STANDARD, LIQUID_TIMING } from '@/constants/motion'
+import { DURATION_MS, EASE_STANDARD, LIQUID_TIMING } from '@/constants/motion'
 import type { GenerationRecord, RunItem } from '@/types'
 import { BlurSwap } from '@/components/ui/blur-swap'
 import { GenerationLiquidReveal } from '@/components/ui/generation-liquid-reveal'
@@ -39,6 +39,8 @@ import {
   type StudioGenerationFailure,
 } from '@/components/business/studio-shared'
 import { Button } from '@/components/ui/button'
+import { MEDIA_TILE_ROUND_CLASS } from '@/components/ui/media-tile'
+import { IconTooltip } from '@/components/ui/tooltip'
 import { useStudioAskAssistant } from '@/features/studio/hooks/use-studio-ask-assistant'
 import { downloadRemoteAsset } from '@/lib/api-client'
 import {
@@ -242,48 +244,57 @@ export const CompareGrid = memo(function CompareGrid({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {hasRunning && (
-        // 顶部进度胶囊（工作台原型「生成键变形 + 顶部胶囊」）：跑着才在，数字换时糊一下。
-        <div className="relative mb-3 flex min-h-8 items-center justify-center">
-          <motion.span
-            data-testid="compare-grid-progress"
-            initial={
-              reduceMotion
-                ? false
-                : {
-                    opacity: 0,
-                    scale: 0.9,
-                    filter: `blur(${LIQUID_TIMING.blurPx}px)`,
-                  }
-            }
-            animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
-            transition={{
-              duration: LIQUID_TIMING.swapInS,
-              ease: EASE_STANDARD,
+      <AnimatePresence>
+        {hasRunning && (
+          // 顶部进度胶囊（工作台原型「生成键变形 + 顶部胶囊」）：跑着才在，数字换时糊一下。
+          <motion.div
+            key="progress"
+            exit={{
+              opacity: 0,
+              transition: { duration: DURATION_MS.fast / 1000 },
             }}
-            className="inline-flex h-7 items-center rounded-full bg-foreground px-3 font-mono text-2xs tabular-nums text-background"
+            className="relative mb-3 flex min-h-8 items-center justify-center"
           >
-            <BlurSwap swapKey={String(doneCount)}>
-              {tOperator('result.generating', {
-                done: doneCount,
-                total: items.length,
-              })}
-            </BlurSwap>
-          </motion.span>
-          {onCancelAll && (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="touch-target-y absolute right-0 rounded-full text-muted-foreground"
-              onClick={onCancelAll}
+            <motion.span
+              data-testid="compare-grid-progress"
+              initial={
+                reduceMotion
+                  ? false
+                  : {
+                      opacity: 0,
+                      scale: 0.9,
+                      filter: `blur(${LIQUID_TIMING.blurPx}px)`,
+                    }
+              }
+              animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
+              transition={{
+                duration: LIQUID_TIMING.swapInS,
+                ease: EASE_STANDARD,
+              }}
+              className="inline-flex h-7 items-center rounded-full bg-foreground px-3 font-mono text-2xs tabular-nums text-background"
             >
-              <Ban className="size-3.5" />
-              {tCancel('cancelAll')}
-            </Button>
-          )}
-        </div>
-      )}
+              <BlurSwap swapKey={String(doneCount)}>
+                {tOperator('result.generating', {
+                  done: doneCount,
+                  total: items.length,
+                })}
+              </BlurSwap>
+            </motion.span>
+            {onCancelAll && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="touch-target-y absolute right-0 rounded-full text-muted-foreground"
+                onClick={onCancelAll}
+              >
+                <Ban className="size-3.5" />
+                {tCancel('cancelAll')}
+              </Button>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
       <div
         className="studio-result-row flex flex-col gap-7"
         role="listbox"
@@ -412,7 +423,7 @@ export const CompareGrid = memo(function CompareGrid({
                         options[nextIndex]?.focus()
                       }}
                       className={cn(
-                        'studio-result-tile relative overflow-hidden rounded-xl bg-muted/10 transition-shadow',
+                        'studio-result-tile relative overflow-hidden rounded-xl bg-muted transition-shadow',
                         aspectRatio ? undefined : 'studio-result-tile--pending',
                         isCompleted && 'cursor-pointer',
                         // ⚠ 聚焦态**不能只用内描边**。这套样式原本是参考轨那
@@ -446,7 +457,7 @@ export const CompareGrid = memo(function CompareGrid({
 
                       {item.status === 'cancelled' && (
                         <div className="flex size-full flex-col items-center justify-center gap-2 px-4 text-muted-foreground">
-                          <Ban className="size-5 text-muted-foreground/60" />
+                          <Ban className="size-5" />
                           <p className="text-center text-2xs">
                             {tCancel('cancelled')}
                           </p>
@@ -491,18 +502,23 @@ export const CompareGrid = memo(function CompareGrid({
                       />
 
                       {item.status === 'generating' && onCancel && (
-                        <button
-                          type="button"
-                          onClick={(event) => {
-                            event.stopPropagation()
-                            onCancel(item.id)
-                          }}
-                          aria-label={tCancel('cancel')}
-                          data-testid="compare-grid-cancel"
-                          className="absolute right-1.5 top-1.5 z-10 grid size-7 place-items-center coarse:before:absolute coarse:before:-inset-2 rounded-full bg-background/85 text-muted-foreground backdrop-blur-sm transition-colors duration-fast ease-standard hover:text-foreground"
-                        >
-                          <X className="size-3.5" />
-                        </button>
+                        <IconTooltip label={tCancel('cancel')}>
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              onCancel(item.id)
+                            }}
+                            aria-label={tCancel('cancel')}
+                            data-testid="compare-grid-cancel"
+                            className={cn(
+                              MEDIA_TILE_ROUND_CLASS,
+                              'absolute top-1.5 right-1.5 z-10',
+                            )}
+                          >
+                            <X aria-hidden />
+                          </button>
+                        </IconTooltip>
                       )}
 
                       {/* 已定为最佳：一个角标，不是按钮 —— 图上依旧零可点元素。 */}
@@ -531,135 +547,147 @@ export const CompareGrid = memo(function CompareGrid({
 
       {/* 动作栏 —— 全屏唯一一份，永远在图外面。
           `sticky bottom-0`：图墙比一屏长时它跟着停在底边，不用滚回去找。 */}
-      {focusedGeneration && (
-        // 点一张，动作栏从下面浮上来（工作台原型）；换聚焦的那一张不重播。
-        <motion.div
-          initial={
-            reduceMotion
-              ? false
-              : {
-                  opacity: 0,
-                  y: 12,
-                  filter: `blur(${LIQUID_TIMING.blurPx}px)`,
-                }
-          }
-          animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-          transition={{
-            duration: LIQUID_TIMING.swapInS * 1.5,
-            ease: EASE_STANDARD,
-          }}
-          className="studio-touch-actions sticky bottom-0 z-20 mt-4 flex flex-wrap items-center gap-2 border-t border-border/60 bg-background/95 py-3 backdrop-blur-sm"
-        >
-          <div className="mr-auto flex min-w-0 items-center gap-2.5">
-            <span className="truncate text-2sm font-semibold">
-              {isBuiltInModel(focusedGeneration.model)
-                ? tModels(
-                    `${getModelMessageKey(focusedGeneration.model)}.label`,
-                  )
-                : focusedGeneration.model}
-            </span>
-            {focusedPosition !== null ? (
-              <span className="text-2xs tabular-nums text-muted-foreground">
-                {t('takeLabel', { index: focusedPosition })}
+      <AnimatePresence>
+        {focusedGeneration && (
+          // 点一张，动作栏从下面浮上来（工作台原型）；换聚焦的那一张不重播。
+          <motion.div
+            key="actions"
+            initial={
+              reduceMotion
+                ? false
+                : {
+                    opacity: 0,
+                    y: 12,
+                    filter: `blur(${LIQUID_TIMING.blurPx}px)`,
+                  }
+            }
+            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+            // 那张图已经不在了：退场这一拍不许再点。
+            exit={{
+              opacity: 0,
+              y: reduceMotion ? 0 : 12,
+              pointerEvents: 'none',
+              transition: { duration: DURATION_MS.fast / 1000 },
+            }}
+            transition={{
+              duration: LIQUID_TIMING.swapInS * 1.5,
+              ease: EASE_STANDARD,
+            }}
+            className="studio-touch-actions sticky bottom-0 z-20 mt-4 flex flex-wrap items-center gap-2 border-t border-border/60 bg-background/95 py-3 backdrop-blur-sm"
+          >
+            <div className="mr-auto flex min-w-0 items-center gap-2.5">
+              <span className="truncate text-2sm font-semibold">
+                {isBuiltInModel(focusedGeneration.model)
+                  ? tModels(
+                      `${getModelMessageKey(focusedGeneration.model)}.label`,
+                    )
+                  : focusedGeneration.model}
               </span>
-            ) : null}
-            <span className="text-2xs tabular-nums text-muted-foreground">
-              {focusedGeneration.width}×{focusedGeneration.height}
-            </span>
-          </div>
+              {focusedPosition !== null ? (
+                <span className="text-2xs tabular-nums text-muted-foreground">
+                  {t('takeLabel', { index: focusedPosition })}
+                </span>
+              ) : null}
+              <span className="text-2xs tabular-nums text-muted-foreground">
+                {focusedGeneration.width}×{focusedGeneration.height}
+              </span>
+            </div>
 
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            className="rounded-full"
-            onClick={() => {
-              // 详情从这一格长出来（`MediaDetailViewer` 的 transitionOrigin）。
-              const tile = focusedItemId
-                ? tileEls.current.get(focusedItemId)
-                : undefined
-              setDetailOrigin(
-                tile
-                  ? toMediaTransitionOrigin(tile.getBoundingClientRect())
-                  : null,
-              )
-              setDetailOpen(true)
-            }}
-          >
-            <Maximize2 className="size-3.5" />
-            {t('openDetail')}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            className="rounded-full"
-            onClick={() => onEdit(focusedGeneration)}
-          >
-            <Wand2 className="size-3.5" />
-            {t('toolEdit')}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            className="rounded-full"
-            onClick={() => {
-              // 图飞进输入框（纯装饰，挂载照常立刻做）。
-              const tile = focusedItemId
-                ? tileEls.current.get(focusedItemId)
-                : undefined
-              const prompt = document.getElementById('studio-prompt')
-              if (tile && prompt)
-                flyImageToComposer(tile, prompt, focusedGeneration.url)
-              onUseAsReference(focusedGeneration.url)
-            }}
-          >
-            <Images className="size-3.5" />
-            {t('useAsReference')}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            className="rounded-full"
-            disabled={isDownloading}
-            onClick={() => void handleDownload()}
-          >
-            <Download className="size-3.5" />
-            {t('toolDownload')}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            className="rounded-full"
-            onClick={() => askAssistantAboutImage(focusedGeneration)}
-          >
-            <Bot className="size-3.5" />
-            {t('toolAskAssistant')}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            className="rounded-full"
-            disabled={focusedGeneration.id === selectedItemId}
-            onClick={() => onSelect(focusedGeneration.id)}
-          >
-            <BlurSwap
-              swapKey={
-                focusedGeneration.id === selectedItemId ? 'selected' : 'select'
-              }
-              className="gap-1.5"
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              className="rounded-full"
+              onClick={() => {
+                // 详情从这一格长出来（`MediaDetailViewer` 的 transitionOrigin）。
+                const tile = focusedItemId
+                  ? tileEls.current.get(focusedItemId)
+                  : undefined
+                setDetailOrigin(
+                  tile
+                    ? toMediaTransitionOrigin(tile.getBoundingClientRect())
+                    : null,
+                )
+                setDetailOpen(true)
+              }}
             >
-              <Check className="size-3.5" />
-              {focusedGeneration.id === selectedItemId
-                ? t('variantSelected')
-                : t('variantSelectWinner')}
-            </BlurSwap>
-          </Button>
-        </motion.div>
-      )}
+              <Maximize2 className="size-3.5" />
+              {t('openDetail')}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              className="rounded-full"
+              onClick={() => onEdit(focusedGeneration)}
+            >
+              <Wand2 className="size-3.5" />
+              {t('toolEdit')}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              className="rounded-full"
+              onClick={() => {
+                // 图飞进输入框（纯装饰，挂载照常立刻做）。
+                const tile = focusedItemId
+                  ? tileEls.current.get(focusedItemId)
+                  : undefined
+                const prompt = document.getElementById('studio-prompt')
+                if (tile && prompt)
+                  flyImageToComposer(tile, prompt, focusedGeneration.url)
+                onUseAsReference(focusedGeneration.url)
+              }}
+            >
+              <Images className="size-3.5" />
+              {t('useAsReference')}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              className="rounded-full"
+              disabled={isDownloading}
+              onClick={() => void handleDownload()}
+            >
+              <Download className="size-3.5" />
+              {t('toolDownload')}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              className="rounded-full"
+              onClick={() => askAssistantAboutImage(focusedGeneration)}
+            >
+              <Bot className="size-3.5" />
+              {t('toolAskAssistant')}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              className="rounded-full"
+              disabled={focusedGeneration.id === selectedItemId}
+              onClick={() => onSelect(focusedGeneration.id)}
+            >
+              <BlurSwap
+                swapKey={
+                  focusedGeneration.id === selectedItemId
+                    ? 'selected'
+                    : 'select'
+                }
+                className="gap-1.5"
+              >
+                <Check className="size-3.5" />
+                {focusedGeneration.id === selectedItemId
+                  ? t('variantSelected')
+                  : t('variantSelectWinner')}
+              </BlurSwap>
+            </Button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {focusedGeneration && (
         <ImageDetailModal

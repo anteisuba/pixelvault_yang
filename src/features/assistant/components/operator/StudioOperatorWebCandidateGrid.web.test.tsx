@@ -337,7 +337,7 @@ describe('找到的图 · 网格', () => {
     expect(openedLightbox()).toBeNull()
 
     fireEvent.click(screen.getAllByTestId('operator-web-candidate')[0]!)
-    fireEvent.click(screen.getByTestId('operator-lightbox-close'))
+    fireEvent.click(screen.getByRole('button', { name: 'lightboxClose' }))
     expect(openedLightbox()).toBeNull()
   })
 

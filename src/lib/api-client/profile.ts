@@ -1,7 +1,7 @@
 import type {
   CreatorProfilePageResponse,
+  SetLikeResponse,
   ToggleFollowResponse,
-  ToggleLikeResponse,
   UpdateProfileRequest,
   UpdateProfileResponse,
   UploadProfileImageResponse,
@@ -163,14 +163,16 @@ export async function uploadBannerAPI(
   }
 }
 
-export async function toggleLikeAPI(
+/** 收藏 / 取消收藏一件：说清要不要（`liked`），不看库里现在是什么。 */
+export async function setLikeAPI(
   generationId: string,
-): Promise<ToggleLikeResponse> {
+  liked: boolean,
+): Promise<SetLikeResponse> {
   try {
     const response = await apiFetch(API_ENDPOINTS.LIKES, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ generationId }),
+      body: JSON.stringify({ generationId, liked }),
       signal: AbortSignal.timeout(CLIENT_API.ACTION_TIMEOUT_MS),
     })
     if (!response.ok) {

@@ -11,6 +11,7 @@ import {
 } from 'react'
 import { useTranslations } from 'next-intl'
 
+import { DURATION_MS, EASE_STANDARD_CSS } from '@/constants/motion'
 import { Pin } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import {
@@ -21,6 +22,8 @@ import {
   ResponsiveDialogTitle,
 } from '@/components/ui/responsive-dialog'
 import { Spinner } from '@/components/ui/spinner'
+import { Textarea } from '@/components/ui/textarea'
+import { IconTooltip } from '@/components/ui/tooltip'
 import { useCardMacroUserName } from '@/hooks/use-card-macro-user-name'
 import { fillCardMacros } from '@/lib/tavern-card'
 import { cn } from '@/lib/utils'
@@ -37,8 +40,6 @@ import { cn } from '@/lib/utils'
  */
 
 type Save = (next: string) => Promise<boolean>
-
-const EXPAND_MS = 240
 
 /**
  * 阅读态里酒馆宏换成谁（11-19 库走查：人设正文露着 `{{user}}`）：`{{char}}` → 她的名字，
@@ -137,7 +138,7 @@ export function CharacterTextField({
         { height: `${from}px`, overflow: 'hidden' },
         { height: `${to}px`, overflow: 'hidden' },
       ],
-      { duration: EXPAND_MS, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.04)' },
+      { duration: DURATION_MS.base, easing: EASE_STANDARD_CSS },
     )
   }, [expanded])
 
@@ -154,7 +155,7 @@ export function CharacterTextField({
 
   return (
     <div className={cn('flex min-w-0 flex-col gap-1', className)}>
-      <div className="flex min-h-7 items-center gap-1.5 text-xs text-muted-foreground">
+      <div className="flex min-h-7 items-center gap-1.5 text-2xs text-muted-foreground">
         {showLabel ? (
           <p className="flex min-w-0 items-center gap-1.5">
             <span className="truncate">{label}</span>
@@ -163,41 +164,43 @@ export function CharacterTextField({
         ) : null}
         <span className="flex-1" />
         {onPinnedChange ? (
-          <button
-            type="button"
-            aria-pressed={pinned}
-            aria-label={
-              pinned
-                ? t('unpinField', { field: label })
-                : t('pinField', { field: label })
-            }
-            title={pinned ? t('pinnedHint') : t('pinHint')}
-            onClick={() => onPinnedChange(!pinned)}
-            className={cn(
-              'grid size-7 place-items-center rounded-full transition-colors duration-fast ease-standard hover:bg-background/70 hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none',
-              pinned && 'text-foreground',
-            )}
-          >
-            <Pin
-              weight={pinned ? 'fill' : 'regular'}
-              className="size-3.5"
-              aria-hidden
-            />
-          </button>
+          // 提示留着那句后果（钉住 = 她和助手都改不了），⛔ 原生 title。
+          <IconTooltip label={pinned ? t('pinnedHint') : t('pinHint')}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-pressed={pinned}
+              aria-label={
+                pinned
+                  ? t('unpinField', { field: label })
+                  : t('pinField', { field: label })
+              }
+              onClick={() => onPinnedChange(!pinned)}
+              className={cn(pinned && 'text-foreground')}
+            >
+              <Pin
+                weight={pinned ? 'fill' : 'regular'}
+                className="size-3.5"
+                aria-hidden
+              />
+            </Button>
+          </IconTooltip>
         ) : null}
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="xs"
           aria-label={t('editField', { field: label })}
           onClick={() => setEditing(true)}
-          className="touch-target-y h-7 rounded-full px-2 transition-colors duration-fast ease-standard hover:bg-background/70 hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none"
         >
           {t('editAction')}
-        </button>
+        </Button>
       </div>
       <div
         ref={textRef}
         className={cn(
-          'whitespace-pre-wrap break-words text-base leading-relaxed lg:text-sm',
+          'whitespace-pre-wrap break-words text-md leading-relaxed lg:text-2sm',
           clamp && !expanded && 'line-clamp-3',
           empty && 'text-muted-foreground',
           textClassName,
@@ -206,14 +209,16 @@ export function CharacterTextField({
         {empty ? (placeholder ?? t('emptyField')) : shown}
       </div>
       {clamp && (overflows || expanded) ? (
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="xs"
           onClick={toggle}
           aria-expanded={expanded}
-          className="w-fit text-xs text-foreground underline underline-offset-4"
+          className="-ml-2.5 self-start"
         >
           {expanded ? t('collapseText') : t('expandText')}
-        </button>
+        </Button>
       ) : null}
 
       <CharacterFieldEditor
@@ -280,16 +285,17 @@ export function CharacterFieldEditor({
     >
       <ResponsiveDialogContent className="flex flex-col gap-3 sm:h-7/10 sm:max-w-2xl">
         <ResponsiveDialogHeader className="gap-1 p-0 text-left">
-          <ResponsiveDialogTitle className="text-base font-semibold">
+          <ResponsiveDialogTitle className="text-md font-semibold">
             {label}
           </ResponsiveDialogTitle>
           <ResponsiveDialogDescription
-            className={cn('text-xs text-muted-foreground', !hint && 'sr-only')}
+            className={cn('text-2sm text-muted-foreground', !hint && 'sr-only')}
           >
             {hint ?? t('editorShortcut')}
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
-        <textarea
+        <Textarea
+          bare
           id="character-field-editor"
           aria-label={label}
           value={draft}
@@ -307,12 +313,12 @@ export function CharacterFieldEditor({
             }
           }}
           placeholder={t('emptyField')}
-          className="min-h-60 flex-1 resize-none bg-transparent text-base leading-relaxed outline-none placeholder:text-muted-foreground"
+          className="min-h-60 flex-1 resize-none md:text-md"
         />
         <div className="flex items-center justify-between gap-3">
           <span
             className={cn(
-              'font-mono text-xs tabular-nums text-muted-foreground',
+              'font-mono text-2xs tabular-nums text-muted-foreground',
               tooLong && 'text-status-risk',
             )}
           >

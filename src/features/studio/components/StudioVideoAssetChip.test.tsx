@@ -88,7 +88,6 @@ describe('视频台 · 「素材」chip', () => {
     expect(item('addAudio')).toHaveTextContent(
       T('menu.noAudio', { model: KLING() }),
     )
-    expect(screen.getByText(T('menu.dropHint'))).toBeInTheDocument()
   })
 
   it('首尾帧两格都占了：上传与选图灰着，说挂了几张、最多几张', () => {
@@ -143,13 +142,13 @@ describe('视频台 · 「素材」chip', () => {
   })
 
   it('素材库选参考视频：打开只列视频的素材库', async () => {
-    renderChip({ modelId: AI_MODELS.SEEDANCE_25 })
+    renderChip({ modelId: AI_MODELS.SEEDANCE_25_VOLCENGINE })
     fireEvent.click(item('pickVideo'))
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
   })
 
   it('添加音频：打开音频设置那一面板', () => {
-    const studio = renderChip({ modelId: AI_MODELS.SEEDANCE_25 })
+    const studio = renderChip({ modelId: AI_MODELS.SEEDANCE_25_VOLCENGINE })
     fireEvent.click(item('addAudio'))
     expect(studio.current.state.panels.videoAudio).toBe(true)
   })

@@ -3,6 +3,7 @@
 import { AlertCircle, Music2, RotateCcw, X } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 
+import { MEDIA_TILE_ROUND_CLASS } from '@/components/ui/media-tile'
 import type { UploadQueueItem } from '@/features/assets/hooks/use-asset-upload-queue'
 import { cn } from '@/lib/utils'
 
@@ -40,7 +41,7 @@ export function AssetUploadTile({
     <div
       style={{ width, height }}
       className={cn(
-        'relative shrink-0 overflow-hidden rounded-xl border-2 border-dashed bg-muted/40',
+        'relative shrink-0 overflow-hidden rounded-12 border-2 border-dashed bg-muted',
         isError ? 'border-destructive' : 'border-border',
       )}
     >
@@ -104,7 +105,7 @@ export function AssetUploadTile({
           {isError ? (item.error ?? t('uploadFailed')) : item.fileName}
         </span>
         {!isError && (
-          <span className="asset-tile-veil-sub shrink-0 text-3xs tabular-nums">
+          <span className="asset-tile-veil-sub shrink-0 font-mono text-2xs tabular-nums">
             {item.progress}%
           </span>
         )}
@@ -112,23 +113,23 @@ export function AssetUploadTile({
 
       {isError && (
         <span className="absolute inset-x-1.5 top-1.5 flex items-center gap-1">
-          <AlertCircle className="size-3.5 shrink-0 text-destructive" />
+          <AlertCircle className="size-3.5 shrink-0 text-status-risk" />
           <span className="ml-auto flex items-center gap-1">
             <button
               type="button"
               onClick={() => onRetry(item.id)}
               aria-label={t('uploadQueueRetry')}
-              className="asset-tile-badge flex size-6 items-center justify-center rounded-md"
+              className={cn('touch-target', MEDIA_TILE_ROUND_CLASS)}
             >
-              <RotateCcw className="size-3" />
+              <RotateCcw />
             </button>
             <button
               type="button"
               onClick={() => onRemove(item.id)}
               aria-label={t('uploadQueueRemove')}
-              className="asset-tile-badge flex size-6 items-center justify-center rounded-md"
+              className={cn('touch-target', MEDIA_TILE_ROUND_CLASS)}
             >
-              <X className="size-3" />
+              <X />
             </button>
           </span>
         </span>

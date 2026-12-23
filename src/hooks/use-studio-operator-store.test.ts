@@ -23,7 +23,8 @@ beforeEach(async () => {
 })
 
 function readState() {
-  return renderHook(() => store.useStudioOperatorState()).result
+  return renderHook(() => store.useStudioOperatorSelector((state) => state))
+    .result
 }
 
 const RUNNING: AssistantOperatorAppliedStep = {
@@ -737,7 +738,7 @@ describe('正文与占位行', () => {
       const renders = vi.fn()
       const { result } = renderHook(() => {
         renders()
-        return store.useStudioOperatorState()
+        return store.useStudioOperatorSelector((state) => state)
       })
       act(() => store.appendOperatorStreamingMessage('run-1:msg-0', '一'))
       renders.mockClear()

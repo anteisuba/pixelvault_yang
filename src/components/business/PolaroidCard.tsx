@@ -1,28 +1,35 @@
 'use client'
 
-import { useState, useCallback, useMemo } from 'react'
+import { useMemo, useState, type CSSProperties } from 'react'
 import Image from 'next/image'
-import { Heart, Pin, X, Sparkles } from '@/components/icons'
+import { useFormatter, useTranslations } from 'next-intl'
 
-import { OptimizedImage } from '@/components/ui/optimized-image'
-import { useTranslations } from 'next-intl'
-
-import { cn } from '@/lib/utils'
+import { AudioLines, Box, Pin, Sparkles } from '@/components/icons'
 import { PROFILE } from '@/constants/config'
+import type { CreatorProfileWithImages } from '@/types'
+import VideoPlayer from '@/components/business/VideoPlayer'
+import { ViewerMedia } from '@/components/business/viewer/ViewerMedia'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { FavoriteBookmark } from '@/components/ui/favorite-bookmark'
+import { OptimizedImage } from '@/components/ui/optimized-image'
+import {
+  getGenerationModel3DVisualUrl,
+  getGenerationThumbnailUrl,
+  getGenerationVideoPosterUrl,
+} from '@/lib/generation-media'
+import { getTranslatedModelLabel } from '@/lib/model-options'
+import { cn } from '@/lib/utils'
+
+type ProfileWork = CreatorProfileWithImages['generations'][number]
 
 interface PolaroidCardProps {
-  id: string
-  url: string
-  outputType: string
-  prompt: string
-  model: string
-  createdAt: Date | string
-  width: number
-  height: number
-  likeCount: number
-  isLiked: boolean
-  isFeatured: boolean
-  isPromptPublic?: boolean
+  generation: ProfileWork
   totalImages: number
   isOwnProfile?: boolean
   onLike?: (id: string) => void
@@ -33,6 +40,12 @@ interface PolaroidCardProps {
   compactScatter?: boolean
   className?: string
 }
+
+/** 放大的相纸：图最高占 65% 屏高，底下还要留白边与提示词。 */
+const PAPER_STYLE = {
+  backgroundColor: PROFILE.POLAROID_BORDER_COLOR,
+  '--studio-generation-media-max-height': '65svh',
+} as CSSProperties
 
 /**
  * Seeded random number from string (deterministic per image ID).
@@ -46,19 +59,64 @@ function seededRandom(seed: string): number {
   return (Math.abs(hash) % 10000) / 10000
 }
 
+/** 相纸上的那一格：图 · 视频（封面，悬停就放）· 声音 · 3D（渲染图，没有就一个图标）。 */
+function PolaroidFace({
+  generation,
+  alt,
+}: {
+  generation: ProfileWork
+  alt: string
+}) {
+  const { outputType } = generation
+  if (outputType === 'VIDEO') {
+    const poster = getGenerationVideoPosterUrl(generation) ?? undefined
+    return (
+      <video
+        src={generation.url}
+        poster={poster}
+        preload={poster ? 'none' : 'metadata'}
+        muted
+        loop
+        playsInline
+        aria-label={alt}
+        onMouseEnter={(event) => void event.currentTarget.play()}
+        onMouseLeave={(event) => {
+          event.currentTarget.pause()
+          event.currentTarget.currentTime = 0
+        }}
+        className="absolute inset-0 size-full object-cover"
+      />
+    )
+  }
+
+  const still =
+    outputType === 'MODEL_3D'
+      ? getGenerationModel3DVisualUrl(generation)
+      : outputType === 'AUDIO'
+        ? null
+        : getGenerationThumbnailUrl(generation)
+  if (still) {
+    return (
+      <OptimizedImage
+        src={still}
+        alt={alt}
+        fill
+        sizes="200px"
+        className="object-cover transition-transform duration-reveal ease-standard group-hover:scale-103"
+        loading="lazy"
+      />
+    )
+  }
+  const Icon = outputType === 'AUDIO' ? AudioLines : Box
+  return (
+    <span className="absolute inset-0 grid place-items-center text-muted-foreground">
+      <Icon className="size-8" aria-hidden />
+    </span>
+  )
+}
+
 export function PolaroidCard({
-  id,
-  url,
-  outputType,
-  prompt,
-  model,
-  createdAt,
-  width,
-  height,
-  likeCount,
-  isLiked,
-  isFeatured,
-  isPromptPublic = false,
+  generation,
   totalImages,
   isOwnProfile,
   onLike,
@@ -67,9 +125,12 @@ export function PolaroidCard({
   compactScatter = false,
   className,
 }: PolaroidCardProps) {
+  const { id, outputType, prompt, likeCount, isLiked, isFeatured } = generation
   const [isExpanded, setIsExpanded] = useState(false)
-  const isVideo = outputType === 'VIDEO' || url.endsWith('.mp4')
   const t = useTranslations('CreatorProfile')
+  const tCard = useTranslations('GalleryCard')
+  const tModels = useTranslations('Models')
+  const format = useFormatter()
 
   // Deterministic scatter transforms based on image ID
   const transforms = useMemo(() => {
@@ -93,40 +154,27 @@ export function PolaroidCard({
     }
   }, [id, totalImages, compactScatter])
 
-  const handleExpand = useCallback(() => {
-    if (onOpen) onOpen(id)
-    else setIsExpanded(true)
-  }, [id, onOpen])
-  const handleClose = useCallback(() => setIsExpanded(false), [])
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault()
-        handleExpand()
-      }
-    },
-    [handleExpand],
-  )
-  const handleExpandKeyDown = useCallback((e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      setIsExpanded(false)
-    }
-  }, [])
-
-  const dateStr = new Date(createdAt).toLocaleDateString()
+  const modelLabel = getTranslatedModelLabel(tModels, generation.model)
+  const dateLabel = format.dateTime(new Date(generation.createdAt), {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  })
+  const promptPublic = generation.isPromptPublic && prompt.trim().length > 0
+  const alt = promptPublic
+    ? prompt.slice(0, 100)
+    : `${t('imageBy')} ${modelLabel}`
 
   return (
     <>
-      {/* Card in grid */}
-      <div
-        role="button"
-        tabIndex={0}
+      <button
+        type="button"
         data-gallery-tile-id={id}
-        aria-label={`${t('imageBy')} ${model}, ${dateStr}`}
+        aria-label={`${t('imageBy')} ${modelLabel}, ${dateLabel}`}
         className={cn(
-          'group cursor-pointer transition-[transform,box-shadow] duration-base ease-standard',
-          'hover:scale-103 hover:z-20 focus-visible:scale-103 focus-visible:z-20',
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-md',
+          'group block w-full cursor-pointer rounded-md text-left transition-transform duration-base ease-standard',
+          'hover:z-20 hover:scale-103 focus-visible:z-20 focus-visible:scale-103',
+          'focus-visible:shadow-focus focus-visible:outline-none',
           'motion-reduce:transform-none',
           className,
         )}
@@ -134,206 +182,116 @@ export function PolaroidCard({
           transform: `rotate(${transforms.rotation}deg) translate(${transforms.translateX}px, ${transforms.translateY}px)`,
           zIndex: transforms.zIndex,
         }}
-        onClick={handleExpand}
-        onKeyDown={handleKeyDown}
+        onClick={() => (onOpen ? onOpen(id) : setIsExpanded(true))}
       >
-        <div
-          className="relative overflow-hidden rounded-md p-2 pb-9 shadow-card ring-1 ring-black/8 transition-shadow duration-base ease-standard group-hover:shadow-pop"
-          style={{
-            backgroundColor: PROFILE.POLAROID_BORDER_COLOR,
-          }}
+        <span
+          className="relative block overflow-hidden rounded-md p-2 pb-9 shadow-card transition-shadow duration-base ease-standard group-hover:shadow-pop"
+          style={{ backgroundColor: PROFILE.POLAROID_BORDER_COLOR }}
         >
-          <div className="relative aspect-square overflow-hidden rounded-xs bg-muted ring-1 ring-inset ring-black/6">
-            {isVideo ? (
-              <video
-                src={url}
-                muted
-                loop
-                playsInline
-                onMouseEnter={(e) => e.currentTarget.play()}
-                onMouseLeave={(e) => {
-                  e.currentTarget.pause()
-                  e.currentTarget.currentTime = 0
-                }}
-                className="absolute inset-0 size-full object-cover"
-              />
-            ) : (
-              <OptimizedImage
-                src={url}
-                alt={
-                  isPromptPublic
-                    ? prompt.slice(0, 100)
-                    : `${t('imageBy')} ${model}`
-                }
-                fill
-                sizes="200px"
-                className="object-cover transition-transform duration-reveal ease-standard group-hover:scale-103"
-                loading="lazy"
-              />
-            )}
+          <span className="relative block aspect-square overflow-hidden rounded-sm bg-muted">
+            <PolaroidFace generation={generation} alt={alt} />
             {isFeatured && (
-              <div className="absolute top-1.5 right-1.5 rounded-full bg-black/75 p-1 text-white shadow-media-action">
-                <Sparkles className="size-3" />
-              </div>
+              <span className="absolute top-1.5 right-1.5 rounded-full bg-black/75 p-1 text-white shadow-media-action">
+                <Sparkles className="size-3" aria-hidden />
+              </span>
             )}
-          </div>
-          {/* Caption & like count neatly inscribed inside the polaroid paper chin */}
-          <div
-            className="absolute inset-x-2.5 bottom-2 flex items-center justify-between gap-2 text-2xs"
-            style={{ color: '#5b564b' }}
-          >
-            <span className="min-w-0 truncate font-mono">{model}</span>
-            <span className="flex shrink-0 items-center gap-0.5 font-mono tabular-nums">
-              <Heart
-                weight={isLiked ? 'fill' : 'regular'}
-                className={cn('size-3', isLiked && 'text-destructive')}
-              />
+          </span>
+          {/* 相纸下沿那一行：型号 · 收藏数。 */}
+          <span className="absolute inset-x-2.5 bottom-2 flex items-center justify-between gap-2 text-2xs text-polaroid-ink">
+            <span className="min-w-0 truncate">{modelLabel}</span>
+            <span className="flex shrink-0 items-center gap-0.5 tabular-nums">
+              <FavoriteBookmark saved={isLiked} className="size-3" />
               {likeCount > 0 && likeCount}
             </span>
-          </div>
-        </div>
-      </div>
+          </span>
+        </span>
+      </button>
 
-      {/* Expanded overlay */}
-      {isExpanded && (
-        <div
-          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-xl"
-          onClick={handleClose}
-          onKeyDown={handleExpandKeyDown}
-          role="dialog"
-          aria-modal="true"
-          aria-label={t('expandedImage')}
-        >
+      {/* 放大的那张相纸（电脑）。焦点、Esc、点外面关都归 Dialog。 */}
+      <Dialog open={isExpanded} onOpenChange={setIsExpanded}>
+        <DialogContent className="block w-fit rounded-md p-0 sm:max-w-gutter">
+          <DialogTitle className="sr-only">{t('expandedImage')}</DialogTitle>
+          <DialogDescription className="sr-only">{alt}</DialogDescription>
           <div
-            className="relative max-w-[90vw] max-h-[90vh] motion-reduce:transform-none"
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              animation: 'polaroid-expand 300ms ease-out forwards',
-            }}
+            className="overflow-hidden rounded-md p-3 pb-0"
+            style={PAPER_STYLE}
           >
-            {/* Close button */}
-            <button
-              className="absolute -top-3 -right-3 z-10 coarse:before:absolute coarse:before:-inset-2 bg-card text-card-foreground rounded-full p-1.5 shadow-lg hover:bg-accent transition-colors"
-              onClick={handleClose}
-              aria-label={t('close')}
-              autoFocus
-            >
-              <X className="size-4" />
-            </button>
-
-            {/* Polaroid frame */}
-            <div
-              className="rounded-sm shadow-2xl overflow-hidden"
-              style={{
-                border: `12px solid ${PROFILE.POLAROID_BORDER_COLOR}`,
-                borderBottom: `48px solid ${PROFILE.POLAROID_BORDER_COLOR}`,
-              }}
-            >
-              {isVideo ? (
-                <video
-                  src={url}
-                  autoPlay
-                  muted
-                  loop
-                  playsInline
-                  controls
-                  className="max-w-[80vw] max-h-[65vh] object-contain"
-                />
-              ) : (
-                <Image
-                  src={url}
-                  alt={
-                    isPromptPublic
-                      ? prompt.slice(0, 100)
-                      : `${t('imageBy')} ${model}`
-                  }
-                  width={width}
-                  height={height}
-                  className="max-w-[80vw] max-h-[65vh] object-contain"
-                  unoptimized
-                  priority
-                />
-              )}
-            </div>
-
-            {/* Info panel —— 压在相纸白边上（`POLAROID_BORDER_COLOR` 固定米白），字色跟纸走、
-                ⛔ 跟外观：暗房里 `text-primary` 是米白，印在米白纸上就没了。 */}
-            <div
-              className="absolute bottom-1 left-3 right-3 flex items-center justify-between text-xs"
-              style={{ color: '#7a7668' }}
-            >
-              <div className="flex items-center gap-3">
-                <span>{dateStr}</span>
-                <span className="font-medium">{model}</span>
+            {outputType === 'IMAGE' ? (
+              <Image
+                src={generation.url}
+                alt={alt}
+                width={generation.width}
+                height={generation.height}
+                className="max-h-page-media w-auto rounded-sm object-contain"
+                unoptimized
+                priority
+              />
+            ) : outputType === 'VIDEO' ? (
+              <VideoPlayer
+                src={generation.url}
+                poster={getGenerationVideoPosterUrl(generation) ?? undefined}
+                width={generation.width}
+                height={generation.height}
+                label={alt}
+                fit="contain"
+                className="rounded-sm"
+              />
+            ) : (
+              <div
+                className={cn(
+                  'relative overflow-hidden rounded-sm bg-muted',
+                  outputType === 'AUDIO' ? 'h-40 w-96' : 'size-96',
+                )}
+              >
+                <ViewerMedia generation={generation} />
               </div>
-              <div className="flex items-center gap-3">
+            )}
+
+            {/* 压在相纸白边上（`POLAROID_BORDER_COLOR` 固定米白），字色跟纸走、⛔ 跟外观。 */}
+            <div className="flex h-12 items-center justify-between gap-3 text-2xs text-polaroid-ink">
+              <span className="min-w-0 truncate">
+                {dateLabel} · {modelLabel}
+              </span>
+              <span className="flex shrink-0 items-center gap-1">
                 {isOwnProfile && onPin && (
-                  <button
-                    className="flex items-center gap-1 hover:text-black transition-colors"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      onPin(id)
-                    }}
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="text-polaroid-ink"
+                    onClick={() => onPin(id)}
+                    aria-pressed={isFeatured}
                     aria-label={isFeatured ? t('unpin') : t('pin')}
                   >
                     <Pin
                       weight={isFeatured ? 'fill' : 'bold'}
-                      className={cn('size-4', isFeatured && 'text-black')}
+                      className="size-4"
+                      aria-hidden
                     />
-                  </button>
+                  </Button>
                 )}
-                <button
-                  className="flex items-center gap-1 hover:text-black transition-colors"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onLike?.(id)
-                  }}
-                  aria-label={isLiked ? t('unlike') : t('like')}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="px-2 text-polaroid-ink"
+                  onClick={() => onLike?.(id)}
+                  aria-pressed={isLiked}
+                  aria-label={isLiked ? tCard('unlike') : tCard('like')}
                 >
-                  <Heart
-                    weight={isLiked ? 'fill' : 'bold'}
-                    className={cn('size-4', isLiked && 'text-black')}
-                  />
-                  {likeCount > 0 && <span>{likeCount}</span>}
-                </button>
-              </div>
+                  <FavoriteBookmark saved={isLiked} className="size-4" />
+                  {likeCount > 0 && (
+                    <span className="tabular-nums">{likeCount}</span>
+                  )}
+                </Button>
+              </span>
             </div>
-
-            {/* Prompt preview */}
-            {isPromptPublic && (
-              <div className="mt-2 max-w-[80vw] px-1">
-                <p className="text-xs text-muted-foreground line-clamp-2 italic">
-                  &ldquo;{prompt}&rdquo;
-                </p>
-              </div>
-            )}
           </div>
-        </div>
-      )}
-
-      {/* Keyframe animation for Polaroid expand */}
-      <style jsx global>{`
-        @keyframes polaroid-expand {
-          from {
-            opacity: 0;
-            transform: scale(0.8) rotate(${transforms.rotation}deg);
-          }
-          to {
-            opacity: 1;
-            transform: scale(1) rotate(0deg);
-          }
-        }
-        @media (prefers-reduced-motion: reduce) {
-          @keyframes polaroid-expand {
-            from {
-              opacity: 0;
-            }
-            to {
-              opacity: 1;
-            }
-          }
-        }
-      `}</style>
+          {promptPublic && (
+            <p className="line-clamp-2 max-w-prose p-3 text-2sm text-ink-2">
+              {prompt}
+            </p>
+          )}
+        </DialogContent>
+      </Dialog>
     </>
   )
 }

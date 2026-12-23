@@ -113,7 +113,7 @@ export const StudioCommandPalette = memo(function StudioCommandPalette() {
               <ImageIcon className="size-4 text-muted-foreground" />
               <span>{t('commands.imageMode')}</span>
               {state.outputType === 'image' && (
-                <span className="ml-auto text-xs text-primary">
+                <span className="ml-auto text-2xs text-primary">
                   {t('active')}
                 </span>
               )}
@@ -125,7 +125,7 @@ export const StudioCommandPalette = memo(function StudioCommandPalette() {
               <Film className="size-4 text-muted-foreground" />
               <span>{t('commands.videoMode')}</span>
               {state.outputType === 'video' && (
-                <span className="ml-auto text-xs text-primary">
+                <span className="ml-auto text-2xs text-primary">
                   {t('active')}
                 </span>
               )}
@@ -150,13 +150,13 @@ export const StudioCommandPalette = memo(function StudioCommandPalette() {
                   >
                     <Search className="size-4 text-muted-foreground" />
                     <span>{label}</span>
-                    <span className="text-xs text-muted-foreground">
+                    <span className="text-2xs text-muted-foreground">
                       {opt.keyLabel
                         ? `${opt.keyLabel} · ${provider}`
                         : provider}
                     </span>
                     {isActive && (
-                      <span className="ml-auto text-xs text-primary">
+                      <span className="ml-auto text-2xs text-primary">
                         {t('active')}
                       </span>
                     )}

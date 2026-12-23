@@ -43,7 +43,7 @@ const LIBRARY_ROWS = STUDIO_LIBRARY_ITEMS.filter((item) =>
 const GROUP_CLASS =
   'mt-4 divide-y divide-border/60 overflow-hidden rounded-2xl bg-card shadow-ring'
 const ROW_CLASS =
-  'flex min-h-12 items-center gap-3 px-3.5 py-2.5 text-base transition-colors duration-fast active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
+  'flex min-h-12 items-center gap-3 px-3.5 py-2.5 text-md transition-colors duration-fast active:bg-muted focus-visible:outline-none focus-visible:shadow-focus'
 
 /**
  * `/settings` 本身 = 手机的「我的」（iOS 稿 owner 2026-10-16：设置页取消，内容全部
@@ -82,7 +82,7 @@ export function SettingsIndexView() {
         className="hidden min-h-svh flex-col bg-surface-sunken p-2 pl-0 lg:flex"
       >
         <div className="flex flex-1 overflow-hidden rounded-20 bg-background shadow-ring">
-          <div className="flex w-settings-nav shrink-0 flex-col gap-2 border-r border-border/70 bg-surface-companion/75 px-3.5 py-6">
+          <div className="flex w-settings-nav shrink-0 flex-col gap-2 border-r border-border/70 bg-muted px-3.5 py-6">
             <Skeleton className="mb-3 ml-2.5 h-5 w-14 rounded-sm" />
             {SETTINGS_SECTIONS.map((section) => (
               <Skeleton key={section} className="h-9 w-full rounded-lg" />
@@ -115,7 +115,7 @@ export function SettingsIndexView() {
             <Link
               href={from}
               aria-label={t('back')}
-              className="touch-target grid size-9 shrink-0 place-items-center rounded-lg text-foreground transition-colors duration-fast active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="touch-target grid size-9 shrink-0 place-items-center rounded-full text-foreground transition-colors duration-fast active:bg-muted focus-visible:outline-none focus-visible:shadow-focus"
             >
               <ArrowLeft className="size-5" />
             </Link>
@@ -175,7 +175,7 @@ export function SettingsIndexView() {
           </div>
 
           <div className="mt-6 flex justify-center rounded-2xl bg-card shadow-ring">
-            <SettingsSignOutButton className="min-h-12 self-center px-3.5 text-destructive hover:text-destructive" />
+            <SettingsSignOutButton className="min-h-12 self-center px-3.5 text-status-risk hover:text-status-risk" />
           </div>
         </div>
       </main>
@@ -211,8 +211,8 @@ function SectionGroup({
             label={t(`sections.${section}`)}
           >
             {section === SETTINGS_SECTION_IDS.keys && invalidKeyCount > 0 ? (
-              <span className="inline-flex items-center gap-1.5 text-destructive">
-                <span className="size-2 shrink-0 rounded-full bg-destructive" />
+              <span className="inline-flex items-center gap-1.5 text-status-risk">
+                <span className="size-2 shrink-0 rounded-full bg-status-risk" />
                 {t('keys.invalidSummary', { count: invalidKeyCount })}
               </span>
             ) : null}
@@ -240,7 +240,7 @@ function HubRow({
         <RowIcon className="size-5 shrink-0 text-muted-foreground" />
       ) : null}
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      <span className="flex items-center gap-2 text-xs text-muted-foreground">
+      <span className="flex items-center gap-2 text-2xs text-muted-foreground">
         {children}
         <ChevronRight className="size-4" />
       </span>
@@ -257,7 +257,7 @@ function ProfileRow() {
   return (
     <Link
       href={ROUTES.MY_PROFILE}
-      className="flex items-center gap-3 rounded-2xl bg-card px-3.5 py-3 shadow-ring transition-colors duration-fast active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="flex items-center gap-3 rounded-2xl bg-card px-3.5 py-3 shadow-ring transition-colors duration-fast active:bg-muted focus-visible:outline-none focus-visible:shadow-focus"
     >
       <ProfileAvatar
         avatarUrl={profile?.avatarUrl}
@@ -266,16 +266,15 @@ function ProfileRow() {
         className="size-12"
       />
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-base font-semibold">
+        <span className="truncate text-md font-semibold">
           {name ?? tMobile('tabs.profile')}
         </span>
-        <span className="truncate text-xs text-muted-foreground">
-          {profile?.username ? (
-            // @handle 是机器串，走等宽槽（ui-defaults.md §1）。
-            <span className="font-mono">@{profile.username} · </span>
-          ) : null}
-          {tMobile('me.profileHint')}
-        </span>
+        {profile?.username ? (
+          // @handle 是机器串，走等宽槽（ui-defaults.md §1）。
+          <span className="truncate font-mono text-2xs text-muted-foreground">
+            @{profile.username}
+          </span>
+        ) : null}
       </span>
       <ChevronRight className="size-4 text-muted-foreground" />
     </Link>

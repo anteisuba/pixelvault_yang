@@ -12,9 +12,10 @@ import { FAKE_GENERATION } from '@/test/api-helpers'
 import { fakeServer, message, renderWithApp } from '@/test/app-harness'
 import type { GenerationRecord } from '@/types'
 
-vi.mock('@clerk/nextjs', () => ({
-  useAuth: () => ({ isSignedIn: true }),
-}))
+const session = vi.hoisted(() => ({ isSignedIn: true }))
+const push = vi.hoisted(() => vi.fn())
+
+vi.mock('@clerk/nextjs', () => ({ useAuth: () => session }))
 
 vi.mock('@/i18n/navigation', () => ({
   Link: ({
@@ -26,7 +27,7 @@ vi.mock('@/i18n/navigation', () => ({
       {children}
     </a>
   ),
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push }),
 }))
 
 const en = (path: string) => message(path, 'en')
@@ -125,6 +126,8 @@ function renderFeed(
 }
 
 beforeEach(() => {
+  session.isSignedIn = true
+  push.mockClear()
   clearGalleryCache()
   window.history.pushState(null, '', '/zh/gallery')
   globalThis.ResizeObserver = class {
@@ -362,5 +365,69 @@ describe('GalleryFeed', () => {
       screen.queryByRole('dialog', { name: en('GalleryPage.viewer.label') }),
     ).not.toBeInTheDocument()
     expect(document.documentElement.style.overflow).toBe('')
+  })
+})
+
+/** 公共缓存里的那一页：没有 `isLiked`，登录的人那颗 ♥ 要另问。 */
+function publicWork(id: string): GenerationRecord {
+  return { ...work(id), isLiked: undefined }
+}
+
+describe('GalleryFeed ♥', () => {
+  const heart = (name: 'like' | 'unlike') =>
+    screen.getByRole('button', { name: en(`GalleryCard.${name}`) })
+
+  function likesServer(likedIds: string[]) {
+    const sent: Array<{ generationId: string; liked: boolean }> = []
+    fakeServer()
+      .on('GET', '/api/likes', () =>
+        Response.json({ success: true, data: { likedIds } }),
+      )
+      .on('POST', '/api/likes', async (request) => {
+        const body = await request.json()
+        sent.push(body)
+        return Response.json({
+          success: true,
+          data: { liked: body.liked, likeCount: body.liked ? 1 : 0 },
+        })
+      })
+    return sent
+  }
+
+  it('刷新后收藏过的仍是实心；点实心的说「不要」，点空的说「要」', async () => {
+    const sent = likesServer(['mine'])
+    renderFeed({ generations: [publicWork('mine'), publicWork('other')] })
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: en('GalleryCard.unlike') }),
+    )
+    await waitFor(() =>
+      expect(sent).toEqual([{ generationId: 'mine', liked: false }]),
+    )
+    expect(
+      screen.getAllByRole('button', { name: en('GalleryCard.like') }),
+    ).toHaveLength(2)
+
+    fireEvent.click(
+      screen.getAllByRole('button', { name: en('GalleryCard.like') })[1]!,
+    )
+    await waitFor(() =>
+      expect(sent[1]).toEqual({ generationId: 'other', liked: true }),
+    )
+    expect(heart('unlike')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('没登录点 ♥：不发请求，带着这一页的地址去登录', () => {
+    session.isSignedIn = false
+    const sent = likesServer([])
+    renderFeed({ generations: [publicWork('a')] })
+
+    fireEvent.click(heart('like'))
+
+    expect(push).toHaveBeenCalledWith(
+      `/sign-in?redirect_url=${encodeURIComponent('http://localhost:3000/zh/gallery')}`,
+    )
+    expect(sent).toHaveLength(0)
+    expect(heart('like')).toHaveAttribute('aria-pressed', 'false')
   })
 })

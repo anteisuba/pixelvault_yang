@@ -22,6 +22,7 @@ import {
 } from 'motion/react'
 
 import { ChatCircleText, Eye, Grid2x2, Type } from '@/components/icons'
+import { Button } from '@/components/ui/button'
 import { DURATION, EASE_IN, EASE_STANDARD } from '@/constants/motion'
 import {
   findNovelAiInteractionPreset,
@@ -314,7 +315,7 @@ interface Gesture {
 }
 
 const pillClass =
-  'inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full bg-background/90 px-3 text-2sm ring-1 ring-border'
+  'inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full bg-raise px-3 text-2sm shadow-soft'
 
 /**
  * 舞台人物层（NAI 位置关系与台词 C「舞台预演」第 ② 片 · 最小可试版）。
@@ -886,20 +887,17 @@ export function StudioTagCastStage({
             className="absolute left-0 z-30 flex flex-wrap items-center gap-2"
             style={{ top: room?.top ?? 0 }}
           >
-            <button
+            <Button
               type="button"
+              variant={visible ? 'default' : 'secondary'}
+              size="sm"
               aria-pressed={layerOn}
               onClick={() => setLayerOn((on) => !on)}
-              className={cn(
-                'pointer-events-auto inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-2sm transition-colors duration-base ease-standard focus-visible:outline-none focus-visible:shadow-focus',
-                visible
-                  ? 'bg-foreground text-background'
-                  : 'bg-background/70 text-muted-foreground ring-1 ring-border',
-              )}
+              className="pointer-events-auto relative"
             >
               <Eye className="size-3.5" aria-hidden />
               {t('layer', { count })}
-            </button>
+            </Button>
             <div
               inert={!visible}
               className={cn(
@@ -908,22 +906,21 @@ export function StudioTagCastStage({
               )}
             >
               {manual ? (
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
+                  size="sm"
                   disabled={isGenerating || !layout}
                   onClick={() =>
                     layout && c.setLayout({ ...layout, positioning: 'auto' })
                   }
-                  className={cn(
-                    pillClass,
-                    'pointer-events-auto transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus',
-                  )}
+                  className="pointer-events-auto relative"
                 >
                   <span className="font-semibold">{t('manualStatus')}</span>
                   <span className="text-muted-foreground">
                     · {t('backToAuto')}
                   </span>
-                </button>
+                </Button>
               ) : (
                 <span className={pillClass}>
                   <span className="font-semibold">{t('autoStatus')}</span>
@@ -933,21 +930,17 @@ export function StudioTagCastStage({
                 </span>
               )}
               {mode === 'free' ? (
-                <button
+                <Button
                   type="button"
+                  variant={showGrid ? 'default' : 'secondary'}
+                  size="sm"
                   aria-pressed={showGrid}
                   onClick={() => setShowGrid((on) => !on)}
-                  className={cn(
-                    pillClass,
-                    'pointer-events-auto transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus',
-                    showGrid
-                      ? 'bg-foreground text-background ring-0'
-                      : 'hover:tint-hover',
-                  )}
+                  className="pointer-events-auto relative"
                 >
                   <Grid2x2 className="size-3.5" aria-hidden />
                   {t('gridLines')}
-                </button>
+                </Button>
               ) : null}
             </div>
           </div>

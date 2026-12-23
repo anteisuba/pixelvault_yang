@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 
 import {
@@ -10,20 +10,15 @@ import {
   Globe,
   Trash2,
 } from '@/components/icons'
-import { BlurSwap } from '@/components/ui/blur-swap'
 import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
 
-/** 拉长成确认还没再点，就自己缩回去（同 PC 选择条）。 */
-const ARM_TIMEOUT_MS = 3000
-
 const ACTION_CLASS =
-  'touch-target-y flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 text-2xs font-medium text-foreground transition-[opacity,background-color,color,scale] duration-fast ease-standard active:scale-96 disabled:pointer-events-none disabled:opacity-35 motion-reduce:transition-none [&>svg]:size-5'
+  'flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-full px-0.5 text-2xs text-foreground outline-none transition-[opacity,background-color,color,scale] duration-fast ease-standard focus-visible:shadow-focus active:scale-98 disabled:pointer-events-none disabled:opacity-45 motion-reduce:transition-none [&>svg]:size-5'
 
 /**
  * 手机素材页多选时底部浮出的五格动作胶囊：
- * 加入文件夹 · 下载 · 收藏 · 发布 · 删除。删除点两下：第一下这一格变黑写「确认删除 N 张」，
- * 再点才删（删完底部黑条 5 秒撤销）；3 秒不点、选中数变了都缩回。
+ * 加入文件夹 · 下载 · 收藏 · 发布 · 删除（删除的确认框由宿主弹）。
  */
 export function AssetMobileActionBar({
   open,
@@ -60,19 +55,8 @@ export function AssetMobileActionBar({
   onDelete: () => void
 }) {
   const t = useTranslations('AssetsPage')
-  const resetKey = `${open}:${count}`
-  const [armed, setArmed] = useState<string | null>(null)
-  const isArmed = armed === resetKey
-
-  useEffect(() => {
-    if (!isArmed) return
-    const timer = window.setTimeout(() => setArmed(null), ARM_TIMEOUT_MS)
-    return () => window.clearTimeout(timer)
-  }, [isArmed])
-
   if (!open) return null
   const empty = count === 0
-  const deleteLabel = isArmed ? t('bulkDeleteArm', { count }) : t('bulkDelete')
   const downloadLabel =
     downloading && downloadProgress && downloadProgress.total > 1
       ? `${downloadProgress.done}/${downloadProgress.total}`
@@ -84,15 +68,16 @@ export function AssetMobileActionBar({
         role="toolbar"
         aria-label={t('selectedCount', { count })}
         data-testid="asset-mobile-action-bar"
-        className="pointer-events-auto grid h-14 w-full max-w-md grid-cols-5 items-stretch rounded-full border border-border bg-popover/95 p-1 shadow-pop backdrop-blur-md"
+        className="pointer-events-auto grid h-14 w-full max-w-md grid-cols-5 items-stretch rounded-full bg-popover p-1 shadow-pop"
       >
         {addToFolder(
           <button
             type="button"
             disabled={pending || empty}
             className={cn(
+              'touch-target-y',
               ACTION_CLASS,
-              'rounded-full data-[state=open]:bg-muted data-[state=open]:text-foreground',
+              'data-[state=open]:bg-muted',
             )}
           >
             <FolderInput />
@@ -103,7 +88,7 @@ export function AssetMobileActionBar({
           type="button"
           onClick={onDownload}
           disabled={pending || empty}
-          className={cn(ACTION_CLASS, 'rounded-full')}
+          className={cn('touch-target-y', ACTION_CLASS)}
         >
           {downloading ? <Spinner size="sm" /> : <Download />}
           <span className="max-w-full truncate tabular-nums">
@@ -114,7 +99,7 @@ export function AssetMobileActionBar({
           type="button"
           onClick={onFavorite}
           disabled={pending || empty}
-          className={cn(ACTION_CLASS, 'rounded-full')}
+          className={cn('touch-target-y', ACTION_CLASS)}
         >
           {favoriting ? <Spinner size="sm" /> : <Bookmark />}
           <span className="max-w-full truncate">{t('bulkFavorite')}</span>
@@ -124,32 +109,19 @@ export function AssetMobileActionBar({
           onClick={onPublish}
           disabled={pending || empty || publishBlocked}
           aria-describedby={publishBlocked ? publishBlockedNoteId : undefined}
-          className={cn(ACTION_CLASS, 'rounded-full')}
+          className={cn('touch-target-y', ACTION_CLASS)}
         >
           {publishing ? <Spinner size="sm" /> : <Globe />}
           <span className="max-w-full truncate">{t('bulkPublishShort')}</span>
         </button>
         <button
           type="button"
-          data-armed={isArmed || undefined}
+          onClick={onDelete}
           disabled={pending || empty}
-          onClick={() => {
-            if (!isArmed) {
-              setArmed(resetKey)
-              return
-            }
-            setArmed(null)
-            onDelete()
-          }}
-          className={cn(
-            ACTION_CLASS,
-            'mx-0.5 my-0.5 rounded-full text-status-risk data-[armed]:bg-foreground data-[armed]:text-background',
-          )}
+          className={cn('touch-target-y', ACTION_CLASS, 'text-status-risk')}
         >
           <Trash2 />
-          <BlurSwap swapKey={deleteLabel} className="max-w-full">
-            <span className="block truncate">{deleteLabel}</span>
-          </BlurSwap>
+          <span className="max-w-full truncate">{t('bulkDelete')}</span>
         </button>
       </div>
     </div>

@@ -93,22 +93,17 @@ export function CharacterDetailDesk({
           onAskDelete={() => setConfirmingDelete(true)}
         />
         <div className="flex flex-wrap items-center gap-2">
-          <button
+          <Button
             type="button"
+            size="sm"
             onClick={() =>
               void personaSwitch.switchTo(card.id, { goHome: true })
             }
-            className="h-8 rounded-full bg-primary px-4 text-2sm font-semibold text-primary-foreground transition-transform duration-fast ease-standard hover:tint-hover active:scale-[.98] focus-visible:outline-none focus-visible:shadow-focus"
           >
             {t('recent.chatWith')}
-          </button>
+          </Button>
           {/* 「用她出图」= 工作台深链（`?character=`），到了就把她带上 —— 与画廊「用她」同一条路。 */}
-          <Button
-            asChild
-            variant="secondary"
-            size="sm"
-            className="rounded-full"
-          >
+          <Button asChild variant="secondary" size="sm">
             <Link href={studioImageWithCharacterPath(card.id)}>
               {t('recent.generateWith')}
             </Link>
@@ -116,7 +111,7 @@ export function CharacterDetailDesk({
         </div>
         <CharacterInterests card={card} onUpdate={paneProps.onUpdate} />
         <section className="flex flex-col gap-2">
-          <h2 className="text-xs text-muted-foreground">{t('detailNow')}</h2>
+          <h2 className="text-2xs text-muted-foreground">{t('detailNow')}</h2>
           <OutingCard growth={growth} />
         </section>
       </aside>
@@ -180,7 +175,7 @@ export function CharacterPhoneTitle({ card }: { card: CharacterCardRecord }) {
   const cover = characterCoverUrl(card)
   return (
     <>
-      <span className="relative grid size-7 shrink-0 place-items-center overflow-hidden rounded-full bg-muted text-xs font-semibold text-ink-2">
+      <span className="relative grid size-7 shrink-0 place-items-center overflow-hidden rounded-full bg-muted text-2xs font-semibold text-ink-2">
         {cover ? (
           <Image
             src={cover}
@@ -209,17 +204,16 @@ export function CharacterChatPill({ cardId }: { cardId: string }) {
     <div className="grid grid-cols-2 gap-2">
       <Link
         href={studioImageWithCharacterPath(cardId)}
-        className="touch-target-y inline-flex h-9 items-center justify-center rounded-full bg-card px-3.5 text-2sm font-semibold whitespace-nowrap text-foreground shadow-ring outline-none transition-colors duration-fast ease-standard active:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+        className="touch-target-y inline-flex h-9 items-center justify-center rounded-full bg-card px-3.5 text-2sm font-semibold whitespace-nowrap text-foreground shadow-ring outline-none transition-colors duration-fast ease-standard active:bg-muted focus-visible:shadow-focus"
       >
         {t('recent.generateWith')}
       </Link>
-      <button
+      <Button
         type="button"
         onClick={() => void personaSwitch.switchTo(cardId, { goHome: true })}
-        className="touch-target-y inline-flex h-9 items-center justify-center rounded-full bg-primary px-3.5 text-2sm font-semibold whitespace-nowrap text-primary-foreground outline-none transition-transform duration-fast ease-standard active:scale-98 focus-visible:ring-2 focus-visible:ring-ring"
       >
         {t('recent.chatWith')}
-      </button>
+      </Button>
     </div>
   )
 }
@@ -323,7 +317,7 @@ function HerHead({
       </span>
       <div className="flex flex-col gap-0.5">
         <div className="flex items-center gap-1.5">
-          <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">
+          <h2 className="min-w-0 flex-1 truncate text-md font-semibold">
             {card.name}
           </h2>
           <DropdownMenu>

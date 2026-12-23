@@ -106,7 +106,7 @@ export function LoraBasePill({
           }`}
           className={cn(
             variant === 'ghost'
-              ? 'touch-target-y relative inline-flex h-8 min-w-0 max-w-56 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-2sm font-medium text-foreground transition-colors duration-fast ease-standard hover:bg-muted focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45'
+              ? 'touch-target-y relative inline-flex h-8 min-w-0 max-w-56 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-2sm text-foreground transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45'
               : cn(
                   studioOutlineChipClass,
                   'min-w-0 max-w-48 text-foreground group-data-compact/toolrow:max-w-32',
@@ -139,7 +139,7 @@ export function LoraBasePill({
         sideOffset={8}
         collisionPadding={12}
         style={motion.style}
-        mobileClassName="flex max-h-[68svh] flex-col px-3 pt-1 pb-6"
+        mobileClassName="flex max-h-svh flex-col px-3 pt-1 pb-6"
         className={cn(
           studioToolPopoverBaseClass,
           'flex max-h-120 w-80 flex-col p-1.5',
@@ -147,7 +147,7 @@ export function LoraBasePill({
         )}
       >
         {hasMountedLora ? (
-          <label className="flex h-10 shrink-0 cursor-pointer items-center justify-between gap-2 border-b border-border/60 px-2.5 text-2sm text-foreground md:h-9">
+          <label className="flex h-9 shrink-0 cursor-pointer items-center justify-between gap-2 border-b border-border px-2.5 text-2sm text-foreground coarse:h-11">
             {t('baseModal.onlyCompatible')}
             <Switch
               checked={onlyCompatible}
@@ -200,7 +200,7 @@ export function LoraBasePill({
                     <span
                       className={cn(
                         'min-w-0 truncate',
-                        selected && ' text-foreground',
+                        selected && 'font-semibold',
                       )}
                     >
                       {name}
@@ -229,7 +229,7 @@ export function LoraBasePill({
           ))}
         </div>
         {footer ? (
-          <div className="shrink-0 border-t border-border/60 px-2.5 pt-2 pb-1">
+          <div className="shrink-0 border-t border-border px-2.5 pt-2 pb-1">
             {footer}
           </div>
         ) : null}

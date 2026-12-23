@@ -21,6 +21,7 @@ import {
   type DraftAnnotation,
 } from '@/components/business/studio-shared/editor/ImageAnnotationEditor'
 import { StudioInpaintEditor, type InpaintMaskDraft } from '@/features/studio'
+import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { ImageCompare } from '@/components/ui/image-compare'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
@@ -55,6 +56,7 @@ import {
 import {
   studioOutlineChipClass,
   studioOutlineChipOpenClass,
+  studioOutlineChipSetClass,
 } from '@/components/ui/chip'
 import {
   StudioToolSurface,
@@ -352,9 +354,7 @@ export function ImageEditSurface({
         return false
       }
       if (response.saveWarning) {
-        toast.warning(t('extract.success'), {
-          description: t('extract.saveFailed'),
-        })
+        toast.warning(t('extract.saveFailed'))
       }
       return true
     },
@@ -430,9 +430,7 @@ export function ImageEditSurface({
 
       if (response.saveWarning) {
         logger.warn('[image-edit] extracted element save failed')
-        toast.warning(t('extract.success'), {
-          description: t('extract.saveFailed'),
-        })
+        toast.warning(t('extract.saveFailed'))
         // 落点已经成功 —— 存素材失败不算整轮失败。
         return true
       }
@@ -583,8 +581,13 @@ export function ImageEditSurface({
           aria-label={`${t('toolsTitle')} · ${t(`tasks.${activeTask}.label`)}`}
           aria-haspopup="dialog"
           data-testid="image-edit-task-chip"
-          data-active={tasksOpen || undefined}
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-muted pl-2.5 pr-2 text-2sm font-medium text-foreground transition-[background-color,box-shadow] duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45 data-[active=true]:bg-fill-strong motion-reduce:transition-none"
+          className={cn(
+            'touch-target-y',
+            studioOutlineChipClass,
+            studioOutlineChipSetClass,
+            'pr-2 pl-2.5',
+            tasksOpen && studioOutlineChipOpenClass,
+          )}
         >
           <ActiveTaskIcon className="size-4 shrink-0" aria-hidden />
           {t(`tasks.${activeTask}.label`)}
@@ -619,12 +622,9 @@ export function ImageEditSurface({
                     setActiveTask(item.id)
                     setTasksOpen(false)
                   }}
-                  className="flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 text-left text-sm text-foreground transition-colors duration-fast ease-standard hover:bg-surface-fill focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring coarse:min-h-11 motion-reduce:transition-none"
+                  className="touch-target-y flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 text-left text-2sm text-foreground hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus coarse:min-h-11"
                 >
-                  <Icon
-                    className="size-4 shrink-0 text-foreground/75"
-                    aria-hidden
-                  />
+                  <Icon className="size-4 shrink-0 text-ink-2" aria-hidden />
                   <span className="min-w-0 flex-1 truncate">
                     {t(`tasks.${item.id}.label`)}
                   </span>
@@ -721,15 +721,17 @@ export function ImageEditSurface({
       {hasOptions ? (
         <StudioToolSurface>
           <StudioToolSurfaceTrigger asChild>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               disabled={isRunning}
               aria-label={t('settingsLabel')}
-              className="inline-flex h-8 min-w-0 shrink items-center gap-1.5 rounded-full px-2.5 text-2sm text-muted-foreground transition-colors duration-fast ease-standard hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-muted data-[state=open]:text-foreground"
+              className="min-w-0 shrink data-[state=open]:bg-muted data-[state=open]:text-foreground"
             >
-              <SlidersHorizontal className="size-4 shrink-0" aria-hidden />
+              <SlidersHorizontal aria-hidden />
               <span className="truncate">{settingsSummary}</span>
-            </button>
+            </Button>
           </StudioToolSurfaceTrigger>
           <StudioToolPopoverContent
             size="action"
@@ -743,22 +745,22 @@ export function ImageEditSurface({
               <span className="text-2xs font-semibold">
                 {t('settingsLabel')}
               </span>
-              <span className="truncate text-3xs text-muted-foreground">
+              <span className="truncate text-2xs text-muted-foreground">
                 {EDIT_MODELS[selectedModelId]?.displayName ?? selectedModelId}
               </span>
             </div>
             {settingRows.map(({ kind, options, selected }) => (
-              <div
-                key={kind}
-                className="grid min-h-9 grid-cols-[5rem_1fr] items-center gap-3"
-              >
-                <span className="text-2xs">{tAdvanced(kind)}</span>
+              <div key={kind} className="flex min-h-9 items-center gap-3">
+                <span className="w-20 shrink-0 text-2xs">
+                  {tAdvanced(kind)}
+                </span>
                 <LiquidSegmented
                   ariaLabel={tAdvanced(kind)}
                   disabled={isRunning}
                   semantics="radio"
                   size="xs"
                   fill
+                  className="min-w-0 flex-1"
                   value={selected}
                   items={options.map((value) => ({
                     value,
@@ -790,7 +792,7 @@ export function ImageEditSurface({
         </StudioToolSurface>
       ) : null}
       {imagePrice !== null ? (
-        <span className="text-xs text-muted-foreground">
+        <span className="text-2xs text-muted-foreground">
           {t('pricePerImage', { amount: formatUnitPriceAmount(imagePrice) })}
         </span>
       ) : null}
@@ -839,7 +841,7 @@ export function ImageEditSurface({
           className="studio-edit-media block max-w-full rounded-xl object-contain"
         />
       ) : (
-        <p className="flex min-h-48 items-center text-sm text-muted-foreground">
+        <p className="flex min-h-48 items-center text-2sm text-muted-foreground">
           {t('emptySourceTitle')}
         </p>
       )}
@@ -959,6 +961,7 @@ export function ImageEditSurface({
                           setExtractPreset(preset.key)
                         }}
                         className={cn(
+                          'touch-target-y',
                           studioOutlineChipClass,
                           'h-7 px-2.5 text-2xs',
                           extractPreset === preset.key &&
@@ -1015,7 +1018,7 @@ export function ImageEditSurface({
             alt={tAdvanced('preview')}
             className="max-h-64 max-w-full rounded-lg object-contain"
           />
-          <figcaption className="text-xs text-muted-foreground">
+          <figcaption className="text-2xs text-muted-foreground">
             {tAdvanced('preview')}
           </figcaption>
         </figure>

@@ -484,7 +484,7 @@ export const ASSISTANT_OPERATOR_TOOL_IDS = {
    */
   unmountLora: 'unmount_lora',
   /**
-   * 调一把已挂载 LoRA 的权重（界面上那颗 `LoraScaleChip` 与整行滑杆）。
+   * 调一把已挂载 LoRA 的权重（界面上挂载药丸里那根滑杆，`LoraMountPills`）。
    *
    * ⚠ 值域借 `ASSISTANT_LORA_PICK_LIMITS` 的 0.1–2，**不新拍一对数**：`[[lora]]`
    * 推荐块里的 `suggestedWeight` 用的就是那一对，两处分叉的表现是「推荐卡上 1.5

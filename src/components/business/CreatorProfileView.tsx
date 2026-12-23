@@ -10,6 +10,7 @@ import { useCreatorProfile } from '@/hooks/use-creator-profile'
 import { useLike } from '@/hooks/use-like'
 import { useFollow } from '@/hooks/use-follow'
 import { invalidateMyProfile } from '@/hooks/use-my-profile'
+import { PageLoadError } from '@/components/business/PageLoadError'
 import { ProfileHeader } from '@/components/business/ProfileHeader'
 import { PolaroidGrid } from '@/components/business/PolaroidGrid'
 import { Spinner } from '@/components/ui/spinner'
@@ -17,7 +18,7 @@ import type { CreatorProfilePageData } from '@/types'
 
 interface CreatorProfileViewProps {
   username: string
-  /** SSR-fetched initial data to avoid loading flash */
+  /** 服务端取好的第一页（含「我」与他的关系）。 */
   initialData?: CreatorProfilePageData
 }
 
@@ -29,30 +30,41 @@ export function CreatorProfileView({
   const tCommon = useTranslations('Common')
 
   const {
-    profile,
+    profile: data,
     isLoading,
     error,
     hasMore,
     loadMore,
     isLoadingMore,
     refresh,
-  } = useCreatorProfile(username)
+    patchProfile,
+    patchWork,
+  } = useCreatorProfile(username, initialData)
 
-  // Use SSR data as fallback while client fetches
-  const data = profile ?? initialData ?? null
-
-  // Like handler — update local state optimistically
-  const handleLikeSuccess = useCallback(() => {
-    refresh()
-  }, [refresh])
+  const handleLikeSuccess = useCallback(
+    (generationId: string, liked: boolean, likeCount: number) => {
+      patchWork(generationId, { isLiked: liked, likeCount })
+      patchProfile((prev) => ({
+        likeCount:
+          prev.likeCount === null
+            ? null
+            : Math.max(0, prev.likeCount + (liked ? 1 : -1)),
+      }))
+    },
+    [patchProfile, patchWork],
+  )
 
   const { toggle: toggleLike, isPending: isLikePending } =
     useLike(handleLikeSuccess)
 
-  // Follow handler
-  const handleFollowSuccess = useCallback(() => {
-    refresh()
-  }, [refresh])
+  const handleFollowSuccess = useCallback(
+    (_userId: string, isFollowing: boolean, followerCount: number) =>
+      patchProfile((prev) => ({
+        followerCount,
+        viewerRelation: { ...prev.viewerRelation, isFollowing },
+      })),
+    [patchProfile],
+  )
 
   const { toggle: toggleFollow, isPending: isFollowPending } =
     useFollow(handleFollowSuccess)
@@ -66,11 +78,12 @@ export function CreatorProfileView({
 
   const handleLike = useCallback(
     (generationId: string) => {
-      if (!isLikePending) {
-        toggleLike(generationId)
+      const work = data?.generations.find((item) => item.id === generationId)
+      if (work && !isLikePending) {
+        toggleLike(generationId, !work.isLiked)
       }
     },
-    [toggleLike, isLikePending],
+    [data, toggleLike, isLikePending],
   )
 
   const handlePin = useCallback(
@@ -86,30 +99,36 @@ export function CreatorProfileView({
             : tToasts('featuredFailed')
         toast.error(msg)
       } else {
+        patchWork(generationId, {
+          isFeatured: result.data?.isFeatured ?? false,
+        })
         toast.success(
           tToasts(
             result.data?.isFeatured ? 'featuredAdded' : 'featuredRemoved',
           ),
         )
       }
-      refresh()
     },
-    [refresh, tToasts],
+    [patchWork, tToasts],
   )
 
   if (isLoading && !data) {
     return (
-      <div className="flex flex-col items-center justify-center gap-2 min-h-[60vh]">
+      <div className="flex min-h-page flex-col items-center justify-center gap-2">
         <Spinner size="lg" className="text-muted-foreground" />
-        <p className="text-xs text-muted-foreground">{tCommon('loading')}</p>
+        <p className="text-2sm text-muted-foreground">{tCommon('loading')}</p>
       </div>
     )
   }
 
   if (error && !data) {
     return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <p className="text-muted-foreground">{error}</p>
+      <div className="flex min-h-page items-center px-4">
+        <PageLoadError
+          className="w-full"
+          title={error}
+          onRetry={() => void refresh()}
+        />
       </div>
     )
   }

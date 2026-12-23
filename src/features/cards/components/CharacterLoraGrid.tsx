@@ -93,7 +93,7 @@ export function CharacterLoraGrid({ card }: { card: CharacterCardRecord }) {
           <button
             type="button"
             onClick={() => setPicking(true)}
-            className="flex aspect-3/4 w-full flex-col items-center justify-center gap-1.5 rounded-12 border border-dashed border-border text-xs text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground"
+            className="touch-target flex aspect-3/4 w-full flex-col items-center justify-center gap-1.5 rounded-12 border border-dashed border-border text-2sm text-muted-foreground transition-colors duration-fast hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
           >
             <Plus className="size-4.5" aria-hidden />
             {t('addLora')}

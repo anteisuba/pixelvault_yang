@@ -125,7 +125,7 @@
 | `display`（例外）  | 30 / 1.2 / 600     | 创作首页那一句大字，应用里只这一处（正文槽，⛔ 衬线）                          | `text-3xl font-semibold`           |
 | `input-lg`（例外） | 18 / 1.6           | 首页大输入框                                                                   | `text-lg`                          |
 
-原来的十档并到哪：`title` 14 → 15；`ui-strong` 500 → 600；`meta` 12 → `small` 11；`mono-value` 12 → 13 或 11；`mono-micro` 10 → 11。⚠ 代码还没跟：现在 `src/` 里 12 和 11 的用法比 13 多得多、字重几乎全是 500，一台一台换（`docs/design/workbench-foundation.md` 第 3 步起）。
+原来的十档并到哪：`title` 14 → 15；`ui-strong` 500 → 600；`meta` 12 → `small` 11；`mono-value` 12 → 13 或 11；`mono-micro` 10 → 11。代码 2026-12-24 全站换完，机器门是 `src/test/type-scale.contract.test.ts`（还没改到的文件记在 `scripts/ui-standard/type-scale-baseline.json`，只减不增）。
 
 ## 5. 尺寸、圆角、阴影
 
@@ -163,7 +163,7 @@
 
 - **悬停**：任何底色上叠同一层 `hover-overlay`，⛔ 另配 hover 色；只在有鼠标时出现。**按下**缩到 0.98。**焦点**：只在 `:focus-visible` 出：2px 实色 `ring`（= `highlight`）、离边 2px、不透明、不做动画，全局默认在 `globals.css` base 层，⛔ 半透明、⛔ 鼠标点下也出环；贴圆角 / 压在图上的控件改写 `focus-visible:shadow-focus` + `outline-none`（同一观感）；⛔ 去掉焦点环。
 - **禁用**：变淡、不藏；不支持的能力干脆不渲染。
-- **缺 API key**：⛔ 禁用。点没配 key 的模型先不选中，就地弹 `QuickSetupDialog`，验证通过才选上；点「生成」缺 key 同样就地弹（CLAUDE.md Hard Rule 8）。
+- **缺 API key**：⛔ 禁用。点没配 key 的模型先不选中，就地弹 `QuickSetupDialog`，验证通过才选上；点「生成」缺 key 同样就地弹（CLAUDE.md Hard Rule 8）。**一把 key 都没有的人（2026-12-24）**：图片台默认落在第一个免费模型（平台自己跑、不用填 key，现在是 Z-Image Turbo），不弹配置就能出第一张；配了自己的 key 就照旧按「上次用的 → 已配 key 里最便宜的」选（`use-default-image-model.ts`）。
 - **结果**：点了当场有结果的（下载、保存、复制、上传）写在键上；后台跑完的浮底部黑条；删东西弹居中小弹窗。
 - **一个主按钮**：一块板上只有一个黑色主按钮。
 

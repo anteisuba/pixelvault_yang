@@ -55,9 +55,8 @@ export function LocaleSwitcher({
             hrefLang={option}
             aria-current={isActive ? 'page' : undefined}
             aria-label={t(`names.${option}`)}
-            title={t(`names.${option}`)}
             className={cn(
-              'locale-switcher-option touch-target-y relative z-10 inline-flex items-center justify-center rounded-full text-2xs font-semibold uppercase tracking-nav transition-colors duration-200',
+              'locale-switcher-option touch-target-y relative z-10 inline-flex items-center justify-center rounded-full text-2xs font-semibold uppercase tracking-nav transition-colors duration-base',
               isVertical
                 ? 'size-6 p-0 text-2xs tracking-normal'
                 : cn(
@@ -75,7 +74,7 @@ export function LocaleSwitcher({
                   ? 'text-sidebar-foreground'
                   : 'text-foreground'
                 : isSidebar
-                  ? 'text-sidebar-foreground/45 hover:text-sidebar-foreground/75'
+                  ? 'text-muted-foreground hover:text-sidebar-foreground'
                   : 'text-ink-2 hover:text-foreground',
             )}
           >

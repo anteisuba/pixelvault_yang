@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl'
 import { CHARACTER_CARD } from '@/constants/cards/character-card'
 import type { CharacterCardRecord, CreateCharacterLookRequest } from '@/types'
 import { Check, MoreHorizontal, Pencil, Plus, Trash2 } from '@/components/icons'
+import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { FormDialog, FormDialogActions } from '@/components/ui/form-dialog'
 import { Input } from '@/components/ui/input'
@@ -89,22 +90,22 @@ export function CharacterLookStrip({
                 aria-pressed={on}
                 onClick={() => onSelect(look.id)}
                 className={cn(
-                  'flex h-9 items-center justify-between gap-2 rounded-lg px-3 text-left text-sm transition-colors duration-fast focus-visible:outline-none focus-visible:shadow-focus coarse:min-h-11',
+                  'touch-target-y flex h-9 items-center justify-between gap-2 rounded-lg px-3 text-left text-2sm transition-colors duration-fast focus-visible:outline-none focus-visible:shadow-focus coarse:min-h-11',
                   on
-                    ? 'bg-muted font-medium text-foreground'
-                    : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+                    ? 'bg-muted font-semibold text-foreground'
+                    : 'text-muted-foreground hover:tint-hover hover:text-foreground',
                 )}
               >
                 <span className="truncate">
                   {label(look)}
                   {look.isDefault && look.label ? (
-                    <span className="ml-1 text-xs font-normal text-muted-foreground">
+                    <span className="ml-1 text-2xs font-normal text-muted-foreground">
                       · {t('default')}
                     </span>
                   ) : null}
                 </span>
                 {note ? (
-                  <span className="font-mono text-xs font-normal tabular-nums text-muted-foreground">
+                  <span className="font-mono text-2xs font-normal tabular-nums text-muted-foreground">
                     {note}
                   </span>
                 ) : null}
@@ -115,7 +116,7 @@ export function CharacterLookStrip({
             <button
               type="button"
               onClick={() => setNaming('create')}
-              className="flex h-9 items-center gap-1.5 rounded-lg border border-dashed border-border px-3 text-sm text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus coarse:min-h-11"
+              className="touch-target-y flex h-9 items-center gap-1.5 rounded-lg border border-dashed border-border px-3 text-2sm text-muted-foreground transition-colors duration-fast hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus coarse:min-h-11"
             >
               <Plus className="size-3.5" aria-hidden />
               {t('add')}
@@ -126,7 +127,7 @@ export function CharacterLookStrip({
         <div
           role="group"
           aria-label={t('title')}
-          className="scrollbar-none flex min-w-0 max-w-full items-center gap-1 overflow-x-auto rounded-full bg-fill-strong/90 p-0.75 ring-1 ring-inset ring-foreground/6"
+          className="scrollbar-none flex min-w-0 max-w-full items-center gap-1 overflow-x-auto rounded-full bg-fill-strong p-0.5 ring-1 ring-inset ring-foreground/6"
         >
           {card.looks.map((look) => (
             <button
@@ -135,7 +136,7 @@ export function CharacterLookStrip({
               aria-pressed={look.id === active.id}
               onClick={() => onSelect(look.id)}
               className={cn(
-                'touch-target-y h-7.5 shrink-0 rounded-full px-3 text-xs font-medium whitespace-nowrap outline-none transition-colors duration-fast focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                'touch-target-y h-8 shrink-0 rounded-full px-3 text-2sm whitespace-nowrap outline-none transition-colors duration-fast focus-visible:shadow-focus',
                 look.id === active.id
                   ? 'bg-raise font-semibold text-foreground shadow-seg'
                   : 'text-ink-2 hover:text-foreground',
@@ -154,7 +155,7 @@ export function CharacterLookStrip({
               type="button"
               aria-label={t('add')}
               onClick={() => setNaming('create')}
-              className="touch-target-y grid size-7.5 shrink-0 place-items-center rounded-full text-ink-2 outline-none transition-colors duration-fast hover:text-foreground active:bg-card/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              className="touch-target-y grid size-8 shrink-0 place-items-center rounded-full text-ink-2 outline-none transition-colors duration-fast hover:text-foreground active:bg-card/60 focus-visible:shadow-focus"
             >
               <Plus className="size-3.5" aria-hidden />
             </button>
@@ -162,7 +163,7 @@ export function CharacterLookStrip({
         </div>
       )}
       {active.id && column ? (
-        <div className="flex flex-wrap items-center gap-3 px-3 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-1 px-0.5">
           <StripAction onClick={() => setNaming('rename')}>
             {t('rename')}
           </StripAction>
@@ -183,7 +184,7 @@ export function CharacterLookStrip({
             <button
               type="button"
               aria-label={t('title')}
-              className="touch-target grid size-8.5 shrink-0 place-items-center rounded-full bg-card text-foreground/80 shadow-ring outline-none transition-colors duration-fast active:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+              className="touch-target grid size-9 shrink-0 place-items-center rounded-full bg-card text-ink-2 shadow-ring outline-none transition-colors duration-fast active:bg-muted focus-visible:shadow-focus"
             >
               <MoreHorizontal className="size-4" aria-hidden />
             </button>
@@ -253,13 +254,9 @@ function StripAction({
   children: string
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="transition-colors duration-fast hover:text-foreground coarse:min-h-11 coarse:min-w-11"
-    >
+    <Button type="button" variant="ghost" size="xs" onClick={onClick}>
       {children}
-    </button>
+    </Button>
   )
 }
 
@@ -314,12 +311,12 @@ function LookNameDialog({
           role="checkbox"
           aria-checked={copy}
           onClick={() => setCopy((value) => !value)}
-          className="flex items-center gap-2 self-start text-2sm text-muted-foreground"
+          className="touch-target-y flex items-center gap-2 self-start text-2sm text-muted-foreground"
         >
           <span
             aria-hidden
             className={cn(
-              'grid size-4 shrink-0 place-items-center rounded border',
+              'grid size-4 shrink-0 place-items-center rounded-sm border',
               copy
                 ? 'border-primary bg-primary text-primary-foreground'
                 : 'border-border',

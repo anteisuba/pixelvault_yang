@@ -7,7 +7,7 @@ vi.mock('server-only', () => ({}))
 
 import { db } from '@/lib/db'
 import { toggleFollow } from '@/services/follow.service'
-import { batchSetLike, getUserLikes, toggleLike } from '@/services/like.service'
+import { batchSetLike, getUserLikes, setLike } from '@/services/like.service'
 import { createTestUser, resetDatabase } from '@/test/int/db'
 import { seedGeneration } from '@/test/int/seed-generation'
 
@@ -50,33 +50,38 @@ describe('toggleFollow（真库）', () => {
 })
 
 describe('like.service（真库）', () => {
-  it('点赞再取消；点赞数数的是所有人的', async () => {
+  it('要就有、不要就没有，同一句说两遍结果不变；点赞数数的是所有人的', async () => {
     const gen = await seedGeneration(other.id, { isPublic: true })
     await db.userLike.create({
       data: { userId: other.id, generationId: gen.id },
     })
-    expect(await toggleLike(me.id, gen.id)).toEqual({
-      liked: true,
-      likeCount: 2,
-    })
-    expect(await getUserLikes(me.id, [gen.id])).toEqual(new Set([gen.id]))
-    expect(await toggleLike(me.id, gen.id)).toEqual({
-      liked: false,
-      likeCount: 1,
-    })
-    expect(await getUserLikes(me.id, [gen.id])).toEqual(new Set())
+    for (let round = 0; round < 2; round += 1) {
+      expect(await setLike(me.id, gen.id, true)).toEqual({
+        liked: true,
+        likeCount: 2,
+      })
+      expect(await getUserLikes(me.id, [gen.id])).toEqual(new Set([gen.id]))
+    }
+    for (let round = 0; round < 2; round += 1) {
+      expect(await setLike(me.id, gen.id, false)).toEqual({
+        liked: false,
+        likeCount: 1,
+      })
+      expect(await getUserLikes(me.id, [gen.id])).toEqual(new Set())
+    }
+    expect(await getUserLikes(other.id, [gen.id])).toEqual(new Set([gen.id]))
   })
 
   it('别人的私密图不能点；自己的私密图可以；没有的图抛', async () => {
     const theirs = await seedGeneration(other.id, { isPublic: false })
     const mine = await seedGeneration(me.id, { isPublic: false })
-    await expect(toggleLike(me.id, theirs.id)).rejects.toThrow(
+    await expect(setLike(me.id, theirs.id, true)).rejects.toThrow(
       'Cannot like a private generation',
     )
-    await expect(toggleLike(me.id, 'missing')).rejects.toThrow(
+    await expect(setLike(me.id, 'missing', true)).rejects.toThrow(
       'Generation not found',
     )
-    expect(await toggleLike(me.id, mine.id)).toMatchObject({ liked: true })
+    expect(await setLike(me.id, mine.id, true)).toMatchObject({ liked: true })
     expect(
       await db.userLike.count({ where: { generationId: theirs.id } }),
     ).toBe(0)

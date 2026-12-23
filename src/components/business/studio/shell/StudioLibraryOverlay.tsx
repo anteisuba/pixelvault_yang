@@ -27,6 +27,11 @@ import {
   AssistantAvatarGlyph,
   assistantGlyphLetterName,
 } from '@/features/assistant'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
 import { useAssistantPersona } from '@/hooks/use-assistant-persona'
 import {
   setLibraryViewCategory,
@@ -311,7 +316,7 @@ function MobileMeSubpageFrame({
           <Link
             href={ROUTES.SETTINGS}
             aria-label={tSettings('backToList')}
-            className="touch-target grid size-9 shrink-0 place-items-center rounded-lg text-foreground transition-colors duration-fast active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="touch-target grid size-9 shrink-0 place-items-center rounded-full text-foreground transition-colors duration-fast active:bg-muted focus-visible:outline-none focus-visible:shadow-focus"
           >
             <ArrowLeft className="size-5" aria-hidden />
           </Link>
@@ -345,7 +350,7 @@ function MobileMeSubpageFrame({
           <Link
             href={ROUTES.SETTINGS}
             aria-label={tSettings('backToList')}
-            className="touch-target grid size-9 shrink-0 place-items-center rounded-lg text-foreground transition-colors duration-fast active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="touch-target grid size-9 shrink-0 place-items-center rounded-full text-foreground transition-colors duration-fast active:bg-muted focus-visible:outline-none focus-visible:shadow-focus"
           >
             <ArrowLeft className="size-5" aria-hidden />
           </Link>
@@ -410,26 +415,30 @@ function StudioLibraryAssistantAvatar() {
   // 助手开着时对话头已经有它那颗头像（收起键也在那儿），这里让掉：左上只留一颗。
   if (!slot || assistantOpen) return null
   return (
-    <button
-      type="button"
-      aria-label={t('libraryAssistant')}
-      title={t('libraryAssistant')}
-      data-testid="studio-library-assistant-avatar"
-      onClick={() => slot.setAssistantOpen(true)}
-      className="relative hidden size-8 shrink-0 place-items-center rounded-full bg-raise shadow-soft transition-transform duration-fast ease-standard active:scale-[.98] focus-visible:outline-none focus-visible:shadow-focus lg:grid"
-    >
-      <span className="grid size-7 place-items-center overflow-hidden rounded-full">
-        <AssistantAvatarGlyph
-          presetId={persona.avatarPreset ?? null}
-          letterName={assistantGlyphLetterName(persona)}
-        />
-      </span>
-      {dot ? (
-        <span
-          aria-hidden
-          className="absolute top-0 right-0 size-2 rounded-full bg-highlight ring-2 ring-background"
-        />
-      ) : null}
-    </button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label={t('libraryAssistant')}
+          data-testid="studio-library-assistant-avatar"
+          onClick={() => slot.setAssistantOpen(true)}
+          className="touch-target hidden size-8 shrink-0 place-items-center rounded-full bg-raise shadow-soft transition-transform duration-fast ease-standard active:scale-98 focus-visible:outline-none focus-visible:shadow-focus lg:grid"
+        >
+          <span className="grid size-7 place-items-center overflow-hidden rounded-full">
+            <AssistantAvatarGlyph
+              presetId={persona.avatarPreset ?? null}
+              letterName={assistantGlyphLetterName(persona)}
+            />
+          </span>
+          {dot ? (
+            <span
+              aria-hidden
+              className="absolute top-0 right-0 size-2 rounded-full bg-highlight ring-2 ring-background"
+            />
+          ) : null}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent>{t('libraryAssistant')}</TooltipContent>
+    </Tooltip>
   )
 }

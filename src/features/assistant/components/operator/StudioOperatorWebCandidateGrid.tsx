@@ -498,14 +498,16 @@ function JustifiedRows({
         )
       })}
       {hiddenCount > 0 ? (
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           data-testid="operator-web-more"
           onClick={onExpand}
-          className="h-8 self-start rounded-full px-3 text-2sm text-muted-foreground transition-colors duration-fast ease-standard hover:bg-surface-fill hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+          className="self-start"
         >
           {t('web.moreImages', { count: hiddenCount })}
-        </button>
+        </Button>
       ) : null}
     </div>
   )
@@ -597,7 +599,7 @@ function WebCandidateTile({
       <div
         style={strip ? undefined : { height: layout.height }}
         className={cn(
-          'relative w-full overflow-hidden rounded-lg bg-accent',
+          'relative w-full overflow-hidden rounded-lg bg-muted',
           strip && 'h-44',
           state === 'error' && 'ring-1 ring-status-risk',
           operatorFindRingClass(named, highlighted),
@@ -675,7 +677,7 @@ function WebCandidateTile({
               data-testid="operator-web-candidate-view-only"
               aria-hidden
               /* 浅底板在白图上没有边：补一道淡深描边 + 阴影，字（深字浅底）本身对比够。 */
-              className="pointer-events-none absolute right-1.5 top-1.5 rounded-full bg-media-chip px-1.5 text-2xs leading-5 text-on-media-chip shadow-sm ring-1 ring-black/20"
+              className="pointer-events-none absolute right-1.5 top-1.5 rounded-full bg-media-chip px-1.5 text-2xs leading-5 text-on-media-chip shadow-media-action ring-1 ring-black/20"
             >
               {t('web.viewOnlyBadge')}
             </span>
@@ -712,13 +714,13 @@ function WebCandidateTile({
             aria-label={selectLabel}
             disabled={state === 'saving' || state === 'saved'}
             onClick={onSelect}
-            className="absolute right-1 top-1 grid size-8 place-items-center coarse:right-0 coarse:top-0 coarse:size-11 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ring disabled:cursor-default"
+            className="touch-target absolute right-1 top-1 grid size-8 place-items-center coarse:right-0 coarse:top-0 coarse:size-11 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ring disabled:cursor-default"
           >
             <span
               className={cn(
                 /* 白芯 + 外圈一道深描边（11-19 真机：白描边圆在白底 / 浅色图上几乎看不见）：
                    亮图上靠深描边、暗图上靠白芯，⛔ 只靠一种颜色。 */
-                'grid size-5 place-items-center rounded-full border-2 border-white shadow-sm ring-1 ring-black/55 transition-[background-color,transform] duration-fast ease-standard motion-reduce:transition-none',
+                'grid size-5 place-items-center rounded-full border-2 border-white shadow-media-action ring-1 ring-black/55 transition-[background-color,transform] duration-fast ease-standard motion-reduce:transition-none',
                 state === 'idle' && 'bg-black/40',
                 state === 'error' && 'border-status-risk bg-black/40',
                 state === 'staged' && 'scale-110 bg-white',
@@ -787,7 +789,7 @@ function MediaHit({
       type="button"
       {...rest}
       onClick={onOpen}
-      className={cn(MEDIA_HIT_CLASS, 'cursor-zoom-in')}
+      className={cn('touch-target', MEDIA_HIT_CLASS, 'cursor-zoom-in')}
     >
       {children}
     </button>
@@ -811,7 +813,6 @@ function SiteLink({
       target="_blank"
       rel="noopener noreferrer"
       data-testid="operator-web-candidate-source"
-      title={t('web.openPage')}
       aria-label={t('web.openPageOf', { site })}
       className={cn('block truncate', className)}
     >

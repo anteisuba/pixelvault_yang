@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl'
 
 import { AssetSelectorDialog } from '@/features/assets'
 import { Button } from '@/components/ui/button'
+import { DropOverlay } from '@/components/ui/drop-overlay'
 import { Spinner } from '@/components/ui/spinner'
 import { useImageUpload } from '@/hooks/use-image-upload'
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -32,6 +33,7 @@ function ImageEditSourcePicker({
     handleDragOver,
     handleDragLeave,
     handleDrop,
+    isDragging,
     openFilePicker,
     isUploading,
     fileInputRef,
@@ -44,7 +46,7 @@ function ImageEditSourcePicker({
 
   return (
     <div
-      className="m-auto flex w-full max-w-md flex-col items-center gap-4 rounded-20 border border-dashed border-border/80 bg-surface-companion/50 px-8 py-10 text-center shadow-ring"
+      className="relative m-auto flex w-full max-w-md flex-col items-center gap-4 rounded-20 border border-dashed border-border/80 bg-muted px-8 py-10 text-center shadow-ring"
       onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
@@ -56,7 +58,7 @@ function ImageEditSourcePicker({
       >
         <ImagePlus className="size-5" />
       </div>
-      <p className="text-sm text-muted-foreground">{t('chooseSourceHint')}</p>
+      <p className="text-2sm text-muted-foreground">{t('chooseSourceHint')}</p>
       <div className="flex flex-wrap items-center justify-center gap-2">
         <Button
           type="button"
@@ -97,7 +99,7 @@ function ImageEditSourcePicker({
                 index: index + 1,
                 total: references.length,
               })}
-              className="size-20 overflow-hidden rounded-lg border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="touch-target size-20 overflow-hidden rounded-lg border border-border focus-visible:outline-none focus-visible:shadow-focus"
               onClick={() =>
                 onSelect({
                   url: reference.url,
@@ -136,6 +138,12 @@ function ImageEditSourcePicker({
         onSelect={(generation) =>
           onSelect({ url: generation.url, generationId: generation.id })
         }
+      />
+      {/* 盖住宿主那圈灰虚线，只留一圈黑的。 */}
+      <DropOverlay
+        active={isDragging}
+        label={t('uploadSource')}
+        className="-inset-px rounded-20"
       />
     </div>
   )

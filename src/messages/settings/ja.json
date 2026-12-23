@@ -22,8 +22,6 @@
         "healthy": "使用可",
         "healthyWithStamp": "使用可 · {stamp}に確認",
         "healthyByUsage": "使用可 · 今月の呼び出しに成功",
-        "invalid": "キーが拒否されました",
-        "invalidWithStamp": "キーが拒否されました · {stamp}に確認",
         "unverified": "設定済み · 未確認",
         "unconfigured": "未設定"
       },
@@ -49,7 +47,18 @@
         "description": "「{label}」を削除します。このキーで動くモデルは、別のキーを追加するまで使えません。",
         "cancel": "キャンセル",
         "confirm": "削除"
-      }
+      },
+      "failed": {
+        "rejected": "キーが違うか、停止されています",
+        "noCredit": "残高不足",
+        "plan": "キーは正しいですが、プランの対象外です",
+        "unreadable": "保存したキーを読み取れません",
+        "limited": "確認が多すぎます。時間をおいて再確認",
+        "region": "この地域では使えません",
+        "unreachable": "接続できませんでした。時間をおいて再確認",
+        "other": "確認に通りませんでした"
+      },
+      "failedWithStamp": "{reason} · {stamp}に確認"
     },
     "usage": {
       "loading": "使用量を読み込み中…",
@@ -59,15 +68,15 @@
       "columnCost": "推定費用",
       "costNote": "推定費用 = 回数 × 公開単価です。実際の金額は各プロバイダーの請求をご確認ください。価格を返さないプロバイダーは「—」と表示します。",
       "noPrice": "価格データなし",
-      "runnerTitle": "ANTEI Runner 無料枠",
+      "runnerTitle": "無料モデル · 今月の枠",
       "runnerQuota": "{used} / {limit}",
-      "runnerExplain": "LoRA 画像など ANTEI 自前のマシンで動く生成は ANTEI 負担で、あなたのキーは使いません。1 人あたり月 {limit} 回、{date} にリセットされます。枠は生成ジョブ数で数え、上の表の ANTEI Runner はリクエストごと（失敗・再試行を含む）に数えるため、2 つの数は一致しません。",
-      "runnerExplainExempt": "LoRA 画像など ANTEI 自前のマシンで動く生成は ANTEI 負担で、あなたのキーは使いません。このアカウントには月間上限がなく、カウントは {date} にリセットされます。",
+      "runnerExplain": "LoRA 画像などの無料モデルは ANTEI が費用を負担し、あなたのキーは使いません。1 人あたり月 {limit} 回で、{date} にリセットされます。ここは生成ジョブ数、上の表は失敗や再試行も含むリクエスト数なので、2 つの数は一致しません。",
+      "runnerExplainExempt": "LoRA 画像などの無料モデルは ANTEI が費用を負担し、あなたのキーは使いません。このアカウントに月の上限はなく、カウントは {date} にリセットされます。",
       "h3VideoTitle": "MiniMax H3 動画クォータ",
       "h3VideoQuota": "{used} / {limit} 枠",
       "h3VideoQuotaExempt": "{used} 枠",
-      "h3VideoExplain": "自前 H200 での動画生成は画像 Runner とは別枠で計算されます（月 {limit} 枠、{date} にリセット）。480p ドラフト = 1 枠、Pass 2 精細 = 2 枠、1080p 精細 = 3 枠（7〜10 秒は 2 倍）。",
-      "h3VideoExplainExempt": "このアカウントは H3 動画上限の対象外です（{date} にリセット）。一般ユーザー共有枠の残り：本日 {siteDailyRemaining} 枠 · 今月 {siteMonthlyRemaining} 枠。",
+      "h3VideoExplain": "無料動画の枠は画像とは別で、1 人あたり月 {limit} 枠、{date} にリセットされます。480p の下書きは 1 枠、仕上げは 2 枠、1080p の仕上げは 3 枠です。7〜10 秒の動画は 2 倍になります。",
+      "h3VideoExplainExempt": "このアカウントに上限はなく、カウントは {date} にリセットされます。ほかのユーザーの共有枠の残り：今日 {siteDailyRemaining} 枠、今月 {siteMonthlyRemaining} 枠。",
       "total": "合計"
     },
     "preferences": {
@@ -78,7 +87,6 @@
       "saved": "保存しました",
       "displayNameFailed": "表示名を保存できませんでした",
       "notifyOnComplete": "生成が終わったら通知する",
-      "notifyOnCompleteHint": "このタブが裏にあるとき、生成が終わるか失敗するとブラウザ通知でお知らせします。",
       "notifyDenied": "ブラウザが通知を許可しなかったため、オンにできませんでした。ブラウザのサイト設定で通知を許可してから、もう一度オンにしてください。",
       "reduceMotion": "動きを減らす"
     },
@@ -113,8 +121,7 @@
     },
     "connections": {
       "claudeCode": {
-        "title": "Claude Code",
-        "description": "トークンを Claude Code や Cursor などに貼ると、ライブラリの閲覧・整理やキャンバスの編集ができます。トークンごとにできる範囲を選べます。"
+        "title": "Claude Code"
       },
       "create": "トークンを作成",
       "limit": "最大 {count} 個まで。使っていないものを無効にしてください",
@@ -122,12 +129,10 @@
       "empty": "まだトークンがありません。作成して Claude Code に貼ると、Claude が編集を手伝います。",
       "retry": "再試行",
       "nameLabel": "トークン名",
-      "nameHint": "どのパソコン用か分かる名前に · Enter で作成、Esc で取消",
       "generate": "作成",
       "cancel": "キャンセル",
       "copy": "コピー",
       "copyCommand": "コマンドをコピー",
-      "copied": "コピーしました",
       "live": "Claude が使用中",
       "usedAt": "{stamp}に使用",
       "neverUsed": "未使用",

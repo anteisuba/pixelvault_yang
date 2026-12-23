@@ -27,14 +27,14 @@ export function LegalPage({ doc }: LegalPageProps) {
         <div className="mx-auto flex min-h-14 max-w-3xl items-center justify-between gap-3 px-4 sm:h-16 sm:px-6">
           <Link
             href={ROUTES.HOME}
-            className="text-base font-semibold tracking-[0.08em]"
+            className="text-brand font-semibold tracking-brand"
             aria-label={tCommon('brand')}
           >
             {tCommon('brand')}
           </Link>
           <Link
             href={ROUTES.HOME}
-            className="legal-back-link inline-flex min-h-11 items-center gap-1.5 text-sm font-medium"
+            className="legal-back-link inline-flex min-h-11 items-center gap-1.5 text-2sm"
           >
             <ArrowLeft className="size-4" aria-hidden="true" />
             {t('backHome')}

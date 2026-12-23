@@ -13,6 +13,8 @@ vi.mock('next-intl', () => ({
         : `${namespace}:${key}`
     return t
   },
+  // 数字跟着界面语言走，不跟浏览器：这里只认它交给格式化的那个数。
+  useFormatter: () => ({ number: (value: number) => `formatted:${value}` }),
 }))
 
 // 真 useCivitaiModelDescription；只假它问的那一跳（问不到 = 没有简介）。
@@ -27,7 +29,7 @@ vi.mock('@/lib/api-client/lora-assets', async (importOriginal) => ({
 afterEach(cleanup)
 
 describe('LoraLibraryRowDetail — civitai branch', () => {
-  it('draws a different heart once favorited, not just a different colour', () => {
+  it('draws a different bookmark once favorited, not just a different colour', () => {
     const item = {
       id: 'civitai:7:2',
       name: 'Roccia',
@@ -42,7 +44,7 @@ describe('LoraLibraryRowDetail — civitai branch', () => {
       thumbsUpCount: 1200,
       allowCommercialUse: [],
     } as unknown as CivitaiLoraLibraryItem
-    const heart = (isFavorited: boolean) => {
+    const bookmark = (isFavorited: boolean) => {
       render(
         <LoraLibraryRowDetail
           source="civitai"
@@ -50,12 +52,12 @@ describe('LoraLibraryRowDetail — civitai branch', () => {
           isFavorited={isFavorited}
           onUse={vi.fn()}
           onFavorite={vi.fn()}
-          onCollapse={vi.fn()}
           sampleImages={[]}
           onSampleClick={vi.fn()}
           onPreviewCover={vi.fn()}
         />,
       )
+      expect(screen.getByText('formatted:8100')).toBeInTheDocument()
       const svg = screen
         .getByRole('button', {
           name: isFavorited
@@ -66,6 +68,6 @@ describe('LoraLibraryRowDetail — civitai branch', () => {
       cleanup()
       return svg
     }
-    expect(heart(true)).not.toBe(heart(false))
+    expect(bookmark(true)).not.toBe(bookmark(false))
   })
 })

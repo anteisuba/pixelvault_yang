@@ -59,7 +59,7 @@
     "negativePromptPlaceholder": "動画で避けたい要素を記述...",
     "errorFallback": "動画生成に失敗しました。もう一度お試しください。",
     "errorUnexpected": "予期しないエラーが発生しました。",
-    "toastSuccess": "動画が生成されました！",
+    "toastSuccess": "動画が生成されました",
     "referenceRemoveLabel": "参照画像を削除",
     "characterCard": {
       "hintMulti": "{count}人のキャラクターのプロンプトと参照画像を適用",
@@ -112,7 +112,7 @@
     "errorUnexpected": "予期しないエラーが発生しました。",
     "stillProcessing": "3Dはバックグラウンドで生成中です。完了するとライブラリに表示されます。二重課金を避けるため、再送信しないでください。",
     "errorNoSourceImage": "先にソース画像を選択してください。",
-    "toastSuccess": "3Dモデルが生成されました！",
+    "toastSuccess": "3Dモデルが生成されました",
     "viewerLoading": "3Dモデルを読み込み中...",
     "viewerError": "3Dモデルを読み込めませんでした。",
     "wireframePreviewLabel": "3Dワイヤーフレームプレビュー",
@@ -208,9 +208,24 @@
     "rodinTierLabel": "品質",
     "rodinTierHint": "ティアが高いほどポリゴン密度と細部の精度が向上しますが、生成時間も長くなります。",
     "rodinMeshModeLabel": "ポリゴン数 + トポロジー",
+    "rodinTopologyQuad": "四角形",
+    "rodinTopologyTriangle": "三角形",
     "rodinTextureModeLabel": "テクスチャ品質",
+    "rodinTextureModes": {
+      "legacy": "旧版",
+      "extreme-low": "最低",
+      "low": "低",
+      "medium": "中",
+      "high": "高"
+    },
     "rodinTextureModeHint": "値が高いほどテクスチャが鮮明になります。legacy は旧パイプラインです。",
     "rodinMaterialLabel": "マテリアル",
+    "rodinMaterials": {
+      "PBR": "PBR",
+      "Shaded": "陰影付き",
+      "All": "すべて",
+      "None": "なし"
+    },
     "rodinHighPackLabel": "HighPack (+1.0 クレジット)",
     "rodinHighPackHint": "ポリゴン数を2倍にして、細部をさらに表現します。通常の料金に1クレジットが加算されます。",
     "rodinGeometryInstructModeLabel": "ジオメトリガイダンス",
@@ -299,7 +314,9 @@
     "unmute": "ミュート解除",
     "fullscreen": "全画面",
     "download": "ダウンロード",
-    "errorPlayback": "この動画を再生できません。もう一度お試しください。"
+    "seek": "再生位置",
+    "errorPlayback": "この動画を再生できません",
+    "retry": "再試行"
   },
   "AudioPlayer": {
     "player": "オーディオプレイヤー",
@@ -314,7 +331,7 @@
   },
   "StudioVideoAudio": {
     "pill": "音声",
-    "hint": "音声やセリフを添付すると、素材レールと同じく 音声1、音声2 の順に番号が付きます",
+    "hint": "音声やセリフを添付すると、素材レールと同じく音声1、音声2と順に番号が付きます",
     "count": "{used}/{max}",
     "upload": "音声をアップロード",
     "fromAssets": "素材から選ぶ",
@@ -337,7 +354,6 @@
   },
   "VideoAnalysis": {
     "title": "この動画を分析",
-    "description": "決まった位置から{count}枚のフレームを抽出して分析します。同じ動画なら、毎回同じフレームを使います。",
     "taskLabel": "何を見るか",
     "task": {
       "characterIdentity": "キャラクターの特徴",
@@ -366,7 +382,7 @@
       "unsupportedEnvironment": "このブラウザ環境では、動画のフレームを抽出できません。",
       "loadFailed": "ブラウザがこの動画をデコードできず、フレームを抽出できませんでした。",
       "unreadableDuration": "このファイルの長さを読み取れず、抽出計画を計算できませんでした。",
-      "taintedCanvas": "動画ストレージの設定により、フレームを抽出できません。管理者に、このサイトからのアクセスを CORS 設定で許可するよう依頼してください。動画を変えても解決しません。",
+      "taintedCanvas": "このアドレスでは、ブラウザが動画からフレームを取り出せません。動画を変えても解決しません。ANTEI の正式サイトでもう一度お試しください。",
       "timeout": "フレーム抽出が時間切れで中断されました。回線が速いときに再試行してください。",
       "encodeFailed": "抽出したフレームをこのブラウザでエンコードできませんでした。"
     }
@@ -380,7 +396,6 @@
     "itemFailed": "#{index} 失敗",
     "itemDone": "#{index} 完了",
     "itemViewing": "#{index} 再生中",
-    "hint": "動画の生成中も操作できます。入力欄を変えて、次の生成を追加できます。",
     "cancel": "キャンセル",
     "mobileHint": "生成には約 2〜5 分かかります。このページを離れずにお待ちください。完了時にお知らせします"
   },
@@ -404,8 +419,7 @@
       "noVideo": "{model} は参照動画を受け付けません",
       "videosFull": "{count} 本添付済み · 最大 {max} 本",
       "noAudio": "{model} は音声を受け付けません",
-      "audiosFull": "{count} 件添付済み · 最大 {max} 件",
-      "dropHint": "画像や動画は入力欄にドロップしても追加できます"
+      "audiosFull": "{count} 件添付済み · 最大 {max} 件"
     },
     "drop": {
       "here": "ドロップして追加",
@@ -543,6 +557,9 @@
     "noPersonaTitle": "先にキャラクターに切り替えてください",
     "noPersonaBody": "吹き替え台は彼女の声で読みます。デフォルトのアシスタントには声がありません。",
     "switchPersona": "キャラクターを切り替える",
+    "noCharacterTitle": "先に声を選んでください",
+    "noCharacterBody": "デフォルトのアシスタントには声がありません。ボイスライブラリで選ぶと読み上げられます。",
+    "goVoiceLibrary": "ボイスライブラリへ",
     "voiceOf": "{name}の声",
     "cueGroups": {
       "emotion": "感情",

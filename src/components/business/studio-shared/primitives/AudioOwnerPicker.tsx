@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 
+import { Input } from '@/components/ui/input'
 import {
   Select,
   SelectContent,
@@ -126,7 +127,7 @@ export function AudioOwnerPicker({
       ) : null}
 
       {candidates.length === 0 || showCustomInput ? (
-        <input
+        <Input
           type="text"
           value={trimmed ?? ''}
           disabled={disabled}
@@ -138,7 +139,7 @@ export function AudioOwnerPicker({
           }}
           // 画布把键盘事件当快捷键吃掉，输入框必须自己拦住（与域内其它输入同款）。
           onKeyDown={(event) => event.stopPropagation()}
-          className={cn('nodrag nopan nowheel w-full', className)}
+          className={cn('nodrag nopan nowheel', className)}
         />
       ) : null}
     </div>

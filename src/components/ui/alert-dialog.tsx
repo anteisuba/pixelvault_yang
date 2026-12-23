@@ -50,7 +50,7 @@ function AlertDialogOverlay({
 
 /**
  * 删除确认的小弹窗（ui-spec.md §9「删除确认」㉒）：宽 340、`float` 底 + `pop`、
- * 圆角 18、内距 20；标题 14 加粗 + 一句后果，键靠右（取消 / 红色删除，32 高）。
+ * 圆角 18、内距 20；标题 15 加粗 + 一句后果，键靠右（取消 / 红色删除，32 高）。
  * 从按下的那颗键长到正中（`lib/grow-from-pointer.ts`）。
  */
 function AlertDialogContent({
@@ -73,7 +73,7 @@ function AlertDialogContent({
         ref={growFromPointer}
         data-slot="alert-dialog-content"
         className={cn(
-          'fixed top-[50%] left-[50%] z-50 flex w-confirm max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] flex-col gap-4.5 rounded-2xl bg-popover p-5 text-popover-foreground shadow-pop data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
+          'fixed top-1/2 left-1/2 z-50 flex w-confirm max-w-gutter -translate-x-1/2 -translate-y-1/2 flex-col gap-4.5 rounded-2xl bg-popover p-5 text-popover-foreground shadow-pop data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
           GROW_FROM_POINTER_CLASS,
           className,
         )}
@@ -116,7 +116,7 @@ function AlertDialogTitle({
   return (
     <AlertDialogPrimitive.Title
       data-slot="alert-dialog-title"
-      className={cn('text-sm font-semibold', className)}
+      className={cn('text-md leading-snug font-semibold', className)}
       {...props}
     />
   )

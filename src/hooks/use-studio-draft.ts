@@ -40,7 +40,6 @@ const StudioDraftSchema = z.object({
     novelAiSceneTexts: NovelAiSceneTextDraftsSchema.optional(),
     resolution: AdvancedParamsSchema.shape.resolution.catch(undefined),
   }).default({}),
-  /** 「先搜再画」按会话记：同一个标签页刷新后仍是开。 */
   searchGrounding: z.boolean().catch(false).default(false),
   aspectRatio: z
     .custom<AspectRatio>(
@@ -166,6 +165,39 @@ function draftStorageKey(
 }
 
 /**
+ * 草稿按账号存在本机：关掉标签页再回来，没发出去的词还在。
+ * ⚠ 只有「先搜再画」按会话记、默认关（owner 2026-10-07），所以它单独进 sessionStorage。
+ */
+function saveDraft(key: string, draft: StudioDraft): void {
+  const { searchGrounding, ...rest } = draft
+  try {
+    localStorage.setItem(key, JSON.stringify(rest))
+    sessionStorage.setItem(`${key}:search`, String(searchGrounding))
+  } catch (error) {
+    logger.warn('Studio draft save failed', {
+      error: error instanceof Error ? error.message : String(error),
+    })
+  }
+}
+
+function loadDraft(key: string): StudioDraft | undefined {
+  try {
+    const raw = localStorage.getItem(key)
+    if (!raw) return undefined
+    const parsed = StudioDraftSchema.safeParse({
+      ...JSON.parse(raw),
+      searchGrounding: sessionStorage.getItem(`${key}:search`) === 'true',
+    })
+    return parsed.success ? parsed.data : undefined
+  } catch (error) {
+    logger.warn('Studio draft restore failed', {
+      error: error instanceof Error ? error.message : String(error),
+    })
+    return undefined
+  }
+}
+
+/**
  * 替那一台记下一份草稿：它下次挂上时照这份恢复（首页「去图片台接着改」，第 9g 步）。
  * ⚠ 只在那一台**没挂着**时有用（挂着的台只认自己表单里的那份）。
  */
@@ -174,16 +206,7 @@ export function writeStudioDraft(
   userId: string,
   draft: StudioDraft,
 ): void {
-  try {
-    sessionStorage.setItem(
-      draftStorageKey(workspace, userId),
-      JSON.stringify(draft),
-    )
-  } catch (error) {
-    logger.warn('Studio draft save failed', {
-      error: error instanceof Error ? error.message : String(error),
-    })
-  }
+  saveDraft(draftStorageKey(workspace, userId), draft)
 }
 
 export function useStudioDraft({
@@ -227,21 +250,10 @@ export function useStudioDraft({
         drafts.current.set(key, draft)
         skipSnapshot.current = null
       } else {
-        let restored = drafts.current.get(key)
-        if (!restored && userId) {
-          try {
-            const raw = sessionStorage.getItem(key)
-            const parsed = raw
-              ? StudioDraftSchema.safeParse(JSON.parse(raw))
-              : null
-            if (parsed?.success) restored = parsed.data
-          } catch (error) {
-            logger.warn('Studio draft restore failed', {
-              error: error instanceof Error ? error.message : String(error),
-            })
-          }
-        }
-        restored ??= EMPTY_STUDIO_DRAFT
+        const restored =
+          drafts.current.get(key) ??
+          (userId ? loadDraft(key) : undefined) ??
+          EMPTY_STUDIO_DRAFT
         drafts.current.set(key, restored)
         onRestore(
           restored,
@@ -256,13 +268,6 @@ export function useStudioDraft({
     }
     if (skipSnapshot.current === draft) return
     drafts.current.set(key, draft)
-    if (!userId) return
-    try {
-      sessionStorage.setItem(key, JSON.stringify(draft))
-    } catch (error) {
-      logger.warn('Studio draft save failed', {
-        error: error instanceof Error ? error.message : String(error),
-      })
-    }
+    if (userId) saveDraft(key, draft)
   }, [userId, workspace, enabled, draft, onRestore])
 }

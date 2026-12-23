@@ -3,11 +3,14 @@ import 'server-only'
 import { db } from '@/lib/db'
 
 /**
- * Toggle like on a generation. Returns new state + count.
+ * Make the current user's like on one generation match `liked`, whatever the
+ * database held before (repeating the call changes nothing). Returns the state
+ * + count.
  */
-export async function toggleLike(
+export async function setLike(
   userId: string,
   generationId: string,
+  liked: boolean,
 ): Promise<{ liked: boolean; likeCount: number }> {
   // Verify generation exists; allow owner to like their own private generations
   const generation = await db.generation.findUnique({
@@ -23,28 +26,21 @@ export async function toggleLike(
     throw new Error('Cannot like a private generation')
   }
 
-  // Check existing like
-  const existing = await db.userLike.findUnique({
-    where: {
-      userId_generationId: { userId, generationId },
-    },
-  })
-
-  if (existing) {
-    // Unlike
-    await db.userLike.delete({ where: { id: existing.id } })
-  } else {
-    // Like
-    await db.userLike.create({
-      data: { userId, generationId },
+  if (liked) {
+    // An already-liked row hits the unique constraint and is a no-op.
+    await db.userLike.createMany({
+      data: [{ userId, generationId }],
+      skipDuplicates: true,
     })
+  } else {
+    await db.userLike.deleteMany({ where: { userId, generationId } })
   }
 
   const likeCount = await db.userLike.count({
     where: { generationId },
   })
 
-  return { liked: !existing, likeCount }
+  return { liked, likeCount }
 }
 
 /**
@@ -100,7 +96,7 @@ export async function batchSetLike(
 
   // Only operate on generations the user is allowed to like — their own
   // (regardless of visibility) plus anything already public. Matches the
-  // permission check in toggleLike, just expressed as a set query.
+  // permission check in setLike, just expressed as a set query.
   const allowed = await db.generation.findMany({
     where: {
       id: { in: generationIds },

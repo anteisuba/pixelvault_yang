@@ -2,7 +2,7 @@
 
 import { useMemo, type ComponentType } from 'react'
 import { useEdges, useNodes } from '@xyflow/react'
-import { FileText, ImageIcon, Mic2, Search, Video } from '@/components/icons'
+import { FileText, ImageIcon, Mic2, Video } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 
 import {
@@ -19,6 +19,7 @@ import type {
   NodeV4Data,
   NodeWorkflowEdgeV4,
 } from '@/types/node-workflow'
+import { SearchField } from '@/components/ui/search-field'
 
 import { useNodeCanvasActions } from './nodes/v4/NodeV4ActionsBridge'
 
@@ -107,7 +108,6 @@ export function CastDock({
   onSelectNode,
 }: CastDockProps) {
   const t = useTranslations('StudioNode.castDock')
-  const tStudio = useTranslations('StudioNode')
   // ③d-4 起 RF store 里只有 v4 节点，⛔ 不再兼容 v3 形状。
   const nodes = useNodes<NodeV4>()
   const edges = useEdges<NodeWorkflowEdgeV4>()
@@ -169,43 +169,26 @@ export function CastDock({
       className="flex min-h-full flex-col gap-3 p-3"
       data-testid="canvas-node-locator"
     >
-      <label className="relative block">
-        <span className="sr-only">{t('searchLabel')}</span>
-        <Search
-          className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2"
-          style={{ color: 'var(--canvas-ink-subtle)' }}
-          aria-hidden
-        />
-        <input
-          type="search"
-          value={query}
-          onChange={(event) => onQueryChange(event.target.value)}
-          aria-label={t('searchLabel')}
-          placeholder={t('searchPlaceholder')}
-          className="h-9 w-full rounded-lg border bg-transparent pl-8 pr-2 text-base md:text-xs outline-none transition-colors placeholder:text-node-subtle focus:border-node-foreground"
-          style={{
-            borderColor: 'var(--canvas-stroke-regular)',
-            color: 'var(--canvas-ink)',
-          }}
-        />
-      </label>
+      <SearchField
+        value={query}
+        onChange={onQueryChange}
+        label={t('searchLabel')}
+        placeholder={t('searchPlaceholder')}
+      />
 
       {nodes.length === 0 ? (
-        <p className="px-1 py-6 text-center text-2xs text-node-subtle">
+        <p className="px-1 py-6 text-center text-2sm text-muted-foreground">
           {t('empty')}
         </p>
       ) : groups.length === 0 ? (
-        <p className="px-1 py-6 text-center text-2xs text-node-subtle">
+        <p className="px-1 py-6 text-center text-2sm text-muted-foreground">
           {t('noResults')}
         </p>
       ) : (
         <div className="flex flex-col gap-4">
           {groups.map((group) => (
             <section key={group.id} className="flex flex-col gap-1.5">
-              <div
-                className="flex items-center gap-1.5 px-1"
-                style={{ color: 'var(--canvas-ink-muted)' }}
-              >
+              <div className="flex items-center gap-1.5 px-1 text-muted-foreground">
                 <group.Icon className="size-3.5" aria-hidden />
                 <h3 className="text-2xs font-semibold">
                   {t(`groups.${group.id}`)}
@@ -226,18 +209,15 @@ export function CastDock({
                       aria-label={t('locateNode', { name: entry.name })}
                       aria-current={entry.node.selected ? 'true' : undefined}
                       className={cn(
-                        'group flex min-h-11 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:shadow-focus',
+                        'touch-target-y flex min-h-11 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:shadow-focus',
                         entry.node.selected
                           ? 'bg-node-panel-inner'
                           : 'hover:tint-hover',
                       )}
                     >
                       <span
-                        className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md"
-                        style={{
-                          background: 'var(--canvas-media-bg)',
-                          color: 'var(--canvas-ink-muted)',
-                        }}
+                        className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md text-muted-foreground"
+                        style={{ background: 'var(--canvas-media-bg)' }}
                       >
                         {entry.thumbnailUrl ? (
                           // Arbitrary user/R2 media follows the same raw-img
@@ -254,25 +234,16 @@ export function CastDock({
                       </span>
 
                       <span className="min-w-0 flex-1">
-                        <span
-                          className="block truncate text-2xs"
-                          style={{ color: 'var(--canvas-ink)' }}
-                        >
+                        <span className="block truncate text-2sm text-foreground">
                           {entry.name}
                         </span>
-                        <span
-                          className="block truncate text-2xs"
-                          style={{ color: 'var(--canvas-ink-subtle)' }}
-                        >
+                        <span className="block truncate text-2xs text-muted-foreground">
                           {entry.typeLabel}
                         </span>
                       </span>
 
                       {entry.referenceCount > 0 ? (
-                        <span
-                          className="shrink-0 text-2xs tabular-nums"
-                          style={{ color: 'var(--canvas-ink-muted)' }}
-                        >
+                        <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">
                           {t('referenceCount', {
                             count: entry.referenceCount,
                           })}

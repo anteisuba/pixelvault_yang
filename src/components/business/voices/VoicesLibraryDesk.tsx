@@ -333,7 +333,7 @@ export function VoicesLibraryDesk({
                 type="button"
                 aria-label={t('clone')}
                 onClick={onClone}
-                className="touch-target grid size-9 shrink-0 place-items-center rounded-full bg-foreground text-background shadow-soft transition-transform duration-fast ease-standard active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="touch-target grid size-9 shrink-0 place-items-center rounded-full bg-foreground text-background shadow-soft transition-transform duration-fast ease-standard active:scale-98 focus-visible:outline-none focus-visible:shadow-focus"
               >
                 <Mic className="size-4" aria-hidden />
               </button>
@@ -628,7 +628,7 @@ function VoiceLibraryPhoneRow({
   return (
     <div
       data-testid="voice-tile"
-      className="flex min-h-16 items-center gap-3 px-3.5 py-2.5 transition-colors duration-fast active:bg-muted/60"
+      className="flex min-h-16 items-center gap-3 px-3.5 py-2.5 transition-colors duration-fast active:bg-muted"
       {...screenItemProps('voice', name, cover)}
     >
       <VoiceAvatarButton
@@ -648,19 +648,21 @@ function VoiceLibraryPhoneRow({
         type="button"
         disabled={!canPreview}
         onClick={onPreview}
-        className="touch-target-y flex min-w-0 flex-1 flex-col items-start text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none"
+        className="touch-target-y flex min-w-0 flex-1 flex-col items-start text-left disabled:pointer-events-none"
       >
-        <span className="w-full truncate text-sm font-semibold text-foreground">
+        <span className="w-full truncate text-2sm font-semibold text-foreground">
           {name}
         </span>
-        <span className="w-full truncate text-xs text-muted-foreground">
+        <span className="w-full truncate text-2xs text-muted-foreground">
           {meta}
         </span>
       </button>
       <div className="flex shrink-0 items-center gap-1">
         {favorite ? (
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon-sm"
             aria-pressed={favorite.saved}
             aria-busy={favorite.pending || undefined}
             aria-label={favorite.label}
@@ -668,21 +670,21 @@ function VoiceLibraryPhoneRow({
             onClick={() => {
               if (!favorite.pending) favorite.onToggle()
             }}
-            className="touch-target grid size-8 place-items-center rounded-full text-muted-foreground transition-colors duration-fast active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
           >
             <FavoriteBookmark saved={favorite.saved} />
-          </button>
+          </Button>
         ) : null}
         <ResponsiveMenu modal={false}>
           <ResponsiveMenuTrigger asChild>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-sm"
               aria-label={moreLabel}
               disabled={moreDisabled}
-              className="touch-target grid size-8 place-items-center rounded-full text-muted-foreground transition-colors duration-fast active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
             >
-              <MoreHorizontal className="size-4" aria-hidden />
-            </button>
+              <MoreHorizontal aria-hidden />
+            </Button>
           </ResponsiveMenuTrigger>
           <ResponsiveMenuContent align="end" label={name}>
             {menuItems}
@@ -773,11 +775,11 @@ export function VoiceLibraryTile({
             onClick={onPick}
             disabled={taken}
             aria-label={pickLabel ?? name}
-            className="absolute inset-0 z-10 rounded-12 focus-visible:outline-none focus-visible:shadow-focus disabled:cursor-default"
+            className="touch-target absolute inset-0 z-10 rounded-12 focus-visible:outline-none focus-visible:shadow-focus disabled:cursor-default"
           />
         ) : null}
         {taken && takenLabel ? (
-          <span className="pointer-events-none absolute top-2 right-2 z-20 inline-flex h-5.5 items-center rounded-full bg-media-chip px-2 text-2xs font-semibold text-on-media-chip">
+          <span className="pointer-events-none absolute top-2 right-2 z-20 inline-flex h-5 items-center rounded-full bg-media-chip px-2 text-2xs font-semibold text-on-media-chip">
             {takenLabel}
           </span>
         ) : null}

@@ -23,7 +23,7 @@
 
 import { useId, useState, type ReactNode } from 'react'
 import { motion } from 'motion/react'
-import { ChevronDown, Check, Search } from '@/components/icons'
+import { ChevronDown, Check } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 
 import {
@@ -32,6 +32,7 @@ import {
   type AssistantResearchDepth,
 } from '@/constants/assistant-operator'
 import { useBlurSwapIn } from '@/components/ui/blur-swap'
+import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
 
 interface StudioOperatorResearchProgressProps {
@@ -126,14 +127,12 @@ export function StudioOperatorResearchProgress({
         {...(running ? { 'aria-busy': true } : {})}
         onClick={() => setOpen(!open)}
         className={cn(
-          'flex min-h-9 w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-2xs transition-colors duration-fast ease-standard focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none',
-          running
-            ? 'bg-muted/60 text-foreground animate-pulse motion-reduce:animate-none'
-            : 'bg-muted text-muted-foreground hover:text-foreground',
+          'touch-target-y flex min-h-9 w-full items-center gap-2 rounded-lg bg-muted px-2 py-1 text-left text-2xs transition-colors duration-fast ease-standard hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none',
+          running ? 'text-foreground' : 'text-muted-foreground',
         )}
       >
         {running ? (
-          <Search className="size-3 shrink-0" aria-hidden />
+          <Spinner size="sm" className="shrink-0" />
         ) : (
           <Check className="size-3 shrink-0 text-status-applied" aria-hidden />
         )}

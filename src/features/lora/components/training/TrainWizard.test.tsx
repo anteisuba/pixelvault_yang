@@ -2,7 +2,7 @@
  * 训练向导壳：真表单（真 useLoraTraining）、真训练历史、真手机抽屉、真 `useIsMobile`。
  * 只假网络：key 名单走假服务器，训练任务列表在 api-client 边界上假。
  */
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { LORA_TRAINING_PRESETS } from '@/constants/lora'
@@ -10,7 +10,12 @@ import { ApiKeysProvider } from '@/contexts/api-keys-context'
 import { en } from '@/messages'
 import { fakeServer, renderWithApp } from '@/test/app-harness'
 import { fakeApiKeyRoutes, runIdleCallbacksNow } from '@/test/fake-routes'
-import { DESKTOP_WIDTH, PHONE_WIDTH, setViewport } from '@/test/viewport'
+import {
+  DESKTOP_WIDTH,
+  PHONE_WIDTH,
+  setViewport,
+  setViewportWidth,
+} from '@/test/viewport'
 import type { LoraTrainingRecord } from '@/types'
 
 import { TrainWizard } from './TrainWizard'
@@ -32,6 +37,21 @@ vi.mock('@/lib/api-client', async (importOriginal) => ({
 }))
 
 const L = en.LoraTraining
+
+const canceledJob = (): LoraTrainingRecord => ({
+  id: 'job_1',
+  name: 'My Character LoRA',
+  triggerWord: 'mychar',
+  loraType: 'character',
+  status: 'CANCELED',
+  progress: 0,
+  loraUrl: null,
+  errorMessage: null,
+  characterCardId: null,
+  createdAt: new Date('2026-11-20T00:00:00Z'),
+  completedAt: null,
+  loraStyleCode: null,
+})
 
 let userSeq = 0
 beforeEach(() => {
@@ -65,7 +85,6 @@ describe('TrainWizard', () => {
       await screen.findByRole('button', { name: L.emptyCtaPreset }),
     ).toBeInTheDocument()
     expect(screen.getByText(L.historyTitle)).toBeInTheDocument()
-    expect(screen.getByText(L.historyOutputHint)).toBeInTheDocument()
     expect(
       screen.queryByRole('button', { name: L.mobileSheetTrigger }),
     ).toBeNull()
@@ -73,7 +92,7 @@ describe('TrainWizard', () => {
 
   it('hands the picked preset down to the form', async () => {
     await renderWizard()
-    const preset = LORA_TRAINING_PRESETS.find((p) => p.available)!
+    const preset = LORA_TRAINING_PRESETS[0]
 
     fireEvent.click(
       document.querySelector(`[data-preset-id="${preset.id}"]`) as HTMLElement,
@@ -113,22 +132,7 @@ describe('TrainWizard', () => {
   })
 
   it('puts the form inside the sheet on mobile when training history exists', async () => {
-    auth.jobs = [
-      {
-        id: 'job_1',
-        name: 'My Character LoRA',
-        triggerWord: 'mychar',
-        loraType: 'character',
-        status: 'CANCELED',
-        progress: 0,
-        loraUrl: null,
-        errorMessage: null,
-        characterCardId: null,
-        createdAt: new Date('2026-11-20T00:00:00Z'),
-        completedAt: null,
-        loraStyleCode: null,
-      },
-    ]
+    auth.jobs = [canceledJob()]
     setViewport(PHONE_WIDTH)
     await renderWizard()
 
@@ -142,5 +146,28 @@ describe('TrainWizard', () => {
       await within(sheet).findByText(L.presetRailTitle),
     ).toBeInTheDocument()
     expect(screen.getByText(L.historyTitle)).toBeInTheDocument()
+  })
+
+  it('closes the sheet, not the page, on the system back gesture', async () => {
+    auth.jobs = [canceledJob()]
+    setViewportWidth(PHONE_WIDTH, { touch: true })
+    await renderWizard()
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: L.mobileSheetTrigger }),
+    )
+    await screen.findByRole('dialog', { name: L.mobileSheetAriaLabel })
+
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', {
+          name: L.mobileSheetTrigger,
+          hidden: true,
+        }),
+      ).toHaveAttribute('data-state', 'closed'),
+    )
   })
 })

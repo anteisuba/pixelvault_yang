@@ -134,7 +134,7 @@ const pillClass =
   'nodrag nopan touch-target-y inline-flex h-6 items-center justify-center rounded-md border px-2 text-2xs transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45'
 const pillActiveClass = 'border-foreground bg-foreground text-background'
 const pillIdleClass =
-  'border-border bg-background text-muted-foreground hover:border-foreground/40 hover:text-foreground'
+  'border-border bg-background text-muted-foreground hover:tint-hover hover:text-foreground'
 
 const iconSmallButtonClass =
   'nodrag nopan touch-target inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast ease-standard hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45'
@@ -348,10 +348,9 @@ export function ImageNovelAiChip({
           type="button"
           disabled={disabled}
           aria-label={t('panelLabel')}
-          title={triggerLabel}
           data-image-novelai-chip
           data-active={hasActivity ? 'true' : undefined}
-          className="nodrag nopan touch-target-y relative inline-flex h-7.5 max-w-52 shrink-0 items-center gap-1.5 rounded-full bg-surface-fill px-2.5 text-2sm text-foreground transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-surface-fill-track"
+          className="nodrag nopan touch-target-y relative inline-flex h-7.5 max-w-52 shrink-0 items-center gap-1.5 rounded-full bg-surface-fill px-2.5 text-2sm text-foreground transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45 data-[state=open]:bg-surface-fill-track"
         >
           <Sparkles aria-hidden className="size-3.5 shrink-0" />
           <span className="truncate tabular-nums">{triggerLabel}</span>
@@ -404,7 +403,7 @@ export function ImageNovelAiChip({
                   key={entry.source.nodeId}
                   data-novelai-ref-item={entry.source.nodeId}
                   data-novelai-ref-mode={entry.mode}
-                  className="flex flex-col gap-2 rounded-xl border border-border/70 bg-surface-fill/50 p-2.5"
+                  className="flex flex-col gap-2 rounded-xl border border-border/70 bg-muted p-2.5"
                 >
                   <div className="flex items-center gap-2">
                     <div className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-surface-fill-track">
@@ -605,7 +604,7 @@ export function ImageNovelAiChip({
             {cardMentionCount > 0 && preciseContract ? (
               <label
                 data-novelai-card-precise-row
-                className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-border/70 bg-surface-fill/50 px-2.5 py-2"
+                className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-border/70 bg-muted px-2.5 py-2"
               >
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <span className="text-2sm text-foreground">
@@ -690,11 +689,7 @@ export function ImageNovelAiChip({
               </div>
             </div>
 
-            {characters.length === 0 ? (
-              <p className="text-2xs text-muted-foreground">
-                {t('characters.emptyHint', { max: maxCharacters })}
-              </p>
-            ) : (
+            {characters.length === 0 ? null : (
               <>
                 <div className="flex flex-wrap items-center gap-1">
                   {characters.map((char, index) => {
@@ -728,7 +723,7 @@ export function ImageNovelAiChip({
                           })}
                           disabled={disabled}
                           onClick={() => removeCharacter(index)}
-                          className="nodrag nopan touch-target inline-flex size-5 items-center justify-center rounded-r-md opacity-70 hover:opacity-100 focus-visible:outline-none focus-visible:shadow-focus"
+                          className="nodrag nopan touch-target inline-flex size-5 items-center justify-center rounded-r-md hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
                         >
                           <X aria-hidden className="size-3" />
                         </button>
@@ -749,7 +744,7 @@ export function ImageNovelAiChip({
                 {activeCharacter && clampedActive !== null ? (
                   <div
                     data-novelai-char-editor={clampedActive}
-                    className="flex flex-col gap-2 rounded-xl border border-border/70 bg-surface-fill/40 p-2.5"
+                    className="flex flex-col gap-2 rounded-xl border border-border/70 bg-muted p-2.5"
                   >
                     <Textarea
                       rows={2}
@@ -838,7 +833,7 @@ export function ImageNovelAiChip({
                 <div
                   key={index}
                   data-novelai-scene-text-row={index}
-                  className="flex flex-col gap-1.5 rounded-xl border border-border/70 bg-surface-fill/40 p-2"
+                  className="flex flex-col gap-1.5 rounded-xl border border-border/70 bg-muted p-2"
                 >
                   <div className="flex items-center justify-between gap-1">
                     <div className="flex flex-wrap gap-1">

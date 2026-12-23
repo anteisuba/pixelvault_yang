@@ -21,6 +21,7 @@ import { useReducedMotion } from 'motion/react'
 import { useTranslations } from 'next-intl'
 import { Download, X } from '@/components/icons'
 
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 import {
@@ -150,27 +151,31 @@ function QuickLookLayer({
             {readout}
           </span>
         )}
-        <div className="flex items-center gap-0.75 rounded-xl p-0.75 surface-glass shadow-node-chrome">
+        <div className="flex items-center gap-0.75 rounded-full p-0.75 surface-glass shadow-node-chrome">
           {onDownload && (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-sm"
               aria-label={t('download')}
               data-quick-look-download
               onClick={onDownload}
-              className="flex size-8 items-center justify-center rounded-lg text-foreground transition-colors duration-fast hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
+              className="text-foreground"
             >
-              <Download aria-hidden className="size-4" />
-            </button>
+              <Download aria-hidden />
+            </Button>
           )}
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon-sm"
             aria-label={t('close')}
             data-quick-look-close
             onClick={onClose}
-            className="flex size-8 items-center justify-center rounded-lg text-foreground transition-colors duration-fast hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
+            className="text-foreground"
           >
-            <X aria-hidden className="size-4" />
-          </button>
+            <X aria-hidden />
+          </Button>
         </div>
       </div>
     </div>

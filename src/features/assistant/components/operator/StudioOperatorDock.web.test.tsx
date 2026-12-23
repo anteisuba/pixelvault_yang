@@ -20,6 +20,7 @@ import {
 } from '@/constants/studio-assistant-operator'
 import {
   appendOperatorEntry,
+  appendOperatorStreamingMessage,
   resetOperatorThread,
   setOperatorStatus,
 } from '@/hooks/use-studio-operator-store'
@@ -36,9 +37,11 @@ import { DESKTOP_WIDTH, MOBILE_WIDTH, setViewportWidth } from '@/test/viewport'
 vi.mock('@clerk/nextjs', async () =>
   (await import('@/test/operator-dock-user')).clerkDockMock(),
 )
+// 真路由每次渲染给同一个对象；假的也得一样，否则「谁跟着重画」量到的是假路由。
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
 vi.mock('@/i18n/navigation', () => ({
   usePathname: () => '/studio',
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => router,
   Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
 }))
 
@@ -85,7 +88,7 @@ describe('StudioOperatorDock · 桌面外壳', () => {
     expect(panel().className).toContain('assistant-glass-panel')
     expect(panel().className).not.toContain('bg-card')
     expect(panel().dataset.phase).toBe('open')
-    expect(panel().className).toContain('shadow-assistant-panel')
+    expect(panel().className).toContain('shadow-pop')
   })
 
   /** 布局 A（图片台桌面）：工作台旁边的一列，头部不给头像留位，头像留在原位。 */
@@ -96,7 +99,7 @@ describe('StudioOperatorDock · 桌面外壳', () => {
     expect(panel().className).toContain('bg-card')
     expect(panel().className).toContain('rounded-node')
     expect(panel().className).toContain('border border-border')
-    expect(panel().className).not.toContain('shadow-assistant-panel')
+    expect(panel().className).not.toContain('shadow-pop')
     expect(panel().className).not.toContain('assistant-glass-panel')
     expect(panel().style.clipPath).toBe('none')
     expect(panel().style.top).toBe(
@@ -111,11 +114,8 @@ describe('StudioOperatorDock · 桌面外壳', () => {
     // 头部不画头像（`headerAvatar: 'none'`）：既没头像也没给它留的位。
     expect(screen.queryByTestId('operator-header-avatar')).toBeNull()
     expect(screen.queryByTestId('operator-header-avatar-slot')).toBeNull()
-    expect(avatar().className).toContain('shadow-node-chrome')
+    expect(avatar().className).toContain('shadow-soft')
     expect(avatar().className).not.toContain('border-border')
-    expect(avatar().getAttribute('title')).toBe(
-      text('StudioOperator.collapseHint'),
-    )
     expect(avatar().style.transform).not.toContain('translate')
   })
 
@@ -434,6 +434,49 @@ describe('StudioOperatorDock · 头像开关的过渡', () => {
     DOCK_HOST.open = false
     view.rerender()
     expect(screen.queryByTestId('operator-panel')).toBeNull()
+  })
+})
+
+describe('StudioOperatorDock · 回字时面板不跟着外壳重画', () => {
+  /** 外壳挂着会话落库的防抖，回字的每一帧它都会重渲；面板与它里面的旧消息⛔ 跟着画。 */
+  it('连着几帧增量：旧消息一次都没再读，新字照样上屏', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('prefers-reduced-motion'),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      onchange: null,
+      dispatchEvent: () => false,
+    }))
+    const readOldText = vi.fn(() => '先定构图，再写光。')
+    renderDock()
+    await settleDock()
+    vi.useFakeTimers()
+    act(() => {
+      appendOperatorEntry({
+        kind: 'message',
+        id: 'old',
+        get text() {
+          return readOldText()
+        },
+      })
+      appendOperatorStreamingMessage('reply', '好')
+      vi.advanceTimersByTime(16)
+    })
+    expect(readOldText).toHaveBeenCalled()
+    readOldText.mockClear()
+
+    for (const piece of ['的，我', '来改', '这一版']) {
+      act(() => {
+        appendOperatorStreamingMessage('reply', piece)
+        vi.advanceTimersByTime(16)
+      })
+    }
+    expect(readOldText).not.toHaveBeenCalled()
+    act(() => vi.advanceTimersByTime(200))
+    expect(panel()).toHaveTextContent('好的，我来改这一版')
   })
 })
 

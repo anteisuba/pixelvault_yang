@@ -264,7 +264,7 @@ function RecipeRows({ reading }: { reading: ImageRecipeReading }) {
   return (
     <>
       {rows.length === 0 ? (
-        <p className="py-4 text-center text-sm text-muted-foreground">
+        <p className="py-4 text-center text-2sm text-muted-foreground">
           {t('nothing')}
         </p>
       ) : (
@@ -285,13 +285,13 @@ function RecipeRows({ reading }: { reading: ImageRecipeReading }) {
                 />
                 <label
                   htmlFor={id}
-                  className="shrink-0 text-sm whitespace-nowrap"
+                  className="shrink-0 text-2sm whitespace-nowrap"
                 >
                   {label(row)}
                 </label>
                 <span
                   title={row.preview}
-                  className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
+                  className="min-w-0 flex-1 truncate text-2xs text-muted-foreground"
                 >
                   {row.preview}
                 </span>

@@ -243,7 +243,11 @@ describe('LoraHuggingFaceBrowse（库 B · Hugging Face）', () => {
   it('writes downloads and likes under each name', async () => {
     await renderBrowse()
 
-    expect(screen.getAllByText('↓ 1.2k · ♥ 8')).toHaveLength(2)
+    expect(
+      screen.getAllByText(
+        'LoraWorkbench.browse:hubMeta:{"downloads":"1.2k","likes":"8"}',
+      ),
+    ).toHaveLength(2)
   })
 
   it('has no rating filter — the source does not rate', async () => {
@@ -334,6 +338,28 @@ describe('LoraHuggingFaceBrowse（库 B · Hugging Face）', () => {
     await waitFor(() =>
       expect(listCalls().at(-1)).toMatchObject({ search: 'roccia', page: 1 }),
     )
+  })
+
+  it('a failed search says so with a retry instead of keeping the old results', async () => {
+    await renderBrowse()
+    hf.list.mockResolvedValue({ success: false, error: 'upstream 403' })
+
+    const input = screen.getByRole('textbox', {
+      name: 'LoraWorkbench:huggingFaceSearchPlaceholder',
+    })
+    fireEvent.change(input, { target: { value: 'roccia' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'LoraWorkbench:huggingFaceLoadFailed',
+    )
+    expect(screen.queryByRole('button', { name: 'anima style' })).toBeNull()
+
+    serve()
+    fireEvent.click(screen.getByRole('button', { name: 'Feedback:retry' }))
+    expect(
+      await screen.findByRole('button', { name: 'anima style' }),
+    ).toBeInTheDocument()
   })
 
   it('maps the base-model dropdown to the hub family', async () => {

@@ -13,17 +13,14 @@
     border: 1px solid var(--page-border);
     border-radius: var(--radius-3xl);
     background: color-mix(in oklab, var(--background) 78%, var(--card));
-    box-shadow:
-      0 1px 2px color-mix(in oklab, var(--foreground) 3%, transparent),
-      0 4px 16px color-mix(in oklab, var(--foreground) 2%, transparent);
+    box-shadow: var(--elevation-card);
     padding: clamp(1.2rem, 2vw, 1.6rem);
   }
 
   .cl-headerTitle {
     font-family: var(--font-sans);
-    font-size: clamp(1.6rem, 3.2vw, 2.15rem);
-    font-weight: 500;
-    letter-spacing: -0.04em;
+    font-size: 1.25rem;
+    font-weight: 600;
     color: var(--foreground);
   }
 
@@ -67,11 +64,9 @@
   .cl-formFieldLabel,
   .cl-identityPreviewText,
   .cl-formFieldHintText {
-    font-size: 0.72rem;
+    font-size: 0.6875rem;
     font-weight: 600;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-    color: color-mix(in oklab, var(--muted-foreground) 92%, var(--background));
+    color: var(--muted-foreground);
   }
 
   .cl-formFieldInput,

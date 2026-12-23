@@ -12,6 +12,7 @@ import { Check, Trash2 } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
 import type { ObjectReplaceAnnotation } from '@/types'
@@ -167,16 +168,16 @@ export function ImageAnnotationEditor({
     <div className="flex min-w-0 flex-col gap-3">
       {renderComposer ? (
         annotations.length === 0 ? (
-          <p className="py-1 text-sm text-muted-foreground">
+          <p className="py-1 text-2sm text-muted-foreground">
             {t('annotate.hint')}
           </p>
         ) : null
       ) : (
         <div>
-          <h4 className="text-xs font-medium text-muted-foreground">
+          <h4 className="text-2sm font-semibold text-muted-foreground">
             {t('annotate.listTitle')}
           </h4>
-          <p className="mt-1 text-xs text-muted-foreground/80">
+          <p className="mt-1 text-2xs text-muted-foreground">
             {t('annotate.hint')}
           </p>
         </div>
@@ -189,7 +190,7 @@ export function ImageAnnotationEditor({
         )}
       >
         {annotations.length === 0 ? (
-          <p className="text-xs text-muted-foreground/80">
+          <p className="text-2xs text-muted-foreground">
             {t('annotate.empty')}
           </p>
         ) : (
@@ -198,10 +199,11 @@ export function ImageAnnotationEditor({
               key={item.id}
               className="flex items-center gap-2 rounded-lg bg-muted py-1 pr-1 pl-2"
             >
-              <span className="size-5 shrink-0 rounded bg-foreground text-center font-mono text-xs leading-5 text-background">
+              <span className="size-5 shrink-0 rounded-sm bg-foreground text-center font-mono text-2xs leading-5 text-background">
                 {badge(index)}
               </span>
-              <input
+              <Input
+                bare
                 value={item.instruction}
                 disabled={isLoading}
                 placeholder={t('annotate.placeholder')}
@@ -215,11 +217,12 @@ export function ImageAnnotationEditor({
                     ),
                   )
                 }
-                // ⚠ <768 必须 ≥16px：iOS 对小于 16px 的可聚焦输入框会自动放大整页。
-                className="h-9 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground/60 md:text-sm"
+                className="flex-1"
               />
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon-sm"
                 disabled={isLoading}
                 aria-label={t('annotate.remove', { index: index + 1 })}
                 onClick={() =>
@@ -227,10 +230,9 @@ export function ImageAnnotationEditor({
                     current.filter((entry) => entry.id !== item.id),
                   )
                 }
-                className="flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast ease-standard hover:bg-background hover:text-destructive coarse:size-11"
               >
-                <Trash2 className="size-4" />
-              </button>
+                <Trash2 />
+              </Button>
             </div>
           ))
         )}
@@ -283,7 +285,7 @@ export function ImageAnnotationEditor({
               height: `${item.area.height * 100}%`,
             }}
           >
-            <span className="absolute -top-px -left-px min-w-5 bg-primary px-1 text-center text-xs leading-5 text-primary-foreground">
+            <span className="absolute -top-px -left-px min-w-5 bg-primary px-1 text-center text-2xs leading-5 text-primary-foreground">
               {badge(index)}
             </span>
           </div>

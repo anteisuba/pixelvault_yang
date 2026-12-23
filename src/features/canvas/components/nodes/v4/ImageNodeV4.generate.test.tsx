@@ -979,7 +979,9 @@ describe('一次多张 = 进版本，出完 2×2 挑一张（spec §3 A1）', ()
       target: 'i_1',
       index: 1,
     })
-    expect(document.querySelector('[data-image-batch-pick]')).toBeNull()
+    await waitFor(() =>
+      expect(document.querySelector('[data-image-batch-pick]')).toBeNull(),
+    )
   })
 
   it('Esc = 保持最新一张，挑图收起、不切版本', async () => {
@@ -998,7 +1000,9 @@ describe('一次多张 = 进版本，出完 2×2 挑一张（spec §3 A1）', ()
       return found as HTMLElement
     })
     fireEvent.keyDown(pick, { key: 'Escape' })
-    expect(document.querySelector('[data-image-batch-pick]')).toBeNull()
+    await waitFor(() =>
+      expect(document.querySelector('[data-image-batch-pick]')).toBeNull(),
+    )
     expect(onApplyOp).not.toHaveBeenCalled()
   })
 

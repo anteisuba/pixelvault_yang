@@ -17,6 +17,10 @@ import { useTranslations } from 'next-intl'
 
 import { Check } from '@/components/icons'
 import { QuickSetupDialog } from '@/components/business/studio-shared/setup/QuickSetupDialog'
+import {
+  studioOutlineChipClass,
+  studioOutlineChipSetClass,
+} from '@/components/ui/chip'
 import { NODE_STUDIO_ASSISTANT_ROUTE_MODELS } from '@/constants/node-studio'
 import { AI_ADAPTER_TYPES } from '@/constants/providers'
 import {
@@ -128,8 +132,8 @@ export function ShotPullReadOption({
           className="size-3.5 shrink-0 accent-primary"
         />
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-2sm">
-          <span className="">{t('title')}</span>
-          <span className="rounded-full bg-surface-fill px-2 py-0.5 text-2sm text-muted-foreground">
+          <span>{t('title')}</span>
+          <span className="rounded-full bg-surface-fill px-2 py-0.5 text-2xs text-muted-foreground">
             {t('needs')}
           </span>
         </span>
@@ -147,10 +151,9 @@ export function ShotPullReadOption({
                   aria-pressed={ticked}
                   onClick={() => toggleField(field)}
                   className={cn(
-                    'inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-2sm transition-colors duration-fast',
-                    ticked
-                      ? 'border-foreground/20 bg-surface-fill text-foreground'
-                      : 'border-border text-muted-foreground hover:tint-hover',
+                    'touch-target-y',
+                    studioOutlineChipClass,
+                    ticked && studioOutlineChipSetClass,
                   )}
                 >
                   <span

@@ -1,6 +1,7 @@
-import type { Viewport } from '@xyflow/react'
+import type { InternalNode, Viewport } from '@xyflow/react'
 import { animate } from 'motion/react'
 
+import { CANVAS_SHELL_SAFE_LEFT_DEFAULT_PX } from '@/constants/canvas-shell'
 import { DURATION, EASE_STANDARD } from '@/constants/motion'
 import { NODE_STUDIO_CANVAS } from '@/constants/node-studio'
 
@@ -14,6 +15,22 @@ export interface CanvasCameraNode {
 export interface CanvasCameraStage {
   readonly width: number
   readonly height: number
+}
+
+/**
+ * ReactFlow 里每张卡的画布矩形，**连镜头表那张宽卡**（它不在 `graph.nodes` 里）。
+ * 有一张还没量出尺寸 = `null`。
+ */
+export function readCanvasCameraNodes(
+  nodeLookup: ReadonlyMap<string, InternalNode>,
+): CanvasCameraNode[] | null {
+  const nodes: CanvasCameraNode[] = []
+  for (const node of nodeLookup.values()) {
+    const { width, height } = node.measured
+    if (!width || !height) return null
+    nodes.push({ ...node.internals.positionAbsolute, width, height })
+  }
+  return nodes
 }
 
 const NAME_LANE_PX = 22
@@ -60,19 +77,39 @@ export function locateCanvasNode(
   }
 }
 
+/** 自动适应时，内容离可见区边缘再留多少（屏幕像素）。 */
+const FIT_PADDING_PX = 24
+
+/** 一个方向上：放得下就居中，放不下就从头对齐。 */
+function alignAxis(
+  start: number,
+  end: number,
+  min: number,
+  max: number,
+  zoom: number,
+): number {
+  const slack = end - start - (max - min) * zoom
+  return start + Math.max(0, slack) / 2 - min * zoom
+}
+
 /**
  * 「适应」的唯一算式：底栏「适应」、快捷键、打开项目时的自动适应、「回到内容」都调它。
  *
  * ⚠ 2026-11-18 之前三处三套参数：打开项目走这里（无下限、上限 100%）、底栏走 RF
  * `fitView`（下限 30%、上限 200%、padding 0.1）、快捷键走 `getViewportForBounds`
  * —— 同一张图打开是 13%、点「适应」变 30%。现在缩放夹在
- * [`NODE_STUDIO_CANVAS.minZoom`, `fitViewMaxZoom`]：超宽的图在 30% 放不下时，以
- * 内容中心居中，⛔ 不再缩到手动缩放够不着的档位。
+ * [`NODE_STUDIO_CANVAS.minZoom`, `fitViewMaxZoom`]，⛔ 不再缩到手动缩放够不着的档位。
+ *
+ * 内容放进**看得见的那一块**（`canvasVisibleScreenArea`），⛔ 整块画布居中 —— 那样
+ * 靠上的卡名会压在项目胶囊底下。30% 还放不下时从左上对齐：头几张卡整张可见，
+ * ⛔ 两头各切一半。
  */
 export function fitCanvasProject(
   stage: CanvasCameraStage,
   nodes: readonly CanvasCameraNode[],
   currentZoom: number,
+  /** 安全区左界（`canvasShellSafeLeftPx`）。 */
+  safeLeft: number = CANVAS_SHELL_SAFE_LEFT_DEFAULT_PX,
 ): Viewport {
   if (nodes.length === 0) {
     return { x: stage.width / 2, y: stage.height / 2, zoom: 1 }
@@ -84,19 +121,32 @@ export function fitCanvasProject(
   const maxY = Math.max(
     ...nodes.map((node) => node.y + faceHeight(node, currentZoom)),
   )
+  const area = canvasVisibleScreenArea(stage, safeLeft)
+  const left = area.left + FIT_PADDING_PX
+  const right = area.right - FIT_PADDING_PX
+  // 卡名行不跟缩放：先从上边扣掉，剩下的才是卡面能用的高。
+  const top = area.top + FIT_PADDING_PX + NAME_LANE_PX
+  const bottom = area.bottom - FIT_PADDING_PX
   const zoom = Math.max(
     NODE_STUDIO_CANVAS.minZoom,
     Math.min(
       NODE_STUDIO_CANVAS.fitViewMaxZoom,
-      (stage.width - 200) / (maxX - minX),
-      (stage.height - 200) / (maxY - minY + 24),
+      (right - left) / (maxX - minX),
+      (bottom - top) / (maxY - minY),
     ),
   )
-  return {
-    x: stage.width / 2 - ((minX + maxX) / 2) * zoom,
-    y: stage.height / 2 - ((minY + maxY) / 2) * zoom + 12 * zoom - 22,
-    zoom,
+  let x = alignAxis(left, right, minX, maxX, zoom)
+  let y = alignAxis(top, bottom, minY, maxY, zoom)
+  // 够到右下角小地图的：改在它上面那一块里居中，太高就在它左边 —— ⛔ 不为它缩小整张图。
+  const minimap = canvasMinimapScreenRect(stage)
+  if (x + maxX * zoom > minimap.x && y + maxY * zoom > minimap.y) {
+    if ((maxY - minY) * zoom <= minimap.y - top) {
+      y = alignAxis(top, minimap.y, minY, maxY, zoom)
+    } else if ((maxX - minX) * zoom <= minimap.x - left) {
+      x = alignAxis(left, minimap.x, minX, maxX, zoom)
+    }
   }
+  return { x, y: y - NAME_LANE_PX, zoom }
 }
 
 /**
@@ -146,12 +196,15 @@ export function canvasVisibleScreenArea(
   }
 }
 
-/** 右下小地图（展开态 194×128，贴边 16，再留 12 的缝）挡住的那一块。 */
+/**
+ * 右下小地图（展开态 194×128，贴边 16，再留 12 的缝）挡住的那一块。画布窄于 1024 时
+ * 它让到底栏上方（`CanvasMiniMap` 的 `bottom-18 @5xl:bottom-4`）。
+ */
 export function canvasMinimapScreenRect(
   stage: CanvasCameraStage,
 ): CanvasCameraNode {
   const width = 16 + 194 + 12
-  const height = 16 + 128 + 12
+  const height = (stage.width >= 1024 ? 16 : 72) + 128 + 12
   return {
     x: stage.width - width,
     y: stage.height - height,

@@ -27,6 +27,7 @@ import {
 
 import { cn } from '@/lib/utils'
 
+import { IconTooltip } from '../../../IconTooltip'
 import { formatVideoClock } from './video-node-model'
 
 export interface VideoPlayerProps {
@@ -60,28 +61,27 @@ function GlassButton({
   readonly paper: boolean
 }) {
   return (
-    <button
-      type="button"
-      data-video-action={testId}
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-      onClick={(event) => {
-        event.stopPropagation()
-        onClick()
-      }}
-      className={cn(
-        'nodrag nopan flex size-6.5 items-center justify-center rounded-lg',
-        paper
-          ? 'text-card transition hover:opacity-75'
-          : 'text-foreground transition-colors hover:tint-hover',
-        'duration-fast ease-standard',
-        ' focus-visible:outline-none focus-visible:shadow-focus',
-        'disabled:pointer-events-none disabled:opacity-50',
-      )}
-    >
-      <Icon aria-hidden className={paper ? 'size-4' : 'size-3.5'} />
-    </button>
+    <IconTooltip label={label}>
+      <button
+        type="button"
+        data-video-action={testId}
+        aria-label={label}
+        disabled={disabled}
+        onClick={(event) => {
+          event.stopPropagation()
+          onClick()
+        }}
+        className={cn(
+          'nodrag nopan touch-target flex size-7 items-center justify-center rounded-full',
+          'transition-colors duration-fast ease-standard hover:tint-hover',
+          'focus-visible:outline-none focus-visible:shadow-focus',
+          'disabled:pointer-events-none disabled:opacity-45',
+          paper ? 'text-card' : 'text-foreground',
+        )}
+      >
+        <Icon aria-hidden className={paper ? 'size-4' : 'size-3.5'} />
+      </button>
+    </IconTooltip>
   )
 }
 
@@ -170,13 +170,13 @@ export function VideoPlayer({
           aria-label={t('play')}
           onClick={togglePlay}
           className={cn(
-            'nodrag nopan absolute top-1/2 left-1/2 flex size-13 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full focus-visible:outline-none focus-visible:shadow-focus',
+            'nodrag nopan touch-target absolute top-1/2 left-1/2 flex size-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full focus-visible:outline-none focus-visible:shadow-focus',
             paper
               ? 'bg-card/90 text-foreground'
               : 'surface-glass shadow-node-chrome',
           )}
         >
-          <Play aria-hidden className={paper ? 'size-4' : 'size-5'} />
+          <Play aria-hidden className="size-4" />
         </button>
       )}
 
@@ -239,7 +239,7 @@ export function VideoPlayer({
         <span
           className={cn(
             'flex shrink-0 items-center gap-0',
-            !paper && 'rounded-lg p-0.5 surface-glass',
+            !paper && 'rounded-full p-0.5 surface-glass',
           )}
         >
           <GlassButton

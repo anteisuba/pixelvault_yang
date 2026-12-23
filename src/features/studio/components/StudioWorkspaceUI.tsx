@@ -4,10 +4,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '@clerk/nextjs'
 import { usePathname } from 'next/navigation'
 import { motion, useTransform } from 'motion/react'
-import { useTranslations } from 'next-intl'
+import { useFormatter, useTranslations } from 'next-intl'
 
 import { DURATION_MS } from '@/constants/motion'
 import { getProviderLabel } from '@/constants/providers'
+import type { StudioKeepChangeDimension } from '@/constants/studio'
 import { STUDIO_OPERATOR_WORKBENCH_COLUMN_ANCHOR } from '@/constants/studio-assistant-operator'
 import { hasNewRunItem } from '@/lib/studio-run-submission'
 import { gateNonRasterInput } from '@/lib/svg-to-png-request'
@@ -57,25 +58,6 @@ import {
   type StudioDraft,
 } from '@/hooks/use-studio-draft'
 
-/** 把「保留 / 改变」的标签拼回提示词尾巴。原样搬自退役的 `StudioBottomDock`。 */
-function buildRefinePrompt(
-  basePrompt: string,
-  keepTags: string[],
-  changeTags: string[],
-  freeText: string,
-): string {
-  const keepText = keepTags.length > 0 ? `Keep ${keepTags.join(', ')}.` : ''
-  const changeText =
-    changeTags.length > 0 ? `Change ${changeTags.join(', ')}.` : ''
-  const suffix = [keepText, changeText, freeText.trim()]
-    .filter((part) => part.length > 0)
-    .join(' ')
-  const trimmedBase = basePrompt.trim()
-
-  if (!suffix) return trimmedBase
-  return trimmedBase ? `${trimmedBase}. ${suffix}` : suffix
-}
-
 /**
  * StudioWorkspaceUI — the workspace's visual + non-mode-sync logic, lifted
  * out of the page level so the layout in (workspace)/layout.tsx can mount
@@ -91,6 +73,8 @@ type StagePanel = TagWorkbenchPanel | 'cards'
 
 export function StudioWorkspaceUI() {
   const t = useTranslations('StudioPage')
+  const tKeepChange = useTranslations('StudioKeepChangePanel')
+  const format = useFormatter()
   const { state, dispatch } = useStudioForm()
   const { imageUpload, characters } = useStudioData()
   const { isGenerating, activeRun } = useStudioGen()
@@ -141,8 +125,6 @@ export function StudioWorkspaceUI() {
    */
   const isBottomComposer =
     isDesktopYieldWorkbench && (!isTagsWorkbench || isEditing)
-  /** 底部输入框里装的是 `StudioPromptArea`（自然语言图片台与视频台；标签台装自己的）。 */
-  const isPromptAreaBottom = isBottomComposer && !isTagsWorkbench
   /**
    * 图片 / 视频台桌面的助手是**让位**不是覆盖（owner 2026-09-26）：面板外面就是工作台，
    * 点参数、改标签都是正常操作 —— 与画布同一档，⛔ 点外面不收。收起走头部收起键、
@@ -309,8 +291,8 @@ export function StudioWorkspaceUI() {
     onToggle: () => toggleStagePanel('cards'),
   }
   /**
-   * 「已套用 · 撤销」挂在哪：有底部输入框 / 底栏的挂在它上沿（`above`）；竖排
-   * 参数栏那一台（音频）没有，浮在舞台底部（`inside`）。
+   * 「已套用 · 撤销」挂在哪：有底部输入框 / 底栏的挂在它上沿（`above`）；桌面标签台
+   * 是左右两栏、没有底部输入框，浮在舞台底部（`inside`）。
    */
   const undoToast = (anchor: 'above' | 'inside') =>
     arriving ? (
@@ -464,21 +446,43 @@ export function StudioWorkspaceUI() {
     dispatch({ type: 'CLOSE_ALL_PANELS' })
   }, [dispatch])
 
-  // 「保留与改变」的提交 —— 随 `StudioBottomDock` 一起搬过来（切片 A）。
+  /**
+   * 「保留与改变」的提交：勾的维度写成用户那种语言的一两行，接在提示词后面。
+   * 标签台的词都是英文标签（那几家模型读不了别的），那一台照标签写。
+   */
   const handleKeepChangeSubmit = useCallback(
-    (keepTags: string[], changeTags: string[], freeText: string) => {
-      const refinedPrompt = buildRefinePrompt(
-        state.prompt,
-        keepTags,
-        changeTags,
-        freeText,
-      )
+    (
+      keep: StudioKeepChangeDimension[],
+      change: StudioKeepChangeDimension[],
+      freeText: string,
+    ) => {
+      const asTags = state.promptDialect === 'tags'
+      const line = (
+        key: 'keepLine' | 'changeLine',
+        dimensions: StudioKeepChangeDimension[],
+      ) =>
+        dimensions.length > 0
+          ? tKeepChange(key, {
+              items: format.list(dimensions.map((item) => tKeepChange(item))),
+            })
+          : ''
+      const note = asTags
+        ? [
+            ...keep.map((item) => `keep ${item}`),
+            ...change.map((item) => `change ${item}`),
+          ]
+        : [line('keepLine', keep), line('changeLine', change)]
 
-      dispatch({ type: 'SET_PROMPT', payload: refinedPrompt })
+      dispatch({
+        type: 'SET_PROMPT',
+        payload: [state.prompt.trim(), ...note, freeText]
+          .filter(Boolean)
+          .join(asTags ? ', ' : '\n'),
+      })
       dispatch({ type: 'CLOSE_PANEL', payload: 'keepChange' })
       dispatch({ type: 'REQUEST_GENERATE' })
     },
-    [dispatch, state.prompt],
+    [dispatch, format, state.prompt, state.promptDialect, tKeepChange],
   )
 
   return (
@@ -492,7 +496,7 @@ export function StudioWorkspaceUI() {
     <StudioOperatorHostProvider host={operatorHost}>
       <a
         href="#studio-prompt"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-2sm focus:font-semibold focus:text-primary-foreground focus:shadow-pop"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-100 focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-2sm focus:font-semibold focus:text-primary-foreground focus:shadow-pop"
       >
         {t('skipToPrompt')}
       </a>
@@ -524,11 +528,11 @@ export function StudioWorkspaceUI() {
             它们的最小内容宽度会沿 flex 链一路往上传，把整个工作台撑到助手底下、
             撑出视口 —— 在地台这一层截断，里面的东西只能在自己格子里折行。 */}
         <motion.div
-          // 底部输入框那几台（桌面图片 / 标签 / 视频）直接落在白板上，⛔ 灰地台
-          // （ui-spec §1 板里不再套卡，与 LoRA 台同一副）；音频与手机本项不动。
+          // 桌面那几台（图片 / 标签 / 视频）直接落在白板上，⛔ 灰地台
+          // （ui-spec §1 板里不再套卡，与 LoRA 台同一副）；手机不动。
           className={cn(
             'studio-layout-v2 workbench-ground min-w-0 flex-1 contain-inline-size',
-            isBottomComposer && 'bg-transparent',
+            isDesktopYieldWorkbench && 'bg-transparent',
           )}
           style={{ paddingRight: groundPaddingRight }}
         >
@@ -582,9 +586,6 @@ export function StudioWorkspaceUI() {
                               />
                             ) : (
                               <StudioPromptArea
-                                layout={
-                                  isPromptAreaBottom ? 'bottom' : 'column'
-                                }
                                 templates={templatesControl}
                                 characterCards={characterCardsControl}
                                 onEditImage={
@@ -608,7 +609,6 @@ export function StudioWorkspaceUI() {
                               panel={tagsPanel}
                               onClose={closeStagePanel}
                               onOpenPanel={setStagePanel}
-                              bottom
                               templates={templatesPanel}
                               onEditImage={beginEdit}
                             />
@@ -631,11 +631,9 @@ export function StudioWorkspaceUI() {
                               }
                               renderResults={(motionClass) => (
                                 <StudioCanvas
-                                  // 手机输入条里自带参考图排 —— 舞台不再画一遍，
+                                  // 输入框自带参考图排 —— 舞台不再画一遍，
                                   // 图按舞台剩下的高度撑满（owner 2026-10-15「看图片作为重点」）。
-                                  referenceRail={
-                                    !isPromptAreaBottom && !useMobileComposer
-                                  }
+                                  referenceRail={false}
                                   className={motionClass}
                                   onEdit={beginEdit}
                                 />

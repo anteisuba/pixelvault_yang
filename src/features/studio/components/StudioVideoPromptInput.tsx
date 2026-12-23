@@ -25,13 +25,11 @@ import { getStudioVideoTokenFormat } from '@/lib/studio/video-workbench-slots'
  * ⚠ 编号与左栏素材轨同序（首帧 · 尾帧 · 参考图）—— `listStudioVideoImages`。
  */
 export function StudioVideoPromptInput({
-  disabled,
   placeholder,
   className,
   onSubmit,
   onPaste,
 }: {
-  disabled?: boolean
   placeholder?: string
   className?: string
   onSubmit(): void
@@ -138,7 +136,6 @@ export function StudioVideoPromptInput({
       }
       emptyLabel={candidates.length ? tMention('noMatches') : tMention('empty')}
       placeholder={placeholder}
-      disabled={disabled}
       className={className}
       onPaste={onPaste}
       onKeyDown={(event) => {

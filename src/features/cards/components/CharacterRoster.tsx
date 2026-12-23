@@ -668,7 +668,7 @@ export function CharacterRoster() {
                 workKey={workKey}
                 onWorkKeyChange={setWorkKey}
                 {...(isMobile
-                  ? { onLongPress: setPressedId }
+                  ? { onMenu: setPressedId }
                   : { recent: recentActivity, onNew: () => setDrafting(true) })}
               />
             )}
@@ -728,7 +728,7 @@ export function CharacterRoster() {
         </div>
       </div>
 
-      {/* 手机长按一张卡：从底部升起（只有触屏会触发，桌面不挂 trigger 也就打不开）。 */}
+      {/* 手机点卡上的 ⋯ 或长按这张卡：从底部升起（桌面没有这两样，也就打不开）。 */}
       <ResponsiveMenu
         open={pressedCard !== null}
         onOpenChange={(open) => {

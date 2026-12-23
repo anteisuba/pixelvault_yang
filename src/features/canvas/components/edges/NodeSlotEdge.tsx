@@ -210,7 +210,7 @@ export function NodeSlotEdge({
                   type="button"
                   data-node-edge-role
                   onClick={() => setMenuOpen((open) => !open)}
-                  className="rounded-full px-0.5 text-2xs text-foreground"
+                  className="touch-target-y rounded-full px-0.5 text-2xs text-foreground focus-visible:shadow-focus focus-visible:outline-none"
                 >
                   {t(`slots.${slot}`)}
                 </button>
@@ -227,7 +227,7 @@ export function NodeSlotEdge({
                 aria-label={t('slotDisconnect')}
                 data-node-edge-disconnect
                 onClick={disconnect}
-                className="flex size-3.5 items-center justify-center rounded-full bg-surface-fill text-foreground transition-colors duration-fast hover:tint-hover"
+                className="touch-target flex size-3.5 items-center justify-center rounded-full bg-surface-fill text-foreground transition-colors duration-fast hover:tint-hover focus-visible:shadow-focus focus-visible:outline-none"
               >
                 <X aria-hidden className="size-2.5" />
               </button>
@@ -253,7 +253,7 @@ export function NodeSlotEdge({
                       data-node-edge-role-option={candidate}
                       onClick={() => changeSlot(candidate)}
                       className={cn(
-                        'whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-2xs transition-colors duration-fast hover:tint-hover',
+                        'touch-target-y whitespace-nowrap rounded-md px-2.5 py-1.5 text-left text-2sm transition-colors duration-fast hover:tint-hover focus-visible:shadow-focus focus-visible:outline-none',
                         candidate === slot && 'bg-accent',
                       )}
                     >

@@ -39,7 +39,7 @@ export async function generateMetadata({
   const title = `${displayName} — ${t('metaTitle')}`
   const description = profile.bio ?? t('metaDescription', { name: displayName })
 
-  const ogImageUrl = `${getAppOrigin()}/api/og?type=profile&username=${encodeURIComponent(username)}`
+  const ogImageUrl = `${getAppOrigin()}/api/og?type=profile&username=${encodeURIComponent(username)}&locale=${locale}`
   // ⚠ canonical 用规范化后的 `creatorProfilePath(username)`，不是地址栏里那个
   // 原样的 `username` —— 大小写或转义不同的两条链接因此归到同一个正本。
   const address = pageAddress({

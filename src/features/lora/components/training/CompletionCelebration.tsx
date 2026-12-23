@@ -1,7 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { CheckCircle2, ImageIcon, RotateCcw } from '@/components/icons'
+import { CheckCircle2, ImageIcon, RotateCcw, X } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 
 import type { LoraTrainingRecord } from '@/types'
@@ -66,20 +66,22 @@ export function CompletionCelebration({
         className,
       )}
     >
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="icon-sm"
         onClick={onDismiss}
         aria-label={t('completionDismiss')}
-        className="absolute right-3 top-3 rounded-full p-1 text-muted-foreground transition-colors hover:tint-hover hover:text-foreground"
+        className="absolute top-3 right-3"
       >
-        <span aria-hidden>×</span>
-      </button>
+        <X aria-hidden />
+      </Button>
 
       <div className="flex items-start gap-3">
         <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-status-applied-surface text-status-applied">
           <CheckCircle2 className="size-5" aria-hidden />
         </div>
-        <div className="min-w-0 space-y-1">
+        <div className="min-w-0 space-y-1 pr-8">
           <h3 className="text-md font-semibold text-foreground">
             {t('completionTitle')}
           </h3>
@@ -87,7 +89,7 @@ export function CompletionCelebration({
             {t('completionBody', { name: job.name })}
           </p>
           {job.triggerWord ? (
-            <p className="rounded-md bg-muted px-2 py-1 text-2xs text-foreground">
+            <p className="text-2xs text-muted-foreground">
               {t('completionTriggerHint', { triggerWord: job.triggerWord })}
             </p>
           ) : null}
@@ -96,16 +98,12 @@ export function CompletionCelebration({
 
       {/* 主动作黑丸 + 次动作 ghost，同空态（ui-defaults §7）。 */}
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <Button className="rounded-full" onClick={handleUse}>
-          <ImageIcon className="size-3.5" aria-hidden />
+        <Button onClick={handleUse}>
+          <ImageIcon aria-hidden />
           {t('completionCtaUse')}
         </Button>
-        <Button
-          variant="ghost"
-          className="rounded-full"
-          onClick={onTrainAnother}
-        >
-          <RotateCcw className="size-3.5" aria-hidden />
+        <Button variant="ghost" onClick={onTrainAnother}>
+          <RotateCcw aria-hidden />
           {t('completionCtaAnother')}
         </Button>
       </div>

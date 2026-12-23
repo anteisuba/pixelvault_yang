@@ -2,6 +2,8 @@
 
 import { useTranslations } from 'next-intl'
 
+import { Check, X } from '@/components/icons'
+import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
 
 type StepperStageKey = 'geometry' | 'texture' | 'complete'
@@ -78,19 +80,27 @@ export function StageStepperBar({
                   s === 'done' &&
                     'border-status-applied/40 bg-status-applied text-background',
                   s === 'active' &&
-                    'border-status-applied/40 bg-status-applied-surface text-status-applied animate-pulse',
+                    'border-status-applied/40 bg-status-applied-surface text-status-applied',
                   s === 'pending' &&
-                    'border-white/30 bg-transparent text-white/40',
+                    'border-white/30 bg-transparent text-white/60',
                   s === 'failed' &&
                     'border-status-risk/40 bg-status-risk-surface text-status-risk',
                 )}
               >
-                {s === 'done' ? '✓' : s === 'failed' ? '✗' : idx + 1}
+                {s === 'done' ? (
+                  <Check className="size-3" />
+                ) : s === 'failed' ? (
+                  <X className="size-3" />
+                ) : s === 'active' ? (
+                  <Spinner size="sm" />
+                ) : (
+                  idx + 1
+                )}
               </div>
               <span
                 className={cn(
                   'text-2xs tracking-wide',
-                  s === 'pending' ? 'text-white/40' : 'text-white/90',
+                  s === 'pending' ? 'text-white/60' : 'text-white/90',
                 )}
               >
                 {step.label}

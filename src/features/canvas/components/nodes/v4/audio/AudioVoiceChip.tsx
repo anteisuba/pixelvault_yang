@@ -172,7 +172,7 @@ export function AudioVoiceChip({
       />
       <button
         type="button"
-        className="nodrag nopan min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:shadow-focus"
+        className="nodrag nopan touch-target-y min-w-0 flex-1 rounded-md text-left focus-visible:outline-none focus-visible:shadow-focus"
         onClick={onSelect}
       >
         <span className="block truncate text-2sm text-foreground">{name}</span>
@@ -227,15 +227,13 @@ export function AudioVoiceChip({
           data-audio-voice-chip
           aria-label={t('title')}
           className={cn(
-            // 与画布里另外几颗 chip 同一档（28 高、12 字、按下 0.96）。
-            // `relative overflow-hidden`：换名时旧名退场脱开排版（popLayout），按这颗
-            // chip 定位，比新名长的那截不伸出 chip 外。
-            'nodrag nopan relative inline-flex h-7 overflow-hidden shrink-0 items-center gap-1.5 rounded-full border pr-2.5 text-2sm',
+            // 与画布里另外几颗 chip 同一档（28 高、13 字、按下 0.98）。
+            'nodrag nopan touch-target-y inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border pr-2.5 text-2sm',
             cover ? 'pl-1.5' : 'pl-2.5',
-            'transition-[border-color,color,transform] duration-fast ease-standard active:scale-96',
-            'hover:border-foreground/40 hover:text-foreground',
+            'transition-[border-color,color,scale] duration-fast ease-standard active:scale-98 motion-reduce:active:scale-100',
+            'hover:tint-hover hover:text-foreground',
             ' focus-visible:outline-none focus-visible:shadow-focus',
-            'disabled:pointer-events-none disabled:opacity-60',
+            'disabled:pointer-events-none disabled:opacity-45',
             // 选过音色 = 深一档（画板：选中的 chip 边与字都是前景色）。
             voiceId
               ? 'border-foreground text-foreground'
@@ -244,28 +242,32 @@ export function AudioVoiceChip({
         >
           {/* 换了音色 = 头像 + 名字一起交叉淡换（120，声音库动效表 A）。旧的
               退场时脱开排版，⛔ 不与新的并排把 chip 撑宽。 */}
-          <AnimatePresence initial={false} mode="popLayout">
-            <motion.span
-              key={label}
-              data-audio-voice-chip-label
-              initial={reduce ? false : { opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={motionTransition('fast', reduce)}
-              className="inline-flex items-center gap-1.5"
-            >
-              {/* 这副嗓子的封面跟着 chip 走（owner 2026-09-29「封面都带着」）。 */}
-              {cover ? (
-                <VoiceAvatar
-                  cover={cover}
-                  fallback="letter"
-                  name={current ?? ''}
-                  size="chip"
-                />
-              ) : null}
-              {label}
-            </motion.span>
-          </AnimatePresence>
+          {/* `relative overflow-hidden`：旧名退场脱开排版（popLayout），按这一格定位，
+              比新名长的那截不伸出去。 */}
+          <span className="relative inline-flex overflow-hidden">
+            <AnimatePresence initial={false} mode="popLayout">
+              <motion.span
+                key={label}
+                data-audio-voice-chip-label
+                initial={reduce ? false : { opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={motionTransition('fast', reduce)}
+                className="inline-flex items-center gap-1.5"
+              >
+                {/* 这副嗓子的封面跟着 chip 走（owner 2026-09-29「封面都带着」）。 */}
+                {cover ? (
+                  <VoiceAvatar
+                    cover={cover}
+                    fallback="letter"
+                    name={current ?? ''}
+                    size="chip"
+                  />
+                ) : null}
+                {label}
+              </motion.span>
+            </AnimatePresence>
+          </span>
           <motion.span
             aria-hidden
             animate={{ rotate: open ? 180 : 0 }}
@@ -288,7 +290,7 @@ export function AudioVoiceChip({
           {mine.length === 0 ? (
             <p
               data-audio-voice-empty="mine"
-              className="px-1 py-2 text-2xs text-muted-foreground"
+              className="px-1 py-2 text-2sm text-muted-foreground"
             >
               {library.isLoading ? t('loading') : t('empty')}
             </p>
@@ -305,7 +307,7 @@ export function AudioVoiceChip({
             setOpen(false)
             onOpenLibrary()
           }}
-          className="nodrag nopan flex min-h-8.5 items-center rounded-lg px-1.5 text-2sm text-muted-foreground transition-colors duration-fast hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
+          className="nodrag nopan touch-target-y flex min-h-8 items-center rounded-md px-1.5 text-2sm text-muted-foreground transition-colors duration-fast hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
         >
           {t('more')}
         </button>

@@ -145,7 +145,7 @@ export async function downloadAssetBatch(
     options?.onProgress?.(0, 1)
     const response = await downloadRemoteAsset(url, fileName)
     if (!response.success) {
-      triggerDirectAssetDownload(url, fileName)
+      await triggerDirectAssetDownload(url, fileName)
     }
     options?.onProgress?.(1, 1)
     return { kind: 'single', downloaded: 1, failed: 0 }

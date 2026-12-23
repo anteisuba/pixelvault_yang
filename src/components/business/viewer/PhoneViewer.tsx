@@ -374,7 +374,7 @@ export function PhoneViewer<T extends { id: string }>({
             }}
             aria-expanded={expanded}
             aria-label={expanded ? t('hideInfo') : t('showInfo')}
-            className="flex h-6 w-full shrink-0 touch-none items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            className="touch-target-y flex h-6 w-full shrink-0 touch-none items-center justify-center focus-visible:-outline-offset-2"
           >
             <span aria-hidden className="h-1 w-9 rounded-full bg-border" />
           </button>

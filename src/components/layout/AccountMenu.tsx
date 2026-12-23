@@ -83,7 +83,7 @@ export function AccountMenu({
         /* ⚠ 视口夹取不是装饰：手机档这颗菜单从顶栏右端往下开，216 的固定宽在
            窄屏会顶出右边缘。夹取写在代码里，窄屏溢出就不可能（仓库先例：
            `LoraLibraryFilterCombobox`）。 */
-        className="w-58 max-w-[calc(100vw-2rem)] rounded-xl p-1.5 shadow-pop"
+        className="w-58 max-w-gutter"
       >
         <AccountMenuHeader />
         <DropdownMenuSeparator />
@@ -112,13 +112,13 @@ function AccountMenuHeader() {
       />
       <span className="flex min-w-0 flex-col">
         {name ? (
-          <span className="truncate text-sm font-medium text-foreground">
+          <span className="truncate text-2sm font-semibold text-foreground">
             {name}
           </span>
         ) : null}
         {profile?.username ? (
           // @handle 是机器串，走等宽槽（ui-defaults.md §1）。
-          <span className="truncate font-mono text-xs text-muted-foreground">
+          <span className="truncate font-mono text-2xs text-muted-foreground">
             @{profile.username}
           </span>
         ) : null}
@@ -180,7 +180,7 @@ function AccountMenuLanguage() {
           step(event.key === 'ArrowRight' ? 1 : -1)
         }
       }}
-      className="h-9 cursor-default rounded-lg px-2 focus:bg-accent"
+      className="h-9"
     >
       <Globe />
       <span className="flex-1 truncate">{t('label')}</span>
@@ -227,7 +227,7 @@ function AccountMenuAppearance() {
           step(event.key === 'ArrowRight' ? 1 : -1)
         }
       }}
-      className="h-9 cursor-default rounded-lg px-2 focus:bg-accent"
+      className="h-9"
     >
       <Moon />
       <span className="flex-1 truncate">{t('label')}</span>
@@ -250,7 +250,7 @@ function AccountMenuProfile() {
   const t = useTranslations('Navbar.links')
 
   return (
-    <DropdownMenuItem asChild className="h-8 rounded-lg px-2">
+    <DropdownMenuItem asChild>
       <Link href={ROUTES.MY_PROFILE}>
         <User />
         <span className="flex-1 truncate">{t('profile')}</span>
@@ -264,7 +264,7 @@ function AccountMenuSettings() {
   const pathname = usePathname()
 
   return (
-    <DropdownMenuItem asChild className="h-8 rounded-lg px-2">
+    <DropdownMenuItem asChild>
       {/* ⚠ 引导第 4 步的锚点 `data-onboarding="apiKey"` **不在这里** ——
           菜单内容只在打开后才挂载，挂在这儿就是个死锚点。它挂在常驻的那颗
           触发器上（侧栏底行 / 手机顶栏头像）。 */}
@@ -284,11 +284,7 @@ function AccountMenuSignOut() {
   const signOut = useSignOut()
 
   return (
-    <DropdownMenuItem
-      variant="destructive"
-      onSelect={signOut}
-      className="h-8 rounded-lg px-2"
-    >
+    <DropdownMenuItem variant="destructive" onSelect={signOut}>
       <LogOut />
       <span className="flex-1 truncate">{t('signOut')}</span>
     </DropdownMenuItem>

@@ -23,13 +23,13 @@ export function CharacterMemoryWorkShelf() {
   return (
     <div
       data-testid="character-memory-work-shelf"
-      className="flex min-w-0 flex-wrap items-center gap-x-1 text-xs leading-reading text-muted-foreground"
+      className="flex min-w-0 flex-wrap items-center gap-x-1 text-2xs leading-reading text-muted-foreground"
     >
       <span>{t('whereIntro')}</span>
       <Button
         variant="link"
         size="sm"
-        className="h-auto p-0 text-xs"
+        className="h-auto p-0 text-2xs"
         onClick={() => setOpen(true)}
       >
         {work.isLoading || work.error

@@ -34,7 +34,7 @@
  */
 
 import { flushSync } from 'react-dom'
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 
 import {
@@ -131,7 +131,6 @@ import {
   startOperatorResumePlan,
   setOperatorStatus,
   useStudioOperatorSelector,
-  useStudioOperatorState,
   takeOperatorQueue,
   upsertOperatorStep,
   truncateOperatorHistoryAfter,
@@ -148,6 +147,7 @@ import {
   speakOperatorReply,
 } from '@/features/assistant/hooks/use-operator-voice'
 import { commitOperatorGreeting } from '@/features/assistant/hooks/use-operator-greeting'
+import { useStudioOperatorThread } from '@/features/assistant/hooks/use-studio-operator-thread'
 import { getGenerationErrorMessage } from '@/lib/api-error-message'
 import { splitSpokenSegments } from '@/lib/spoken-segments'
 import { studioBenchHref } from '@/lib/studio-shell-route'
@@ -2570,7 +2570,7 @@ export function useAssistantOperator(
    * 「按这个方向继续吗？」）。画布：那张卡的产出图换了；工作台：那张结果卡收齐了。
    * ⚠ 只在助手闲着时看（还在干活就等下一次渲染再看）。
    */
-  const operatorState = useStudioOperatorState()
+  const operatorState = useStudioOperatorThread()
   const canvasTargets = host.canvasTargets
   useEffect(() => {
     const pending = autoReviewRef.current
@@ -4199,40 +4199,77 @@ export function useAssistantOperator(
     [isCurrentThread],
   )
 
-  return {
-    domain,
-    send,
-    stop,
-    retry,
-    cancelQueued,
-    answerQuestion,
-    acceptRecommendedQuestions,
-    goBackQuestion,
-    approvePlan,
-    declinePlan,
-    revisePlan,
-    resumePlan,
-    setGenerationKnob,
-    confirmGeneration,
-    cancelGeneration,
-    saveContextCard,
-    dismissContextCard,
-    keepCharacterProfile,
-    dismissCharacterProfile,
-    keepCharacterImages,
-    dismissCharacterImages,
-    undoCardWrite,
-    acceptUpscale,
-    dismissUpscale,
-    applyLoraSetup,
-    dismissLoraSetup,
-    retryGeneration,
-    rerunGeneration,
-    newThread,
-    regenerate,
-    selectReplyVersion,
-    rewriteReply,
-  }
+  // ⚠ 同一份引用：面板是 `memo` 的，回字的每一帧外壳都会重渲，⛔ 让它跟着重画。
+  return useMemo(
+    () => ({
+      domain,
+      send,
+      stop,
+      retry,
+      cancelQueued,
+      answerQuestion,
+      acceptRecommendedQuestions,
+      goBackQuestion,
+      approvePlan,
+      declinePlan,
+      revisePlan,
+      resumePlan,
+      setGenerationKnob,
+      confirmGeneration,
+      cancelGeneration,
+      saveContextCard,
+      dismissContextCard,
+      keepCharacterProfile,
+      dismissCharacterProfile,
+      keepCharacterImages,
+      dismissCharacterImages,
+      undoCardWrite,
+      acceptUpscale,
+      dismissUpscale,
+      applyLoraSetup,
+      dismissLoraSetup,
+      retryGeneration,
+      rerunGeneration,
+      newThread,
+      regenerate,
+      selectReplyVersion,
+      rewriteReply,
+    }),
+    [
+      domain,
+      send,
+      stop,
+      retry,
+      cancelQueued,
+      answerQuestion,
+      acceptRecommendedQuestions,
+      goBackQuestion,
+      approvePlan,
+      declinePlan,
+      revisePlan,
+      resumePlan,
+      setGenerationKnob,
+      confirmGeneration,
+      cancelGeneration,
+      saveContextCard,
+      dismissContextCard,
+      keepCharacterProfile,
+      dismissCharacterProfile,
+      keepCharacterImages,
+      dismissCharacterImages,
+      undoCardWrite,
+      acceptUpscale,
+      dismissUpscale,
+      applyLoraSetup,
+      dismissLoraSetup,
+      retryGeneration,
+      rerunGeneration,
+      newThread,
+      regenerate,
+      selectReplyVersion,
+      rewriteReply,
+    ],
+  )
 }
 
 /**

@@ -36,11 +36,11 @@ primitive → semantic → domain/component → page
 | Semantic（脊柱，锁死） | `bg-background` / `bg-muted` / `bg-surface-sunken`（壳底）/ `bg-card` / `border-border` / `text-muted-foreground`… | 全站唯一浅底三层与文字语义，域不覆盖（ui-defaults.md §2，2026-09-03） |
 | Domain                 | `sidebar-*` · `node-*` · `--surface-composer` · `--width-studio-*`                                                 | 只在所属域使用；当前值不外溢为全站默认                                |
 | Page                   | `.home-v6` 域内令牌（首页域）                                                                                      | 留在页内；第二个页面需要同模式时仍先分别验证                          |
-| Utility                | `max-w-content` / `max-w-gallery` · `text-3xs` / `text-2xs` / `text-nav`                                           | 共享尺度工具，不表达品牌性格                                          |
+| Utility                | `max-w-content` / `max-w-gallery` · `text-2xs` / `text-2sm` / `text-md`                                            | 共享尺度工具，不表达品牌性格                                          |
 
 - `editorial-*` 类族（globals.css 33 处）：跨 prompts / 详情页 / 路由态的陈列面模式；职责混合（壳/hero/panel/metric 混在一起），提取或改动前按页确认。
 - **弱/孤 token**（2026-06-02 审计口径，构建新 UI 前先核实用量）：`--text-hero-*`、`--h-hero-btn`、`--text-tab`、`--overlay-chip`、`--surface-highlight`、`--home-surface-soft`、`--width-studio-left/sidebar`。
-- 任意值治理：`text-[10px]`（60 处）→ `text-3xs`；`text-[11px]`（27 处）→ `text-2xs`；`tracking-[0.16em]` 等 → `tracking-nav` 族。视口/运行时约束（`calc()`/`svh`/radix 变量/`duration-[…]`）属合法保留，不盲目归一。
+- 任意值治理：字号只有四档（ui-defaults.md §1）；`tracking-[0.16em]` 等 → `tracking-nav` 族。视口/运行时约束（`calc()`/`svh`/radix 变量/`duration-[…]`）属合法保留，不盲目归一。
 
 ## 字体现状（2026-10-27 核验 `src/i18n/fonts.ts`）
 
@@ -72,18 +72,18 @@ primitive → semantic → domain/component → page
 
 ### 覆层行为矩阵 — 强约定
 
-| 场景                          | 用什么                                                                                                                                                                                                                                                                                                            |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 桌面居中弹窗 ↔ 手机底部抽屉   | **ResponsiveDialog**（勿 `defaultOpen`）                                                                                                                                                                                                                                                                          |
-| 锚定 Popover ↔ 触屏紧凑态抽屉 | **ResponsivePopover**；窄视口 + fine pointer 仍走 Popover，保持触发器可重复关闭；包在 `ResponsivePopoverPhoneCard` 里的（工作台手机输入栏的模型 / 规格 / 参数 / ＋，iOS 稿 owner 2026-10-16）触屏手机也弹锚定白卡，高宽封顶在可用空间内                                                                           |
-| ⋯ 动作菜单 ↔ 触屏手机抽屉     | **ResponsiveMenu**（`DropdownMenu*` 子集；手机是一列 48 高大行，`onSelect` 里 `preventDefault()` = 不关）；⛔ 手机上裸用 `DropdownMenu`                                                                                                                                                                           |
-| 系统返回手势                  | 触屏上大图、底部抽屉开着时，返回先关最上面那层（`use-back-to-close`；`Drawer` 已内置，自写全屏浮层要自己挂）                                                                                                                                                                                                      |
-| Studio 当前工具面板           | `studio-shared/primitives/tool-surface`；只作为 Studio 现有行为/实现，不是跨域外观模板                                                                                                                                                                                                                            |
-| 选素材                        | `AssetSelectorDialog`（约 39 处引用；单/多选、mediaType、上限）                                                                                                                                                                                                                                                   |
-| 选模型                        | `MainModelPicker`（约 44 处）/ `BaseModelPickerPanel`（约 29 处）；`layout="columns"` = 三列居中 Dialog（系列 / 型号 / 渠道，支持多选），`"drill"` = 原逐级下钻，移动端只能用 drill                                                                                                                               |
-| 缺 API key                    | **选模型**、**出图等动作** → 都就地弹 `QuickSetupDialog`，选模型验证通过才选上（Hard Rule 8：不禁用 UI，⛔ 跳页）                                                                                                                                                                                                 |
-| 确认 / 危险操作               | 能撤销的小删除（删图、删对话、删一条记忆）→ `feedback-button` 的 `ConfirmDeleteButton`（键拉长成红色「确认删除」，再点才删）；删了找不回的大事（删密钥 / 项目 / 注销）→ `confirm-dialog`（`alert-dialog` 自带从按下的位置长到正中，触屏手机从底部升起；`confirmPhrase` 要求先打字）。规则见 `ui-defaults.md` §7.1 |
-| Toast / 键上结果              | 点按钮得到的结果 → `FeedbackButton` + `useButtonFeedback`（键拉长变黑写结果，1.6 秒缩回）；后台跑完的 → sonner 底部正中黑条（`Toaster` 挂主布局，业务代码照旧 `import { toast } from 'sonner'`；底部输入框用 `useToastLift` 把它抬高；可撤销的删除走 `lib/undoable-action`）                                      |
+| 场景                          | 用什么                                                                                                                                                                                                                                                                           |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 桌面居中弹窗 ↔ 手机底部抽屉   | **ResponsiveDialog**（勿 `defaultOpen`）                                                                                                                                                                                                                                         |
+| 锚定 Popover ↔ 触屏紧凑态抽屉 | **ResponsivePopover**；窄视口 + fine pointer 仍走 Popover，保持触发器可重复关闭；包在 `ResponsivePopoverPhoneCard` 里的（工作台手机输入栏的模型 / 规格 / 参数 / ＋，iOS 稿 owner 2026-10-16）触屏手机也弹锚定白卡，高宽封顶在可用空间内                                          |
+| ⋯ 动作菜单 ↔ 触屏手机抽屉     | **ResponsiveMenu**（`DropdownMenu*` 子集；手机是一列 48 高大行，`onSelect` 里 `preventDefault()` = 不关）；⛔ 手机上裸用 `DropdownMenu`                                                                                                                                          |
+| 系统返回手势                  | 触屏上大图、底部抽屉开着时，返回先关最上面那层（`use-back-to-close`；`Drawer` 已内置，自写全屏浮层要自己挂）                                                                                                                                                                     |
+| Studio 当前工具面板           | `studio-shared/primitives/tool-surface`；只作为 Studio 现有行为/实现，不是跨域外观模板                                                                                                                                                                                           |
+| 选素材                        | `AssetSelectorDialog`（约 39 处引用；单/多选、mediaType、上限）                                                                                                                                                                                                                  |
+| 选模型                        | `MainModelPicker`（约 44 处）/ `BaseModelPickerPanel`（约 29 处）；`layout="columns"` = 三列居中 Dialog（系列 / 型号 / 渠道，支持多选），`"drill"` = 原逐级下钻，移动端只能用 drill                                                                                              |
+| 缺 API key                    | **选模型**、**出图等动作** → 都就地弹 `QuickSetupDialog`，选模型验证通过才选上（Hard Rule 8：不禁用 UI，⛔ 跳页）                                                                                                                                                                |
+| 确认 / 危险操作               | 删东西一律 `confirm-dialog` 居中小弹窗（ui-spec §9 ㉒；⛔ 浏览器 confirm、⛔ 键上「确认删除」两步）；删了找不回的大事（删密钥 / 项目 / 注销）同一个弹窗（`alert-dialog` 自带从按下的位置长到正中，触屏手机从底部升起；`confirmPhrase` 要求先打字）。规则见 `ui-defaults.md` §7.1 |
+| Toast / 键上结果              | 点按钮得到的结果 → `FeedbackButton` + `useButtonFeedback`（键拉长变黑写结果，1.6 秒缩回）；后台跑完的 → sonner 底部正中黑条（`Toaster` 挂主布局，业务代码照旧 `import { toast } from 'sonner'`；底部输入框用 `useToastLift` 把它抬高；可撤销的删除走 `lib/undoable-action`）     |
 
 ### `ui/` 原语分类（58 文件，2026-07-10 清点）
 
@@ -124,7 +124,7 @@ StudioBottomDock · StudioCanvas · **StudioResizableLayout（导出 `StudioFlow
 
 - next-intl；`en` / `ja` / `zh`；locale 前缀恒在；路由事实源 `src/i18n/routing.ts`；Clerk 本地化 `src/i18n/clerk.ts`。
 - **双层 message 包**：根 layout 只发 marketing 子集，`(main)/layout.tsx` 用全量包重新包一层——use-intl 4.x 嵌套是**替换不是合并**（layout 内注释，2026-07-10 核验）。
-- **文件布局（2026-10-22 owner 定）**：`src/messages/<模块>/{en,ja,zh}.json`，每个模块一个文件夹、三语并排；`src/messages/index.ts` 把各模块拼回每种语言一整份（`en` / `ja` / `zh` / `MESSAGES`），命名空间与键名不随文件夹变。读文案一律经 `@/messages`；`global-error.tsx` 是客户端组件，只引 `common/` 那三份。
+- **文件布局（2026-10-22 owner 定）**：`src/messages/<模块>/{en,ja,zh}.json`，每个模块一个文件夹、三语并排；`src/messages/index.ts` 把各模块拼回每种语言一整份（`en` / `ja` / `zh` / `MESSAGES`），命名空间与键名不随文件夹变。读文案一律经 `@/messages`；`global-error.tsx` 是客户端组件、每个页面都会先下载，只引 `global-error/` 那三份。
 - 模块（14 个，对齐第 3 批 `features/<域>`）：common · marketing · models · studio · media（视频 / 音频 / 3D）· canvas · assistant · prompts · tags · lora · characters · gallery · assets · settings。
 - **三语怎么写、怎么维护（owner 2026-10-22 定）**：
   1. 同一个改动里三语一起加，⛔ 先写一种语言以后补。`en` 是默认语言，必须完整。

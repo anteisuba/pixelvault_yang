@@ -142,7 +142,7 @@ describe('SettingsConnectionsSection', () => {
     ])
   })
 
-  it('turns the copy button itself into 已复制 (no toast)', async () => {
+  it('turns the copy button into a check mark (no toast)', async () => {
     api.listMcpTokensAPI.mockResolvedValue({ success: true, data: [] })
     api.createMcpTokenAPI.mockResolvedValue({
       success: true,
@@ -166,8 +166,7 @@ describe('SettingsConnectionsSection', () => {
       fireEvent.click(copy)
     })
     expect(writeText).toHaveBeenCalledWith(TOKEN)
-    expect(copy).toHaveAttribute('data-feedback', 'done')
-    expect(copy).toHaveAccessibleName('Settings:connections.copied')
+    expect(copy).toHaveAccessibleName('Common:copied')
     expect(sonner.success).not.toHaveBeenCalled()
   })
 

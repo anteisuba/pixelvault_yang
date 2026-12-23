@@ -12,6 +12,7 @@ import {
 import { CANVAS_PROMPT_DOCK } from '@/constants/canvas-shell'
 import { DURATION, EASE_STANDARD } from '@/constants/motion'
 import { NODE_V4_CHROME } from '@/constants/node-studio'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 import { NodeFrame } from '../chrome'
@@ -190,36 +191,34 @@ export function ImageNodeFrame({
         </span>
       }
       titleActions={
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="icon-sm"
           data-image-frame-download
           aria-label={t('toolbar.download')}
           onClick={onDownload}
-          className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
         >
-          <Download aria-hidden className="size-4" />
-        </button>
+          <Download aria-hidden />
+        </Button>
       }
       footer={
         <div className="flex items-center gap-2">
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="sm"
             data-image-frame-assist
             aria-expanded={assistOpen}
             onClick={() => setAssistOpen((value) => !value)}
-            className={cn(
-              'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-2sm transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus',
-              assistOpen
-                ? 'bg-foreground text-background'
-                : 'bg-surface-fill text-foreground hover:tint-hover',
-            )}
+            className={cn(assistOpen && 'bg-foreground text-background')}
           >
             <Sparkles aria-hidden className="size-3.5" />
             {tVideo('frame.askAssistant')}
-          </button>
+          </Button>
           <span
             data-image-frame-readout
-            className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground/75"
+            className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground"
           >
             {footerReadout}
           </span>
@@ -279,7 +278,7 @@ export function ImageNodeFrame({
                   })}
                   aria-current={index === versionIndex ? 'true' : undefined}
                   className={cn(
-                    'size-1.5 rounded-full focus-visible:outline-none focus-visible:shadow-focus',
+                    'touch-target-y size-1.5 rounded-full focus-visible:outline-none focus-visible:shadow-focus',
                     index === versionIndex ? 'bg-card' : 'bg-card/55',
                   )}
                 />
@@ -316,7 +315,7 @@ export function ImageNodeFrame({
                   type="button"
                   data-image-frame-add-ref
                   aria-label={tImage('add.canvas')}
-                  className="flex size-11 shrink-0 items-center justify-center rounded-lg border border-dashed border-foreground/24 text-muted-foreground transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
+                  className="touch-target flex size-11 shrink-0 items-center justify-center rounded-lg border border-dashed border-foreground/24 text-muted-foreground transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
                 >
                   <Plus aria-hidden className="size-4" />
                 </button>
@@ -328,7 +327,7 @@ export function ImageNodeFrame({
                 {refAddMenu}
               </DropdownMenuContent>
             </DropdownMenu>
-            <span className="ml-1 truncate text-2xs text-muted-foreground/75">
+            <span className="ml-1 truncate text-2xs text-muted-foreground">
               {tImage('frame.dropOrPaste')}
             </span>
           </div>

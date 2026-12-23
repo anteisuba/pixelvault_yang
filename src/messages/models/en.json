@@ -169,48 +169,48 @@
       "description": "Multi-reference editing. Combine up to 4 reference images for consistent generation."
     },
     "illustriousRecipeClone": {
-      "label": "WAI-Illustrious (Runner)",
-      "description": "Faithful Civitai recipe clone via ANTEI Runner — the same checkpoint, LoRA stack, and sampler settings the source image used, for community LoRAs the hosted model can't load."
+      "label": "WAI-Illustrious",
+      "description": "Anime illustration with one of the largest LoRA selections on Civitai. Runs a source image's recipe as it was."
     },
     "rinFlanimeIllustriousRunner": {
-      "label": "RIN Flanime (Runner)",
-      "description": "RIN Flanime Illustrious v5.0 on the ANTEI Runner: a flat-color anime look with clean lines and vivid color. The checkpoint downloads on first use, so the first image takes a minute or two longer."
+      "label": "RIN Flanime",
+      "description": "Flat-color anime look with clean lines and vivid color. The first image takes a minute or two longer."
     },
     "animaPencilXlRunner": {
-      "label": "Anima Pencil-XL (Runner)",
-      "description": "Anima Pencil-XL via ANTEI Runner — no hosted endpoint exists for this checkpoint, so this is the only way to generate with it in ANTEI."
+      "label": "Anima Pencil-XL",
+      "description": "Anime illustration with a strong line-art feel."
     },
     "ponyDiffusionV6": {
-      "label": "Pony Diffusion V6 XL (Runner)",
-      "description": "Pony Diffusion V6 XL via ANTEI Runner — faithful recipe clone for the large Pony LoRA ecosystem on Civitai."
+      "label": "Pony Diffusion V6 XL",
+      "description": "Works with the many Pony LoRAs on Civitai."
     },
     "sdxl10Runner": {
-      "label": "SDXL 1.0 (Runner)",
-      "description": "Plain SDXL 1.0 via ANTEI Runner — a faithful recipe-clone path alongside the hosted route."
+      "label": "SDXL 1.0",
+      "description": "Plain SDXL, works with all kinds of SDXL LoRAs."
     },
     "qwenImage21Runner": {
       "label": "qwen2.1",
-      "description": "Local research only. Dedicated Modal runner; text-to-image and editing with up to 10 references. GPU usage is billed by Modal."
+      "description": "Text to image, and editing with up to 10 reference images."
     },
     "animaDitRunner": {
-      "label": "Anima (Runner)",
-      "description": "Anima (Cosmos-Predict2 DiT) via ANTEI Runner — the native path for the large Anima LoRA ecosystem on Civitai."
+      "label": "Anima",
+      "description": "Anime illustration, works with the Anima LoRAs on Civitai."
     },
     "animaTurboRunner": {
-      "label": "Anima Turbo (Runner)",
-      "description": "Anima's step-distilled cut via ANTEI Runner — 10 steps at CFG 1, so it is fast; negative prompts have no effect at CFG 1."
+      "label": "Anima Turbo",
+      "description": "The fast version of Anima. Negative prompts have no effect."
     },
     "zImageTurboRunner": {
-      "label": "Z-Image Turbo (Runner)",
-      "description": "Tongyi-MAI's step-distilled Z-Image via ANTEI Runner — 9 steps at CFG 1, strong at photoreal images and English / Chinese text; Apache-2.0. Negative prompts have no effect at CFG 1."
+      "label": "Z-Image Turbo",
+      "description": "Fast, strong at photoreal images and English / Chinese text in the picture. Negative prompts have no effect."
     },
     "krea2TurboRunner": {
-      "label": "Krea 2 Turbo (Runner)",
-      "description": "Krea's 12B step-distilled Krea 2 via ANTEI Runner — 8 steps at CFG 1, natural-language prompts, strong at stylized and photoreal images; Krea 2 Community License. Negative prompts have no effect at CFG 1."
+      "label": "Krea 2 Turbo",
+      "description": "Fast, good with plain-language prompts, strong at stylized and photoreal images. Negative prompts have no effect."
     },
     "mossImageSftRunner": {
-      "label": "MOSS Image SFT (Runner)",
-      "description": "OpenMOSS 5B single-stream DiT (Qwen3.5-9B text encoder + FLUX.2 VAE, Apache-2.0) via ANTEI Runner — 25 steps at CFG 2.5, strong at bilingual English / Chinese prompts, text rendering, and MOSS Image LoRAs."
+      "label": "MOSS Image SFT",
+      "description": "Good with plain-language prompts and English / Chinese text in the picture, works with MOSS Image LoRAs."
     },
     "fishAudioS2Pro": {
       "label": "Fish Audio S2.1 Pro",
@@ -317,20 +317,20 @@
       "description": "Fast MiniMax H3 variant by fal. Native audio, first and last frames, 5–15 seconds. 480p/768p; 1080p refined from 768p."
     },
     "minimaxH3PrismRunner": {
-      "label": "MiniMax H3 PRISM (Runner)",
-      "description": "Self-hosted H200 Runner (PRISM Uncensored) — free pose/framing, crisp lighting, stereo audio, LoRAs, and 480p draft → 1080p refine."
+      "label": "MiniMax H3 PRISM",
+      "description": "Freer motion and framing, stereo audio, works with LoRAs. Draft in 480p, then refine to 1080p."
     },
     "minimaxH3PrismRunnerReference": {
-      "label": "MiniMax H3 PRISM (Reference, Runner)",
-      "description": "Self-hosted H200 Ref2VA (PRISM Uncensored) — up to 9 reference images, dynamic motion, stereo audio, and H3 LoRAs."
+      "label": "MiniMax H3 PRISM (Reference)",
+      "description": "Up to 9 reference images, natural motion with character details kept, stereo audio, works with H3 LoRAs."
     },
     "minimaxH3OfficialRunner": {
-      "label": "MiniMax H3 Ref2VA (Runner)",
-      "description": "Self-hosted H200 Runner (Official Ref2VA int8) — faithful lighting & style, stereo audio, LoRAs, and 480p draft → 1080p refine."
+      "label": "MiniMax H3 Ref2VA",
+      "description": "Faithful style and lighting, stereo audio, works with LoRAs. Draft in 480p, then refine to 1080p."
     },
     "minimaxH3OfficialRunnerReference": {
-      "label": "MiniMax H3 Ref2VA (Reference, Runner)",
-      "description": "Self-hosted H200 Ref2VA (Official int8) — up to 9 reference images with ultra-faithful art & framing lock and H3 LoRAs."
+      "label": "MiniMax H3 Ref2VA (Reference)",
+      "description": "Up to 9 reference images, holds the original brushwork and framing, works with H3 LoRAs."
     },
     "minimaxH3": {
       "label": "MiniMax H3",
@@ -442,6 +442,7 @@
     "missingKeyConfigure": "Needs a key · Click to configure",
     "channelsCount": "{count} channels",
     "usageBilled": "Billed by usage",
+    "free": "Free",
     "channelPanelLabel": "Routes for {model}",
     "manageChannels": "Manage channels and keys…",
     "kinds": {

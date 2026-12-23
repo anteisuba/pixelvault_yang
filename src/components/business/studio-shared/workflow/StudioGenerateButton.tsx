@@ -31,12 +31,12 @@ interface StudioGenerateButtonProps {
   disabled: boolean
   onGenerate: () => void
   /**
-   * `block` = 参数栏底部那颗整宽键（文案写在键上）。
    * `round` = 底部输入框右端那颗 36px 圆键 ①（owner 2026-09-26）：只画 ↑，
    * 张数进角标，缺什么由宿主在左边写一行灰字 —— 键上不写字。
-   * `pill` = 规范的台输入框（ui-spec ㊲ / 样件 E）：右下一颗黑色文字键「生成」，32 高。
+   * `pill` = 规范的台输入框（ui-spec ㊲ / 样件 E）：右下一颗黑色文字键「生成」，32 高，
+   * 文案写在键上。
    */
-  variant?: 'block' | 'round' | 'pill'
+  variant?: 'round' | 'pill'
   /** `round` 的角标数（这一次出几张）；≤ 1 不画。 */
   count?: number
   /**
@@ -69,7 +69,7 @@ export function StudioGenerateButton({
   canGenerate,
   disabled,
   onGenerate,
-  variant = 'block',
+  variant = 'pill',
   count = 1,
   onStop,
   stopLabel,
@@ -117,14 +117,13 @@ export function StudioGenerateButton({
         aria-label={
           stoppable ? (stopLabel ?? spoken) : `${ariaLabel} · ${spoken}`
         }
-        title={spoken}
         aria-busy={isGenerating}
         aria-disabled={stoppable ? undefined : !canGenerate}
         className={cn(
           'touch-target relative grid size-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground',
-          'transition-[background-color,color,transform] duration-fast ease-standard',
-          'active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background',
-          // ⚠ 被挡住仍然可点（同 block 那档的 Krea 式规则），只是退成灰底。
+          'transition-[background-color,color,scale] duration-fast ease-standard',
+          'active:scale-98 focus-visible:outline-none focus-visible:shadow-focus',
+          // ⚠ 被挡住仍然可点（同文字键那档的 Krea 式规则），只是退成灰底。
           blocked && 'bg-muted text-muted-foreground',
           disabled &&
             !isGenerating &&
@@ -207,11 +206,9 @@ export function StudioGenerateButton({
       aria-busy={isGenerating}
       aria-disabled={!canGenerate}
       className={cn(
-        variant === 'pill'
-          ? 'flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-full bg-primary px-4 text-2sm font-semibold text-primary-foreground'
-          : 'flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-primary text-2sm font-semibold text-primary-foreground',
-        'transition-[background-color,transform,box-shadow] duration-fast ease-standard',
-        'hover:tint-hover active:scale-[0.98] focus-visible:outline-none focus-visible:shadow-focus',
+        'touch-target-y flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-full bg-primary px-4 text-2sm font-semibold text-primary-foreground',
+        'transition-[background-color,scale,box-shadow] duration-fast ease-standard',
+        'hover:tint-hover active:scale-98 focus-visible:outline-none focus-visible:shadow-focus',
         // 挡住时降到次级填充。按钮上写着缺什么，就没有「点一下才知道」这层
         // 信息了，所以不必再用满强度的实心黑去引诱点击 —— 整屏唯一的最高强调
         // 留给真正能出图的那一刻。文字仍用 foreground 满强度：降的是底不是字，

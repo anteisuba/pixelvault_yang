@@ -65,7 +65,7 @@ describe('LoraMountPills（LoRA 收进输入框，ui-spec ㊲）', () => {
     expect(watercolor).toHaveTextContent('0.8')
     expect(
       screen.getByRole('button', { name: 'pill.openLabel:Forest light' }),
-    ).toHaveClass('opacity-50')
+    ).toHaveClass('opacity-45')
     fireEvent.click(screen.getByRole('button', { name: 'pill.addLabel' }))
     expect(onAddLora).toHaveBeenCalled()
   })
@@ -84,7 +84,7 @@ describe('LoraMountPills（LoRA 收进输入框，ui-spec ㊲）', () => {
     // 关掉 = 这一把暂停（药丸变淡），不卸
     expect(
       screen.getByRole('button', { name: 'pill.openLabel:Watercolor v3' }),
-    ).toHaveClass('opacity-50')
+    ).toHaveClass('opacity-45')
     fireEvent.click(screen.getByRole('button', { name: 'pill.remove' }))
     await waitFor(() =>
       expect(

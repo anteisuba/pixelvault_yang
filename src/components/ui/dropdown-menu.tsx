@@ -76,7 +76,7 @@ function DropdownMenuContent({
           }
         }}
         className={cn(
-          'scrollbar-none z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-[8rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-12 bg-popover p-1.5 text-popover-foreground shadow-pop max-md:min-w-48 max-md:rounded-2xl max-md:bg-card/95 max-md:backdrop-blur-xl max-md:ring-1 max-md:ring-foreground/8 dark:max-md:bg-popover/95 dark:max-md:ring-foreground/12',
+          'scrollbar-none z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-32 origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-12 bg-popover p-1.5 text-popover-foreground shadow-pop max-md:min-w-48 max-md:rounded-2xl max-md:bg-card/95 max-md:backdrop-blur-xl max-md:ring-1 max-md:ring-foreground/8 dark:max-md:bg-popover/95 dark:max-md:ring-foreground/12',
           DROPDOWN_MENU_MOTION[motionPreset],
           className,
         )}
@@ -109,7 +109,7 @@ function DropdownMenuItem({
       data-inset={inset}
       data-variant={variant}
       className={cn(
-        "relative flex h-8 shrink-0 coarse:h-11 max-md:h-11 max-md:rounded-xl max-md:px-3 max-md:text-sm max-md:font-medium cursor-default items-center gap-2.5 rounded-md px-2.5 text-2sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[inset]:pl-8 data-[variant=destructive]:text-status-risk data-[variant=destructive]:focus:bg-status-risk-surface data-[variant=destructive]:focus:text-status-risk [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-ink-2 data-[variant=destructive]:*:[svg]:text-status-risk!",
+        "relative flex h-8 shrink-0 coarse:h-11 max-md:h-11 max-md:rounded-xl max-md:px-3 max-md:text-md cursor-default items-center gap-2.5 rounded-md px-2.5 text-2sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[inset]:pl-8 data-[variant=destructive]:text-status-risk data-[variant=destructive]:focus:bg-status-risk-surface data-[variant=destructive]:focus:text-status-risk [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-ink-2 data-[variant=destructive]:*:[svg]:text-status-risk!",
         className,
       )}
       {...props}
@@ -127,7 +127,7 @@ function DropdownMenuCheckboxItem({
     <DropdownMenuPrimitive.CheckboxItem
       data-slot="dropdown-menu-checkbox-item"
       className={cn(
-        "relative flex h-8 cursor-default items-center gap-2.5 rounded-md pr-2.5 pl-8 text-2sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "relative flex h-8 coarse:h-11 max-md:h-11 max-md:rounded-xl max-md:text-md cursor-default items-center gap-2.5 rounded-md pr-2.5 pl-8 text-2sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       checked={checked}
@@ -171,7 +171,7 @@ function DropdownMenuRadioItem({
     <DropdownMenuPrimitive.RadioItem
       data-slot="dropdown-menu-radio-item"
       className={cn(
-        "relative flex h-8 cursor-default items-center gap-2.5 rounded-md pr-2.5 pl-8 text-2sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "relative flex h-8 coarse:h-11 max-md:h-11 max-md:rounded-xl max-md:text-md cursor-default items-center gap-2.5 rounded-md pr-2.5 pl-8 text-2sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         checkEnd && 'pl-2.5',
         className,
       )}
@@ -262,7 +262,7 @@ function DropdownMenuSubTrigger({
       data-slot="dropdown-menu-sub-trigger"
       data-inset={inset}
       className={cn(
-        "flex h-8 cursor-default items-center gap-2.5 rounded-md px-2.5 text-2sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-[inset]:pl-8 data-[state=open]:bg-accent data-[state=open]:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-ink-2",
+        "flex h-8 coarse:h-11 max-md:h-11 max-md:rounded-xl max-md:px-3 max-md:text-md cursor-default items-center gap-2.5 rounded-md px-2.5 text-2sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-[inset]:pl-8 data-[state=open]:bg-accent data-[state=open]:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-ink-2",
         className,
       )}
       {...props}
@@ -285,7 +285,7 @@ function DropdownMenuSubContent({
       data-slot="dropdown-menu-sub-content"
       data-menu-motion={motionPreset}
       className={cn(
-        'z-50 min-w-[8rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-hidden rounded-12 bg-popover p-1.5 text-popover-foreground shadow-pop',
+        'z-50 min-w-32 origin-(--radix-dropdown-menu-content-transform-origin) overflow-hidden rounded-12 bg-popover p-1.5 text-popover-foreground shadow-pop',
         DROPDOWN_MENU_MOTION[motionPreset],
         className,
       )}

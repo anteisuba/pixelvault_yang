@@ -16,6 +16,8 @@
 import { useState } from 'react'
 import { useTranslations } from 'next-intl'
 
+import { Button } from '@/components/ui/button'
+import { studioOutlineChipClass } from '@/components/ui/chip'
 import { Input } from '@/components/ui/input'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
 import {
@@ -64,13 +66,13 @@ function TagRow({
               data-tone-tag={`${testAttr}:${tag.label}`}
               onClick={() => onChange(active ? null : tag.label)}
               className={cn(
-                'nodrag nopan rounded-full px-2.5 py-1 text-2xs transition-colors duration-fast ease-standard',
-                ' focus-visible:outline-none focus-visible:shadow-focus',
+                studioOutlineChipClass,
+                'nodrag nopan touch-target-y h-7 px-2.5',
                 active
                   ? // 选中 = 反色（画板 `.grp span.on`）。对比度 `contrast-check`
                     // 2026-09-10：`primary-foreground` 对 `primary` = 18.68。
-                    'bg-primary text-primary-foreground'
-                  : 'bg-surface-fill text-foreground hover:tint-hover',
+                    'bg-primary text-primary-foreground hover:text-primary-foreground'
+                  : 'text-foreground',
               )}
             >
               {tag.label}
@@ -110,10 +112,7 @@ export function AudioTonePopover({ onInsert }: AudioTonePopoverProps) {
 
   return (
     <div className="flex flex-col gap-2.5" data-audio-tone-popover>
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-2sm tracking-node-body">{t('title')}</span>
-        <span className="text-2xs text-muted-foreground">{t('hint')}</span>
-      </div>
+      <span className="text-2sm tracking-node-body">{t('title')}</span>
 
       <TagRow
         label={t('emotionLabel')}
@@ -163,23 +162,17 @@ export function AudioTonePopover({ onInsert }: AudioTonePopoverProps) {
           const label = custom.trim()
           if (label) submit([{ label }])
         }}
-        className="h-8.5"
       />
 
-      <button
+      <Button
         type="button"
         data-tone-apply
         disabled={!emotion && !tone}
         onClick={apply}
-        className={cn(
-          'nodrag nopan h-8.5 rounded-lg bg-primary text-2sm text-primary-foreground',
-          'transition-[background-color,transform] duration-spring-press ease-spring-press active:scale-96',
-          ' focus-visible:outline-none focus-visible:shadow-focus',
-          'disabled:pointer-events-none disabled:opacity-50',
-        )}
+        className="nodrag nopan"
       >
         {t('apply')}
-      </button>
+      </Button>
     </div>
   )
 }

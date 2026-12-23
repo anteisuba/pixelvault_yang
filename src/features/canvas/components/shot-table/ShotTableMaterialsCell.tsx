@@ -44,11 +44,14 @@ import {
 } from '@/lib/shot-table-materials'
 import { cn } from '@/lib/utils'
 
+import { Button } from '@/components/ui/button'
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
+
+import { IconTooltip } from '../IconTooltip'
 
 type MaterialSlot = 'firstFrame' | 'reference'
 
@@ -154,20 +157,21 @@ export function ShotTableMaterialsCell({
         />
       ))}
       <Popover open={addOpen} onOpenChange={openAdd}>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            data-testid="shot-table-material-add"
-            aria-label={t('addTitle', { shotNo })}
-            title={t('addTitle', { shotNo })}
-            className={cn(
-              'nodrag inline-flex size-11.5 items-center justify-center rounded-lg border border-dashed border-border text-muted-foreground transition-colors duration-fast hover:border-foreground hover:text-foreground',
-              addOpen && 'border-highlight text-highlight',
-            )}
-          >
-            <Plus className="size-4.5" aria-hidden />
-          </button>
-        </PopoverTrigger>
+        <IconTooltip label={t('addTitle', { shotNo })}>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              data-testid="shot-table-material-add"
+              aria-label={t('addTitle', { shotNo })}
+              className={cn(
+                'nodrag touch-target inline-flex size-11.5 items-center justify-center rounded-lg border border-dashed border-border text-muted-foreground transition-colors duration-fast hover:tint-hover hover:text-foreground focus-visible:shadow-focus focus-visible:outline-none',
+                addOpen && 'bg-surface-fill text-foreground',
+              )}
+            >
+              <Plus className="size-4.5" aria-hidden />
+            </button>
+          </PopoverTrigger>
+        </IconTooltip>
         <PopoverContent align="start" className="w-auto p-2.5">
           {picking ? (
             <PickView shotNo={shotNo} picks={picks} onPick={add} />
@@ -178,30 +182,34 @@ export function ShotTableMaterialsCell({
                   key={`${entry.origin}:${entry.sourceId}`}
                   className="group relative size-16"
                 >
-                  <button
-                    type="button"
-                    data-testid="shot-table-material-add-item"
-                    data-source={entry.sourceId}
-                    data-idle={entry.idle ? 'true' : undefined}
-                    title={entry.name}
-                    aria-label={entry.name}
-                    onClick={() => add(entry)}
-                    className="relative size-full overflow-hidden rounded-lg transition-transform duration-fast hover:scale-103 focus-visible:outline-none focus-visible:shadow-focus"
-                  >
-                    <TileFace item={entry} role={entry.kindRole} large />
-                  </button>
-                  {entry.idle ? (
+                  <IconTooltip label={entry.name}>
                     <button
                       type="button"
-                      data-testid="shot-table-material-film-remove"
+                      data-testid="shot-table-material-add-item"
                       data-source={entry.sourceId}
-                      aria-label={t('removeFromFilm', { name: entry.name })}
-                      title={t('removeFromFilm', { name: entry.name })}
-                      onClick={() => onRemoveFromFilm(entry)}
-                      className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full border-2 border-popover bg-foreground text-background opacity-0 transition-opacity duration-fast group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+                      data-idle={entry.idle ? 'true' : undefined}
+                      aria-label={entry.name}
+                      onClick={() => add(entry)}
+                      className="touch-target size-full overflow-hidden rounded-lg transition-transform duration-fast hover:scale-103 focus-visible:outline-none focus-visible:shadow-focus"
                     >
-                      <X className="size-3" aria-hidden />
+                      <TileFace item={entry} role={entry.kindRole} large />
                     </button>
+                  </IconTooltip>
+                  {entry.idle ? (
+                    <IconTooltip
+                      label={t('removeFromFilm', { name: entry.name })}
+                    >
+                      <button
+                        type="button"
+                        data-testid="shot-table-material-film-remove"
+                        data-source={entry.sourceId}
+                        aria-label={t('removeFromFilm', { name: entry.name })}
+                        onClick={() => onRemoveFromFilm(entry)}
+                        className="touch-target absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full border-2 border-popover bg-foreground text-background opacity-0 transition-opacity duration-fast group-hover:opacity-100 focus-visible:opacity-100 focus-visible:shadow-focus focus-visible:outline-none pointer-coarse:opacity-100"
+                      >
+                        <X className="size-3" aria-hidden />
+                      </button>
+                    </IconTooltip>
                   ) : null}
                 </div>
               ))}
@@ -209,7 +217,7 @@ export function ShotTableMaterialsCell({
                 type="button"
                 data-testid="shot-table-material-pick-more"
                 onClick={() => setPicking(true)}
-                className="flex size-16 flex-col items-center justify-center gap-0.5 rounded-lg border border-dashed border-border px-1 text-center text-2xs leading-tight text-muted-foreground transition-colors duration-fast hover:border-highlight hover:tint-hover hover:text-highlight"
+                className="touch-target-y flex size-16 flex-col items-center justify-center gap-0.5 rounded-lg border border-dashed border-border px-1 text-center text-2xs leading-tight text-muted-foreground transition-colors duration-fast hover:tint-hover hover:text-foreground focus-visible:shadow-focus focus-visible:outline-none"
               >
                 <Plus className="size-4" aria-hidden />
                 <span>{t.rich('pickMore', { br: () => <br /> })}</span>
@@ -243,7 +251,7 @@ function PickView({
   return (
     <div className="w-38" data-testid="shot-table-material-picks">
       {sections.length === 0 ? (
-        <p className="py-1 text-2xs text-muted-foreground">{t('pickEmpty')}</p>
+        <p className="py-1 text-2sm text-muted-foreground">{t('pickEmpty')}</p>
       ) : (
         sections.map((section, index) => (
           <section
@@ -259,10 +267,9 @@ function PickView({
                   type="button"
                   data-testid="shot-table-material-pick"
                   data-source={entry.sourceId}
-                  title={t('pickAdd', { name: entry.name, shotNo })}
                   aria-label={t('pickAdd', { name: entry.name, shotNo })}
                   onClick={() => onPick(entry)}
-                  className="group flex w-18 flex-col gap-1 rounded-lg text-left focus-visible:outline-none focus-visible:shadow-focus"
+                  className="group touch-target-y flex w-18 flex-col gap-1 rounded-lg text-left focus-visible:outline-none focus-visible:shadow-focus"
                 >
                   <span className="relative block size-18 overflow-hidden rounded-lg transition-transform duration-fast group-hover:scale-103">
                     <TileFace item={entry} role={entry.kindRole} large />
@@ -319,24 +326,25 @@ function MaterialTile({
   }
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          data-testid="shot-table-material"
-          data-role={material.role}
-          data-source={material.sourceId}
-          data-focused={focused ? 'true' : undefined}
-          title={`${material.name} · ${roleLabel}`}
-          aria-label={`${material.name} · ${roleLabel}`}
-          className={cn(
-            'nodrag relative size-11.5 shrink-0 overflow-hidden rounded-lg ring-offset-1 ring-offset-background transition-transform duration-fast hover:scale-105 focus-visible:outline-none',
-            isFirst && 'ring-2 ring-foreground',
-            (open || focused) && 'ring-2 ring-highlight',
-          )}
-        >
-          <TileFace item={material} role={material.role} />
-        </button>
-      </PopoverTrigger>
+      <IconTooltip label={`${material.name} · ${roleLabel}`}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            data-testid="shot-table-material"
+            data-role={material.role}
+            data-source={material.sourceId}
+            data-focused={focused ? 'true' : undefined}
+            aria-label={`${material.name} · ${roleLabel}`}
+            className={cn(
+              'nodrag touch-target size-11.5 shrink-0 overflow-hidden rounded-lg ring-offset-1 ring-offset-background transition-transform duration-fast hover:scale-105 focus-visible:shadow-focus focus-visible:outline-none',
+              isFirst && 'ring-2 ring-foreground',
+              (open || focused) && 'ring-2 ring-highlight',
+            )}
+          >
+            <TileFace item={material} role={material.role} />
+          </button>
+        </PopoverTrigger>
+      </IconTooltip>
       <PopoverContent
         align="start"
         className="w-72 overflow-hidden p-0"
@@ -374,18 +382,21 @@ function MaterialTile({
         {canSwapSlot && candidates.length > 0 ? (
           <div className="flex flex-wrap gap-1.5 px-3 pb-3">
             {candidates.map((entry) => (
-              <button
+              <IconTooltip
                 key={`${entry.origin}:${entry.sourceId}`}
-                type="button"
-                data-testid="shot-table-material-replace-item"
-                data-source={entry.sourceId}
-                title={t('replaceWith', { name: entry.name })}
-                aria-label={t('replaceWith', { name: entry.name })}
-                onClick={() => pick(() => onReplace(entry))}
-                className="relative size-13 overflow-hidden rounded-lg transition-transform duration-fast hover:scale-105 focus-visible:outline-none focus-visible:shadow-focus"
+                label={t('replaceWith', { name: entry.name })}
               >
-                <TileFace item={entry} role={entry.kindRole} />
-              </button>
+                <button
+                  type="button"
+                  data-testid="shot-table-material-replace-item"
+                  data-source={entry.sourceId}
+                  aria-label={t('replaceWith', { name: entry.name })}
+                  onClick={() => pick(() => onReplace(entry))}
+                  className="touch-target size-13 overflow-hidden rounded-lg transition-transform duration-fast hover:scale-105 focus-visible:outline-none focus-visible:shadow-focus"
+                >
+                  <TileFace item={entry} role={entry.kindRole} />
+                </button>
+              </IconTooltip>
             ))}
           </div>
         ) : null}
@@ -506,19 +517,18 @@ function SlotButton({
   readonly swapLabel?: string | undefined
   onClick(): void
 }) {
-  return (
+  const button = (
     <button
       type="button"
       data-testid={testId}
       aria-pressed={active}
-      title={swapLabel}
       aria-label={swapLabel ? `${label} · ${swapLabel}` : label}
       onClick={onClick}
       className={cn(
-        'relative flex h-14 flex-col items-center justify-center gap-1 rounded-xl border text-md font-semibold transition-colors duration-fast',
+        'touch-target-y flex h-14 w-full flex-col items-center justify-center gap-1 rounded-xl border text-2sm font-semibold transition-colors duration-fast hover:tint-hover focus-visible:shadow-focus focus-visible:outline-none',
         active
           ? 'border-foreground bg-foreground text-background'
-          : 'border-border text-foreground hover:border-foreground',
+          : 'border-border text-foreground',
       )}
     >
       <Icon className="size-4.5" aria-hidden />
@@ -543,6 +553,12 @@ function SlotButton({
       ) : null}
     </button>
   )
+  // 字只写去哪一槽；「和谁对调」由悬停标签说。
+  return swapLabel ? (
+    <IconTooltip label={swapLabel}>{button}</IconTooltip>
+  ) : (
+    button
+  )
 }
 
 function IconAction({
@@ -559,18 +575,20 @@ function IconAction({
   readonly children: ReactNode
 }) {
   return (
-    <button
-      type="button"
-      data-testid={testId}
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-      className={cn(
-        'flex size-9 items-center justify-center rounded-lg transition-colors duration-fast hover:tint-hover',
-        destructive ? 'text-destructive' : 'text-foreground',
-      )}
-    >
-      {children}
-    </button>
+    <IconTooltip label={label}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        data-testid={testId}
+        aria-label={label}
+        onClick={onClick}
+        className={cn(
+          destructive ? 'text-destructive hover:text-destructive' : undefined,
+        )}
+      >
+        {children}
+      </Button>
+    </IconTooltip>
   )
 }

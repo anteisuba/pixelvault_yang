@@ -298,7 +298,7 @@ describe('标签台底部输入框 · 编辑谁（桌面）', () => {
       accordion.querySelectorAll('[data-slot="image-accordion-slice"]')[0]!,
     )
     expect(
-      screen.getByRole('button', { name: T('references.kinds.outfit') }),
+      screen.getByRole('radio', { name: T('references.kinds.outfit') }),
     ).toBeInTheDocument()
     expect(screen.getByText(T('references.strengthLabel'))).toBeInTheDocument()
     expect(
@@ -339,7 +339,7 @@ describe('标签台底部输入框 · 编辑谁（桌面）', () => {
     )
     expect(screen.getByText(T('references.fidelityLabel'))).toBeInTheDocument()
     expect(
-      screen.queryByRole('button', { name: T('references.kinds.outfit') }),
+      screen.queryByRole('radio', { name: T('references.kinds.outfit') }),
     ).toBeNull()
     expect(screen.queryByText(T('references.preferSameOutfit'))).toBeNull()
   })

@@ -26,7 +26,7 @@ export const studioDialogBodyPaddingClass = 'px-5 pb-5 pt-1'
 export const studioDialogBaseClass = cn(
   studioDialogPaddingClass,
   studioDialogMaxHeightClass,
-  'overflow-hidden rounded-2xl border-border/40 bg-background shadow-2xl',
+  'overflow-hidden rounded-2xl border-border/40 bg-background shadow-pop',
 )
 export const studioDialogBodyClass = cn(
   'overflow-y-auto',
@@ -204,7 +204,7 @@ export const studioToolPopoverMaxHeightClass = studioDialogMaxHeightClass
 export const studioToolPopoverBaseClass = cn(
   // 菜单 / 弹层：圆角 12、`float` 底 + `pop` 影（ui-spec.md §9「菜单」）。
   'rounded-12 bg-popover shadow-pop',
-  'data-[state=open]:duration-150 data-[state=closed]:duration-100',
+  'data-[state=open]:duration-fast data-[state=closed]:duration-fast',
   'data-[side=top]:slide-in-from-bottom-1 data-[side=bottom]:slide-in-from-top-1',
 )
 export const studioToolPopoverWidthClass: Record<
@@ -300,16 +300,6 @@ export function StudioToolPopoverContent({
 }
 
 /**
- * 参数栏「触发器 + 浮层」里那一组药丸的样式（ParamIdiom 形态 2）。
- * 图片的「规格」与视频的「规格」共用一套，观感必须逐像素一致 —— 两处各写一份
- * 是漂移的起点。选中态用 `studioChipActiveClass`。
- */
-export const studioSegButtonClass =
-  'inline-flex min-w-14 flex-1 items-center justify-center gap-1.5 rounded-full border border-transparent px-3 py-1.5 text-2sm transition-colors duration-fast ease-standard'
-export const studioSegInactiveClass =
-  'border border-border/60 text-muted-foreground hover:border-primary/30 hover:text-foreground'
-
-/**
  * 比例的线框缩略图 —— 光看「4:3 / 3:4」两个数字要在脑子里换算横竖，画一个
  * 同比例的小框就不用换算了。逐行带框能让**所有候选**一眼可比（旧的
  * `StudioAspectRatioPopover` 是在旁边单摆一个 96px 大预览，只显示当前选中那个）。
@@ -324,7 +314,7 @@ export function StudioRatioGlyph({ ratio }: { ratio: string }) {
       aria-hidden
     >
       <span
-        className="rounded-[1.5px] border border-current"
+        className="rounded-xs border border-current"
         style={{
           width: `${(w || BOX) * scale}px`,
           height: `${(h || BOX) * scale}px`,

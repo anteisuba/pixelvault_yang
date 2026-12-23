@@ -7,16 +7,10 @@ import { useLocale, useTranslations } from 'next-intl'
 import { supportsNovelAiPreciseReference } from '@/constants/novelai'
 import { cardManagementPath } from '@/constants/routes'
 import type { CharacterCardRecord } from '@/types'
-import {
-  ArrowUpRight,
-  Check,
-  ChevronDown,
-  Search,
-  UserRound,
-} from '@/components/icons'
+import { ArrowUpRight, Check, ChevronDown, UserRound } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
-import { Input } from '@/components/ui/input'
+import { SearchField } from '@/components/ui/search-field'
 import { Switch } from '@/components/ui/switch'
 import { CharacterImagePickGrid } from '@/features/cards'
 import { useStudioCharacterOutlet } from '@/features/studio/hooks/use-studio-character-outlet'
@@ -176,16 +170,12 @@ export function StudioCardPicker({
             </>
           ) : null}
         </div>
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground/60" />
-          <Input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t('searchCharactersPlaceholder')}
-            // ⚠ <768 必须 ≥16px：iOS 对小于 16px 的可聚焦输入框会自动放大整页。
-            className="pl-9 pr-3"
-          />
-        </div>
+        <SearchField
+          value={query}
+          onChange={setQuery}
+          label={t('searchCharactersPlaceholder')}
+          placeholder={t('searchCharactersPlaceholder')}
+        />
         <p
           className="text-2xs text-muted-foreground"
           data-testid="card-picker-limit"
@@ -200,7 +190,7 @@ export function StudioCardPicker({
               : null}
         </p>
         {showPreciseToggle ? (
-          <div className="flex items-start gap-2.5 rounded-lg bg-muted/60 px-3 py-2">
+          <div className="flex items-start gap-2.5 rounded-12 bg-muted px-3 py-2">
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <label
                 htmlFor="studio-novelai-precise"
@@ -225,11 +215,9 @@ export function StudioCardPicker({
       </header>
 
       <div
-        className={cn(
-          'overflow-y-auto p-2',
-          // 舞台上整块高度都给列表；弹层里仍按半屏收着。
-          fill ? 'min-h-0 flex-1' : 'max-h-[min(48vh,28rem)]',
-        )}
+        className={cn('overflow-y-auto p-2', fill && 'min-h-0 flex-1')}
+        // 舞台上整块高度都给列表；弹层里仍按半屏收着。
+        style={fill ? undefined : { maxHeight: 'min(48vh, 28rem)' }}
       >
         {characters.isLoading && characters.cards.length === 0 ? (
           <div className="flex h-32 items-center justify-center">
@@ -242,16 +230,15 @@ export function StudioCardPicker({
             </p>
           ) : (
             <div className="flex flex-col items-center gap-3 px-3 py-10 text-center">
-              <p className="max-w-72 text-2sm leading-6 text-muted-foreground">
+              <p className="max-w-72 text-2sm text-muted-foreground">
                 {t('noCharacterCards')}
               </p>
-              <Link
-                href={cardManagementPath()}
-                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-foreground px-3 text-2sm font-semibold text-background transition-colors hover:tint-hover"
-              >
-                {t('openCardManagement')}
-                <ArrowUpRight className="size-3.5" aria-hidden />
-              </Link>
+              <Button asChild size="sm">
+                <Link href={cardManagementPath()}>
+                  {t('openCardManagement')}
+                  <ArrowUpRight className="size-3.5" aria-hidden />
+                </Link>
+              </Button>
             </div>
           )
         ) : (
@@ -270,11 +257,7 @@ export function StudioCardPicker({
                   className={cn(
                     'rounded-12 transition-colors duration-fast',
                     fill && 'border border-border/70 bg-card shadow-ring',
-                    active
-                      ? 'bg-muted/60'
-                      : fill
-                        ? 'hover:border-border hover:bg-surface-companion/55'
-                        : 'hover:tint-hover',
+                    active ? 'bg-muted' : 'hover:tint-hover',
                   )}
                 >
                   <button

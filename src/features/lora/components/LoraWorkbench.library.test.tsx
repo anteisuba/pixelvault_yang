@@ -123,15 +123,17 @@ const DEFAULT_ITEMS = [
   makeLibraryItem({ id: '2', name: 'Detail Tweaker' }),
 ]
 
-/** 服务端这一回怎么答 Civitai 列表；`hold` = 迟迟不回。 */
+/** 服务端这一回怎么答 Civitai 列表；`hold` = 迟迟不回，`fail` = 上游没给。 */
 const civitai: {
   items: CivitaiLoraLibraryItem[]
   hasNextPage: (page: number) => boolean
   hold: (page: number) => boolean
+  fail: (page: number) => boolean
 } = {
   items: DEFAULT_ITEMS,
   hasNextPage: () => true,
   hold: () => false,
+  fail: () => false,
 }
 
 let server: ReturnType<typeof fakeServer>
@@ -151,6 +153,7 @@ beforeEach(() => {
   civitai.items = DEFAULT_ITEMS
   civitai.hasNextPage = () => true
   civitai.hold = () => false
+  civitai.fail = () => false
   listQueries = []
   favoriteBodies = []
 
@@ -170,6 +173,12 @@ beforeEach(() => {
       const pageSize = Number(query.get('pageSize') ?? '12')
       if (pageSize !== 1) listQueries.push(query)
       if (civitai.hold(page)) return new Promise<Response>(() => {})
+      if (civitai.fail(page)) {
+        return Response.json(
+          { success: false, error: 'upstream 403' },
+          { status: 502 },
+        )
+      }
       const items = pageSize === 1 ? [] : civitai.items
       return json({
         items,
@@ -250,7 +259,7 @@ describe('LoraWorkbench 手机公开库 — 封面网格 + 详情抽屉', () => 
     renderWorkbench()
 
     expect(
-      await screen.findByRole('textbox', {
+      await screen.findByRole('searchbox', {
         name: 'LoraWorkbench:huggingFaceSearchPlaceholder',
       }),
     ).toBeInTheDocument()
@@ -341,6 +350,42 @@ describe('LoraWorkbench 手机公开库 — 翻页', () => {
 
     await waitFor(() => expect(prevButton()).not.toBeDisabled())
     expect(nextButton()).toBeDisabled()
+  })
+})
+
+describe('LoraWorkbench 手机公开库 — 没拿到', () => {
+  it('says so with a retry instead of an empty list', async () => {
+    civitai.fail = () => true
+    renderWorkbench()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'LoraWorkbench:communityLoadFailed',
+    )
+    expect(screen.queryByTestId('library-no-results')).toBeNull()
+
+    civitai.fail = () => false
+    fireEvent.click(screen.getByRole('button', { name: 'Feedback:retry' }))
+
+    expect(
+      await screen.findByRole('button', { name: 'Perlica' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('a page that fails does not pass the previous page off as itself', async () => {
+    civitai.fail = (page) => page === 2
+    await renderLoaded()
+
+    fireEvent.click(nextButton())
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Perlica' })).toBeNull()
+
+    // 还能翻回上一页。
+    fireEvent.click(prevButton())
+    expect(
+      await screen.findByRole('button', { name: 'Perlica' }),
+    ).toBeInTheDocument()
   })
 })
 
@@ -436,21 +481,27 @@ describe('LoraWorkbench 手机公开库 — 清空筛选', () => {
     renderWorkbench()
 
     fireEvent.click(
-      await screen.findByRole('button', { name: 'LoraWorkbench:clearFilters' }),
+      await screen.findByRole('button', { name: 'Feedback:clearFilters' }),
     )
 
     await waitFor(() => expect(lastListQuery().get('baseModel')).toBe('all'))
-    expect(lastListQuery().has('search')).toBe(false)
     expect(lastListQuery().has('nsfw')).toBe(false)
+    // 清筛选不动正在搜的词，词有自己的出口。
+    expect(lastListQuery().get('search')).toBe('detail')
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Feedback:clearSearch' }),
+    )
+    await waitFor(() => expect(lastListQuery().has('search')).toBe(false))
   })
 
   it('hides the clear-filters action when no filter is active', async () => {
     renderWorkbench()
 
     // 空态已经出来了（「没有结果」那句在），里面没有清空键。
-    await screen.findByText('LoraWorkbench:communityEmpty')
+    await screen.findByText('Feedback:noResultsFiltered')
     expect(
-      screen.queryByRole('button', { name: 'LoraWorkbench:clearFilters' }),
+      screen.queryByRole('button', { name: 'Feedback:clearFilters' }),
     ).not.toBeInTheDocument()
   })
 })

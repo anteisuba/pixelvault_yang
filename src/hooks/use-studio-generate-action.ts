@@ -26,6 +26,7 @@ import {
   resolveVideoSendModelId,
 } from '@/constants/video-node-modes'
 import { getWorkflowById, WORKFLOW_MEDIA_GROUPS } from '@/constants/workflows'
+import { useApiKeysContext } from '@/contexts/api-keys-context'
 import {
   useStudioData,
   useStudioForm,
@@ -34,6 +35,7 @@ import {
 import { useStudioModeModelOptions } from '@/features/studio/hooks'
 import { useStudioRunModels } from '@/hooks/use-studio-run-models'
 import { useModelChannelGate } from '@/hooks/use-model-channel-gate'
+import { isRunnableModelOption } from '@/hooks/use-split-model-options'
 import {
   commitTagPromptBlocksBatch,
   getTagPromptBlocksSnapshot,
@@ -61,9 +63,10 @@ export interface StudioBlockedReason {
   focusPrompt?: 'now' | 'nextFrame'
   /**
    * 点了这颗被挡住的按钮时除了 toast 还该做什么。
-   * `pickChannel` = 打开模型选择器并定位到那个等着选渠道的型号行（D2 Q1）。
+   * `openModelPicker` = 打开模型选择器：还没选型号，或者选了型号还没选渠道
+   * （后者会定位到那一行，D2 Q1）。
    */
-  action?: 'pickChannel'
+  action?: 'openModelPicker'
 }
 
 /**
@@ -142,11 +145,17 @@ export function useStudioGenerateAction() {
   }, [isImageMode, novelAiLayout, novelAiSceneTexts, selectedModel?.modelId])
 
   /**
-   * 「选了型号但还没点渠道」闸（D2 Q1：没有「自动」渠道）。作用域就是当前模态 ——
-   * 工作台一个模态只挂一个选择器，所以不传 `gateId`，与
-   * `MainModelPicker` 的 `memoryScope` 一一对上。
+   * 「选了型号但还没点渠道」闸（D2 Q1：没有「自动」渠道）。作用域与这一台
+   * `MainModelPicker` 的 `memoryScope` 一一对上（一台只挂一个选择器，不传 `gateId`）——
+   * 对不上的话生成键叫不开选择器。
    */
-  const channelGate = useModelChannelGate(isVideoMode ? 'video' : 'image')
+  const channelGate = useModelChannelGate(
+    isVideoMode
+      ? 'video'
+      : state.promptDialect === 'tags'
+        ? 'image-tags'
+        : 'image',
+  )
 
   // ── canGenerate ────────────────────────────────────────────────
   const currentModelId = selectedModel?.modelId
@@ -215,23 +224,66 @@ export function useStudioGenerateAction() {
     // 一条兜底 —— 那就是 D2 Q1 删掉的那条「自动」。
     !channelGate.blocked
 
-  // ── Reset selectedOptionId when outputType changes ─────────────
-  const prevOutputTypeRef = useRef(state.outputType)
-  useEffect(() => {
-    if (prevOutputTypeRef.current !== state.outputType) {
-      prevOutputTypeRef.current = state.outputType
-      const stillValid =
-        state.selectedOptionId &&
-        modelOptions.some((o) => o.optionId === state.selectedOptionId)
-      if (!stillValid) {
-        const fallback = modelOptions.find((o) => o.sourceType === 'saved')
+  /**
+   * 换视频型号时把规格收窄到它真支持的档位，否则「什么都没动只换了个模型」就 400。
+   */
+  const fitVideoSpecTo = useCallback(
+    (option: SelectedModelOption) => {
+      const next = getVideoModelParameterOptions(
+        option.modelId,
+        option.adapterType,
+      )
+      const patch = clampVideoSpecToModel({
+        durations: next.durations,
+        resolutions: next.resolutions,
+        aspectRatios: next.aspectRatios,
+        current: {
+          duration: state.videoDuration,
+          resolution: state.videoResolution,
+          aspectRatio: state.aspectRatio,
+        },
+        fallbackAspectRatio: VIDEO_GENERATION.DEFAULT_ASPECT_RATIO,
+      })
+      if (patch.duration !== undefined) {
+        dispatch({ type: 'SET_VIDEO_DURATION', payload: patch.duration })
+      }
+      if (patch.resolution !== undefined) {
+        dispatch({ type: 'SET_VIDEO_RESOLUTION', payload: patch.resolution })
+      }
+      if (patch.aspectRatio !== undefined) {
         dispatch({
-          type: 'SET_OPTION_ID',
-          payload: fallback?.optionId ?? null,
+          type: 'SET_ASPECT_RATIO',
+          payload: patch.aspectRatio as AspectRatio,
         })
       }
-    }
-  }, [state.outputType, state.selectedOptionId, modelOptions, dispatch])
+    },
+    [dispatch, state.aspectRatio, state.videoDuration, state.videoResolution],
+  )
+
+  /**
+   * 视频台不以空模型起手：选着的那条不在名单里（刚进来、换了档、key 被删）就换成
+   * 名单里第一条今天能跑的。⚠ 等 key 名单回来再挑，否则人人看着都「缺 key」；一条都
+   * 跑不了就留空，生成键会打开选择器。图片两台归 `useDefaultImageModel`。
+   */
+  const { hasLoaded: keysLoaded } = useApiKeysContext()
+  useEffect(() => {
+    if (!isVideoMode || !keysLoaded || selectedModel) return
+    const fallback = modelOptions.find(
+      (option) =>
+        isVideoPickerModel(option.modelId, option.adapterType) &&
+        isRunnableModelOption(option),
+    )
+    if (!fallback) return
+    dispatch({ type: 'AUTO_SELECT_OPTION_ID', payload: fallback.optionId })
+    fitVideoSpecTo(fallback)
+  }, [
+    dispatch,
+    fitVideoSpecTo,
+    isVideoMode,
+    keysLoaded,
+    modelOptions,
+    selectedModel,
+  ])
 
   /** 用户正文（内置风格预设已下线，owner 09-27：不再往前拼风格前缀）。 */
   const composePrompt = useCallback(
@@ -410,50 +462,13 @@ export function useStudioGenerateAction() {
     [isVideoMode, selectedModel, state.videoDuration, state.videoResolution],
   )
 
-  /**
-   * 视频 / 音频的单选换型号（图片移动端的单选抽屉也走它）。除了 `SET_OPTION_ID`，
-   * 还要**把规格收窄到新型号真支持的档位**，否则「什么都没动只换了个模型」就 400。
-   */
+  /** 视频台的单选换型号。 */
   const handleSelectSingleModel = useCallback(
     (option: SelectedModelOption) => {
       dispatch({ type: 'SET_OPTION_ID', payload: option.optionId })
-      if (!isVideoMode) return
-
-      const next = getVideoModelParameterOptions(
-        option.modelId,
-        option.adapterType,
-      )
-      const patch = clampVideoSpecToModel({
-        durations: next.durations,
-        resolutions: next.resolutions,
-        aspectRatios: next.aspectRatios,
-        current: {
-          duration: state.videoDuration,
-          resolution: state.videoResolution,
-          aspectRatio: state.aspectRatio,
-        },
-        fallbackAspectRatio: VIDEO_GENERATION.DEFAULT_ASPECT_RATIO,
-      })
-      if (patch.duration !== undefined) {
-        dispatch({ type: 'SET_VIDEO_DURATION', payload: patch.duration })
-      }
-      if (patch.resolution !== undefined) {
-        dispatch({ type: 'SET_VIDEO_RESOLUTION', payload: patch.resolution })
-      }
-      if (patch.aspectRatio !== undefined) {
-        dispatch({
-          type: 'SET_ASPECT_RATIO',
-          payload: patch.aspectRatio as AspectRatio,
-        })
-      }
+      fitVideoSpecTo(option)
     },
-    [
-      dispatch,
-      isVideoMode,
-      state.aspectRatio,
-      state.videoDuration,
-      state.videoResolution,
-    ],
+    [dispatch, fitVideoSpecTo],
   )
 
   const handleRemoveRunModel = useCallback(
@@ -758,7 +773,7 @@ export function useStudioGenerateAction() {
     }
     if (canGenerate) return null
     if (channelGate.blocked) {
-      return { message: tPicker('pickChannel'), action: 'pickChannel' }
+      return { message: tPicker('pickChannel'), action: 'openModelPicker' }
     }
     if (hasUnavailableMention) {
       return {
@@ -767,7 +782,10 @@ export function useStudioGenerateAction() {
       }
     }
     if (!selectedModel?.modelId) {
-      return { message: tPromptArea('blocked.modelRequired') }
+      return {
+        message: tPromptArea('blocked.modelRequired'),
+        action: 'openModelPicker',
+      }
     }
     if (!(isVideoMode ? trimmedPrompt : hasPromptForImage)) {
       return {
@@ -848,9 +866,11 @@ export function useStudioGenerateAction() {
         //   `options` 可能是冒泡上来的事件对象（onSubmit={handleGenerate}），
         //   所以只认显式的 `true`。
         if (options?.quietBlocked !== true) toast.info(blockedReason.message)
-        // 缺的是渠道就直接把选择器打开并定位到那一行 —— ⛔ 不让他自己去找
+        // 缺的是模型或渠道就直接把选择器打开 —— ⛔ 不让他自己去找
         // （owner D2 Q1：「点了打开这行的渠道列表」）。
-        if (blockedReason.action === 'pickChannel') channelGate.requestPick()
+        if (blockedReason.action === 'openModelPicker') {
+          channelGate.requestPick()
+        }
         if (blockedReason.focusPrompt === 'now') {
           focusStudioPrompt()
         } else if (blockedReason.focusPrompt === 'nextFrame') {
@@ -890,9 +910,7 @@ export function useStudioGenerateAction() {
     handleSelectSingleModel,
     handleReplaceRunModel,
     handleToggleRunModel,
-    handleRemoveRunModel,
     // 模态
-    isImageMode,
     isVideoMode,
     // 闸门
     canGenerate,

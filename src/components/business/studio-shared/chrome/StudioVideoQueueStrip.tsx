@@ -1,7 +1,7 @@
 'use client'
 
 import { memo, useEffect, useState } from 'react'
-import { AlertTriangle, Ban } from '@/components/icons'
+import { AlertTriangle, Ban, X } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 
 import { PLATFORM_GENERATION_GUARD } from '@/constants/config'
@@ -11,6 +11,8 @@ import {
   resolveGenerationProgress,
 } from '@/lib/generation-progress'
 import type { RunItem } from '@/types'
+import { Button } from '@/components/ui/button'
+import { Progress } from '@/components/ui/progress'
 import { Spinner } from '@/components/ui/spinner'
 import { getGenerationErrorMessage } from '@/lib/api-error-message'
 import { cn } from '@/lib/utils'
@@ -162,7 +164,7 @@ export const StudioVideoQueueStrip = memo(function StudioVideoQueueStrip({
               key={item.id}
               className="flex items-center gap-3 rounded-xl border border-border/60 bg-background p-2.5"
             >
-              <div className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-muted/30">
+              <div className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-muted">
                 {running ? (
                   <Spinner size="sm" className="text-muted-foreground" />
                 ) : item.status === 'failed' ? (
@@ -200,51 +202,46 @@ export const StudioVideoQueueStrip = memo(function StudioVideoQueueStrip({
                       ? errorMessage(item)
                       : formatElapsed(elapsed)}
                 </span>
-                <div
-                  role="progressbar"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={Math.round(percent)}
+                <Progress
+                  value={Math.round(percent)}
                   aria-label={t('label')}
-                  className="h-1 w-full overflow-hidden rounded-full bg-muted"
-                >
-                  <div
-                    className="h-full rounded-full bg-primary transition-[width] duration-base ease-standard"
-                    style={{ width: `${percent}%` }}
-                  />
-                </div>
+                  className="h-1 bg-muted"
+                />
               </div>
 
               {/* 跑着的能取消、失败的能重试、完成的能拿去播放器里看 ——
                   一条卡上永远只有一个动作，不摆三颗按钮让人挑。 */}
               {running && onCancel ? (
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={() => onCancel(item.id)}
                   data-testid="studio-video-queue-cancel"
-                  className="min-h-11 shrink-0 rounded-lg px-3 text-xs text-muted-foreground transition-colors duration-fast ease-standard active:bg-muted"
                 >
                   {t('cancel')}
-                </button>
+                </Button>
               ) : item.status === 'failed' ? (
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={() => onRetry(item.id)}
-                  className="min-h-11 shrink-0 rounded-lg px-3 text-xs text-muted-foreground underline underline-offset-2 transition-colors duration-fast ease-standard active:bg-muted"
                 >
                   {t('retry')}
-                </button>
+                </Button>
               ) : item.status === 'completed' ? (
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={() => onFocus(item.id)}
                   // 助手那一行「已出图」定位到这一条：点它 = 把这条放上播放器（`locateStudioStageGeneration`）。
                   data-stage-generation-id={item.generation?.id}
                   aria-pressed={item.id === focusedItemId}
-                  className="min-h-11 shrink-0 rounded-lg px-3 text-xs text-muted-foreground transition-colors duration-fast ease-standard active:bg-muted"
                 >
                   {t('viewTake', { index: index + 1 })}
-                </button>
+                </Button>
               ) : null}
             </div>
           )
@@ -261,15 +258,16 @@ export const StudioVideoQueueStrip = memo(function StudioVideoQueueStrip({
             {t('mobileHint')}
           </p>
           {runningCount > 0 && onCancelAll && (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="xs"
               onClick={onCancelAll}
               data-testid="studio-video-queue-cancel-all"
-              className="flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-2xs text-muted-foreground transition-colors duration-fast ease-standard active:bg-muted"
             >
               <Ban className="size-3" />
               {tCancel('cancelAll')}
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -279,7 +277,7 @@ export const StudioVideoQueueStrip = memo(function StudioVideoQueueStrip({
   return (
     <div className="mt-4 flex items-start gap-3 border-t border-border/60 pt-3">
       <div className="flex shrink-0 flex-col gap-1">
-        <span className="text-2xs text-muted-foreground/70">{t('label')}</span>
+        <span className="text-2xs text-muted-foreground">{t('label')}</span>
         <span className="font-mono text-2xs tabular-nums text-muted-foreground">
           {t('concurrency', {
             running: runningCount,
@@ -287,14 +285,17 @@ export const StudioVideoQueueStrip = memo(function StudioVideoQueueStrip({
           })}
         </span>
         {runningCount > 0 && onCancelAll && (
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="xs"
             onClick={onCancelAll}
             data-testid="studio-video-queue-cancel-all"
-            className="w-fit text-2xs text-muted-foreground underline underline-offset-2 transition-colors duration-fast ease-standard hover:text-foreground"
+            // 字和上面两行左对齐，悬停那一圈往左探出去。
+            className="-ml-2.5 w-fit"
           >
             {tCancel('cancelAll')}
-          </button>
+          </Button>
         )}
       </div>
 
@@ -309,7 +310,7 @@ export const StudioVideoQueueStrip = memo(function StudioVideoQueueStrip({
           return (
             <div key={item.id} className="flex w-32 shrink-0 flex-col gap-1.5">
               {item.status === 'generating' ? (
-                <div className="relative flex h-[72px] flex-col items-center justify-center gap-1.5 rounded-lg border border-border/60 bg-muted/20">
+                <div className="relative flex h-18 flex-col items-center justify-center gap-1.5 rounded-lg border border-border/60 bg-muted">
                   <Spinner size="sm" className="text-muted-foreground" />
                   {elapsed !== null ? (
                     <span className="font-mono text-2xs tabular-nums text-muted-foreground">
@@ -317,20 +318,22 @@ export const StudioVideoQueueStrip = memo(function StudioVideoQueueStrip({
                     </span>
                   ) : null}
                   {onCancel && (
-                    <button
+                    <Button
                       type="button"
+                      variant="secondary"
+                      size="icon-xs"
                       onClick={() => onCancel(item.id)}
                       aria-label={t('cancel')}
                       data-testid="studio-video-queue-strip-cancel"
-                      className="absolute right-1 top-1 grid size-5 place-items-center rounded-full bg-background/85 text-muted-foreground transition-colors duration-fast ease-standard hover:text-foreground"
+                      className="absolute top-1 right-1 size-5 text-ink-2"
                     >
-                      ×
-                    </button>
+                      <X />
+                    </Button>
                   )}
                 </div>
               ) : item.status === 'failed' ? (
                 // 格子里只留一个记号 —— 为什么失败、「重试这条」写在右边那一行（视频台 A）。
-                <div className="flex h-[72px] items-center justify-center rounded-lg border border-border/60 bg-background">
+                <div className="flex h-18 items-center justify-center rounded-lg border border-border/60 bg-background">
                   <AlertTriangle
                     className="size-4 text-destructive/60"
                     aria-hidden
@@ -344,7 +347,7 @@ export const StudioVideoQueueStrip = memo(function StudioVideoQueueStrip({
                   aria-pressed={isFocused}
                   aria-label={t('viewTake', { index: index + 1 })}
                   className={cn(
-                    'relative h-[72px] overflow-hidden rounded-lg bg-muted/20 transition-shadow',
+                    'touch-target relative h-18 overflow-hidden rounded-lg bg-muted transition-shadow',
                     isFocused
                       ? 'outline outline-2 -outline-offset-2 outline-foreground'
                       : 'outline outline-1 -outline-offset-1 outline-border/60',
@@ -405,7 +408,7 @@ export const StudioVideoQueueStrip = memo(function StudioVideoQueueStrip({
                 <button
                   type="button"
                   onClick={() => onRetry(item.id)}
-                  className="text-foreground/80 underline underline-offset-2 transition-colors duration-fast ease-linear hover:text-foreground"
+                  className="touch-target-y text-ink-2 underline underline-offset-2 transition-colors duration-fast ease-linear hover:text-foreground"
                 >
                   {t('retry')}
                 </button>
@@ -413,11 +416,7 @@ export const StudioVideoQueueStrip = memo(function StudioVideoQueueStrip({
             ) : null,
           )}
         </div>
-      ) : (
-        <p className="hidden w-44 shrink-0 text-2xs leading-relaxed text-muted-foreground/70 xl:block">
-          {t('hint')}
-        </p>
-      )}
+      ) : null}
     </div>
   )
 })

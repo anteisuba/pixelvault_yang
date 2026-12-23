@@ -32,9 +32,11 @@ import { cn } from '@/lib/utils'
 import type { AdvancedParams } from '@/types'
 import type { NodeV4GenerationParams } from '@/types/node-workflow'
 import { ModelCapabilityControlPanel } from '@/features/studio'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 
+import { IconTooltip } from '../../../IconTooltip'
 import { ChipPopover } from '../chrome/ChipPopover'
 
 type AdvancedValues = NonNullable<NodeV4GenerationParams['advanced']>
@@ -56,9 +58,6 @@ function toCapabilityParams(
     ...(params?.quality ? { quality: params.quality } : {}),
   } as AdvancedParams
 }
-
-const iconButtonClass =
-  'flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-fast ease-standard hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50'
 
 export function ImageAdvancedChip({
   model,
@@ -116,16 +115,16 @@ export function ImageAdvancedChip({
     <ChipPopover
       width={320}
       ariaLabel={t('label')}
+      tooltip={t('label')}
       trigger={
         <button
           type="button"
           disabled={disabled}
           aria-label={changed ? t('labelChanged') : t('label')}
-          title={t('label')}
           data-image-advanced
           data-changed={changed ? 'true' : undefined}
           className={cn(
-            'nodrag nopan relative flex size-7.5 shrink-0 items-center justify-center rounded-full bg-surface-fill text-foreground transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-surface-fill-track',
+            'nodrag nopan touch-target flex size-7.5 shrink-0 items-center justify-center rounded-full bg-surface-fill text-foreground transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45 data-[state=open]:bg-surface-fill-track',
           )}
         >
           <Settings2 aria-hidden className="size-4" />
@@ -155,7 +154,7 @@ export function ImageAdvancedChip({
                 placeholder={t('seedRandom')}
                 aria-label={t('seed')}
                 disabled={disabled}
-                className="h-7 min-w-0 flex-1 font-mono"
+                className="min-w-0 flex-1 font-mono"
                 onChange={(event) => {
                   const raw = event.target.value
                   if (raw === '') {
@@ -171,41 +170,37 @@ export function ImageAdvancedChip({
                     setAdvanced('seed', next)
                 }}
               />
-              <button
-                type="button"
-                aria-label={t('seedShuffle')}
-                title={t('seedShuffle')}
-                data-image-advanced-seed-shuffle
-                disabled={disabled}
-                className={iconButtonClass}
-                onClick={() => setAdvanced('seed', randomImageSeed())}
-              >
-                <Dices aria-hidden className="size-4" />
-              </button>
-              <button
-                type="button"
-                aria-pressed={locked}
-                aria-label={locked ? t('seedUnlock') : t('seedLock')}
-                title={locked ? t('seedUnlock') : t('seedLock')}
-                data-image-advanced-seed-lock
-                disabled={disabled}
-                className={cn(iconButtonClass, locked && 'text-foreground')}
-                onClick={() =>
-                  setAdvanced('seed', locked ? undefined : randomImageSeed())
-                }
-              >
-                {locked ? (
-                  <Lock aria-hidden className="size-4" />
-                ) : (
-                  <LockOpen aria-hidden className="size-4" />
-                )}
-              </button>
+              <IconTooltip label={t('seedShuffle')}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t('seedShuffle')}
+                  data-image-advanced-seed-shuffle
+                  disabled={disabled}
+                  onClick={() => setAdvanced('seed', randomImageSeed())}
+                >
+                  <Dices aria-hidden />
+                </Button>
+              </IconTooltip>
+              <IconTooltip label={locked ? t('seedUnlock') : t('seedLock')}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-pressed={locked}
+                  aria-label={locked ? t('seedUnlock') : t('seedLock')}
+                  data-image-advanced-seed-lock
+                  disabled={disabled}
+                  className={cn(locked && 'text-foreground')}
+                  onClick={() =>
+                    setAdvanced('seed', locked ? undefined : randomImageSeed())
+                  }
+                >
+                  {locked ? <Lock aria-hidden /> : <LockOpen aria-hidden />}
+                </Button>
+              </IconTooltip>
             </div>
-            {locked && (params?.count ?? 1) > 1 ? (
-              <span className="pl-18 text-2xs text-muted-foreground">
-                {t('seedBatchHint')}
-              </span>
-            ) : null}
           </div>
         ) : null}
         {negativeSupported ? (

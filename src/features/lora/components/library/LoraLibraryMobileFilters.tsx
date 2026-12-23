@@ -6,7 +6,6 @@ import { useFormatter, useTranslations } from 'next-intl'
 
 import {
   LORA_LIBRARY_FILTER_SHEET_CLASS,
-  LORA_LIBRARY_MOBILE_CHIP_CLASS,
   LORA_LIBRARY_MOBILE_CHIP_ROW_CLASS,
   LORA_LIBRARY_SHEET_OPTION_CLASS,
   LORA_LIBRARY_SOURCES,
@@ -18,11 +17,12 @@ import {
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Drawer, DrawerContent, DrawerTitle } from '@/components/ui/drawer'
-import { Input } from '@/components/ui/input'
+import { LIBRARY_PILL_CLASS } from '@/components/ui/library-kit'
+import { SearchField } from '@/components/ui/search-field'
 
 import { formatLibraryTotal } from './lora-library-filter-labels'
 
-// <1024 的库筛选（ui-defaults.md §6「LoRA 降级」＋ pages/lora-library.md
+// <768 的库筛选（ui-defaults.md §6「LoRA 降级」＋ pages/lora-library.md
 // 「移动端」）：桌面上散在顶栏和结果区上方的 来源 / 排序 / 类型 / 底模 / 安全 /
 // 刷新 六个控件，在手机上收成**一行 chip**，全部选项进底部 sheet。
 //
@@ -74,9 +74,7 @@ function SheetSection({
 }) {
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="text-2xs font-medium uppercase tracking-nav text-muted-foreground">
-        {label}
-      </h3>
+      <h3 className="text-2xs text-muted-foreground">{label}</h3>
       {children}
     </section>
   )
@@ -99,8 +97,8 @@ function OptionChip({
       className={cn(
         LORA_LIBRARY_SHEET_OPTION_CLASS,
         isSelected
-          ? 'border-primary bg-primary text-primary-foreground'
-          : 'border-border/60 bg-background text-foreground',
+          ? 'bg-fill-strong font-semibold text-foreground'
+          : 'bg-muted text-ink-2 hover:tint-hover',
       )}
     >
       {label}
@@ -161,19 +159,19 @@ export function LoraLibraryMobileFilters({
           type="button"
           onClick={() => setOpen(true)}
           aria-label={`${t('librarySourceLabel')}：${sourceLabel}`}
-          className={LORA_LIBRARY_MOBILE_CHIP_CLASS}
+          className={LIBRARY_PILL_CLASS}
         >
           {sourceLabel}
-          <ChevronDown className="size-3 text-muted-foreground" aria-hidden />
+          <ChevronDown aria-hidden />
         </button>
         <button
           type="button"
           onClick={() => setOpen(true)}
           aria-label={`${t('communitySortFilter')}：${sortLabel}`}
-          className={LORA_LIBRARY_MOBILE_CHIP_CLASS}
+          className={LIBRARY_PILL_CLASS}
         >
           {sortLabel}
-          <ChevronDown className="size-3 text-muted-foreground" aria-hidden />
+          <ChevronDown aria-hidden />
         </button>
         <button
           type="button"
@@ -184,16 +182,16 @@ export function LoraLibraryMobileFilters({
               : t('mobileFilters')
           }
           className={cn(
-            LORA_LIBRARY_MOBILE_CHIP_CLASS,
-            activeFilterCount > 0 && 'border-primary text-primary',
+            LIBRARY_PILL_CLASS,
+            activeFilterCount > 0 && 'bg-fill-strong',
           )}
         >
-          <SlidersHorizontal className="size-3.5" aria-hidden />
+          <SlidersHorizontal aria-hidden />
           {t('mobileFilters')}
           {activeFilterCount > 0 ? (
             <span
               data-testid="lora-mobile-filter-badge"
-              className="ml-0.5 inline-flex size-4 items-center justify-center rounded-full bg-primary text-3xs font-semibold tabular-nums text-primary-foreground"
+              className="font-mono text-2xs text-ink-2"
             >
               {activeFilterCount}
             </span>
@@ -205,12 +203,9 @@ export function LoraLibraryMobileFilters({
           type="button"
           onClick={onRefresh}
           aria-label={t('refresh')}
-          className={cn(
-            LORA_LIBRARY_MOBILE_CHIP_CLASS,
-            'w-8 justify-center px-0',
-          )}
+          className={cn(LIBRARY_PILL_CLASS, 'w-8 justify-center px-0')}
         >
-          <RefreshCw className="size-3.5" aria-hidden />
+          <RefreshCw aria-hidden />
         </button>
       </div>
 
@@ -220,7 +215,7 @@ export function LoraLibraryMobileFilters({
         >
           <DrawerTitle className="sr-only">{t('mobileFilters')}</DrawerTitle>
           <header className="flex items-center justify-between px-4 pt-3 pb-2">
-            <span className="text-sm font-semibold text-foreground">
+            <span className="text-md font-semibold text-foreground">
               {t('mobileFilters')}
             </span>
             <Button
@@ -228,7 +223,6 @@ export function LoraLibraryMobileFilters({
               variant="ghost"
               size="sm"
               onClick={onClearFilters}
-              className="h-8 text-xs"
             >
               {t('mobileFilterClear')}
             </Button>
@@ -279,15 +273,14 @@ export function LoraLibraryMobileFilters({
             </SheetSection>
 
             <SheetSection label={t('libraryFamilyFilter')}>
-              <Input
+              <SearchField
                 value={familyQuery}
-                onChange={(event) => setFamilyQuery(event.target.value)}
+                onChange={setFamilyQuery}
+                label={t('baseModelSearchPlaceholder')}
                 placeholder={t('baseModelSearchPlaceholder')}
-                aria-label={t('baseModelSearchPlaceholder')}
-                className="h-9"
               />
               {filteredFamilyOptions.length === 0 ? (
-                <p className="text-xs text-muted-foreground">
+                <p className="text-2sm text-muted-foreground">
                   {t('baseModelSearchEmpty')}
                 </p>
               ) : (
@@ -322,11 +315,12 @@ export function LoraLibraryMobileFilters({
             ) : null}
           </div>
 
-          <footer className="border-border/60 bg-background border-t px-4 pt-3 pb-safe-bottom">
+          <footer className="border-t border-border px-4 pt-3 pb-safe-bottom">
             <Button
               type="button"
+              size="lg"
               onClick={() => setOpen(false)}
-              className="h-11 w-full text-sm"
+              className="touch-target-y w-full"
             >
               {total === null
                 ? t('mobileFilterApplyUnknown')

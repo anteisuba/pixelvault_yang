@@ -145,7 +145,7 @@ export function LoraSourceStagePanel({
       inert={!open}
       data-testid="lora-source-band-overlay"
       className={cn(
-        '@container/samples absolute inset-0 z-10 flex flex-col overflow-hidden rounded-16 border border-border/80 bg-card shadow-pop transition-[opacity,translate] duration-base ease-standard motion-reduce:transition-opacity',
+        '@container/samples absolute inset-0 z-10 flex flex-col overflow-hidden rounded-20 border border-border/80 bg-card shadow-pop transition-[opacity,translate] duration-base ease-standard motion-reduce:transition-opacity',
         open
           ? 'translate-y-0 opacity-100'
           : 'pointer-events-none translate-y-1.5 opacity-0',
@@ -192,12 +192,11 @@ export function LoraSourceStagePanel({
                   key={group.id}
                   type="button"
                   aria-pressed={active}
-                  title={displayName}
                   onClick={() => onSelectGroup(group.id)}
                   className={cn(
-                    'touch-target-y inline-flex h-8 max-w-52 shrink-0 items-center gap-1.5 rounded-full py-0.5 pr-2.5 pl-1 text-2sm transition-colors duration-fast focus-visible:outline-none focus-visible:shadow-focus',
+                    'touch-target-y inline-flex h-8 max-w-52 shrink-0 items-center gap-1.5 rounded-full py-0.5 pr-2.5 pl-1 text-2sm transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus',
                     active
-                      ? 'bg-foreground font-medium text-background'
+                      ? 'bg-foreground font-semibold text-background'
                       : 'bg-muted text-muted-foreground hover:tint-hover hover:text-foreground',
                   )}
                 >
@@ -262,7 +261,7 @@ export function LoraSourceStagePanel({
                 return (
                   <div
                     key={recipe.imageUrl}
-                    className="group/sample flex min-w-0 flex-col overflow-hidden rounded-12 border border-border/60 bg-background transition-[border-color,box-shadow] duration-fast ease-standard hover:border-foreground/25 hover:shadow-soft"
+                    className="group/sample flex min-w-0 flex-col overflow-hidden rounded-12 border border-border/60 bg-background transition-shadow duration-fast ease-standard hover:shadow-soft"
                   >
                     <button
                       type="button"
@@ -314,15 +313,13 @@ export function LoraSourceStagePanel({
                                 title={weightHint}
                                 className={cn(
                                   'inline-flex max-w-full items-center gap-0.5 truncate rounded-full px-1.5 py-0.5 text-2xs leading-tight',
-                                  mounted
-                                    ? 'bg-status-applied-surface font-medium text-status-applied'
-                                    : 'bg-muted text-foreground/80',
+                                  'bg-muted text-ink-2',
                                   matchesFilter && 'ring-1 ring-foreground/40',
                                 )}
                               >
                                 {mounted ? (
                                   <Check
-                                    className="size-2.5 shrink-0"
+                                    className="size-3 shrink-0 text-status-applied"
                                     aria-hidden
                                   />
                                 ) : (
@@ -370,25 +367,22 @@ export function LoraSourceStagePanel({
         {showCompanionRail ? (
           <aside
             aria-label={tGenerate('oftenMountedWith')}
-            className="flex shrink-0 flex-col border-t border-border/60 bg-background/40 @2xl/samples:w-64 @2xl/samples:border-t-0 @2xl/samples:border-l @4xl/samples:w-72"
+            className="flex shrink-0 flex-col border-t border-border/60 @2xl/samples:w-64 @2xl/samples:border-t-0 @2xl/samples:border-l @4xl/samples:w-72"
           >
             <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/50 px-3.5 py-2.5">
-              <div className="flex min-w-0 items-baseline gap-1.5">
-                <h3 className="truncate text-xs font-semibold text-foreground">
-                  {tGenerate('oftenMountedWith')}
-                </h3>
-                <span className="shrink-0 text-2xs text-muted-foreground">
-                  {t('filterHint')}
-                </span>
-              </div>
+              <h3 className="min-w-0 truncate text-2sm font-semibold text-foreground">
+                {tGenerate('oftenMountedWith')}
+              </h3>
               {isFiltered ? (
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="xs"
                   onClick={() => setFilter(ALL_FILTER)}
-                  className="touch-target-y shrink-0 rounded-full px-2 py-0.5 text-2xs font-medium text-primary transition-colors hover:bg-muted focus-visible:outline-none focus-visible:shadow-focus"
+                  className="-my-1"
                 >
                   {t('filterReset')}
-                </button>
+                </Button>
               ) : null}
             </div>
 
@@ -399,10 +393,10 @@ export function LoraSourceStagePanel({
                   aria-pressed={activeFilter.kind === 'all'}
                   onClick={() => setFilter(ALL_FILTER)}
                   className={cn(
-                    'touch-target-y rounded-full px-2.5 py-1 text-2xs transition-colors focus-visible:outline-none focus-visible:shadow-focus',
+                    'touch-target-y inline-flex h-7 items-center rounded-full px-3 text-2sm transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus',
                     activeFilter.kind === 'all'
-                      ? 'bg-foreground font-medium text-background'
-                      : 'bg-muted text-muted-foreground hover:text-foreground',
+                      ? 'bg-foreground font-semibold text-background'
+                      : 'bg-muted text-ink-2 hover:tint-hover',
                   )}
                 >
                   {t('filterAll', { count: recipes.length })}
@@ -416,10 +410,10 @@ export function LoraSourceStagePanel({
                     )
                   }
                   className={cn(
-                    'touch-target-y rounded-full px-2.5 py-1 text-2xs transition-colors focus-visible:outline-none focus-visible:shadow-focus',
+                    'touch-target-y inline-flex h-7 items-center rounded-full px-3 text-2sm transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus',
                     activeFilter.kind === 'solo'
-                      ? 'bg-foreground font-medium text-background'
-                      : 'bg-muted text-muted-foreground hover:text-foreground',
+                      ? 'bg-foreground font-semibold text-background'
+                      : 'bg-muted text-ink-2 hover:tint-hover',
                   )}
                 >
                   {t('filterSolo', { count: soloCount })}
@@ -441,10 +435,8 @@ export function LoraSourceStagePanel({
                   <li
                     key={key}
                     className={cn(
-                      'flex items-center gap-1.5 rounded-12 border px-2 py-1.5 transition-colors duration-fast',
-                      selected
-                        ? 'border-foreground/35 bg-card shadow-ring'
-                        : 'border-transparent hover:bg-card/80',
+                      'flex min-h-10 items-center gap-1.5 rounded-lg px-2 transition-colors duration-fast ease-standard hover:tint-hover',
+                      selected && 'bg-row-selected',
                     )}
                   >
                     <button
@@ -458,11 +450,14 @@ export function LoraSourceStagePanel({
                             : { kind: 'extra', key, extra },
                         )
                       }
-                      className="touch-target-y flex min-w-0 flex-1 items-center gap-1.5 text-left focus-visible:outline-none focus-visible:shadow-focus"
+                      className="touch-target-y flex min-w-0 flex-1 items-center gap-1.5 rounded-sm text-left focus-visible:outline-none focus-visible:shadow-focus"
                     >
                       <span
                         title={label}
-                        className="min-w-0 flex-1 truncate text-xs font-medium text-foreground"
+                        className={cn(
+                          'min-w-0 flex-1 truncate text-2sm text-foreground',
+                          selected && 'font-semibold',
+                        )}
                       >
                         {label}
                       </span>
@@ -471,36 +466,45 @@ export function LoraSourceStagePanel({
                       </span>
                     </button>
                     {status === 'mounted' ? (
-                      <span className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-status-applied-surface px-2 text-2xs font-medium text-status-applied">
-                        <Check className="size-3" aria-hidden />
+                      <span className="inline-flex shrink-0 items-center gap-1 px-2 text-2xs text-muted-foreground">
+                        <Check
+                          className="size-3 text-status-applied"
+                          aria-hidden
+                        />
                         {tPrompt('recipeExtraMounted')}
                       </span>
                     ) : status === 'failed' ? (
-                      <a
-                        href={`${CIVITAI_MODEL_SEARCH_URL}?query=${encodeURIComponent(
-                          toCivitaiModelSearchQuery(label),
-                        )}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="touch-target-y inline-flex h-7 shrink-0 items-center rounded-full bg-muted px-2 text-2xs font-medium text-ink-2 transition-colors hover:text-foreground"
-                      >
-                        {tPrompt('recipeExtraSearchLink')}
-                      </a>
+                      <Button asChild variant="ghost" size="xs">
+                        <a
+                          href={`${CIVITAI_MODEL_SEARCH_URL}?query=${encodeURIComponent(
+                            toCivitaiModelSearchQuery(label),
+                          )}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          {tPrompt('recipeExtraSearchLink')}
+                        </a>
+                      </Button>
                     ) : status === 'incompatible' ? (
-                      <span className="inline-flex h-7 shrink-0 items-center rounded-full bg-status-warning-surface px-2 text-2xs text-status-warning">
+                      <span className="inline-flex shrink-0 items-center gap-1.5 px-2 text-2xs text-muted-foreground">
+                        <span
+                          aria-hidden
+                          className="size-1.5 rounded-full bg-status-warning"
+                        />
                         {tPrompt('recipeExtraIncompatible')}
                       </span>
                     ) : (
-                      <button
+                      <Button
                         type="button"
+                        variant="secondary"
+                        size="xs"
                         disabled={status === 'loading'}
                         onClick={() => onMountExtra(extra)}
-                        className="touch-target-y inline-flex h-7 shrink-0 items-center rounded-full bg-muted px-2.5 text-2xs font-semibold text-foreground transition-colors duration-fast hover:tint-hover active:bg-fill-strong focus-visible:outline-none focus-visible:shadow-focus disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {status === 'loading'
                           ? tPrompt('recipeExtraResolving')
                           : tPrompt('recipeExtraMount')}
-                      </button>
+                      </Button>
                     )}
                   </li>
                 )

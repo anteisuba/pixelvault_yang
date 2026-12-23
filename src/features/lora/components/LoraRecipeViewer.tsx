@@ -9,32 +9,29 @@ import {
 } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useTranslations } from 'next-intl'
-import { toast } from 'sonner'
 
 import {
   ArrowUpRight,
   Check,
   ChevronLeft,
   ChevronRight,
-  Copy,
   Play,
   Wand2,
   X,
 } from '@/components/icons'
+import { Button } from '@/components/ui/button'
+import { CopyButton } from '@/components/ui/copy-button'
+import { Switch } from '@/components/ui/switch'
 import {
   CIVITAI_MODEL_SEARCH_URL,
   LORA_CHIP_THUMBNAIL_WIDTH,
   LORA_DETAIL_IMAGE_WIDTH,
 } from '@/constants/lora'
-import { COPIED_ACK_MS, DURATION, EASE_STANDARD } from '@/constants/motion'
+import { DURATION, EASE_STANDARD } from '@/constants/motion'
 import {
   buildRecipeClipboardText,
   formatSize,
 } from '@/features/lora/components/LoraSourceRecipeModal'
-import {
-  FeedbackButton,
-  useButtonFeedback,
-} from '@/components/ui/feedback-button'
 import { civitaiDisplayImageUrl } from '@/features/lora/lib/civitai-image-url'
 import { toCivitaiModelSearchQuery } from '@/lib/civitai-lora-reference'
 import {
@@ -45,6 +42,7 @@ import {
 import { cn } from '@/lib/utils'
 import type { CivitaiImageRecipe, CivitaiRecipeExtraLora } from '@/types'
 
+import { KeyTip } from './KeyTip'
 import { LoraViewerVideo } from './LoraViewerVideo'
 
 /** 查看器从哪一点长出来 / 缩回去（相对查看器所在容器的 px）。 */
@@ -116,10 +114,6 @@ export function LoraRecipeViewer({
   const recipe = recipes[index] ?? null
   const total = recipes.length
   const [includeSeed, setIncludeSeed] = useState(false)
-  // 复制的结果写在按下的那颗键上（ui-defaults §7.1）：几颗复制键共用一份结果，
-  // `copyTarget` 记住是哪一颗。
-  const copyFeedback = useButtonFeedback(COPIED_ACK_MS)
-  const [copyTarget, setCopyTarget] = useState<string | null>(null)
   const [excluded, setExcluded] = useState<{
     index: number
     keys: ReadonlySet<string>
@@ -154,16 +148,6 @@ export function LoraRecipeViewer({
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [goNext, goPrev, onClose, open])
-
-  const copy = async (text: string, successKey: string) => {
-    try {
-      await navigator.clipboard.writeText(text)
-      setCopyTarget(successKey)
-      copyFeedback.show({ label: t(successKey) })
-    } catch {
-      toast.error(t('tryPromptCopyFailed'))
-    }
-  }
 
   // 大图的宽 / 高：配方记了宽高就用它，否则等图加载完按原图算，都没有先按 2:3。
   const [loadedRatio, setLoadedRatio] = useState<{
@@ -207,26 +191,20 @@ export function LoraRecipeViewer({
 
   const row = (label: string, value: ReactNode) => (
     <div className="flex gap-3 text-2sm">
-      <span className="w-11 shrink-0 pt-0.5 text-muted-foreground">
-        {label}
-      </span>
+      <span className="w-14 shrink-0 text-muted-foreground">{label}</span>
       <div className="min-w-0 flex-1">{value}</div>
     </div>
   )
-  const codeBlock = (text: string, copyKey: string) => (
-    <div className="group/code relative rounded-lg bg-muted/60 px-2.5 py-2 ring-1 ring-inset ring-border/60">
-      <p className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words font-mono text-2xs leading-5 text-foreground">
+  const textBlock = (text: string) => (
+    <div className="relative rounded-12 bg-muted py-2 pr-10 pl-3">
+      <p className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words text-2sm leading-5 text-foreground">
         {text}
       </p>
-      <FeedbackButton
-        feedback={copyTarget === copyKey ? copyFeedback.feedback : null}
-        onClick={() => void copy(text, copyKey)}
-        aria-label={t('sourceRecipeCopy')}
-        title={t('sourceRecipeCopy')}
-        className="absolute right-1.5 top-1.5 grid size-6 place-items-center rounded-md bg-card text-muted-foreground opacity-0 shadow-media-action hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:shadow-focus group-hover/code:opacity-100 coarse:opacity-100 data-[feedback]:opacity-100"
-      >
-        <Copy className="size-3.5" aria-hidden />
-      </FeedbackButton>
+      <CopyButton
+        text={text}
+        variant="ghost"
+        className="absolute top-1 right-1"
+      />
     </div>
   )
 
@@ -251,14 +229,14 @@ export function LoraRecipeViewer({
               : {
                   opacity: 0,
                   scale: 0.3,
-                  transition: { duration: 0.24, ease: EASE_STANDARD },
+                  transition: { duration: DURATION.base, ease: EASE_STANDARD },
                 }
           }
           style={{ transformOrigin: `${origin.x}px ${origin.y}px` }}
           data-testid="lora-recipe-viewer"
-          className="absolute inset-0 z-20 flex overflow-hidden rounded-16 border border-border/80 bg-card shadow-pop"
+          className="absolute inset-0 z-20 flex overflow-hidden rounded-20 border border-border/80 bg-card shadow-pop"
         >
-          <div className="relative flex min-w-0 flex-1 flex-col bg-surface-companion/55">
+          <div className="relative flex min-w-0 flex-1 flex-col bg-muted">
             {/* 大图按左边剩下的地方等比放到最大（与结果区同一套 `studio-fit-*`）：
                 比例取配方记下的宽高，没记就等图加载完按原图算。 */}
             <div className="flex min-h-0 flex-1 flex-col px-17.5 pb-2 pt-5.5">
@@ -269,7 +247,7 @@ export function LoraRecipeViewer({
                       '--studio-fit-ratio': imageRatio,
                     } as CSSProperties
                   }
-                  className="studio-fit-box overflow-hidden rounded-lg bg-muted shadow-pop"
+                  className="studio-fit-box overflow-hidden rounded-xl bg-muted shadow-pop"
                 >
                   {recipe.videoUrl ? (
                     <LoraViewerVideo
@@ -317,22 +295,30 @@ export function LoraRecipeViewer({
             </div>
             {total > 1 ? (
               <>
-                <button
-                  type="button"
-                  onClick={goPrev}
-                  aria-label={t('sourceRecipePrev')}
-                  className="absolute left-4 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full bg-card text-foreground/75 shadow-float transition-colors duration-fast hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
-                >
-                  <ChevronLeft className="size-4" aria-hidden />
-                </button>
-                <button
-                  type="button"
-                  onClick={goNext}
-                  aria-label={t('sourceRecipeNext')}
-                  className="absolute right-4 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full bg-card text-foreground/75 shadow-float transition-colors duration-fast hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
-                >
-                  <ChevronRight className="size-4" aria-hidden />
-                </button>
+                <KeyTip label={t('sourceRecipePrev')} side="right">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="icon-lg"
+                    onClick={goPrev}
+                    aria-label={t('sourceRecipePrev')}
+                    className="absolute top-1/2 left-4 -translate-y-1/2"
+                  >
+                    <ChevronLeft aria-hidden />
+                  </Button>
+                </KeyTip>
+                <KeyTip label={t('sourceRecipeNext')} side="left">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="icon-lg"
+                    onClick={goNext}
+                    aria-label={t('sourceRecipeNext')}
+                    className="absolute top-1/2 right-4 -translate-y-1/2"
+                  >
+                    <ChevronRight aria-hidden />
+                  </Button>
+                </KeyTip>
                 <div className="flex shrink-0 justify-center gap-1.5 overflow-x-auto px-4 pb-3.5 pt-2.5">
                   {recipes.map((item, i) => (
                     <button
@@ -345,10 +331,10 @@ export function LoraRecipeViewer({
                       aria-current={i === index ? 'true' : undefined}
                       onClick={() => onIndexChange(i)}
                       className={cn(
-                        'relative h-11.5 w-8.5 shrink-0 overflow-hidden rounded-md bg-muted transition-[opacity,box-shadow] duration-fast focus-visible:outline-none focus-visible:shadow-focus',
+                        'touch-target relative h-12 w-9 shrink-0 overflow-hidden rounded-md bg-fill-strong transition-[opacity,box-shadow] duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus',
                         i === index
-                          ? 'opacity-100 ring-2 ring-foreground ring-offset-2 ring-offset-surface-workbench'
-                          : 'opacity-55 hover:opacity-80',
+                          ? 'opacity-100 ring-2 ring-foreground ring-offset-2 ring-offset-muted'
+                          : 'opacity-55 hover:tint-hover',
                       )}
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -364,7 +350,7 @@ export function LoraRecipeViewer({
                       {item.videoUrl ? (
                         <Play
                           weight="fill"
-                          className="absolute right-0.5 top-0.5 size-2.5 text-background drop-shadow"
+                          className="absolute top-0.5 right-0.5 size-3.5 rounded-full bg-black/55 p-0.5 text-white"
                           aria-hidden
                         />
                       ) : null}
@@ -377,43 +363,36 @@ export function LoraRecipeViewer({
 
           <aside className="flex w-85 shrink-0 flex-col gap-3.5 border-l border-border/70 px-5 py-4">
             <div className="flex items-center gap-2.5">
-              <b className="text-2sm font-semibold text-foreground">
+              <h2 className="text-md font-semibold text-foreground">
                 {t('viewer.title')}
-              </b>
+              </h2>
               <span className="font-mono text-2xs tabular-nums text-muted-foreground">
                 {index + 1} / {total}
               </span>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon-sm"
                 autoFocus
                 onClick={onClose}
                 aria-label={t('sourceRecipeClose')}
-                className="ml-auto grid size-8 place-items-center rounded-full bg-muted text-foreground/75 transition-colors duration-fast hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
+                className="ml-auto"
               >
-                <X className="size-3.5" aria-hidden />
-              </button>
+                <X aria-hidden />
+              </Button>
             </div>
 
             {/* 作者示例图没带生成参数时只看图：右栏一句话，⛔ 画一排空格子。 */}
             {recipe.prompt ? (
               <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
-                {row(
-                  t('viewer.prompt'),
-                  codeBlock(recipe.prompt, 'sourceRecipePromptCopied'),
-                )}
+                {row(t('viewer.prompt'), textBlock(recipe.prompt))}
                 {recipe.negativePrompt
-                  ? row(
-                      t('viewer.negative'),
-                      codeBlock(
-                        recipe.negativePrompt,
-                        'sourceRecipeNegativeCopied',
-                      ),
-                    )
+                  ? row(t('viewer.negative'), textBlock(recipe.negativePrompt))
                   : null}
                 {recipe.checkpoint
                   ? row(
                       t('viewer.base'),
-                      <span className="break-all font-mono text-2xs text-foreground">
+                      <span className="break-all font-mono text-2sm text-foreground">
                         {recipe.checkpoint}
                       </span>,
                     )
@@ -421,7 +400,7 @@ export function LoraRecipeViewer({
                 {sampling
                   ? row(
                       t('viewer.sampling'),
-                      <span className="font-mono text-2xs text-foreground">
+                      <span className="font-mono text-2sm text-foreground">
                         {sampling}
                       </span>,
                     )
@@ -429,7 +408,7 @@ export function LoraRecipeViewer({
                 {sizeLine
                   ? row(
                       t('viewer.size'),
-                      <span className="font-mono text-2xs tabular-nums text-foreground">
+                      <span className="font-mono text-2sm tabular-nums text-foreground">
                         {sizeLine}
                       </span>,
                     )
@@ -437,9 +416,9 @@ export function LoraRecipeViewer({
 
                 {extras.length > 0 ? (
                   <div className="flex flex-col gap-2">
-                    <h5 className="text-2xs font-semibold text-foreground/80">
+                    <h3 className="text-2xs text-muted-foreground">
                       {t('viewer.extras')}
-                    </h5>
+                    </h3>
                     {extras.map((extra) => {
                       const key = extraLoraKey(extra)
                       const label = extraLoraLabel(extra)
@@ -449,7 +428,7 @@ export function LoraRecipeViewer({
                       return (
                         <div
                           key={key}
-                          className="flex items-center gap-2 rounded-xl bg-muted/60 px-2.5 py-2 text-2sm"
+                          className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-2sm"
                         >
                           <b
                             className={cn(
@@ -479,7 +458,7 @@ export function LoraRecipeViewer({
                               )}`}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex h-7 shrink-0 items-center px-2.5 text-2sm text-muted-foreground underline underline-offset-2 transition-colors duration-fast hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
+                              className="inline-flex h-7 shrink-0 items-center px-2.5 text-2sm text-muted-foreground underline underline-offset-2 transition-colors duration-fast ease-standard hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
                             >
                               {tExtra('recipeExtraSearchLink')}
                             </a>
@@ -488,8 +467,10 @@ export function LoraRecipeViewer({
                               {tExtra('recipeExtraIncompatible')}
                             </span>
                           ) : onApplyRecipe ? (
-                            <button
+                            <Button
                               type="button"
+                              variant={included ? 'secondary' : 'ghost'}
+                              size="xs"
                               aria-pressed={included}
                               aria-label={t('sourceRecipeExtraLoraInclude', {
                                 name: label,
@@ -506,20 +487,12 @@ export function LoraRecipeViewer({
                                   return { index, keys }
                                 })
                               }
-                              className={cn(
-                                'inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2.5 text-2sm transition-colors duration-fast focus-visible:outline-none focus-visible:shadow-focus',
-                                included
-                                  ? 'border-foreground/15 bg-card text-foreground'
-                                  : 'border-dashed border-border text-muted-foreground',
-                              )}
                             >
-                              {included ? (
-                                <Check className="size-3" aria-hidden />
-                              ) : null}
+                              {included ? <Check aria-hidden /> : null}
                               {included
                                 ? t('viewer.mountTogether')
                                 : t('viewer.skipMount')}
-                            </button>
+                            </Button>
                           ) : null}
                         </div>
                       )
@@ -535,25 +508,24 @@ export function LoraRecipeViewer({
 
             {onApplyRecipe && recipe.prompt ? (
               <div className="flex items-center gap-2.5">
-                <button
-                  type="button"
-                  title={applyHint ?? t('sourceRecipeApplyHint')}
-                  onClick={() => {
-                    onApplyRecipe(recipe, includeSeed, selectedExtras)
-                    onClose()
-                  }}
-                  className="inline-flex h-8.5 items-center gap-1.5 rounded-full bg-primary px-3.5 text-2sm font-semibold text-primary-foreground transition-[background-color,transform] duration-fast hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus active:scale-[.98]"
-                >
-                  <Wand2 className="size-3.5" aria-hidden />
-                  {applyLabel ?? t('sourceRecipeRemake')}
-                </button>
+                <KeyTip label={applyHint ?? t('sourceRecipeApplyHint')}>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      onApplyRecipe(recipe, includeSeed, selectedExtras)
+                      onClose()
+                    }}
+                  >
+                    <Wand2 aria-hidden />
+                    {applyLabel ?? t('sourceRecipeRemake')}
+                  </Button>
+                </KeyTip>
                 {recipe.seed !== undefined ? (
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-2xs text-muted-foreground">
-                    <input
-                      type="checkbox"
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-2sm text-ink-2">
+                    <Switch
                       checked={includeSeed}
-                      onChange={(event) => setIncludeSeed(event.target.checked)}
-                      className="size-3.5 accent-primary"
+                      onCheckedChange={setIncludeSeed}
                     />
                     {t('sourceRecipeUseSeed')}
                   </label>
@@ -562,33 +534,17 @@ export function LoraRecipeViewer({
             ) : null}
             <div className="flex items-center gap-2">
               {recipe.prompt ? (
-                <FeedbackButton
-                  feedback={
-                    copyTarget === 'sourceRecipeCopied'
-                      ? copyFeedback.feedback
-                      : null
-                  }
-                  onClick={() =>
-                    void copy(
-                      buildRecipeClipboardText(recipe),
-                      'sourceRecipeCopied',
-                    )
-                  }
-                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border px-3 text-2sm text-foreground hover:border-foreground/30 focus-visible:outline-none focus-visible:shadow-focus"
-                >
-                  <Copy className="size-3.5" aria-hidden />
-                  {t('sourceRecipeCopyRecipe')}
-                </FeedbackButton>
+                <CopyButton
+                  text={buildRecipeClipboardText(recipe)}
+                  label={t('sourceRecipeCopyRecipe')}
+                />
               ) : null}
-              <a
-                href={sourceUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border px-3 text-2sm text-foreground transition-colors duration-fast hover:border-foreground/30 focus-visible:outline-none focus-visible:shadow-focus"
-              >
-                <ArrowUpRight className="size-3.5" aria-hidden />
-                {t('communityOpenSource')}
-              </a>
+              <Button asChild variant="secondary" size="sm">
+                <a href={sourceUrl} target="_blank" rel="noreferrer">
+                  <ArrowUpRight aria-hidden />
+                  {t('communityOpenSource')}
+                </a>
+              </Button>
             </div>
           </aside>
         </motion.div>

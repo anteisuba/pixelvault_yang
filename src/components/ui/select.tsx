@@ -38,7 +38,7 @@ function SelectTrigger({
       data-size={size}
       className={cn(
         // 灰底下拉（ui-spec.md §9「药丸」：`fill` 无边、全圆；点开时深一档 `fill-strong`）。
-        "touch-target-y data-[placeholder]:text-muted-foreground [&_svg:not([class*='text-'])]:text-muted-foreground aria-invalid:ring-2 aria-invalid:ring-destructive/30 flex w-fit items-center justify-between gap-2 rounded-full bg-muted px-3.5 text-base md:text-2sm whitespace-nowrap transition-[background-color,box-shadow] duration-fast ease-standard outline-none hover:tint-hover focus-visible:shadow-focus data-[state=open]:bg-fill-strong disabled:cursor-not-allowed disabled:opacity-45 data-[size=default]:h-9 data-[size=sm]:h-8 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "touch-target-y data-[placeholder]:text-muted-foreground [&_svg:not([class*='text-'])]:text-muted-foreground aria-invalid:ring-2 aria-invalid:ring-destructive/30 flex w-fit items-center justify-between gap-2 rounded-full bg-muted px-3.5 text-2sm whitespace-nowrap transition-[background-color,box-shadow] duration-fast ease-standard outline-none hover:tint-hover focus-visible:shadow-focus data-[state=open]:bg-fill-strong disabled:cursor-not-allowed disabled:opacity-45 data-[size=default]:h-9 data-[size=sm]:h-8 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       {...props}
@@ -82,7 +82,7 @@ function SelectContent({
         data-slot="select-content"
         data-motion={motionPreset}
         className={cn(
-          'bg-popover text-popover-foreground relative z-50 max-h-(--radix-select-content-available-height) min-w-[8rem] origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-12 shadow-pop',
+          'bg-popover text-popover-foreground relative z-50 max-h-(--radix-select-content-available-height) min-w-32 origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-12 shadow-pop',
           SELECT_CONTENT_MOTION[motionPreset],
           position === 'popper' &&
             'data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1',
@@ -115,7 +115,7 @@ function SelectLabel({
   return (
     <SelectPrimitive.Label
       data-slot="select-label"
-      className={cn('text-muted-foreground px-2.5 py-1.5 text-xs', className)}
+      className={cn('text-muted-foreground px-2.5 py-1.5 text-2xs', className)}
       {...props}
     />
   )

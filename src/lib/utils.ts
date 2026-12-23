@@ -62,6 +62,8 @@ const twMerge = extendTailwindMerge({
         },
       ],
       shadow: [{ shadow: SPEC_SHADOWS }],
+      'max-w': [{ 'max-w': ['gutter'] }],
+      w: [{ w: ['dialog', 'confirm'] }],
       rounded: [{ rounded: SPEC_RADII }],
       'rounded-t': [{ 'rounded-t': SPEC_RADII }],
       'rounded-b': [{ 'rounded-b': SPEC_RADII }],

@@ -87,7 +87,7 @@ export function VideoAddMenuItems({
       >
         <Upload aria-hidden className="size-4" />
         {tVideo('add.upload')}
-        <DropdownMenuShortcut className="font-mono text-2xs tracking-normal text-muted-foreground/75">
+        <DropdownMenuShortcut className="font-mono text-2xs tracking-normal text-muted-foreground">
           ⌘U
         </DropdownMenuShortcut>
       </DropdownMenuItem>
@@ -131,7 +131,7 @@ export function VideoAddMenuItems({
                     }
                     onPickSlotSource(candidate.group, candidate.id)
                   }}
-                  className={`relative size-12 shrink-0 overflow-hidden rounded-lg border border-border bg-surface-fill p-0 text-muted-foreground focus:bg-surface-fill ${candidate.blockedReason && !candidate.attached ? 'cursor-not-allowed opacity-40' : 'cursor-pointer hover:ring-2 hover:ring-foreground focus:ring-2 focus:ring-foreground'}`}
+                  className={`relative size-12 shrink-0 overflow-hidden rounded-lg border border-border bg-surface-fill p-0 text-muted-foreground focus:bg-surface-fill ${candidate.blockedReason && !candidate.attached ? 'cursor-not-allowed opacity-45' : 'cursor-pointer focus:shadow-focus'}`}
                 >
                   {thumbs.usable(candidate.thumbnailUrl) ? (
                     <Image
@@ -159,7 +159,7 @@ export function VideoAddMenuItems({
               ))}
             </div>
           ) : (
-            <div className="px-2.5 pb-2 text-2xs text-muted-foreground/75">
+            <div className="px-2.5 pb-2 text-2sm text-muted-foreground">
               {tNode('addCanvasEmpty')}
             </div>
           )}

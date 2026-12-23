@@ -49,6 +49,7 @@ import {
 import { QuickSetupDialog } from '@/components/business/studio-shared/setup/QuickSetupDialog'
 import type { StudioOperatorSearchGroundingControl } from '@/contexts/studio-operator-host'
 import { BlurSwap, useBlurSwapIn } from '@/components/ui/blur-swap'
+import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { getTranslatedModelLabel } from '@/lib/model-options'
 import type { StudioOperatorKnobOrigins } from '@/lib/studio-operator-confirm-origins'
@@ -377,7 +378,7 @@ export function StudioOperatorConfirmCard({
               time: confirm.decidedAt ? formatTime(confirm.decidedAt) : '',
             })}
           </span>
-          <span className="min-w-0 truncate text-muted-foreground/70">
+          <span className="min-w-0 truncate text-muted-foreground">
             {/* ⚠ 卡那一支写的是**卡名 + 存没存下**：状态那一格只说得出时刻。 */}
             ·{' '}
             {confirm.kind === ASSISTANT_OPERATOR_CONFIRM_KIND_IDS.contextCard
@@ -411,14 +412,16 @@ export function StudioOperatorConfirmCard({
           {/* 「再来一次」只长在**生成 · 已取消**那一格上。 */}
           {confirm.kind === ASSISTANT_OPERATOR_CONFIRM_KIND_IDS.generate &&
           confirm.status === STUDIO_OPERATOR_CONFIRM_STATUS_IDS.cancelled ? (
-            <button
+            <Button
               type="button"
+              variant="link"
+              size="xs"
               data-testid="operator-confirm-retry"
               onClick={onRetry}
-              className="shrink-0 rounded-sm text-foreground/80 transition-colors duration-fast ease-standard hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-auto px-0 text-ink-2"
             >
               · {t('confirm.generate.retry')}
-            </button>
+            </Button>
           ) : null}
         </motion.p>
       ) : (
@@ -456,7 +459,7 @@ export function StudioOperatorConfirmCard({
               className="flex flex-col gap-1 px-3 py-2"
             >
               <p className="flex items-baseline gap-1.5">
-                <span className="shrink-0 text-2xs uppercase tracking-nav text-muted-foreground">
+                <span className="shrink-0 text-2xs text-muted-foreground">
                   {tCards(`kind.${contextCard.card.kind}`)}
                 </span>
                 <span className="min-w-0 flex-1 truncate text-md font-semibold text-foreground">
@@ -514,7 +517,7 @@ export function StudioOperatorConfirmCard({
                         <div
                           key={reference.url}
                           data-testid="operator-confirm-draft-reference"
-                          className="relative size-12 overflow-hidden rounded-md border border-border bg-muted"
+                          className="relative size-12 overflow-hidden rounded-md bg-muted"
                         >
                           <Image
                             src={reference.url}
@@ -549,7 +552,7 @@ export function StudioOperatorConfirmCard({
                       data-testid="operator-confirm-knob"
                       data-knob={knob.id}
                       data-changed={from !== null || undefined}
-                      className="flex min-w-0 items-center gap-1.5 rounded-md border border-border bg-muted px-2.5 py-1 text-2sm"
+                      className="flex h-8 min-w-0 items-center gap-1.5 rounded-full bg-muted px-3 text-2sm"
                     >
                       <span className="shrink-0 text-muted-foreground">
                         {label}
@@ -582,7 +585,7 @@ export function StudioOperatorConfirmCard({
                   <div
                     key={spec.label}
                     data-testid="operator-confirm-parameter"
-                    className="flex items-center gap-1 rounded-md border border-border bg-muted px-2.5 py-1 text-2sm"
+                    className="flex h-8 items-center gap-1.5 rounded-full bg-muted px-3 text-2sm"
                   >
                     <span className="text-muted-foreground">{spec.label}</span>
                     <span className="text-foreground">{spec.value}</span>
@@ -592,7 +595,7 @@ export function StudioOperatorConfirmCard({
                 {searchOn ? (
                   <div
                     data-testid="operator-confirm-search-grounding"
-                    className="flex items-center rounded-md border border-border bg-muted px-2.5 py-1 text-2sm text-foreground"
+                    className="flex h-8 items-center rounded-full bg-muted px-3 text-2sm text-foreground"
                   >
                     {tSearch('toggle')}
                   </div>
@@ -607,8 +610,9 @@ export function StudioOperatorConfirmCard({
           )}
 
           <div className="flex items-center gap-2 px-3 pb-3 pt-1">
-            <button
+            <Button
               type="button"
+              size="sm"
               data-testid="operator-confirm-primary"
               disabled={
                 busy ||
@@ -626,7 +630,6 @@ export function StudioOperatorConfirmCard({
                       ? () => setKeySetupOpen(true)
                       : onConfirm
               }
-              className="flex h-8 items-center rounded-md bg-foreground px-4 text-2sm font-semibold text-background transition-[background-color,transform] duration-fast ease-standard hover:bg-foreground/90 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none"
             >
               {/* ⚠ 「确认中」是**按钮上的字**而不是另起一行（画板「确认中」那一
                   态）：那一刻用户的眼睛就在这颗按钮上，写在别处等于没写。 */}
@@ -635,7 +638,7 @@ export function StudioOperatorConfirmCard({
               <BlurSwap swapKey={busy ? 'busy' : 'idle'} className="gap-1.5">
                 {busy ? (
                   <>
-                    <Spinner size="sm" className="text-background" />
+                    <Spinner size="sm" className="text-primary-foreground" />
                     {t('confirm.state.submitting')}
                   </>
                 ) : contextCard ? (
@@ -647,9 +650,11 @@ export function StudioOperatorConfirmCard({
                   t('confirm.generate.confirm')
                 )}
               </BlurSwap>
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
               data-testid="operator-confirm-secondary"
               disabled={busy}
               onClick={
@@ -660,26 +665,27 @@ export function StudioOperatorConfirmCard({
                     ? onDecline
                     : onCancel
               }
-              className="flex h-8 items-center rounded-md border border-border bg-card px-4 text-2sm text-muted-foreground transition-colors duration-fast ease-standard hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none"
             >
               {contextCard
                 ? t('confirm.contextCard.dismiss')
                 : confirm.kind === ASSISTANT_OPERATOR_CONFIRM_KIND_IDS.multistep
                   ? t('confirm.multistep.stepByStep')
                   : t('confirm.generate.cancel')}
-            </button>
+            </Button>
             {homeDraft ? (
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 data-testid="operator-confirm-open-bench"
                 disabled={busy}
                 onClick={homeDraft.openBench}
-                className="ml-auto flex h-8 items-center rounded-md px-2 text-2sm text-muted-foreground transition-colors duration-fast ease-standard hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none"
+                className="ml-auto"
               >
                 {homeDraft.benchKind === 'tags'
                   ? t('confirm.generate.openTagBench')
                   : t('confirm.generate.openBench')}
-              </button>
+              </Button>
             ) : null}
           </div>
           {homeDraft?.keySetup ? (

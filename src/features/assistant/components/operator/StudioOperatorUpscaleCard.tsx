@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl'
 import { STUDIO_OPERATOR_CONFIRM_STATUS_IDS } from '@/constants/studio-assistant-operator'
 import type { ASSISTANT_OPERATOR_CONFIRM_KIND_IDS } from '@/constants/assistant-operator'
 import type { StudioOperatorConfirmPrompt } from '@/types/studio-assistant-operator'
+import { Button } from '@/components/ui/button'
 
 /**
  * 一句话 + 一行「会发生什么」+ 两颗键的提议卡（现在只有画布放大用它；交接卡第 9e 步换成了「开台」）。
@@ -77,7 +78,7 @@ function StudioOperatorHandoffCard({
       className="overflow-hidden rounded-xl bg-card"
     >
       <div className="flex items-center gap-2 border-b border-border px-3 py-2">
-        <span className="min-w-0 flex-1 truncate text-2xs uppercase tracking-nav text-muted-foreground">
+        <span className="min-w-0 flex-1 truncate text-2xs text-muted-foreground">
           {header}
         </span>
       </div>
@@ -89,21 +90,22 @@ function StudioOperatorHandoffCard({
         ) : null}
         <p className="text-2xs text-muted-foreground">{hint}</p>
         <div className="flex items-center justify-end gap-1.5 border-t border-border pt-2.5">
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="sm"
             onClick={onDismiss}
-            className="rounded-md border border-border bg-card px-3 py-1 text-2sm text-muted-foreground transition-colors duration-fast ease-standard hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
           >
             {dismissLabel}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            size="sm"
             data-testid={`${testId}-accept`}
             onClick={onAccept}
-            className="rounded-md bg-primary px-3 py-1 text-2sm text-primary-foreground transition-opacity duration-fast ease-standard hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
           >
             {acceptLabel}
-          </button>
+          </Button>
         </div>
       </div>
     </section>

@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils'
  */
 
 const SURFACE =
-  '-mx-2 -my-1 w-full rounded-lg bg-transparent px-2 py-1 outline-none transition-colors duration-fast ease-standard placeholder:text-muted-foreground hover:bg-muted focus:bg-background focus:ring-1 focus:ring-foreground motion-reduce:transition-none'
+  '-mx-2 -my-1 w-full rounded-lg bg-transparent px-2 py-1 outline-none transition-colors duration-fast ease-standard placeholder:text-muted-foreground hover:tint-hover focus:bg-background focus:bg-none focus-visible:shadow-focus motion-reduce:transition-none'
 
 type Commit = (next: string) => Promise<boolean>
 
@@ -108,7 +108,7 @@ export const CharacterInlineField = forwardRef<
         <input type="text" {...shared} className={cn(SURFACE, className)} />
       )}
       {hint && draft !== null ? (
-        <span className="text-xs text-muted-foreground">{hint}</span>
+        <span className="text-2xs text-muted-foreground">{hint}</span>
       ) : null}
     </span>
   )

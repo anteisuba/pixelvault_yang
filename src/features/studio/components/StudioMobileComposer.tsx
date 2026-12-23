@@ -32,6 +32,8 @@ import { useStudioVideoAssets } from '@/hooks/use-studio-video-assets'
 import { useStudioMobileComposerHeight } from '@/features/studio/hooks/use-studio-mobile-composer-height'
 import { getTranslatedModelLabel } from '@/lib/model-options'
 import { cn } from '@/lib/utils'
+import { BlurSwap } from '@/components/ui/blur-swap'
+import { StudioChipLookProvider } from '@/components/ui/chip'
 import { PromptInput, PromptInputTextarea } from '@/components/ui/prompt-input'
 import { Spinner } from '@/components/ui/spinner'
 import { ImageAttachmentPreviewStrip } from '@/components/business/ImageAttachmentPreviewStrip'
@@ -45,25 +47,12 @@ import {
 } from '@/features/studio/components/StudioMobileAddSheet'
 import { StudioModelCapabilityChips } from '@/features/studio/components/StudioModelCapabilityChips'
 import { StudioSpecChip } from '@/features/studio/components/StudioSpecChip'
+import { StudioDialectJumpHint } from '@/features/studio/components/tags/StudioDialectJumpHint'
 import { MainModelPicker } from '@/components/business/studio-shared/pickers/MainModelPicker'
 import { StudioVideoAssetRail } from '@/components/business/studio-shared/chrome/StudioVideoAssetRail'
 import { STUDIO_MOBILE_COMPOSER_CARD_CLASS } from '@/components/business/studio-shared/chrome/studio-composer-card'
 import { SearchGroundingSlot } from '@/components/business/studio-shared/search-grounding/SearchGroundingSlot'
 import { useStudioSearchGrounding } from '@/features/studio/hooks/use-studio-search-grounding'
-
-/**
- * 输入框卡里那一行的幽灵丸（模型 / 规格）—— ⛔ 不画边：卡自己有边，框里再套一圈
- * 描边就是「框里套框」。32px 高，命中区由 `.studio-mobile-chip-row` 补到 44。
- * 模型那颗是共用的 `MainModelPicker`（与标签台手机同一副收边）。
- */
-const modelGhostClass =
-  'h-8 max-w-40 gap-1 border-transparent bg-transparent pr-2 pl-2.5 hover:border-transparent active:bg-muted data-[active=true]:bg-muted'
-/** 规格那颗是共用的 `SpecChip`，只在这里把它的描边收掉（闪烁提示的底色照旧）。 */
-const specGhostClass =
-  'border-transparent px-2.5 hover:border-transparent active:bg-muted'
-/** 模型参数那颗是共用的单颗专属 chip，同样收成幽灵丸。 */
-const capabilityGhostClass =
-  'h-8 gap-1 px-2.5 text-2sm text-foreground hover:bg-transparent active:bg-muted'
 
 /**
  * StudioMobileComposer —— `/studio/image` 与 `/studio/video` 移动端（`<1024`）
@@ -104,7 +93,7 @@ export const StudioMobileComposer = memo(function StudioMobileComposer({
 }) {
   const { state, dispatch } = useStudioForm()
   const { imageUpload, characters } = useStudioData()
-  const { lastGeneration } = useStudioGen()
+  const { lastGeneration, cancelAllRunItems } = useStudioGen()
   const t = useTranslations('StudioMobile')
   const tModels = useTranslations('Models')
   const tV2 = useTranslations('StudioV2')
@@ -113,11 +102,13 @@ export const StudioMobileComposer = memo(function StudioMobileComposer({
   const tImageChip = useTranslations('ImageChip')
   const tImageUpload = useTranslations('ImageUpload')
   const tTemplates = useTranslations('PromptLibrary')
+  const tCancel = useTranslations('GenerationCancel')
   const {
     selectedModel,
     runModels,
     runModelIds,
     filterVideoModelOption,
+    filterModelByDialect,
     handleSelectSingleModel,
     handleToggleRunModel,
     blockedReason,
@@ -153,10 +144,10 @@ export const StudioMobileComposer = memo(function StudioMobileComposer({
   /** 这一枪总共出几张 = 模型数 × 每模型张数（与桌面按钮上那个数同一个算式）。 */
   const totalOutputCount = Math.max(1, runModels.length) * state.imageBatchCount
   const hasResult = Boolean(lastGeneration?.url)
-  // ⚠ 只有「正在跑」与「字数超限」是真禁用（与桌面那颗逐条一致）。缺模型 / 空
-  // 提示词走 `aria-disabled` + 点击弹 toast —— 真 `disabled` 的按钮收不到点击，
+  // ⚠ 只有「字数超限」是真禁用（与桌面那颗逐条一致；正在跑时这颗是停止键）。缺模型 /
+  // 空提示词走 `aria-disabled` + 点击弹 toast —— 真 `disabled` 的按钮收不到点击，
   // 用户就只剩「点了没反应」这一种反馈。
-  const hardDisabled = isGenerating || isImagePromptOverLimit
+  const hardDisabled = !isGenerating && isImagePromptOverLimit
   // ⚠ 圆键上印不下长文案，所以「缺什么 / 这一枪出几张」全部只从无障碍名与
   //   toast 出去；数量在按钮上是一枚角标，不是文字。
   const generateLabel = blockedReason
@@ -234,11 +225,7 @@ export const StudioMobileComposer = memo(function StudioMobileComposer({
       {/* 费用行（视频档）—— 一行 mono，说清「多少钱 + 怎么算出来的」。
           ⚠ 与桌面参数栏底部那一叠共用 `StudioCostPreview`，不在这里另算一个数。 */}
       {isVideo && selectedModel && videoCostBasis ? (
-        <StudioCostPreview
-          models={[selectedModel]}
-          basis={videoCostBasis}
-          variant="line"
-        />
+        <StudioCostPreview models={[selectedModel]} basis={videoCostBasis} />
       ) : null}
 
       <PromptInput
@@ -249,7 +236,8 @@ export const StudioMobileComposer = memo(function StudioMobileComposer({
         onSubmit={handleGenerate}
         role="group"
         className={cn(
-          'flex flex-col gap-1.5 pb-2',
+          // `border-0`：`PromptInput` 自带一圈边，卡已经有 `shadow-card` 那道。
+          'flex flex-col gap-1.5 border-0 pb-2',
           STUDIO_MOBILE_COMPOSER_CARD_CLASS,
         )}
       >
@@ -290,7 +278,7 @@ export const StudioMobileComposer = memo(function StudioMobileComposer({
             {imageUpload.isUploading ? (
               <div
                 role="status"
-                className="flex items-center gap-2 text-sm text-muted-foreground"
+                className="flex items-center gap-2 text-2sm text-muted-foreground"
               >
                 <Spinner aria-hidden="true" className="size-4 shrink-0" />
                 {tImageUpload('uploading')}
@@ -310,9 +298,8 @@ export const StudioMobileComposer = memo(function StudioMobileComposer({
           {!isVideo ? (
             <StudioReferencePromptInput
               placeholder={t('promptPlaceholder')}
-              disabled={isGenerating}
               onSubmit={handleGenerate}
-              className="max-h-24 min-h-6 w-full overflow-y-auto py-1 font-sans text-base leading-6 md:text-sm"
+              className="max-h-24 min-h-6 w-full overflow-y-auto py-1 font-sans text-base leading-6"
             />
           ) : (
             <PromptInputTextarea
@@ -327,131 +314,149 @@ export const StudioMobileComposer = memo(function StudioMobileComposer({
               // ⚠ `text-base`（16px）在 <768 是硬要求，不是排版偏好：iOS Safari 对
               //    小于 16px 的可聚焦输入框会**自动放大整页**，聚焦一次版式就散了。
               //    修法是把字号抬到 16 而不是 `maximum-scale`（那会连带禁掉用户
-              //    自己的缩放）。桌面照旧 14px。
-              className="min-h-0 p-0 font-sans text-base leading-6 md:text-sm"
+              //    自己的缩放）。
+              className="min-h-0 p-0 font-sans text-base leading-6 md:text-base"
             />
           )}
         </div>
 
-        {/* ＋ · 模型 · 规格 · 专属 ……… 生成。
+        {/* ＋ · 模型 · 规格 · 专属 ……… 生成。药丸与桌面、LoRA 台手机同一副浅灰底。
             ⚠ 整行挡住冒泡：`PromptInput` 的点击会把焦点送进提示词（窄视口 + 鼠标时
             不跳过），弹层刚开就被抢走焦点会当场收起。 */}
-        <div
-          className="flex items-center gap-2"
-          onClick={(event) => event.stopPropagation()}
-        >
-          <div className="studio-mobile-chip-row flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-            <StudioMobileAddSheet
-              disabled={isGenerating}
-              rows={addRows}
-              hasHiddenSetting={!isVideo && cardCount > 0}
-              {...(isVideo ? { videoAssets } : {})}
-            />
-            {/* 模型 —— 触屏上走底部抽屉（全宽 + 遮罩 + 可搜索 + 行内展开渠道）。 */}
-            <span
-              data-testid="studio-mobile-model-chip"
-              data-assistant-field="model"
-              className="flex min-w-0 shrink"
-            >
-              {isVideo ? (
-                <MainModelPicker
-                  modality="video"
-                  value={state.selectedOptionId ?? null}
-                  onChange={handleSelectSingleModel}
-                  filterOption={filterVideoModelOption}
-                  triggerEmptyLabel={modelChipLabel}
-                  searchPlaceholder={tForm('modelSelector.searchPlaceholder')}
-                  emptySearchText={tForm('modelSelector.emptySearch')}
-                  popoverSide="top"
-                  popoverAlign="start"
-                  contentClassName="w-80"
-                  disabled={isGenerating}
-                  triggerVariantOnly
-                  className={modelGhostClass}
-                />
-              ) : (
-                <MainModelPicker
-                  modality="image"
-                  // ⚠ 恒为 null：chip 上写的是这一轮名单的摘要（一个模型写名字，
-                  //   多个写「N 个模型」），勾选状态走 selectedOptionIds。
-                  value={null}
-                  onChange={handleToggleRunModel}
-                  selectedOptionIds={runModelIds}
-                  onToggleOption={handleToggleRunModel}
-                  filterOption={filterVideoModelOption}
-                  triggerEmptyLabel={modelChipLabel}
-                  searchPlaceholder={tForm('modelSelector.searchPlaceholder')}
-                  emptySearchText={tForm('modelSelector.emptySearch')}
-                  popoverSide="top"
-                  popoverAlign="start"
-                  contentClassName="w-80"
-                  disabled={isGenerating}
-                  className={modelGhostClass}
-                />
-              )}
-            </span>
-            {/* 规格 —— 与桌面**同一颗** chip（D2 ④，第 12 项）：触屏上走底部抽屉。 */}
-            <StudioSpecChip
-              disabled={isGenerating}
-              triggerClassName={specGhostClass}
-            />
-            {/* 模型参数（专属）—— 规格旁边一颗（owner 2026-10-03），与桌面工具行
-              同一颗 chip、同一个弹层；这一轮没有可调项时整颗不渲染。视频档的专属
-              在规格抽屉里，不挂这颗。 */}
-            {!isVideo ? (
-              <StudioModelCapabilityChips
-                variant="single"
-                iconOnly
-                disabled={isGenerating}
-                triggerClassName={capabilityGhostClass}
-              />
-            ) : null}
-          </div>
-          <button
-            type="button"
-            onClick={() => void handleGenerate()}
-            disabled={hardDisabled}
-            aria-label={generateLabel}
-            aria-busy={isGenerating}
-            aria-disabled={Boolean(blockedReason) || hardDisabled}
-            data-testid="studio-mobile-generate"
-            className={cn(
-              'touch-target relative flex h-9 shrink-0 items-center justify-center gap-1 rounded-full bg-primary text-primary-foreground',
-              // 图片是 36 圆键；视频那颗要装下时长，所以按内容伸缩。
-              isVideo ? 'px-3 text-2sm font-semibold tabular-nums' : 'w-9',
-              'transition-[background-color,transform] duration-fast ease-standard active:scale-[0.98]',
-              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              // 挡住时降到次级填充 —— 与桌面那颗同一条规矩：降的是底不是字。
-              !isGenerating && blockedReason && 'bg-muted text-foreground',
-              hardDisabled &&
-                'cursor-not-allowed bg-muted text-muted-foreground',
-            )}
+        <StudioChipLookProvider value="outline">
+          <div
+            className="flex items-center gap-2"
+            onClick={(event) => event.stopPropagation()}
           >
-            {isGenerating ? (
-              <Spinner className="size-4" />
-            ) : hasResult ? (
-              <RotateCw className="size-4" />
-            ) : (
-              <ArrowUp className="size-4" />
-            )}
-            {/* 视频：按钮上带这一枪的时长（`↑ 5s`）。图片：这一枪出几张 —— 只在
-                >1 时出现，数字长在角标上而不是按钮文字里，圆键的尺寸才不会随
-                张数跳。 */}
-            {isVideo ? (
-              <span data-testid="studio-mobile-generate-duration">
-                {`${state.videoDuration}s`}
-              </span>
-            ) : totalOutputCount > 1 && !isGenerating ? (
+            <div className="studio-mobile-chip-row flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+              <StudioMobileAddSheet
+                disabled={isGenerating}
+                rows={addRows}
+                hasHiddenSetting={!isVideo && cardCount > 0}
+                {...(isVideo ? { videoAssets } : {})}
+              />
+              {/* 模型 —— 触屏上走底部抽屉（全宽 + 遮罩 + 可搜索 + 行内展开渠道）。 */}
               <span
-                aria-hidden
-                data-testid="studio-mobile-generate-count"
-                className="pointer-events-none absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-foreground px-1 text-2xs font-semibold leading-none text-background ring-1 ring-background"
+                data-testid="studio-mobile-model-chip"
+                data-assistant-field="model"
+                className="flex min-w-0 shrink"
               >
-                {totalOutputCount}
+                {isVideo ? (
+                  <MainModelPicker
+                    modality="video"
+                    value={state.selectedOptionId ?? null}
+                    onChange={handleSelectSingleModel}
+                    filterOption={filterVideoModelOption}
+                    triggerEmptyLabel={modelChipLabel}
+                    searchPlaceholder={tForm('modelSelector.searchPlaceholder')}
+                    emptySearchText={tForm('modelSelector.emptySearch')}
+                    popoverSide="top"
+                    popoverAlign="start"
+                    contentClassName="w-80"
+                    disabled={isGenerating}
+                    triggerVariantOnly
+                    className="max-w-40"
+                  />
+                ) : (
+                  <MainModelPicker
+                    modality="image"
+                    // ⚠ 恒为 null：chip 上写的是这一轮名单的摘要（一个模型写名字，
+                    //   多个写「N 个模型」），勾选状态走 selectedOptionIds。
+                    value={null}
+                    onChange={handleToggleRunModel}
+                    selectedOptionIds={runModelIds}
+                    onToggleOption={handleToggleRunModel}
+                    filterOption={filterModelByDialect}
+                    renderSearchFallback={(query, close) => (
+                      <StudioDialectJumpHint query={query} close={close} />
+                    )}
+                    triggerEmptyLabel={modelChipLabel}
+                    searchPlaceholder={tForm('modelSelector.searchPlaceholder')}
+                    emptySearchText={tForm('modelSelector.emptySearch')}
+                    popoverSide="top"
+                    popoverAlign="start"
+                    contentClassName="w-80"
+                    disabled={isGenerating}
+                    className="max-w-40"
+                  />
+                )}
               </span>
-            ) : null}
-          </button>
-        </div>
+              {/* 规格 —— 与桌面**同一颗** chip（D2 ④，第 12 项）：触屏上走底部抽屉。 */}
+              <StudioSpecChip
+                disabled={isGenerating}
+                triggerClassName="shrink-0"
+              />
+              {/* 模型参数（专属）—— 规格旁边一颗（owner 2026-10-03），与桌面工具行
+                同一颗 chip、同一个弹层；这一轮没有可调项时整颗不渲染。视频档的专属
+                在规格抽屉里，不挂这颗。 */}
+              {!isVideo ? (
+                <StudioModelCapabilityChips iconOnly disabled={isGenerating} />
+              ) : null}
+            </div>
+            {/* 正在跑 = 同一颗键变 ■，点一下停掉这一轮（与桌面、标签台手机一样）。 */}
+            <button
+              type="button"
+              onClick={() => {
+                if (isGenerating) {
+                  cancelAllRunItems()
+                  return
+                }
+                void handleGenerate()
+              }}
+              disabled={hardDisabled}
+              aria-label={isGenerating ? tCancel('cancelAll') : generateLabel}
+              aria-busy={isGenerating}
+              aria-disabled={
+                !isGenerating && (Boolean(blockedReason) || hardDisabled)
+              }
+              data-testid="studio-mobile-generate"
+              className={cn(
+                'touch-target relative flex h-9 shrink-0 items-center justify-center gap-1 rounded-full bg-primary text-primary-foreground',
+                // 图片是 36 圆键；视频那颗要装下时长，所以按内容伸缩。
+                isVideo && !isGenerating
+                  ? 'px-3 text-2sm font-semibold tabular-nums'
+                  : 'w-9',
+                'transition-[background-color,transform] duration-fast ease-standard active:scale-96 motion-reduce:active:scale-100',
+                'focus-visible:shadow-focus focus-visible:outline-none',
+                // 挡住时降到次级填充 —— 与桌面那颗同一条规矩：降的是底不是字。
+                !isGenerating && blockedReason && 'bg-muted text-foreground',
+                hardDisabled &&
+                  'cursor-not-allowed bg-muted text-muted-foreground',
+              )}
+            >
+              <BlurSwap
+                swapKey={isGenerating ? 'stop' : hasResult ? 'again' : 'ready'}
+              >
+                {isGenerating ? (
+                  <span
+                    aria-hidden
+                    className="size-2.5 rounded-xs bg-current"
+                  />
+                ) : hasResult ? (
+                  <RotateCw className="size-4" aria-hidden />
+                ) : (
+                  <ArrowUp className="size-4" aria-hidden />
+                )}
+              </BlurSwap>
+              {/* 视频：按钮上带这一枪的时长（`↑ 5s`）。图片：这一枪出几张 —— 只在
+                  >1 时出现，数字长在角标上而不是按钮文字里，圆键的尺寸才不会随
+                  张数跳。 */}
+              {isGenerating ? null : isVideo ? (
+                <span data-testid="studio-mobile-generate-duration">
+                  {`${state.videoDuration}s`}
+                </span>
+              ) : totalOutputCount > 1 ? (
+                <span
+                  aria-hidden
+                  data-testid="studio-mobile-generate-count"
+                  className="pointer-events-none absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-foreground px-1 font-mono text-2xs font-semibold leading-none tabular-nums text-background ring-1 ring-background"
+                >
+                  {totalOutputCount}
+                </span>
+              ) : null}
+            </button>
+          </div>
+        </StudioChipLookProvider>
       </PromptInput>
     </div>
   )

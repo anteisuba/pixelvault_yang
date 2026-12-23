@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl'
 import { Box } from '@/components/icons'
 import type { GenerationRecord } from '@/types'
 import { ModelViewer } from '@/components/business/ModelViewer'
+import VideoPlayer from '@/components/business/VideoPlayer'
 import { useDerivativeRatioGuard } from '@/hooks/use-derivative-ratio-guard'
 import {
   getGenerationImageRatio,
@@ -15,6 +16,8 @@ import {
   getGenerationVideoPosterUrl,
 } from '@/lib/generation-media'
 import { cn } from '@/lib/utils'
+import { AudioPlayer } from '@/components/ui/audio-player'
+import { Button } from '@/components/ui/button'
 import { useMediaReveal } from '@/components/ui/load-reveal'
 import { useSlowLoadingNotice } from '@/hooks/use-slow-loading-notice'
 
@@ -41,12 +44,12 @@ export function ViewerMedia({
 
   if (generation.outputType === 'VIDEO') {
     return (
-      <video
+      <VideoPlayer
         src={generation.url}
         poster={getGenerationVideoPosterUrl(generation) ?? undefined}
-        controls
-        playsInline
-        className={cn('size-full object-contain', fadeIn)}
+        label={generation.prompt || undefined}
+        fit="box"
+        className={cn('rounded-none bg-transparent', fadeIn)}
       />
     )
   }
@@ -62,7 +65,7 @@ export function ViewerMedia({
           />
         ) : null}
         <div className="absolute inset-x-3 bottom-3">
-          <audio src={generation.url} controls className="w-full" />
+          <AudioPlayer src={generation.url} compact className="w-full" />
         </div>
       </div>
     )
@@ -155,20 +158,22 @@ function ViewerImage({ generation }: { generation: GenerationRecord }) {
       {failed ? (
         <p
           role="status"
-          className="absolute bottom-3 left-1/2 flex h-8 -translate-x-1/2 items-center gap-1 rounded-full bg-foreground px-3.5 text-xs whitespace-nowrap text-background"
+          className="absolute bottom-3 left-1/2 flex h-8 -translate-x-1/2 items-center gap-1 rounded-full bg-foreground px-3.5 text-2sm whitespace-nowrap text-background"
         >
           {t('previewFallback')}
           <span aria-hidden>·</span>
-          <button
+          <Button
             type="button"
+            variant="link"
+            size="sm"
             onClick={() => {
               setFailed(false)
               setAttempt((value) => value + 1)
             }}
-            className="rounded-sm font-medium underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-background focus-visible:outline-none"
+            className="h-auto px-0 font-semibold text-background"
           >
             {t('retry')}
-          </button>
+          </Button>
         </p>
       ) : null}
     </div>

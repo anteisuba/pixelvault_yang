@@ -24,7 +24,7 @@ import {
 } from '@/constants/shot-reading'
 import { getApiErrorMessage } from '@/lib/api-error-message'
 import type { ShotTableRow } from '@/lib/shot-table-rows'
-import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
 
 import type { ShotReadingFailure } from '@/features/canvas/hooks/use-shot-reading'
 
@@ -98,8 +98,8 @@ export function ShotTableReadBar({
           className="h-1 w-24 shrink-0 overflow-hidden rounded-full bg-surface-fill-track"
         >
           <span
-            className="block h-full rounded-full bg-highlight transition-[width] duration-slow ease-standard motion-reduce:transition-none"
-            style={{ width: `${percent}%` }}
+            className="block h-full origin-left bg-highlight transition-transform duration-slow ease-standard motion-reduce:transition-none"
+            style={{ transform: `scaleX(${percent / 100})` }}
           />
         </span>
         <span className="shrink-0 font-mono tabular-nums text-muted-foreground">
@@ -204,18 +204,15 @@ function BarButton({
   readonly children: string
 }) {
   return (
-    <button
+    <Button
       type="button"
+      variant={quiet ? 'ghost' : 'secondary'}
+      size="xs"
       data-testid={testId}
       onClick={onClick}
-      className={cn(
-        'nodrag inline-flex h-6 shrink-0 items-center rounded-md px-2 font-semibold transition-colors duration-fast',
-        quiet
-          ? 'text-muted-foreground hover:tint-hover hover:text-foreground'
-          : 'border border-border bg-card text-foreground hover:tint-hover',
-      )}
+      className="nodrag"
     >
       {children}
-    </button>
+    </Button>
   )
 }

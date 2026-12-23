@@ -6,8 +6,15 @@ import { useTranslations } from 'next-intl'
 import { Progress as ProgressPrimitive } from 'radix-ui'
 
 import { AlertTriangle, Check, Clock, RotateCcw } from '@/components/icons'
-import { DURATION, EASE_IN, SPRING, TRAINING_CELLS } from '@/constants/motion'
+import {
+  DURATION,
+  EASE_IN,
+  EASE_STANDARD,
+  SPRING,
+  TRAINING_CELLS,
+} from '@/constants/motion'
 import type { LoraTrainingRecord } from '@/types'
+import { Button } from '@/components/ui/button'
 import { RollingNumber } from '@/components/ui/rolling-number'
 import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
@@ -46,6 +53,7 @@ export function TrainingStatusCard({
   className,
 }: TrainingStatusCardProps) {
   const t = useTranslations('LoraTraining')
+  const reducedMotion = useReducedMotion()
   const isFailed = job.status === 'FAILED'
   /** 刚训练完：宿主让这张卡多留一拍，进度条收成 ✓ 再交给完成仪式卡。 */
   const isDone = job.status === 'COMPLETED'
@@ -57,14 +65,18 @@ export function TrainingStatusCard({
     : Math.max(0, Math.min(100, Math.round((job.progress ?? 0) * 100)))
 
   return (
-    <section
+    <motion.section
       role="status"
       aria-live="polite"
-      className={cn(
-        // 柔影白卡；状态色只给图标和一句话，⛔ 整块染色（ui-spec §3.1）。
-        'rounded-20 bg-card p-4 shadow-card animate-in fade-in slide-in-from-top-1 duration-300',
-        className,
-      )}
+      initial={{ opacity: 0, y: reducedMotion ? 0 : -4 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{
+        opacity: 0,
+        transition: { duration: DURATION.fast, ease: EASE_STANDARD },
+      }}
+      transition={{ duration: DURATION.base, ease: EASE_STANDARD }}
+      // 柔影白卡；状态色只给图标和一句话，⛔ 整块染色（ui-spec §3.1）。
+      className={cn('rounded-20 bg-card p-4 shadow-card', className)}
     >
       <div className="flex items-start gap-3">
         <span
@@ -72,7 +84,7 @@ export function TrainingStatusCard({
             'mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full',
             isFailed
               ? 'bg-status-risk-surface text-status-risk'
-              : 'bg-primary/15 text-primary',
+              : 'bg-muted text-foreground',
           )}
         >
           {isFailed ? (
@@ -127,27 +139,29 @@ export function TrainingStatusCard({
                 {t('statusCardFailedRetryHint')}
               </p>
               <div className="flex flex-wrap items-center gap-2 pt-2">
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
+                  size="sm"
                   onClick={() => onRestoreConfig(job)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-background px-3 py-1.5 text-2sm text-foreground transition-colors hover:border-primary/40 hover:tint-hover"
                 >
-                  <RotateCcw className="size-3" aria-hidden />
+                  <RotateCcw aria-hidden />
                   {t('statusCardRestore')}
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={onDismiss}
-                  className="rounded-full px-3 py-1.5 text-2sm text-muted-foreground transition-colors hover:text-foreground"
                 >
                   {t('statusCardDismiss')}
-                </button>
+                </Button>
               </div>
             </>
           ) : null}
         </div>
       </div>
-    </section>
+    </motion.section>
   )
 }
 

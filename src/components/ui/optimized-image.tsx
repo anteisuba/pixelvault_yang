@@ -51,8 +51,8 @@ export function OptimizedImage({
     >
       {/* Error fallback */}
       {error ? (
-        <div className="absolute inset-0 flex items-center justify-center bg-muted/30">
-          <ImageOff className="size-6 text-muted-foreground/40" />
+        <div className="absolute inset-0 flex items-center justify-center bg-muted">
+          <ImageOff className="size-6 text-muted-foreground" />
         </div>
       ) : (
         <Image

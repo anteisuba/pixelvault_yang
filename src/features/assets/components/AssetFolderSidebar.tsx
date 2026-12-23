@@ -32,16 +32,15 @@ import {
 import { useTranslations } from 'next-intl'
 
 import {
+  Bookmark,
   ChevronRight,
   Folder,
   FolderX,
-  Heart,
   LayoutGrid,
   MoreHorizontal,
   PanelLeft,
   Plus,
   Search,
-  X,
 } from '@/components/icons'
 import { ASSET_DND_MIME } from '@/constants/asset-dnd'
 import { FOLDER_TREE_DRAG } from '@/constants/asset-folder-tree'
@@ -68,7 +67,10 @@ import {
 import { LIBRARY_RAIL_ACTIVE_LINE_CLASS } from '@/components/ui/library-kit'
 import { cn } from '@/lib/utils'
 import type { ProjectRecord, ReorderProjectsRequest } from '@/types'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { NumberTicker } from '@/components/ui/number-ticker'
+import { SearchField } from '@/components/ui/search-field'
 import { useSpringSortableTransition } from '@/hooks/use-spring-sortable-transition'
 import {
   AssetFolderMenu,
@@ -609,38 +611,36 @@ export function AssetFolderSidebar({
     )
   }
 
-  const iconButton =
-    'grid shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
-  const iconSize = touch ? 'size-11' : 'size-8'
+  const iconSize = touch ? 'size-11' : undefined
 
   const searchButton = (
-    <button
+    <Button
       type="button"
+      variant="ghost"
+      size="icon-sm"
       aria-label={t('folderSearch')}
       aria-pressed={isSearching}
       onClick={() => {
         setIsSearching((open) => !open)
         setQuery('')
       }}
-      className={cn(iconButton, iconSize, isSearching && 'bg-muted')}
+      className={cn(iconSize, isSearching && 'bg-muted')}
     >
-      <Search className="size-4" />
-    </button>
+      <Search />
+    </Button>
   )
   const createButton = (
-    <button
+    <Button
       type="button"
+      variant="ghost"
+      size="icon-sm"
       aria-label={t('folderCreate')}
       disabled={isCreating || folders.length >= PROJECT.MAX_PROJECTS_PER_USER}
       onClick={() => void createUntitled(null)}
-      className={cn(
-        iconButton,
-        iconSize,
-        'disabled:pointer-events-none disabled:opacity-50',
-      )}
+      className={iconSize}
     >
-      <Plus className="size-4" />
-    </button>
+      <Plus />
+    </Button>
   )
 
   return (
@@ -669,49 +669,34 @@ export function AssetFolderSidebar({
         {searchButton}
         {createButton}
         {onCollapse ? (
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon-sm"
             aria-label={t('folderRailCollapse')}
             onClick={onCollapse}
-            className={cn(iconButton, iconSize)}
+            className={iconSize}
           >
-            <PanelLeft className="size-4" />
-          </button>
+            <PanelLeft />
+          </Button>
         ) : null}
       </div>
       {isSearching ? (
-        <label className="mb-1 flex h-9 shrink-0 items-center gap-2 rounded-lg bg-muted px-2.5 text-muted-foreground">
-          <Search className="size-3.5 shrink-0" />
-          <input
-            type="search"
-            autoFocus
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key !== 'Escape') return
-              event.preventDefault()
-              event.stopPropagation()
-              setIsSearching(false)
-              setQuery('')
-            }}
-            placeholder={t('folderSearchPlaceholder')}
-            aria-label={t('folderSearch')}
-            className={cn(
-              'min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground/80',
-              touch ? 'text-base' : 'text-2sm',
-            )}
-          />
-          {query ? (
-            <button
-              type="button"
-              aria-label={t('folderSearchClear')}
-              onClick={() => setQuery('')}
-              className="grid size-5 place-items-center rounded text-muted-foreground hover:text-foreground"
-            >
-              <X className="size-3" />
-            </button>
-          ) : null}
-        </label>
+        <SearchField
+          autoFocus
+          value={query}
+          onChange={setQuery}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape') return
+            event.preventDefault()
+            event.stopPropagation()
+            setIsSearching(false)
+            setQuery('')
+          }}
+          label={t('folderSearch')}
+          placeholder={t('folderSearchPlaceholder')}
+          className="mb-1 shrink-0"
+        />
       ) : null}
 
       <div
@@ -754,7 +739,7 @@ export function AssetFolderSidebar({
                 />
                 {favorites ? (
                   <SmartRow
-                    icon={<Heart className="size-3.5" />}
+                    icon={<Bookmark className="size-3.5" />}
                     label={t('phone.favorites')}
                     count={favorites.count}
                     active={favorites.active}
@@ -796,7 +781,7 @@ export function AssetFolderSidebar({
             {isLoading && folders.length === 0 ? (
               <div aria-hidden className="space-y-1">
                 {[0, 1, 2, 3].map((index) => (
-                  <div key={index} className="h-8 rounded-lg bg-muted/60" />
+                  <div key={index} className="h-8 rounded-lg bg-muted" />
                 ))}
               </div>
             ) : null}
@@ -828,7 +813,7 @@ export function AssetFolderSidebar({
         ? createPortal(
             <motion.div
               aria-hidden
-              className="pointer-events-none fixed left-0 top-0 z-50 flex h-8 max-w-60 items-center gap-2 rounded-lg bg-background pl-2 pr-3 text-2sm text-foreground shadow-float"
+              className="pointer-events-none fixed left-0 top-0 z-50 flex h-8 max-w-60 items-center gap-2 rounded-lg bg-background pl-2 pr-3 text-2sm text-foreground shadow-lift"
               style={{ x: ghostX, y: ghostY }}
               initial={reducedMotion ? false : { scale: 1 }}
               animate={{
@@ -851,7 +836,7 @@ const ACTIVE_LINE_CLASS = LIBRARY_RAIL_ACTIVE_LINE_CLASS
 
 function GroupLabel({ children }: { children: React.ReactNode }) {
   return (
-    <p className="px-2 pb-1 pt-3 text-2xs font-semibold text-muted-foreground/80">
+    <p className="px-2 pb-1 pt-3 text-2xs font-semibold text-muted-foreground">
       {children}
     </p>
   )
@@ -931,14 +916,14 @@ function SmartRow({
       aria-current={active ? 'true' : undefined}
       onClick={onSelect}
       className={cn(
-        'relative flex w-full items-center gap-2 rounded-lg pl-1 pr-2 text-left text-2sm transition-colors duration-fast',
+        'touch-target-y relative flex w-full items-center gap-2 rounded-lg pl-1 pr-2 text-left text-2sm transition-colors duration-fast outline-none focus-visible:shadow-focus',
         touch ? 'h-11' : 'h-8',
         active
           ? cn(
               'bg-muted font-semibold text-foreground',
               !touch && ACTIVE_LINE_CLASS,
             )
-          : 'text-foreground hover:bg-muted/60',
+          : 'text-foreground hover:tint-hover',
       )}
     >
       <span className="w-3.5 shrink-0" />
@@ -1227,18 +1212,21 @@ function FolderRow({
                   ? 'bg-muted ring-2 ring-inset ring-foreground'
                   : active
                     ? cn('bg-muted', !touch && ACTIVE_LINE_CLASS)
-                    : 'hover:bg-muted/60',
-              menuOpen && !active && 'bg-muted/60',
-              isDragging && 'scale-102 bg-background shadow-lg',
+                    : 'hover:tint-hover',
+              menuOpen && !active && 'bg-muted',
+              isDragging && 'scale-102 bg-background shadow-lift',
             )}
           >
             {expandable ? (
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon-xs"
                 data-folder-nodrag
                 aria-label={expanded ? t('folderCollapse') : t('folderExpand')}
                 onClick={onToggle}
-                className="grid h-full w-3.5 shrink-0 place-items-center text-muted-foreground"
+                // 24 的键占 14 的位置：封面与没有子夹的那些行照旧对齐。
+                className="-mx-1.25"
               >
                 <ChevronRight
                   className={cn(
@@ -1246,7 +1234,7 @@ function FolderRow({
                     expanded && 'rotate-90',
                   )}
                 />
-              </button>
+              </Button>
             ) : (
               <span className="w-3.5 shrink-0" />
             )}
@@ -1269,7 +1257,7 @@ function FolderRow({
                 onClick={onSelect}
                 onDoubleClick={menu.onRename}
                 className={cn(
-                  'flex h-full min-w-0 flex-1 items-center gap-2 text-left text-foreground',
+                  'touch-target-y flex h-full min-w-0 flex-1 items-center gap-2 rounded-md text-left text-foreground outline-none focus-visible:shadow-focus',
                   active && 'font-semibold',
                 )}
               >
@@ -1314,21 +1302,22 @@ function FolderRow({
                   showRenameShortcut={!touch}
                   {...menu}
                   trigger={
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="icon-sm"
                       aria-label={t('folderMenu')}
                       onPointerDown={(event) => event.stopPropagation()}
                       className={cn(
-                        'grid shrink-0 place-items-center rounded-md text-foreground transition-opacity duration-fast focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                        'transition-[background-color,opacity,scale]',
                         touch
                           ? 'size-9'
-                          : 'absolute right-0 size-8 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100',
-                        menuOpen &&
-                          'bg-background opacity-100 ring-1 ring-border',
+                          : 'absolute right-0 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100',
+                        menuOpen && 'bg-fill-strong opacity-100',
                       )}
                     >
-                      <MoreHorizontal className="size-4" />
-                    </button>
+                      <MoreHorizontal />
+                    </Button>
                   }
                 />
               </span>
@@ -1360,7 +1349,8 @@ function FolderNameInput({
   }
 
   return (
-    <input
+    <Input
+      bare
       autoFocus
       defaultValue={initial}
       maxLength={PROJECT.NAME_MAX_LENGTH}
@@ -1380,8 +1370,8 @@ function FolderNameInput({
       }}
       onBlur={(event) => finish(event.currentTarget.value)}
       className={cn(
-        'h-6 min-w-0 flex-1 bg-transparent text-foreground outline-none',
-        touch ? 'text-base' : 'text-2sm',
+        'h-6 flex-1 coarse:h-6',
+        touch ? 'md:text-base' : 'text-2sm',
       )}
     />
   )

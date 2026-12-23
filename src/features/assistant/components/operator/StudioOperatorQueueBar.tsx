@@ -5,7 +5,7 @@
  *
  * 干活时回车不再掐掉在飞的那一轮（见 `use-assistant-operator.ts` 头注）：那句话
  * 排进队列，这条虚线警示条浮在输入框上方说清楚三件事 ——
- * 「已排队」·「下一个停顿点处理」·「撤回」。
+ * 「已排队」·「做完手上这步就看」·「撤回」。
  *
  * ⚠ **档位是 warning 不是 destructive**（§11.2 状态四 token 分工：warning 管
  * 「花钱与排队」）：排队不是错误也不是破坏性动作，用红色说这件事会让人以为
@@ -27,9 +27,9 @@
  */
 
 import { motion, useReducedMotion } from 'motion/react'
-import { X } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 
+import { Button } from '@/components/ui/button'
 import { LIQUID_TIMING, motionTransition } from '@/constants/motion'
 import type { StudioOperatorQueuedMessage } from '@/types/studio-assistant-operator'
 
@@ -69,26 +69,21 @@ export function StudioOperatorQueueBar({
           transition={motionTransition('base', reduceMotion)}
           className="flex items-center gap-1.5 rounded-md border border-dashed border-status-warning/70 bg-status-warning-surface px-2 py-1.5 text-2sm text-status-warning"
         >
-          <span className="shrink-0 text-2xs tracking-nav uppercase">
-            {t('queue.badge')}
-          </span>
+          <span className="shrink-0 text-2xs">{t('queue.badge')}</span>
           <span className="min-w-0 flex-1 truncate" title={item.text}>
             {item.text}
           </span>
-          <span className="shrink-0 text-2xs tracking-nav">
-            {t('queue.hint')}
-          </span>
-          <button
+          <span className="shrink-0 text-2xs">{t('queue.hint')}</span>
+          <Button
             type="button"
+            variant="ghost"
+            size="xs"
             data-testid="operator-queue-cancel"
-            aria-label={t('queue.cancel')}
-            title={t('queue.cancel')}
             onClick={() => onCancel(item.id)}
-            className="flex shrink-0 items-center gap-0.5 rounded-md px-1 py-0.5 transition-colors duration-fast ease-standard hover:bg-status-warning-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="text-status-warning hover:text-status-warning"
           >
-            <X className="size-2.5" aria-hidden />
             {t('queue.cancel')}
-          </button>
+          </Button>
         </motion.div>
       ))}
     </div>

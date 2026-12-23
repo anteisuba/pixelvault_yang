@@ -107,11 +107,13 @@
 | 删除                   | 弹窗从「删除」键长到正中（`growFromPointer`）；确认后那条淡出，下面补上 | `duration-fast`                      |
 | 撤回 / 改观点 / 换造型 | 换内容一糊                                                              | `BlurSwap`                           |
 | 她刚回来（页开着）     | 河顶插入新的一次出门，由糊变清，下面整体下移                            | `load-reveal`                        |
-| 手机长按               | 按住 0.98，抽屉推上                                                     | `duration-fast` · vaul               |
+| 手机点 ⋯ / 长按        | 按住 0.98，抽屉推上                                                     | `duration-fast` · vaul               |
 
 同一时刻只动一样；减少动效时全部直接到位。
 
 ## 7. 书架总览
+
+手机上每张卡名字右边一颗 ⋯（长按这张卡同样）：编辑 · 复制 · 删除，从底部升起；⛔ 页尾写「长按一张卡…」那种说明。
 
 不改骨架。唯一改动：有没看过的见闻 / 观点 / 表情的角色，封面右上角一颗 `highlight` 小点（ui-spec §3.1「有新结果的小点」）。
 
@@ -139,6 +141,8 @@
 现有代码对应：详情宿主 `cards/CharacterRoster.tsx`；头 / 正文 / 设定 `cards/CharacterDetail.tsx`（`CharacterDetailHeader` · `CharacterDetailBody` · `CharacterSettingModule` · `SettingTavernGroups`）；造型 `cards/CharacterLookStrip.tsx`；电脑 / 平板详情外壳 `cards/CharacterDetailDesk.tsx`（左栏 + 页签）；总览「最近」卡 `cards/CharacterRecentCards.tsx`；手机顶栏 `cards/CharacterPhoneBar.tsx`。组件 ⛔ 自造：开关 / 切换条 / 删除确认 / 空态 / 查看器 / 抽屉照 ui-spec §9。
 
 ## Last Verified
+
+- 2026-12-23 · 书架总览：手机卡片加 ⋯，删掉页尾那句长按说明（代码核过，未真机看）。
 
 - 2026-10-29 · 补「打开就去」：开关打开后立刻出门一趟（owner 同日要求）。
 

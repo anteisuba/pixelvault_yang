@@ -78,10 +78,9 @@ describe('LoraSourceImagePreviewStrip', () => {
       )
     })
     // 复制的结果写在键上（ui-defaults §7.1），⛔ 弹底部黑条。
-    const key = await screen.findByRole('button', {
-      name: 'descriptionCopied',
-    })
-    expect(key).toHaveAttribute('data-feedback', 'done')
+    expect(
+      await screen.findByRole('button', { name: 'copied' }),
+    ).toBeInTheDocument()
     expect(toastSuccess).not.toHaveBeenCalled()
   })
 

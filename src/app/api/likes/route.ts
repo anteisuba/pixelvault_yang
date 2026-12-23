@@ -4,11 +4,11 @@ import { logger } from '@/lib/logger'
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 
-import { ToggleLikeSchema } from '@/types'
+import { SetLikeSchema } from '@/types'
 import { RATE_LIMIT_CONFIGS } from '@/constants/config'
 import { rateLimit } from '@/lib/rate-limit'
 import { ensureUser } from '@/services/user.service'
-import { toggleLike, getUserLikes } from '@/services/like.service'
+import { setLike, getUserLikes } from '@/services/like.service'
 import { createApiRoute } from '@/lib/api-route-factory'
 
 // GET is intentionally manual: custom comma-separated `ids` query param
@@ -65,11 +65,11 @@ export async function GET(request: NextRequest) {
 }
 
 export const POST = createApiRoute({
-  schema: ToggleLikeSchema,
+  schema: SetLikeSchema,
   routeName: 'POST /api/likes',
   rateLimit: RATE_LIMIT_CONFIGS.authedWrite,
   handler: async (clerkId, data) => {
     const user = await ensureUser(clerkId)
-    return toggleLike(user.id, data.generationId)
+    return setLike(user.id, data.generationId, data.liked)
   },
 })

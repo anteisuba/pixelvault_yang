@@ -9,7 +9,10 @@
 
 import type { ComponentType } from 'react'
 
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+
+import { IconTooltip } from '../IconTooltip'
 
 export function EditDeskIconButton({
   icon: Icon,
@@ -28,20 +31,20 @@ export function EditDeskIconButton({
   onClick(): void
 }) {
   return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      aria-pressed={active}
-      data-testid={testId}
-      disabled={disabled}
-      onClick={onClick}
-      className={cn(
-        'grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground transition-[color,background-color,transform] duration-fast ease-standard hover:tint-hover hover:text-foreground active:scale-96 disabled:pointer-events-none disabled:opacity-40 motion-reduce:active:scale-100',
-        active && 'bg-muted text-foreground',
-      )}
-    >
-      <Icon className="size-4" aria-hidden />
-    </button>
+    <IconTooltip label={label}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label={label}
+        aria-pressed={active}
+        data-testid={testId}
+        disabled={disabled}
+        onClick={onClick}
+        className={cn(active && 'bg-muted text-foreground')}
+      >
+        <Icon aria-hidden />
+      </Button>
+    </IconTooltip>
   )
 }

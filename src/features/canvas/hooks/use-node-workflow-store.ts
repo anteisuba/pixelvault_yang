@@ -719,9 +719,7 @@ export function useNodeWorkflowStore({
        * 说成两件事**。判据是 **4xx**，不是「有没有状态码」。
        */
       if (typeof status === 'number' && status >= 400 && status < 500) {
-        toast.error(tToastsRef.current('cloudSaveRejected'), {
-          description: error,
-        })
+        toast.error(tToastsRef.current('cloudSaveRejected'))
         return
       }
       toast.error(tToastsRef.current('cloudSaveFailed'))

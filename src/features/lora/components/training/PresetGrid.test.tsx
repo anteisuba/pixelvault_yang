@@ -2,7 +2,10 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import { describe, expect, it, vi } from 'vitest'
 
-import { LORA_TRAINING_PRESETS } from '@/constants/lora'
+import {
+  LORA_TRAINING_BASE_MODELS,
+  LORA_TRAINING_PRESETS,
+} from '@/constants/lora'
 
 import { PresetGrid } from './PresetGrid'
 
@@ -27,35 +30,37 @@ describe('PresetGrid', () => {
     }
   })
 
-  it('fires onSelect when an enabled preset is clicked', () => {
+  it('fires onSelect when a preset is clicked', () => {
     const onSelect = vi.fn()
     renderGrid(null, onSelect)
-    const enabledPreset = LORA_TRAINING_PRESETS.find((p) => p.available)!
+    const preset = LORA_TRAINING_PRESETS[0]
     const card = document.querySelector(
-      `[data-preset-id="${enabledPreset.id}"]`,
+      `[data-preset-id="${preset.id}"]`,
     ) as HTMLElement
     fireEvent.click(card)
     expect(onSelect).toHaveBeenCalledWith(
-      expect.objectContaining({ id: enabledPreset.id }),
+      expect.objectContaining({ id: preset.id }),
     )
   })
 
-  it('does not fire onSelect for Coming Soon (disabled) presets', () => {
-    const onSelect = vi.fn()
-    renderGrid(null, onSelect)
-    const disabledPreset = LORA_TRAINING_PRESETS.find((p) => !p.available)!
-    const card = document.querySelector(
-      `[data-preset-id="${disabledPreset.id}"]`,
-    ) as HTMLElement
-    fireEvent.click(card)
-    expect(onSelect).not.toHaveBeenCalled()
+  it('only offers presets that can actually be trained', () => {
+    const trainable = LORA_TRAINING_BASE_MODELS.filter((m) => m.available).map(
+      (m) => m.id as string,
+    )
+    renderGrid()
+    for (const preset of LORA_TRAINING_PRESETS) {
+      expect(trainable).toContain(preset.baseModel)
+    }
+    expect(screen.getAllByRole('button')).toHaveLength(
+      LORA_TRAINING_PRESETS.length,
+    )
   })
 
   it('renders explanation footer when a preset is selected', () => {
-    const firstEnabled = LORA_TRAINING_PRESETS.find((p) => p.available)!
-    renderGrid(firstEnabled.id)
+    const preset = LORA_TRAINING_PRESETS[0]
+    renderGrid(preset.id)
     const expected = (en as unknown as Record<string, Record<string, string>>)
-      .LoraTraining[firstEnabled.explanationKey]
+      .LoraTraining[preset.explanationKey]
     expect(screen.getByText(expected)).toBeInTheDocument()
   })
 

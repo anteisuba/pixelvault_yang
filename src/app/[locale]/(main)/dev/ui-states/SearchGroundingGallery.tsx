@@ -162,7 +162,7 @@ export function SearchGroundingGallery() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2 text-xs">
+      <div className="flex flex-wrap items-center gap-2 text-2xs">
         {(Object.keys(STATE_LABELS) as GalleryState[]).map((key) => (
           <Chip key={key} on={state === key} onClick={() => setState(key)}>
             {STATE_LABELS[key]}

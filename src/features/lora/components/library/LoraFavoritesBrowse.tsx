@@ -516,8 +516,6 @@ export function LoraFavoritesBrowse({
             action={
               <Button
                 type="button"
-                size="sm"
-                className="rounded-full"
                 onClick={section === 'trained' ? onGoTrain : onGoLibrary}
               >
                 {section === 'trained'

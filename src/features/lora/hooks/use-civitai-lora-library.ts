@@ -298,14 +298,6 @@ export function useCivitaiLoraLibrary(
   }, [accumulate])
 
   const refresh = useCallback(async () => {
-    const normalizedSearch = search.trim()
-    // 输入框里的字还没提交（用户在敲下一个词）——什么都不做。
-    // ⚠ 这个守卫必须排在 requestId 自增前面：原来先自增再 return，等于用户
-    // 提交后再敲一个字就把在飞的那次请求作废掉，而又不发新请求，结果永远
-    // 不回来。改成回车触发后这个窗口从 300ms 变成「用户想敲多久就多久」，
-    // 必现。
-    if (normalizedSearch !== debouncedSearch) return
-
     const requestId = requestIdRef.current + 1
     requestIdRef.current = requestId
 
@@ -370,7 +362,6 @@ export function useCivitaiLoraLibrary(
     nsfwFilter,
     page,
     pageSize,
-    search,
     sort,
     t,
   ])

@@ -123,8 +123,7 @@ async function pickModel(modelId: string) {
 }
 
 /** 当前 chip 上写的模型名。 */
-const chipModel = () =>
-  document.querySelector('[data-model-chip]')?.getAttribute('title')
+const chipModel = () => document.querySelector('[data-model-chip]')?.textContent
 
 /** 局部重绘的提示词框（真蒙版编辑器的那一格）。 */
 const inpaintPrompt = () =>
@@ -243,7 +242,7 @@ describe('CanvasImageEditWorkspace', () => {
       target: { value: 'keep the face and change the jacket' },
     })
     await pickModel('ideogram-4.5')
-    expect(chipModel()).toContain('Ideogram · 4.5')
+    expect(chipModel()).toContain('Ideogram4.5')
     expect(
       screen.getByRole('textbox', { name: 'editPromptLabel' }),
     ).toHaveValue('keep the face and change the jacket')
@@ -255,7 +254,7 @@ describe('CanvasImageEditWorkspace', () => {
     expect(
       screen.getByRole('textbox', { name: 'editPromptLabel' }),
     ).toHaveValue('keep the face and change the jacket')
-    expect(chipModel()).toContain('Ideogram · 4.5')
+    expect(chipModel()).toContain('Ideogram4.5')
     selectTask('inpaint')
     expect(inpaintPrompt()).toHaveValue('repair the collar')
   })
@@ -503,8 +502,7 @@ describe('CanvasImageEditWorkspace', () => {
         }),
       ]),
     )
-    expect(mocks.toastWarning).toHaveBeenCalledWith('extract.success', {
-      description: 'extract.saveFailed',
-    })
+    // 底部黑条只有一句话（ui-spec §9 Toast：⛔ 标题 + 正文两行）。
+    expect(mocks.toastWarning).toHaveBeenCalledWith('extract.saveFailed')
   })
 })

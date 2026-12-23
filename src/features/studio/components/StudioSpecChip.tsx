@@ -363,10 +363,8 @@ function StudioVideoSpecChip({
       {...(supportsGenerateAudio
         ? {
             more: (
-              <div className="flex min-h-11 items-center justify-between gap-2">
-                <span className="text-2xs text-muted-foreground/70">
-                  {tVideo('generateAudioLabel')}
-                </span>
+              <label className="flex h-9 cursor-pointer items-center justify-between gap-2 text-2sm text-foreground coarse:h-11">
+                {tVideo('generateAudioLabel')}
                 <Switch
                   checked={generateAudioValue}
                   disabled={disabled}
@@ -378,7 +376,7 @@ function StudioVideoSpecChip({
                   }
                   aria-label={tVideo('generateAudioLabel')}
                 />
-              </div>
+              </label>
             ),
           }
         : {})}

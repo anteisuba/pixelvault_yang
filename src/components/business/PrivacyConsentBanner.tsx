@@ -11,8 +11,8 @@ import { enableSessionReplay } from '@/lib/sentry-session-replay'
 import { Button } from '@/components/ui/button'
 
 /**
- * Bottom-anchored privacy notice. Mounted once in `[locale]/layout.tsx` so it
- * covers every route, marketing and app alike.
+ * 隐私提示：一张小卡，一句话 + 两颗键。挂在 `[locale]/layout.tsx`，全站都有。
+ * 手机在顶上（⛔ 底部：那儿是输入条与底栏），电脑在右下角。
  *
  * It renders only while the decision is missing, and it is also the place that
  * turns Sentry Session Replay on: the effect below fires both for a fresh
@@ -41,26 +41,24 @@ export function PrivacyConsentBanner() {
       role="region"
       aria-label={t('label')}
       aria-live="polite"
-      className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-card/95 backdrop-blur"
+      className="fixed inset-x-3 top-16 z-50 flex flex-col gap-3 rounded-20 bg-card p-4 shadow-pop md:inset-x-auto md:top-auto md:right-4 md:bottom-4 md:w-80"
     >
-      <div className="mx-auto flex max-w-3xl flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-6">
-        <p className="text-sm text-muted-foreground text-pretty">
-          {t('body')}{' '}
-          <Link
-            href={ROUTES.PRIVACY}
-            className="font-medium text-foreground underline underline-offset-4"
-          >
-            {t('policyLink')}
-          </Link>
-        </p>
-        <div className="flex shrink-0 gap-2">
-          <Button variant="secondary" size="sm" onClick={reject}>
-            {t('rejectAction')}
-          </Button>
-          <Button size="sm" onClick={accept}>
-            {t('acceptAction')}
-          </Button>
-        </div>
+      <p className="text-2sm text-ink-2 text-pretty">
+        {t('body')}{' '}
+        <Link
+          href={ROUTES.PRIVACY}
+          className="text-foreground underline underline-offset-4"
+        >
+          {t('policyLink')}
+        </Link>
+      </p>
+      <div className="flex justify-end gap-2">
+        <Button variant="secondary" size="sm" onClick={reject}>
+          {t('rejectAction')}
+        </Button>
+        <Button size="sm" onClick={accept}>
+          {t('acceptAction')}
+        </Button>
       </div>
     </div>
   )

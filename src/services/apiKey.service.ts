@@ -22,10 +22,13 @@ import {
   HEALTH_CHECK,
   RUNWAY_API,
 } from '@/constants/config'
+import { REGION_NOT_SUPPORTED_ERROR } from '@/lib/key-check-reason'
 import { logger } from '@/lib/logger'
 import { safeFetch } from '@/lib/url-guard'
 import { ProviderConfigSchema } from '@/types'
+import { elevenLabsAdapter } from '@/services/providers/elevenlabs.adapter'
 import { ideogramAdapter } from '@/services/providers/ideogram.adapter'
+import { pixAiAdapter } from '@/services/providers/pixai.adapter'
 import type {
   ApiKeyVerifyResult,
   UpdateApiKeyRequest,
@@ -394,6 +397,16 @@ async function detectSandAiBaseUrl(keyValue: string): Promise<string | null> {
 
 // ─── Lightweight auth verification per adapter ───────────────────
 
+/** 地区不支持、Gemini 的 key 填错（它回 400）都只写在正文里，光看状态码认不出。 */
+async function rejectionError(response: Response): Promise<string> {
+  const body = await response.text().catch(() => '')
+  if (/unsupported_country|location is not supported/i.test(body)) {
+    return REGION_NOT_SUPPORTED_ERROR
+  }
+  if (body.includes('API_KEY_INVALID')) return 'HTTP 401'
+  return `HTTP ${response.status}`
+}
+
 async function verifyAdapterKey(
   adapterType: AI_ADAPTER_TYPES,
   apiKey: string,
@@ -407,17 +420,24 @@ async function verifyAdapterKey(
     let response: Response
 
     switch (adapterType) {
-      case AI_ADAPTER_TYPES.IDEOGRAM: {
-        const health = await ideogramAdapter.healthCheck({
-          modelId: 'ideogram-4-5',
+      case AI_ADAPTER_TYPES.IDEOGRAM:
+      case AI_ADAPTER_TYPES.ELEVENLABS:
+      case AI_ADAPTER_TYPES.PIXAI: {
+        const adapter = {
+          [AI_ADAPTER_TYPES.IDEOGRAM]: ideogramAdapter,
+          [AI_ADAPTER_TYPES.ELEVENLABS]: elevenLabsAdapter,
+          [AI_ADAPTER_TYPES.PIXAI]: pixAiAdapter,
+        }[adapterType]
+        const health = await adapter.healthCheck?.({
+          modelId: ADAPTER_CUSTOM_MODEL_EXAMPLES[adapterType],
           apiKey,
           baseUrl,
           timeoutMs,
         })
         return {
-          ok: health.status === 'available',
-          latencyMs: health.latencyMs,
-          ...(health.error ? { error: health.error } : {}),
+          ok: health?.status === 'available',
+          latencyMs: health?.latencyMs ?? 0,
+          ...(health?.error ? { error: health.error } : {}),
         }
       }
       case AI_ADAPTER_TYPES.OPENAI: {
@@ -654,7 +674,7 @@ async function verifyAdapterKey(
       status: response.status,
       latencyMs,
     })
-    return { ok: false, latencyMs, error: `HTTP ${response.status}` }
+    return { ok: false, latencyMs, error: await rejectionError(response) }
   } catch (err) {
     const latencyMs = Date.now() - start
     logger.error('API key verification failed', {

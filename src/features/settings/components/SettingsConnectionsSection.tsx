@@ -10,7 +10,7 @@ import {
 } from 'react'
 import { useFormatter, useTranslations } from 'next-intl'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { Copy, Plus } from '@/components/icons'
+import { Plus } from '@/components/icons'
 
 import { API_ENDPOINTS, getAppOrigin } from '@/constants/config'
 import {
@@ -23,7 +23,6 @@ import {
   type McpAccessLevel,
 } from '@/constants/mcp'
 import {
-  COPIED_ACK_MS,
   DURATION,
   EASE_STANDARD,
   LIQUID_TIMING,
@@ -38,10 +37,7 @@ import { cn } from '@/lib/utils'
 import { useBlurSwapIn } from '@/components/ui/blur-swap'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import {
-  FeedbackButton,
-  useButtonFeedback,
-} from '@/components/ui/feedback-button'
+import { CopyButton } from '@/components/ui/copy-button'
 import { Input } from '@/components/ui/input'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
 import { Spinner } from '@/components/ui/spinner'
@@ -55,7 +51,7 @@ import { Spinner } from '@/components/ui/spinner'
  * 填好令牌的接入命令（**只此一次**）→「我复制好了」收成普通一行。
  * 底下一块给网页版 Claude / ChatGPT 的连接器地址（S7 OAuth，2026-10-30）。
  *
- * 动效（owner 2026-10-08 设置页原型 v1）：虚线那一行**长高**出来；回车后同一格长成
+ * 动效（owner 2026-10-08 设置页原型 v1）：填名字那一行**长高**出来；回车后同一格长成
  * 黑框卡（糊一下换进来）；「我复制好了」同一格收回普通一行；吊销过正中弹窗，那一行
  * 收起高度、糊掉，底部黑条说一句。⚠ 「同一格」靠同一个 key：填名字那一行的 key
  * 生成后交给新令牌那一行（`slot`），所以三个样子是一个元素在变，⛔ 不是一个走一个来。
@@ -82,19 +78,19 @@ export function SettingsConnectionsSection() {
   const isFull = tokens.length >= MCP_MAX_ACTIVE_TOKENS
   const grow = springTransition('slot', reduceMotion)
   const motionProps = {
-    initial: reduceMotion ? false : { height: 0, opacity: 0 },
-    animate: { height: 'auto', opacity: 1 },
+    initial: reduceMotion ? false : { gridTemplateRows: '0fr', opacity: 0 },
+    animate: { gridTemplateRows: '1fr', opacity: 1 },
     exit: reduceMotion
       ? { opacity: 0, transition: { duration: 0 } }
       : {
-          height: 0,
+          gridTemplateRows: '0fr',
           opacity: 0,
           filter: `blur(${LIQUID_TIMING.blurPx}px)`,
           // ⛔ 移除不走弹簧（ui-defaults §4.1）。
           transition: { duration: DURATION.slow, ease: EASE_STANDARD },
         },
     transition: {
-      height: grow,
+      gridTemplateRows: grow,
       opacity: {
         duration: reduceMotion ? 0 : DURATION.base,
         ease: EASE_STANDARD,
@@ -152,14 +148,11 @@ export function SettingsConnectionsSection() {
       <PendingGenerations />
 
       <div className="mt-4 rounded-2xl bg-card p-4 shadow-ring lg:rounded-16 lg:border lg:border-border/70 lg:p-5">
-        <div className="flex flex-col gap-3 @md:flex-row @md:items-start">
+        <div className="flex flex-col gap-3 @md:flex-row @md:items-center">
           <div className="min-w-0 flex-1">
-            <h3 className="text-sm font-semibold">
+            <h3 className="text-md font-semibold">
               {t('connections.claudeCode.title')}
             </h3>
-            <p className="mt-0.5 text-2sm leading-relaxed text-muted-foreground">
-              {t('connections.claudeCode.description')}
-            </p>
           </div>
           <Button
             size="sm"
@@ -172,12 +165,12 @@ export function SettingsConnectionsSection() {
           </Button>
         </div>
         {isFull ? (
-          <p className="mt-1.5 text-xs text-muted-foreground @md:text-right">
+          <p className="mt-1.5 text-2xs text-muted-foreground @md:text-right">
             {t('connections.limit', { count: MCP_MAX_ACTIVE_TOKENS })}
           </p>
         ) : null}
         {failure && failure !== 'load' ? (
-          <p role="alert" className="mt-2 text-xs text-status-risk">
+          <p role="alert" className="mt-2 text-2sm text-status-risk">
             {t(`connections.failed.${failure}`, {
               count: MCP_MAX_ACTIVE_TOKENS,
             })}
@@ -185,14 +178,14 @@ export function SettingsConnectionsSection() {
         ) : null}
 
         {isLoading && tokens.length === 0 ? (
-          <div className="mt-3 flex items-center gap-2 border-t border-border/60 pt-5 pb-2 text-sm text-muted-foreground">
+          <div className="mt-3 flex items-center gap-2 border-t border-border/60 pt-5 pb-2 text-2sm text-muted-foreground">
             <Spinner size="md" />
             {t('connections.loading')}
           </div>
         ) : null}
 
         {failure === 'load' && tokens.length === 0 && !isLoading ? (
-          <div className="mt-3 flex items-center gap-3 border-t border-border/60 pt-4 text-sm">
+          <div className="mt-3 flex items-center gap-3 border-t border-border/60 pt-4 text-2sm">
             <span className="flex-1 text-status-risk">
               {t('connections.failed.load')}
             </span>
@@ -212,15 +205,17 @@ export function SettingsConnectionsSection() {
           <ul className="mt-3 flex flex-col">
             <AnimatePresence initial={false}>
               {naming && slot && slot.tokenId === null ? (
-                <motion.li key={slot.key} {...motionProps}>
-                  <GrowingSlot swapKey="naming">
-                    <NamingRow
-                      autoFocus={naming.focus}
-                      busy={creating}
-                      onSubmit={(name) => void submitName(name)}
-                      onCancel={cancelNaming}
-                    />
-                  </GrowingSlot>
+                <motion.li key={slot.key} {...motionProps} className="grid">
+                  <div className="min-h-0 overflow-hidden">
+                    <GrowingSlot swapKey="naming">
+                      <NamingRow
+                        autoFocus={naming.focus}
+                        busy={creating}
+                        onSubmit={(name) => void submitName(name)}
+                        onCancel={cancelNaming}
+                      />
+                    </GrowingSlot>
+                  </div>
                 </motion.li>
               ) : null}
               {tokens.map((token) => {
@@ -230,24 +225,27 @@ export function SettingsConnectionsSection() {
                   <motion.li
                     key={isSlot && slot ? slot.key : token.id}
                     {...motionProps}
+                    className="grid"
                   >
-                    <GrowingSlot swapKey={isFresh ? 'created' : 'row'}>
-                      {isFresh && created ? (
-                        <CreatedCard
-                          created={created}
-                          onDone={() => setCreated(null)}
-                        />
-                      ) : (
-                        <TokenRow
-                          token={token}
-                          now={now}
-                          onAccess={(access) =>
-                            void setAccess(token.id, access)
-                          }
-                          onRevoke={() => void revokeToken(token)}
-                        />
-                      )}
-                    </GrowingSlot>
+                    <div className="min-h-0 overflow-hidden">
+                      <GrowingSlot swapKey={isFresh ? 'created' : 'row'}>
+                        {isFresh && created ? (
+                          <CreatedCard
+                            created={created}
+                            onDone={() => setCreated(null)}
+                          />
+                        ) : (
+                          <TokenRow
+                            token={token}
+                            now={now}
+                            onAccess={(access) =>
+                              void setAccess(token.id, access)
+                            }
+                            onRevoke={() => void revokeToken(token)}
+                          />
+                        )}
+                      </GrowingSlot>
+                    </div>
                   </motion.li>
                 )
               })}
@@ -270,7 +268,7 @@ function ConnectorBlock() {
   return (
     <div className="mt-4 grid gap-3 rounded-2xl bg-card p-4 shadow-ring lg:rounded-16 lg:border lg:border-border/70 lg:p-5">
       <div>
-        <h3 className="text-sm font-semibold">
+        <h3 className="text-md font-semibold">
           {t('connections.connector.title')}
         </h3>
         <p className="mt-0.5 text-2sm leading-relaxed text-muted-foreground">
@@ -297,9 +295,11 @@ function PendingGenerations() {
 
   return (
     <div className="mt-5 grid gap-2">
-      <h3 className="text-sm font-medium">{t('connections.pending.title')}</h3>
+      <h3 className="text-md font-semibold">
+        {t('connections.pending.title')}
+      </h3>
       {failed ? (
-        <p role="alert" className="text-xs text-status-risk">
+        <p role="alert" className="text-2sm text-status-risk">
           {t('connections.pending.failed')}
         </p>
       ) : null}
@@ -309,12 +309,12 @@ function PendingGenerations() {
           return (
             <li
               key={request.id}
-              className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-foreground bg-card px-3.5 py-3 text-sm"
+              className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-12 border border-foreground bg-card px-3.5 py-3 text-2sm"
             >
               <span className="min-w-0 flex-1 basis-60 break-words">
                 {request.summary}
                 {request.tokenName ? (
-                  <span className="ml-2 text-xs text-muted-foreground">
+                  <span className="ml-2 text-2xs text-muted-foreground">
                     {request.tokenName}
                   </span>
                 ) : null}
@@ -415,10 +415,7 @@ function NamingRow({
       }}
       className="flex flex-wrap items-center gap-2 border-t border-border py-3"
     >
-      <span
-        className="size-2 shrink-0 rounded-full bg-muted-foreground/25"
-        aria-hidden
-      />
+      <span className="size-2 shrink-0 rounded-full bg-border" aria-hidden />
       <Input
         ref={inputRef}
         value={name}
@@ -443,9 +440,6 @@ function NamingRow({
       >
         {t('connections.cancel')}
       </Button>
-      <p className="w-full pl-5 text-xs text-muted-foreground">
-        {t('connections.nameHint')}
-      </p>
     </form>
   )
 }
@@ -464,12 +458,12 @@ function CreatedCard({
   )
 
   return (
-    <div className="my-2 grid gap-2.5 rounded-lg border border-foreground bg-card p-3.5">
+    <div className="my-2 grid gap-2.5 rounded-12 border border-foreground bg-card p-3.5">
       <div className="flex flex-wrap items-baseline gap-2.5">
-        <span className="text-sm font-medium">
+        <span className="text-md font-semibold">
           {t('connections.created.title', { name: created.name })}
         </span>
-        <span className="rounded-full bg-status-warning-surface px-2 text-xs text-status-warning">
+        <span className="rounded-full bg-status-warning-surface px-2 text-2xs text-status-warning">
           {t('connections.created.once')}
         </span>
       </div>
@@ -484,7 +478,7 @@ function CreatedCard({
         copyLabel={t('connections.copyCommand')}
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-muted-foreground">
+        <p className="text-2xs text-muted-foreground">
           {t('connections.created.verify')}
         </p>
         <Button
@@ -508,46 +502,14 @@ function CodeLine({
   value: string
   copyLabel: string
 }) {
-  const t = useTranslations('Settings')
-  const { feedback, show } = useButtonFeedback(COPIED_ACK_MS)
-  const codeRef = useRef<HTMLElement>(null)
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(value)
-      show({ label: t('connections.copied') })
-    } catch {
-      // 剪贴板被拒（权限 / 旧内核）时把那一串选中，让用户自己 ⌘C。
-      const node = codeRef.current
-      const selection = window.getSelection()
-      if (!node || !selection) return
-      const range = document.createRange()
-      range.selectNodeContents(node)
-      selection.removeAllRanges()
-      selection.addRange(range)
-    }
-  }
-
   return (
     <div className="grid gap-1">
-      <span className="text-xs text-muted-foreground">{label}</span>
-      <div className="flex min-w-0 items-center gap-2 rounded-md bg-muted py-1.5 pl-3 pr-1.5">
-        <code
-          ref={codeRef}
-          className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-xs leading-relaxed text-foreground"
-        >
+      <span className="text-2xs text-muted-foreground">{label}</span>
+      <div className="flex min-w-0 items-center gap-2 rounded-12 bg-muted py-1 pl-3 pr-1">
+        <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-2sm leading-relaxed text-foreground">
           {value}
         </code>
-        {/* 复制好了键自己拉长变黑写「✓ 已复制」（ui-defaults §7.1），⛔ 不弹 toast。 */}
-        <FeedbackButton
-          type="button"
-          feedback={feedback}
-          onClick={() => void copy()}
-          className="touch-target-y inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-card px-2.5 text-xs font-medium shadow-ring transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:h-7 lg:rounded-md lg:border lg:border-border lg:bg-background lg:shadow-none"
-        >
-          <Copy className="size-3.5" aria-hidden />
-          {copyLabel}
-        </FeedbackButton>
+        <CopyButton text={value} label={copyLabel} variant="ghost" />
       </div>
     </div>
   )
@@ -584,23 +546,23 @@ function TokenRow({
   })
 
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border py-3 text-sm">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border py-3 text-2sm">
       <span
         className={cn(
           'size-2 shrink-0 rounded-full',
-          live ? 'bg-status-applied' : 'bg-muted-foreground/25',
+          live ? 'bg-status-applied' : 'bg-border',
         )}
         aria-hidden
       />
-      <span className="min-w-0 truncate font-medium @md:min-w-28">
+      <span className="min-w-0 truncate font-semibold @md:min-w-28">
         {token.name}
       </span>
-      <span className="font-mono text-xs text-muted-foreground">
+      <span className="font-mono text-2xs text-muted-foreground">
         …{token.last4}
       </span>
       <span
         className={cn(
-          'order-last basis-full pl-5 text-xs @md:order-none @md:flex-1 @md:basis-auto @md:pl-0',
+          'order-last basis-full pl-5 text-2xs @md:order-none @md:flex-1 @md:basis-auto @md:pl-0',
           live ? 'text-status-applied' : 'text-muted-foreground',
         )}
       >
@@ -623,7 +585,7 @@ function TokenRow({
           <Button
             variant="ghost"
             size="sm"
-            className="touch-target-y ml-auto h-8 rounded-full px-2.5 text-xs text-muted-foreground hover:bg-status-risk-surface hover:text-status-risk @md:ml-0 @md:h-7"
+            className="ml-auto px-2.5 hover:text-status-risk @md:ml-0"
           >
             {t('connections.revoke')}
           </Button>

@@ -37,7 +37,7 @@ export function PromptTemplateKindBadge({
   return (
     <span
       className={cn(
-        'inline-flex h-5.5 shrink-0 items-center gap-1.25 rounded-full bg-muted px-2 text-2xs font-semibold text-foreground/70',
+        'inline-flex h-5 shrink-0 items-center gap-1.25 rounded-full bg-muted px-2 text-2xs font-semibold text-ink-2',
         className,
       )}
     >

@@ -118,7 +118,6 @@ function ResponsivePopoverContent({
   if (useDrawer) {
     return (
       <DrawerContent
-        className="max-h-[85svh]"
         style={{
           maxHeight:
             'min(85svh, calc(100svh - var(--keyboard-inset, 0px) - 0.75rem))',

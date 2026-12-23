@@ -105,15 +105,10 @@ export function VideoAnalysisPanel({ videoUrl }: VideoAnalysisPanelProps) {
 
   return (
     <section className="mt-5 space-y-3 border-t border-border/60 pt-5">
-      <div className="space-y-1">
-        <h3 className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-          <ScanEye className="size-4" />
-          {t('title')}
-        </h3>
-        <p className="text-xs leading-5 text-muted-foreground">
-          {t('description', { count: VIDEO_FRAME_PLAN.frameCount })}
-        </p>
-      </div>
+      <h3 className="flex items-center gap-1.5 text-md font-semibold text-foreground">
+        <ScanEye className="size-4" />
+        {t('title')}
+      </h3>
 
       <div className="flex flex-wrap items-center gap-2">
         <Select
@@ -121,7 +116,8 @@ export function VideoAnalysisPanel({ videoUrl }: VideoAnalysisPanelProps) {
           onValueChange={(next) => setTask(next as VisionTask)}
         >
           <SelectTrigger
-            className="h-8 flex-1 text-xs"
+            size="sm"
+            className="flex-1"
             aria-label={t('taskLabel')}
             disabled={isBusy}
           >
@@ -151,7 +147,7 @@ export function VideoAnalysisPanel({ videoUrl }: VideoAnalysisPanelProps) {
       </div>
 
       {isBusy ? (
-        <p className="text-xs leading-5 text-muted-foreground" role="status">
+        <p className="text-2sm leading-5 text-muted-foreground" role="status">
           {phase === 'extracting'
             ? t('extracting', { count: VIDEO_FRAME_PLAN.frameCount })
             : t('analyzing')}
@@ -163,19 +159,19 @@ export function VideoAnalysisPanel({ videoUrl }: VideoAnalysisPanelProps) {
        * 「成功了」和「用整段视频硬看出来的」是两件不同的事。
        */}
       {captureFailure ? (
-        <div className="space-y-1 rounded-lg border border-border/70 bg-muted/40 p-3">
-          <p className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+        <div className="space-y-1 rounded-lg border border-border/70 bg-muted p-3">
+          <p className="flex items-center gap-1.5 text-2sm font-semibold text-foreground">
             <TriangleAlert className="size-3.5" />
             {t('captureFailedTitle')}
           </p>
-          <p className="text-xs leading-5 text-muted-foreground">
+          <p className="text-2sm leading-5 text-muted-foreground">
             {t(CAPTURE_REASON_KEYS[captureFailure])}
           </p>
         </div>
       ) : null}
 
       {phase === 'error' && error ? (
-        <p className="rounded-lg border border-status-risk/40 bg-status-risk-surface p-3 text-xs leading-5 text-foreground">
+        <p className="rounded-lg border border-status-risk/40 bg-status-risk-surface p-3 text-2sm leading-5 text-foreground">
           {getApiErrorMessage(
             tErrors,
             {
@@ -206,7 +202,7 @@ export function VideoAnalysisPanel({ videoUrl }: VideoAnalysisPanelProps) {
                 >
                   {t(BASIS_LABEL_KEYS[conclusion.basis])}
                 </Badge>
-                <p className="text-xs leading-5 break-words text-foreground">
+                <p className="text-2sm leading-5 break-words text-foreground">
                   {conclusion.statement}
                 </p>
               </li>
@@ -214,21 +210,21 @@ export function VideoAnalysisPanel({ videoUrl }: VideoAnalysisPanelProps) {
           </ul>
 
           {result.conclusions.length === 0 ? (
-            <p className="text-xs leading-5 text-muted-foreground">
+            <p className="text-2sm leading-5 text-muted-foreground">
               {t('emptyResult')}
             </p>
           ) : null}
 
           {result.observations.uncertainties.length > 0 ? (
             <div className="space-y-1">
-              <p className="text-xs font-medium text-foreground">
+              <p className="text-2sm font-semibold text-foreground">
                 {t('uncertainties')}
               </p>
               <ul className="list-disc space-y-1 pl-4">
                 {result.observations.uncertainties.map((item) => (
                   <li
                     key={item}
-                    className="text-xs leading-5 text-muted-foreground"
+                    className="text-2sm leading-5 text-muted-foreground"
                   >
                     {item}
                   </li>
@@ -238,7 +234,7 @@ export function VideoAnalysisPanel({ videoUrl }: VideoAnalysisPanelProps) {
           ) : null}
 
           {/* 回执：这一轮到底看了什么。⛔ 一句「分析完成」等于把它全藏起来。 */}
-          <ul className="space-y-1 border-t border-border/60 pt-2 text-xs leading-5 text-muted-foreground">
+          <ul className="space-y-1 border-t border-border/60 pt-2 text-2xs leading-5 text-muted-foreground">
             <li>
               {result.mode === VIDEO_ANALYSIS_MODES.frames
                 ? t('receiptFrames', {

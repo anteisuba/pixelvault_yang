@@ -17,7 +17,6 @@ import {
   Folder,
   MoreHorizontal,
   Pin,
-  Search,
   UploadCloud,
   X,
 } from '@/components/icons'
@@ -37,7 +36,6 @@ import { AssetLocationsSheet } from '@/features/assets/components/AssetLocations
 import { AssetMobileActionBar } from '@/features/assets/components/AssetMobileActionBar'
 import {
   AssetSelectionMorph,
-  SelectionArmButton,
   SelectionLink,
 } from '@/features/assets/components/AssetSelectionMorph'
 import {
@@ -60,23 +58,16 @@ import { useSlowLoadingNotice } from '@/hooks/use-slow-loading-notice'
 import { AssetUploadQueuePanel } from '@/features/assets/components/AssetUploadQueuePanel'
 import { AssetUploadTile } from '@/features/assets/components/AssetUploadTile'
 import { AssetViewer } from '@/features/assets/components/AssetViewer'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Button, buttonVariants } from '@/components/ui/button'
 import {
   FeedbackButton,
   useButtonFeedback,
   type ButtonFeedback,
 } from '@/components/ui/feedback-button'
+import { Input } from '@/components/ui/input'
 import { RollingNumber } from '@/components/ui/rolling-number'
+import { SearchField } from '@/components/ui/search-field'
 import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
@@ -174,7 +165,7 @@ import {
   fetchAssetSectionCounts,
 } from '@/lib/api-client/gallery'
 import { updateFolderItemsAPI } from '@/lib/api-client/projects'
-import { toggleLikeAPI } from '@/lib/api-client/profile'
+import { setLikeAPI } from '@/lib/api-client/profile'
 import {
   uploadAudioFileAPI,
   uploadImageFileAPI,
@@ -577,15 +568,19 @@ export function KreaAssetBrowser({
   )
 
   // ── Confirm action state ──────────────────────────────────────
-  // One AlertDialog handles every confirm flow (bulk publish, favorite,
-  // folder delete) and replaces the native window.confirm() pop-up. Bulk
-  // delete has no dialog: tap twice to confirm, then 5s undo.
+  // 要先问一句的三件事（批量发布 · 批量删除 · 删文件夹）共用一个确认框。
   type ConfirmAction =
     /** `kept` = 选中里用过「先搜再画」、只能留在私密的那几张。 */
     | { kind: 'publish-bulk'; count: number; kept: number }
-    | { kind: 'favorite-bulk'; count: number }
+    | { kind: 'delete-bulk'; count: number }
     | { kind: 'delete-folder'; folder: ProjectRecord }
-  const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null)
+  /** `action` 关上之后还留着：缩回去的那一下框里的字不跳空。 */
+  const [confirm, setConfirm] = useState<{
+    open: boolean
+    action: ConfirmAction | null
+  }>({ open: false, action: null })
+  const askConfirm = (action: ConfirmAction) =>
+    setConfirm({ open: true, action })
 
   const toggleSelection = useCallback((id: string) => {
     // 每次单击都把锚点挪到这里 —— 下一次 Shift 点就从这张开始选。
@@ -753,7 +748,7 @@ export function KreaAssetBrowser({
     const kept = searchGroundedSelectedIds.size
     const count = selectedIds.size - kept
     if (count <= 0) return
-    setConfirmAction({ kind: 'publish-bulk', count, kept })
+    askConfirm({ kind: 'publish-bulk', count, kept })
   }
 
   const performBulkPublish = useCallback(async () => {
@@ -809,10 +804,9 @@ export function KreaAssetBrowser({
     router,
   ])
 
-  const requestBulkFavorite = () => {
-    const count = selectedIds.size
-    if (count === 0) return
-    setConfirmAction({ kind: 'favorite-bulk', count })
+  const requestBulkDelete = () => {
+    if (selectedIds.size === 0) return
+    askConfirm({ kind: 'delete-bulk', count: selectedIds.size })
   }
 
   const performBulkFavorite = useCallback(async () => {
@@ -1049,20 +1043,18 @@ export function KreaAssetBrowser({
     ReadonlySet<string>
   >(() => new Set())
   const toggleTileFavorite = useCallback(
-    async (id: string) => {
+    async (id: string, liked: boolean) => {
       setFavoritePendingIds((previous) => new Set(previous).add(id))
       try {
-        const response = await toggleLikeAPI(id)
+        const response = await setLikeAPI(id, liked)
         if (response.success && response.data) {
           handleAssetUpdated(id, {
             isLiked: response.data.liked,
             likeCount: response.data.likeCount,
           })
         } else {
-          toast.error(t('detailFavoriteFailed'))
+          toast.error(errText.api(response, t('detailFavoriteFailed')))
         }
-      } catch {
-        toast.error(t('detailFavoriteFailed'))
       } finally {
         setFavoritePendingIds((previous) => {
           const next = new Set(previous)
@@ -1071,7 +1063,7 @@ export function KreaAssetBrowser({
         })
       }
     },
-    [handleAssetUpdated, t],
+    [errText, handleAssetUpdated, t],
   )
 
   // Grid density = 目标行高（page §5.6），不再是固定列数。SSR 渲染默认档
@@ -1461,15 +1453,51 @@ export function KreaAssetBrowser({
     },
     onMove: (parentId: string | null) =>
       void folderStore.moveTo(folder.id, parentId),
-    onDelete: () => setConfirmAction({ kind: 'delete-folder', folder }),
+    onDelete: () => askConfirm({ kind: 'delete-folder', folder }),
   })
 
   /** 删夹确认那一句：图不删；有子夹就说它们往上挪一层（画板 `AfB_Delete`）。 */
-  const folderDeleteDescription = (folder: ProjectRecord) =>
-    t('folderDeleteBody', {
-      count: counts?.byProject[folder.id] ?? 0,
-      children: getChildFolders(folders, folder.id).length,
-    })
+  const confirmProps = (action: ConfirmAction) => {
+    if (action.kind === 'publish-bulk') {
+      const mixed = action.kept > 0
+      return {
+        variant: 'default' as const,
+        title: t('bulkPublish'),
+        description: mixed
+          ? `${tSearch('bulkConfirmTitle', { count: action.count })} ${tSearch('bulkSomeKept', { count: action.kept })}`
+          : t('bulkPublishConfirm', { count: action.count }),
+        confirmLabel: mixed
+          ? tSearch('bulkConfirmAction', { count: action.count })
+          : t('bulkPublish'),
+        onConfirm: () => void performBulkPublish(),
+      }
+    }
+    if (action.kind === 'delete-bulk') {
+      return {
+        title: t('bulkDeleteTitle', { count: action.count }),
+        description: tFeedback('deleteDialog.irreversible'),
+        confirmLabel: tFeedback('deleteDialog.confirm'),
+        onConfirm: performBulkDelete,
+      }
+    }
+    return {
+      title: t('folderDeleteTitle', { name: action.folder.name }),
+      description: t('folderDeleteBody', {
+        count: counts?.byProject[action.folder.id] ?? 0,
+        children: getChildFolders(folders, action.folder.id).length,
+      }),
+      confirmLabel: t('folderDelete'),
+      onConfirm: () => void performDeleteFolder(action.folder),
+    }
+  }
+  const confirmDialog = confirm.action ? (
+    <ConfirmDialog
+      open={confirm.open}
+      onOpenChange={(open) => setConfirm((current) => ({ ...current, open }))}
+      cancelLabel={tFeedback('deleteDialog.cancel')}
+      {...confirmProps(confirm.action)}
+    />
+  ) : null
 
   const isEmpty = !isLoading && generations.length === 0
   /**
@@ -1795,7 +1823,7 @@ export function KreaAssetBrowser({
     >
       <label
         htmlFor={`${speechSwitchId}-${variant}`}
-        className="cursor-pointer text-xs text-muted-foreground"
+        className="cursor-pointer text-2sm text-muted-foreground"
       >
         {t('assistantSpeech.toggle')}
       </label>
@@ -1895,14 +1923,6 @@ export function KreaAssetBrowser({
           className="font-mono text-2sm font-semibold"
         />
       </span>
-      <span
-        className={cn(
-          'ml-2 text-2xs text-muted-foreground transition-[opacity,filter] duration-fast ease-standard motion-reduce:transition-none',
-          selectedIds.size > 0 && 'opacity-0 blur-xs',
-        )}
-      >
-        {t('selectHint')}
-      </span>
       <span className="flex-1" />
       <SelectionLink onClick={selectAllVisible}>{t('selectAll')}</SelectionLink>
       <AssetAddToFolderPanel
@@ -1932,7 +1952,7 @@ export function KreaAssetBrowser({
           : t('bulkDownload')}
       </SelectionLink>
       <SelectionLink
-        onClick={requestBulkFavorite}
+        onClick={() => void performBulkFavorite()}
         disabled={isBulkActionPending || selectedIds.size === 0}
       >
         {isBulkFavoriting ? <Spinner size="sm" /> : null}
@@ -1950,20 +1970,20 @@ export function KreaAssetBrowser({
         {isBulkPublishing ? <Spinner size="sm" /> : null}
         {t('bulkPublish')}
       </SelectionLink>
-      <SelectionArmButton
-        label={t('bulkDelete')}
-        armedLabel={t('bulkDeleteArm', { count: selectedIds.size })}
+      <SelectionLink
+        onClick={requestBulkDelete}
         disabled={isBulkActionPending || selectedIds.size === 0}
-        resetKey={`${selectionMode}:${selectedIds.size}`}
-        onConfirm={performBulkDelete}
-      />
-      <button
+      >
+        {t('bulkDelete')}
+      </SelectionLink>
+      <Button
         type="button"
+        size="sm"
         onClick={exitSelectionMode}
-        className="touch-target-y ml-1 inline-flex h-8 items-center rounded-full bg-foreground px-3.5 text-2sm font-semibold text-background transition-opacity duration-fast hover:opacity-90"
+        className="ml-1"
       >
         {t('selectDone')}
-      </button>
+      </Button>
     </>
   )
 
@@ -1982,7 +2002,7 @@ export function KreaAssetBrowser({
     onMove: (id: string, parentId: string | null) =>
       void folderStore.moveTo(id, parentId),
     onRequestDelete: (folder: ProjectRecord) =>
-      setConfirmAction({ kind: 'delete-folder', folder }),
+      askConfirm({ kind: 'delete-folder', folder }),
     onReorder: (input: Parameters<typeof folderStore.reorder>[0]) =>
       void folderStore.reorder(input),
     onPlace: (plan: Parameters<typeof folderStore.place>[0]) =>
@@ -2094,11 +2114,11 @@ export function KreaAssetBrowser({
       data-testid="library-scope-select"
       aria-label={t('folderScopeChip', { name: phoneScopeLabel })}
       onClick={() => setIsFolderDrawerOpen(true)}
-      className="touch-target-y inline-flex h-9 max-w-52 items-center gap-1 rounded-full px-1.5 text-base font-semibold tracking-tight text-foreground transition-colors duration-fast ease-standard active:bg-muted/60"
+      className="touch-target-y inline-flex h-9 max-w-52 items-center gap-1 rounded-full px-1.5 text-md font-semibold text-foreground transition-colors duration-fast ease-standard active:bg-muted"
     >
       <span className="truncate">{phoneScopeLabel}</span>
       {typeof phoneScopeCount === 'number' ? (
-        <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
+        <span className="shrink-0 font-mono text-2xs font-normal text-muted-foreground tabular-nums">
           {phoneScopeCount}
         </span>
       ) : null}
@@ -2113,19 +2133,21 @@ export function KreaAssetBrowser({
   const phoneMoreMenu = (
     <ResponsiveMenu modal={false}>
       <ResponsiveMenuTrigger asChild>
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="icon-sm"
           data-testid="assets-phone-more"
           aria-label={t('facetSort')}
           inert={selectionMode}
           className={cn(
-            'touch-target grid size-8 shrink-0 place-items-center rounded-full bg-muted text-foreground transition-colors duration-fast ease-standard active:bg-fill-strong md:hidden',
+            'bg-muted text-foreground active:bg-fill-strong md:hidden',
             LIBRARY_YIELD_CLASS,
             selectionMode && cn(LIBRARY_YIELD_HIDDEN_CLASS, 'max-md:hidden'),
           )}
         >
           <MoreHorizontal className="size-4.5" aria-hidden />
-        </button>
+        </Button>
       </ResponsiveMenuTrigger>
       <ResponsiveMenuContent
         align="end"
@@ -2170,7 +2192,7 @@ export function KreaAssetBrowser({
       aria-label={t('uploadButton')}
       className={cn(
         buttonVariants({ size: 'sm' }),
-        'size-11 rounded-full border-0 bg-card/90 px-0 text-foreground shadow-pop ring-1 ring-foreground/10 backdrop-blur-xl transition-transform duration-fast ease-standard hover:bg-card active:scale-95 has-[>svg]:px-0 dark:bg-popover/90 dark:ring-foreground/15',
+        'size-11 rounded-full border-0 bg-card/90 px-0 text-foreground shadow-pop ring-1 ring-foreground/10 backdrop-blur-xl transition-transform duration-fast ease-standard active:scale-98 has-[>svg]:px-0 dark:bg-popover/90 dark:ring-foreground/15',
       )}
     >
       <UploadCloud className="size-4.5" aria-hidden />
@@ -2190,51 +2212,33 @@ export function KreaAssetBrowser({
 
   const phoneSearchField = (
     <div className="flex min-w-0 flex-1 items-center gap-2">
-      <label
-        data-slot="search-field"
-        className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-full bg-muted px-3 focus-within:ring-1 focus-within:ring-foreground/15"
-      >
-        <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-        <input
-          type="search"
-          value={phoneSearch ?? ''}
-          onChange={(event) => setPhoneSearch(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              closePhoneSearch()
-            } else if (event.key === 'Enter') {
-              event.preventDefault()
-              event.currentTarget.blur()
-              commitPhoneSearchAndBlur()
-            }
-          }}
-          enterKeyHint="search"
-          placeholder={t('phone.searchPlaceholder')}
-          aria-label={t('phone.search')}
-          data-testid="assets-phone-search-input"
-          className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground/80"
-        />
-        {phoneSearch ? (
-          <button
-            type="button"
-            tabIndex={-1}
-            aria-label={t('phone.searchCancel')}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => setPhoneSearch('')}
-            className="touch-target -mr-1 grid size-5 shrink-0 place-items-center rounded-full bg-fill-strong/85 text-muted-foreground active:bg-fill-strong"
-          >
-            <X className="size-3" aria-hidden />
-          </button>
-        ) : null}
-      </label>
-      <button
+      <SearchField
+        value={phoneSearch ?? ''}
+        onChange={setPhoneSearch}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            closePhoneSearch()
+          } else if (event.key === 'Enter') {
+            event.preventDefault()
+            event.currentTarget.blur()
+            commitPhoneSearchAndBlur()
+          }
+        }}
+        placeholder={t('phone.searchPlaceholder')}
+        label={t('phone.search')}
+        data-testid="assets-phone-search-input"
+        className="flex-1"
+      />
+      <Button
         type="button"
+        variant="ghost"
+        size="sm"
         onMouseDown={(event) => event.preventDefault()}
         onClick={closePhoneSearch}
-        className="touch-target-y h-9 shrink-0 rounded-full px-2.5 text-2sm font-medium text-foreground transition-colors duration-fast ease-standard active:bg-muted"
+        className="px-2.5 text-foreground"
       >
         {t('phone.searchCancel')}
-      </button>
+      </Button>
     </div>
   )
 
@@ -2273,7 +2277,7 @@ export function KreaAssetBrowser({
               <span
                 aria-hidden={!selectionMode}
                 className={cn(
-                  'pointer-events-none absolute inset-y-0 left-0 flex items-center gap-1.5 whitespace-nowrap pl-1 text-sm font-semibold text-foreground',
+                  'pointer-events-none absolute inset-y-0 left-0 flex items-center gap-1.5 whitespace-nowrap pl-1 text-md font-semibold text-foreground',
                   LIBRARY_YIELD_CLASS,
                   !selectionMode && LIBRARY_YIELD_HIDDEN_CLASS,
                 )}
@@ -2281,7 +2285,7 @@ export function KreaAssetBrowser({
                 {t('selectedPrefix')}
                 <RollingNumber
                   value={selectedIds.size}
-                  className="font-mono text-sm"
+                  className="font-mono text-md"
                 />
               </span>
             ) : null}
@@ -2337,13 +2341,15 @@ export function KreaAssetBrowser({
           <>
             {/* 手机多选：右侧显示「全选」+ 黑底「完成」；常态显示轻巧「选择」+ ⋯ 菜单。 */}
             {selectionMode ? (
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 onClick={selectAllVisible}
-                className="touch-target-y inline-flex h-8 items-center rounded-full px-2.5 text-2sm font-medium text-muted-foreground transition-colors duration-fast ease-standard active:bg-muted md:hidden"
+                className="px-2.5 md:hidden"
               >
                 {t('selectAll')}
-              </button>
+              </Button>
             ) : null}
             <span
               inert={selectionMode}
@@ -2368,9 +2374,9 @@ export function KreaAssetBrowser({
               className={cn(
                 TOOLBAR_BUTTON_CLASS,
                 'h-9 border-0 bg-muted hover:bg-muted hover:tint-hover',
-                'max-md:h-8 max-md:border-0 max-md:px-3 max-md:text-2sm max-md:font-medium',
+                'max-md:h-8 max-md:border-0 max-md:px-3 max-md:text-2sm',
                 selectionMode
-                  ? 'max-md:bg-foreground max-md:text-background max-md:hover:bg-foreground md:invisible'
+                  ? 'max-md:bg-foreground max-md:font-semibold max-md:text-background md:invisible'
                   : 'max-md:bg-muted',
               )}
             >
@@ -2480,14 +2486,16 @@ export function KreaAssetBrowser({
                 className={cn(
                   'pointer-events-none absolute left-1/2 top-24 z-30 flex -translate-x-1/2 gap-0.5 rounded-full border border-border bg-background p-1 shadow-pop',
                   'transition-[opacity,filter] duration-fast ease-standard motion-reduce:transition-none',
-                  isPinching ? 'opacity-100' : 'opacity-0 blur-xs delay-500',
+                  isPinching
+                    ? 'opacity-100'
+                    : 'opacity-0 blur-xs delay-(--duration-slow)',
                 )}
               >
                 {ASSET_GRID_DENSITIES.map((step) => (
                   <span
                     key={step}
                     className={cn(
-                      'grid h-6.5 w-8.5 place-items-center rounded-full text-xs text-muted-foreground transition-colors duration-fast ease-standard',
+                      'grid h-6 w-8 place-items-center rounded-full text-2xs text-muted-foreground transition-colors duration-fast ease-standard',
                       step === density && 'bg-foreground text-background',
                     )}
                   >
@@ -2551,7 +2559,7 @@ export function KreaAssetBrowser({
                   只在文件夹里留置顶 / ⋯ 那几颗。 */}
               <div
                 className={cn(
-                  'mb-3 flex min-h-8.5 flex-wrap items-center gap-x-2.5 gap-y-1 px-0.5',
+                  'mb-3 flex min-h-8 flex-wrap items-center gap-x-2.5 gap-y-1 px-0.5',
                   // 「全部 / 收藏 / 未归档」左栏已经写着，⛔ 再写一遍；只在夹里留夹名与置顶 / ⋯。
                   !scopeFolder && !isRenamingScope && 'hidden',
                 )}
@@ -2594,7 +2602,6 @@ export function KreaAssetBrowser({
                           scopeFolder.pinnedOrder === null,
                         )
                       }
-                      className="h-8 rounded-lg px-3"
                     >
                       <Pin className="size-3.5" />
                       {scopeFolder.pinnedOrder === null
@@ -2611,11 +2618,10 @@ export function KreaAssetBrowser({
                         <Button
                           type="button"
                           variant="ghost"
-                          size="icon"
+                          size="icon-sm"
                           aria-label={t('folderMenu')}
-                          className="size-8 rounded-lg"
                         >
-                          <MoreHorizontal className="size-4" />
+                          <MoreHorizontal />
                         </Button>
                       }
                     />
@@ -2820,7 +2826,7 @@ export function KreaAssetBrowser({
                               onContextMenu={handleTileContextMenu}
                               onDragStart={handleTileDragStart}
                               onToggleFavorite={() =>
-                                void toggleTileFavorite(gen.id)
+                                void toggleTileFavorite(gen.id, !gen.isLiked)
                               }
                               favoritePending={favoritePendingIds.has(gen.id)}
                               onHandToAssistant={
@@ -2999,7 +3005,7 @@ export function KreaAssetBrowser({
         }
         onMove={(id, parentId) => void folderStore.moveTo(id, parentId)}
         onRequestDelete={(folder) =>
-          setConfirmAction({ kind: 'delete-folder', folder })
+          askConfirm({ kind: 'delete-folder', folder })
         }
       />
       {/* Off-screen custom drag image for multi-select folder drags. */}
@@ -3007,7 +3013,7 @@ export function KreaAssetBrowser({
         ref={dragGhostRef}
         aria-hidden="true"
         style={{ position: 'fixed', left: '-9999px', top: '-9999px' }}
-        className="pointer-events-none rounded-lg bg-foreground px-3 py-1.5 text-2xs font-semibold text-background shadow-lg"
+        className="pointer-events-none rounded-full bg-foreground px-3 py-1.5 text-2xs font-semibold text-background shadow-pop"
       />
       {/* ─── 手机多选：底栏本身换成四格动作（手机稿 v10）──────────── */}
       {/* 选中的全是「先搜再画」出的图：「发布」置灰，原因浮在底栏上沿。 */}
@@ -3018,7 +3024,7 @@ export function KreaAssetBrowser({
             show={bulkPublishAllBlocked}
             variant="bulk"
             className="max-w-full"
-            noteClassName="pointer-events-auto rounded-lg border border-border/60 bg-background/95 px-3 py-1.5 shadow-lg backdrop-blur-md"
+            noteClassName="pointer-events-auto rounded-12 bg-popover px-3 py-1.5 shadow-pop"
           />
         </div>
       )}
@@ -3045,86 +3051,13 @@ export function KreaAssetBrowser({
             />
           )}
           onDownload={() => void performBulkDownload()}
-          onFavorite={requestBulkFavorite}
+          onFavorite={() => void performBulkFavorite()}
           onPublish={requestBulkPublish}
-          onDelete={performBulkDelete}
+          onDelete={requestBulkDelete}
         />
       )}
 
-      {/* ─── Confirm dialog for destructive flows ──────────────── */}
-      <AlertDialog
-        open={confirmAction !== null}
-        onOpenChange={(open) => {
-          if (!open) setConfirmAction(null)
-        }}
-      >
-        <AlertDialogContent>
-          {confirmAction && (
-            <>
-              <AlertDialogHeader>
-                <AlertDialogTitle>
-                  {confirmAction.kind === 'publish-bulk'
-                    ? t('bulkPublish')
-                    : confirmAction.kind === 'favorite-bulk'
-                      ? t('bulkFavorite')
-                      : t('folderDeleteTitle', {
-                          name: confirmAction.folder.name,
-                        })}
-                </AlertDialogTitle>
-                <AlertDialogDescription>
-                  {confirmAction.kind === 'publish-bulk'
-                    ? confirmAction.kept > 0
-                      ? `${tSearch('bulkConfirmTitle', { count: confirmAction.count })} ${tSearch('bulkSomeKept', { count: confirmAction.kept })}`
-                      : t('bulkPublishConfirm', {
-                          count: confirmAction.count,
-                        })
-                    : confirmAction.kind === 'favorite-bulk'
-                      ? t('bulkFavoriteConfirm', {
-                          count: confirmAction.count,
-                        })
-                      : folderDeleteDescription(confirmAction.folder)}
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>
-                  {confirmAction.kind === 'delete-folder'
-                    ? t('folderDeleteCancel')
-                    : t('selectExit')}
-                </AlertDialogCancel>
-                <AlertDialogAction
-                  variant={
-                    confirmAction.kind === 'publish-bulk' ||
-                    confirmAction.kind === 'favorite-bulk'
-                      ? 'default'
-                      : 'destructive'
-                  }
-                  onClick={() => {
-                    const action = confirmAction
-                    setConfirmAction(null)
-                    if (action.kind === 'publish-bulk') {
-                      void performBulkPublish()
-                    } else if (action.kind === 'favorite-bulk') {
-                      void performBulkFavorite()
-                    } else {
-                      void performDeleteFolder(action.folder)
-                    }
-                  }}
-                >
-                  {confirmAction.kind === 'publish-bulk'
-                    ? confirmAction.kept > 0
-                      ? tSearch('bulkConfirmAction', {
-                          count: confirmAction.count,
-                        })
-                      : t('bulkPublish')
-                    : confirmAction.kind === 'favorite-bulk'
-                      ? t('bulkFavorite')
-                      : t('folderDelete')}
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </>
-          )}
-        </AlertDialogContent>
-      </AlertDialog>
+      {confirmDialog}
     </div>
   )
 }
@@ -3145,7 +3078,7 @@ function ScopeNameInput({
     onCommit(value.trim() || null)
   }
   return (
-    <input
+    <Input
       autoFocus
       defaultValue={initial}
       maxLength={PROJECT.NAME_MAX_LENGTH}
@@ -3162,7 +3095,7 @@ function ScopeNameInput({
         }
       }}
       onBlur={(event) => finish(event.currentTarget.value)}
-      className="h-8 min-w-0 rounded-lg bg-background px-2 text-md font-semibold text-foreground outline-none ring-2 ring-inset ring-foreground"
+      className="h-8 w-auto min-w-0 px-3 font-semibold coarse:h-8"
     />
   )
 }

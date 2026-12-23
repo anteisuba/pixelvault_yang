@@ -18,7 +18,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 import Image from 'next/image'
-import { Plus } from '@/components/icons'
+import { AudioLines, FileText, Film, ImageIcon, Plus } from '@/components/icons'
 
 import {
   CANVAS_ADD_GROUP_IDS,
@@ -93,6 +93,14 @@ function mobileListForOutput(
   return NODE_MOBILE_LIST_IDS.images
 }
 
+/** 没有缩略图的那一格写这是哪一类卡，⛔ 一块空灰底。 */
+const ROW_ICON_BY_KIND = {
+  [NODE_MEDIA_KIND_IDS.text]: FileText,
+  [NODE_MEDIA_KIND_IDS.image]: ImageIcon,
+  [NODE_MEDIA_KIND_IDS.audio]: AudioLines,
+  [NODE_MEDIA_KIND_IDS.video]: Film,
+} as const
+
 function MediaRow({
   node,
   onOpen,
@@ -104,7 +112,8 @@ function MediaRow({
   readonly character?: { readonly name: string; readonly image?: string }
 }) {
   const data = node.data
-  // 素材删了：只剩底色，⛔ 不画裂图（owner 09-28）。
+  const KindIcon = ROW_ICON_BY_KIND[data.kind]
+  // 素材删了：退回图标，⛔ 不画裂图（owner 09-28）。
   const thumbs = useBrokenThumbs()
   const thumbnailUrl = character
     ? character.image
@@ -124,9 +133,9 @@ function MediaRow({
       type="button"
       onClick={onOpen}
       data-mobile-media-row={node.id}
-      className="flex min-h-16 w-full items-center gap-3 rounded-node bg-card p-2.5 text-left corner-squircle shadow-node-chrome focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      className="touch-target-y flex min-h-16 w-full items-center gap-3 rounded-node bg-card p-2.5 text-left corner-squircle shadow-node-chrome focus-visible:shadow-focus focus-visible:outline-none"
     >
-      <span className="relative size-11 shrink-0 overflow-hidden rounded-node-thumb bg-surface-fill">
+      <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-node-thumb bg-surface-fill text-muted-foreground">
         {thumbs.usable(thumbnailUrl) ? (
           <Image
             src={thumbnailUrl!}
@@ -137,7 +146,9 @@ function MediaRow({
             onError={() => thumbs.markBroken(thumbnailUrl!)}
             className="size-full object-cover"
           />
-        ) : null}
+        ) : (
+          <KindIcon aria-hidden className="size-4" />
+        )}
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-2sm font-semibold">
@@ -298,8 +309,9 @@ export function CanvasMobileRail({
             data-testid="canvas-mobile-fab"
             style={{ bottom: 'calc(1.5rem + env(safe-area-inset-bottom))' }}
             className={cn(
-              'absolute right-4 flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg',
-              'transition-transform duration-spring-press ease-spring-press active:scale-96',
+              'touch-target absolute right-4 flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-bar',
+              'transition-transform duration-spring-press ease-spring-press active:scale-98',
+              'focus-visible:shadow-focus focus-visible:outline-none',
             )}
           >
             <Plus aria-hidden className="size-5" />

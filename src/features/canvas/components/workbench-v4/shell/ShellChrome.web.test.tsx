@@ -1027,7 +1027,7 @@ describe('素材库面板 · 翻页 / 点一下落卡 / 传完就变', () => {
     vi.mocked(fetchGalleryImages).mockResolvedValue(galleryPage(['old'], true))
     renderLibrary()
     await settle()
-    fireEvent.click(screen.getByRole('button', { name: 'libraryVideo' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'libraryVideo' }))
     await settle()
     fireEvent.click(screen.getByTestId('shell-library-folders'))
     fireEvent.click(

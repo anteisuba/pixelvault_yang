@@ -356,7 +356,7 @@ describe('空卡 / 有声两态', () => {
     expect(surface.style.height).toBe(`${AUDIO_CARD.height}px`)
     expect(surface).toHaveClass('border-dashed', 'bg-transparent')
     expect(screen.getByText('emptyNextStep')).toHaveClass(
-      'text-muted-foreground/75',
+      'text-muted-foreground',
     )
     expect(
       screen.getByRole('button', { name: 'chrome.emptyUpload' }),
@@ -704,9 +704,9 @@ describe('选中态：工具条与提示词栏', () => {
     )
     renderAudio(context, 'a_1', true)
     // chip 上写的就是那条能跑的配乐型号（⛔ 不是排第一、被锁住的那条）。
-    expect(
-      document.querySelector('[data-model-chip]')!.getAttribute('title'),
-    ).toBe('elevenMusicV2.label')
+    expect(document.querySelector('[data-model-chip]')).toHaveTextContent(
+      'elevenMusicV2.label',
+    )
     expect(document.querySelector('[data-audio-voice-chip]')).toBeNull()
     const input = document.querySelector('[data-prompt-bar-input]')!
     expect(input).toHaveAttribute('placeholder', 'promptPlaceholderMusic')

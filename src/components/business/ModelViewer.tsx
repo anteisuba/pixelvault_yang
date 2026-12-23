@@ -55,14 +55,14 @@ export function ModelViewer({
   return (
     <div
       className={cn(
-        'relative flex size-full items-center justify-center overflow-hidden rounded-xl bg-muted/30',
+        'relative flex size-full items-center justify-center overflow-hidden rounded-xl',
         className,
       )}
     >
       <ModelViewerInner
         loadingFallback={
           loadingLabel ? (
-            <span className="text-sm text-muted-foreground">
+            <span className="text-2sm text-muted-foreground">
               {loadingLabel}
             </span>
           ) : null

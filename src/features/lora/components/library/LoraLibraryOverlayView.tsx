@@ -109,9 +109,11 @@ export function useLoraLibrarySections(
         characterGroups={characterLoras.groups}
         trained={trainedAssets}
         favorites={favoriteAssets}
-        isLoading={isLoadingMine}
-        error={errorMine}
-        onRefresh={refresh}
+        isLoading={
+          view === 'characters' ? characterLoras.isLoading : isLoadingMine
+        }
+        error={view === 'characters' ? characterLoras.error : errorMine}
+        onRefresh={view === 'characters' ? characterLoras.refresh : refresh}
         onUnfavoriteByUrl={unfavoriteByUrl}
         onFavoriteCivitai={favoriteCivitaiLora}
         onDelete={deleteAsset}

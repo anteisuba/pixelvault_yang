@@ -5,15 +5,9 @@ import { useAuth } from '@clerk/nextjs'
 import { useTranslations } from 'next-intl'
 import { toast } from 'sonner'
 
-import type {
-  UserApiKeyRecord,
-  CreateApiKeyRequest,
-  UpdateApiKeyRequest,
-  ApiKeyHealthStatus,
-} from '@/types'
+import type { UserApiKeyRecord, ApiKeyHealthStatus } from '@/types'
 import {
   listApiKeys,
-  createApiKey,
   updateApiKey,
   deleteApiKey,
   verifyApiKey,
@@ -75,69 +69,76 @@ function saveHealthCache(map: Record<string, ApiKeyHealthStatus>) {
   }
 }
 
-// ─── Verified-at Stamps (localStorage, no TTL) ────────────────────
+// ─── 按 key id 记的小账（localStorage，不过期）────────────────────
 //
 // ⚠ 与上面那份健康缓存**分开存**：健康缓存 5 分钟过期（过期即当作未知，该重查），
-// 而「上次校验是什么时候」过了 5 分钟仍然是真话——/settings 的 key 行要拿它写
-// 「健康 · 3 分钟前」。塞回上面那份会被 `saveHealthCache` 的过期裁剪一起扔掉。
-
-const VERIFIED_AT_KEY = 'pixelvault:api-key-verified-at'
-
-function loadVerifiedAtMap(): Record<string, number> {
-  try {
-    const raw = localStorage.getItem(VERIFIED_AT_KEY)
-    if (!raw) return {}
-    const parsed = JSON.parse(raw) as Record<string, number>
-    const result: Record<string, number> = {}
-    for (const [id, ts] of Object.entries(parsed)) {
-      if (typeof ts === 'number' && Number.isFinite(ts)) result[id] = ts
-    }
-    return result
-  } catch {
-    return {}
-  }
-}
-
-function saveVerifiedAtMap(map: Record<string, number>) {
-  try {
-    localStorage.setItem(VERIFIED_AT_KEY, JSON.stringify(map))
-  } catch {
-    // localStorage unavailable — the row just loses its "上次校验" stamp.
-  }
-}
+// 而「上次校验是什么时候」「上次为什么没过」过了 5 分钟仍然是真话。塞回上面那份会被
+// `saveHealthCache` 的过期裁剪一起扔掉。
 
 /**
  * ⚠ 走 `useSyncExternalStore` 而不是「`useState` 初值里读 localStorage」：后者
  * 在服务端渲染出的是空表、客户端首帧是真表 —— 那正是 hydration mismatch。
  * 服务端快照恒为同一个空对象（引用稳定，⛔ 别每次新建 `{}`，会无限重渲染）。
  */
-const EMPTY_VERIFIED_AT: Record<string, number> = {}
-let verifiedAtCache: Record<string, number> | null = null
-const verifiedAtListeners = new Set<() => void>()
+function createKeyNotes<T>(
+  storageKey: string,
+  isNote: (value: unknown) => value is T,
+) {
+  const empty: Record<string, T> = {}
+  const listeners = new Set<() => void>()
+  let cache: Record<string, T> | null = null
 
-function subscribeVerifiedAt(onStoreChange: () => void): () => void {
-  verifiedAtListeners.add(onStoreChange)
-  return () => {
-    verifiedAtListeners.delete(onStoreChange)
+  const load = (): Record<string, T> => {
+    try {
+      const raw = localStorage.getItem(storageKey)
+      const parsed: unknown = raw ? JSON.parse(raw) : null
+      if (typeof parsed !== 'object' || parsed === null) return {}
+      const result: Record<string, T> = {}
+      for (const [id, value] of Object.entries(parsed)) {
+        if (isNote(value)) result[id] = value
+      }
+      return result
+    } catch {
+      return {}
+    }
+  }
+  const get = (): Record<string, T> => (cache ??= load())
+
+  return {
+    subscribe(onStoreChange: () => void): () => void {
+      listeners.add(onStoreChange)
+      return () => {
+        listeners.delete(onStoreChange)
+      }
+    },
+    get,
+    getServer: (): Record<string, T> => empty,
+    /** 记一条；给 `undefined` = 把这一条抹掉。 */
+    set(id: string, note: T | undefined): void {
+      const next = { ...get() }
+      if (note === undefined) delete next[id]
+      else next[id] = note
+      cache = next
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(next))
+      } catch {
+        // localStorage unavailable — the note only lives until reload.
+      }
+      for (const listener of listeners) listener()
+    },
   }
 }
 
-function getVerifiedAtSnapshot(): Record<string, number> {
-  verifiedAtCache ??= loadVerifiedAtMap()
-  return verifiedAtCache
-}
+const verifiedAtNotes = createKeyNotes(
+  'pixelvault:api-key-verified-at',
+  (value): value is number =>
+    typeof value === 'number' && Number.isFinite(value),
+)
 
-function getVerifiedAtServerSnapshot(): Record<string, number> {
-  return EMPTY_VERIFIED_AT
-}
-
-function writeVerifiedAt(
-  updater: (prev: Record<string, number>) => Record<string, number>,
-): void {
-  verifiedAtCache = updater(getVerifiedAtSnapshot())
-  saveVerifiedAtMap(verifiedAtCache)
-  for (const listener of verifiedAtListeners) listener()
-}
+const verifyErrorNotes = createKeyNotes(
+  'pixelvault:api-key-verify-error',
+  (value): value is string => typeof value === 'string',
+)
 
 // ─── API Key List Cache (per user, in-memory) ─────────────────────
 
@@ -250,6 +251,11 @@ async function loadApiKeysSnapshot(
 
 // ─── Hook ─────────────────────────────────────────────────────────
 
+export interface ApiKeyCheck {
+  status: ApiKeyHealthStatus
+  error?: string
+}
+
 export interface UseApiKeysReturn {
   keys: UserApiKeyRecord[]
   isLoading: boolean
@@ -269,15 +275,19 @@ export interface UseApiKeysReturn {
   healthMap: Record<string, ApiKeyHealthStatus>
   /** key id → 上次校验的时间戳（ms）。没校验过的 key 不在表里。 */
   verifiedAtMap: Record<string, number>
-  create: (data: CreateApiKeyRequest) => Promise<boolean>
-  update: (id: string, data: UpdateApiKeyRequest) => Promise<boolean>
+  /**
+   * key id → 上次校验没过的原话（`HTTP 401` …）；过了的、没查过的不在表里。
+   * ⛔ 直接显示：设置页经 `keyCheckReason` 换成一句人话。
+   */
+  verifyErrorMap: Record<string, string>
   remove: (id: string) => Promise<boolean>
   /**
    * 把这把设成它那一组的默认（字节两站算一组）。成功不弹提示、同组旧默认就地清掉；
    * 失败返回 false，由调用方就地说（设置页那一行出红字）。
    */
   setDefault: (id: string) => Promise<boolean>
-  verify: (id: string) => Promise<ApiKeyHealthStatus>
+  /** 查一次；`error` 是没过的原话（同 `verifyErrorMap`，等不到重渲染的调用方用它）。 */
+  verify: (id: string) => Promise<ApiKeyCheck>
   refresh: () => Promise<void>
 }
 
@@ -309,18 +319,27 @@ export function useApiKeys({
     Record<string, ApiKeyHealthStatus>
   >(() => cachedSnapshot?.healthMap ?? {})
   const verifiedAtMap = useSyncExternalStore(
-    subscribeVerifiedAt,
-    getVerifiedAtSnapshot,
-    getVerifiedAtServerSnapshot,
+    verifiedAtNotes.subscribe,
+    verifiedAtNotes.get,
+    verifiedAtNotes.getServer,
+  )
+  const verifyErrorMap = useSyncExternalStore(
+    verifyErrorNotes.subscribe,
+    verifyErrorNotes.get,
+    verifyErrorNotes.getServer,
   )
   const t = useTranslations('Toasts')
   const errText = useErrorText()
 
   const verifyOne = useCallback(
-    async (id: string): Promise<ApiKeyHealthStatus> => {
+    async (id: string): Promise<ApiKeyCheck> => {
       const response = await verifyApiKey(id)
       const status: ApiKeyHealthStatus =
         response.success && response.data ? response.data.status : 'failed'
+      const error =
+        status === 'failed'
+          ? (response.data?.error ?? response.error)
+          : undefined
       setHealthMap((prev) => {
         const next = { ...prev, [id]: status }
         saveHealthCache(next)
@@ -329,8 +348,9 @@ export function useApiKeys({
         }
         return next
       })
-      writeVerifiedAt((prev) => ({ ...prev, [id]: Date.now() }))
-      return status
+      verifiedAtNotes.set(id, Date.now())
+      verifyErrorNotes.set(id, error)
+      return { status, error }
     },
     [userId],
   )
@@ -456,57 +476,6 @@ export function useApiKeys({
     }
   }, [errText, userId, t])
 
-  const create = useCallback(
-    async (data: CreateApiKeyRequest): Promise<boolean> => {
-      const response = await createApiKey(data)
-      if (response.success && response.data) {
-        setError(null)
-        const newKey = response.data
-        setKeys((prev) => {
-          const next = [newKey, ...prev]
-          if (userId) {
-            updateCachedApiKeys(userId, () => next)
-          }
-          return next
-        })
-        // Auto-verify newly created key (user just entered it)
-        void verifyOne(newKey.id)
-        toast.success(t('apiKeyCreated'))
-        return true
-      }
-      setError(errText.api(response, t('apiKeyCreateFailed')))
-      toast.error(t('apiKeyCreateFailed'))
-      return false
-    },
-    [errText, verifyOne, t, userId],
-  )
-
-  const update = useCallback(
-    async (id: string, data: UpdateApiKeyRequest): Promise<boolean> => {
-      const response = await updateApiKey(id, data)
-      if (response.success && response.data) {
-        setError(null)
-        const updatedKey = response.data
-        setKeys((prev) => prev.map((key) => (key.id === id ? updatedKey : key)))
-        if (userId) {
-          updateCachedApiKeys(userId, (prev) =>
-            prev.map((key) => (key.id === id ? updatedKey : key)),
-          )
-        }
-        // Auto-verify if key value changed
-        if (data.keyValue) {
-          void verifyOne(id)
-        }
-        toast.success(t('apiKeyUpdated'))
-        return true
-      }
-      setError(errText.api(response, t('apiKeyUpdateFailed')))
-      toast.error(t('apiKeyUpdateFailed'))
-      return false
-    },
-    [errText, verifyOne, t, userId],
-  )
-
   const remove = useCallback(
     async (id: string): Promise<boolean> => {
       const response = await deleteApiKey(id)
@@ -528,11 +497,8 @@ export function useApiKeys({
           }
           return next
         })
-        writeVerifiedAt((prev) => {
-          const next = { ...prev }
-          delete next[id]
-          return next
-        })
+        verifiedAtNotes.set(id, undefined)
+        verifyErrorNotes.set(id, undefined)
         toast.success(t('apiKeyDeleted'))
         return true
       }
@@ -574,8 +540,7 @@ export function useApiKeys({
     error,
     healthMap,
     verifiedAtMap,
-    create,
-    update,
+    verifyErrorMap,
     remove,
     setDefault,
     verify: verifyOne,

@@ -21,11 +21,13 @@ import { AtSign, Images, Paperclip, Plus } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 
 import type { AssistantMentionCandidate } from '@/types/assistant-mention'
+import { Button } from '@/components/ui/button'
 import {
   ResponsivePopover,
   ResponsivePopoverContent,
   ResponsivePopoverTrigger,
 } from '@/components/ui/responsive-popover'
+import { IconTooltip } from '@/components/ui/tooltip'
 import { useMentionLibrarySearch } from '@/features/assistant/hooks/use-assistant-mention-composer'
 import { cn } from '@/lib/utils'
 
@@ -41,7 +43,7 @@ interface StudioOperatorAddMenuProps {
 }
 
 const ROW_CLASS =
-  'flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-2sm text-foreground transition-colors duration-fast ease-standard hover:bg-surface-fill focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none'
+  'flex h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-2sm text-foreground hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus'
 
 export function StudioOperatorAddMenu({
   onPickRecent,
@@ -68,24 +70,27 @@ export function StudioOperatorAddMenu({
 
   return (
     <ResponsivePopover open={open} onOpenChange={setOpen}>
-      <ResponsivePopoverTrigger asChild>
-        <button
-          type="button"
-          data-testid="operator-add-toggle"
-          aria-label={t('label')}
-          title={t('label')}
-          data-state={open ? 'open' : 'closed'}
-          className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors duration-fast ease-standard hover:bg-surface-fill hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-surface-fill data-[state=open]:text-foreground motion-reduce:transition-none coarse:size-11"
-        >
-          <Plus
-            className={cn(
-              'size-4 transition-transform duration-fast ease-standard motion-reduce:transition-none',
-              open && 'rotate-45',
-            )}
-            aria-hidden
-          />
-        </button>
-      </ResponsivePopoverTrigger>
+      <IconTooltip label={t('label')}>
+        <ResponsivePopoverTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            data-testid="operator-add-toggle"
+            aria-label={t('label')}
+            data-state={open ? 'open' : 'closed'}
+            className="data-[state=open]:bg-fill-strong data-[state=open]:text-foreground"
+          >
+            <Plus
+              className={cn(
+                'size-4 transition-transform duration-fast ease-standard motion-reduce:transition-none',
+                open && 'rotate-45',
+              )}
+              aria-hidden
+            />
+          </Button>
+        </ResponsivePopoverTrigger>
+      </IconTooltip>
       <ResponsivePopoverContent
         side="top"
         align="start"
@@ -100,21 +105,23 @@ export function StudioOperatorAddMenu({
           data-testid="operator-add-menu"
           className="flex flex-col gap-0.5 p-1.5"
         >
-          <div className="flex items-center justify-between px-2.5 pt-1 pb-1.5">
+          <div className="flex items-center justify-between px-2.5 pt-0.5 pb-1">
             <span className="text-2xs text-muted-foreground">
               {t('recent')}
             </span>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="xs"
               data-testid="operator-add-all"
               onClick={() => {
                 setOpen(false)
                 onOpenLibrary()
               }}
-              className="rounded-md px-1.5 text-2xs text-muted-foreground transition-colors duration-fast ease-standard hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="-mr-2"
             >
               {t('all')}
-            </button>
+            </Button>
           </div>
           <div
             data-testid="operator-add-recent"
@@ -122,23 +129,24 @@ export function StudioOperatorAddMenu({
           >
             {recent.length > 0 ? (
               recent.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  title={item.label}
-                  data-testid="operator-add-recent-item"
-                  onClick={() => afterClose(() => onPickRecent(item))}
-                  className="relative size-10 shrink-0 overflow-hidden rounded-lg border border-border bg-muted transition-transform duration-fast ease-standard hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
-                >
-                  <Image
-                    src={item.thumb ?? item.url ?? ''}
-                    alt={item.label}
-                    fill
-                    sizes="40px"
-                    unoptimized
-                    className="object-cover"
-                  />
-                </button>
+                <IconTooltip key={item.id} label={item.label}>
+                  <button
+                    type="button"
+                    aria-label={item.label}
+                    data-testid="operator-add-recent-item"
+                    onClick={() => afterClose(() => onPickRecent(item))}
+                    className="touch-target relative size-10 shrink-0 overflow-hidden rounded-md bg-muted focus-visible:outline-none focus-visible:shadow-focus"
+                  >
+                    <Image
+                      src={item.thumb ?? item.url ?? ''}
+                      alt=""
+                      fill
+                      sizes="40px"
+                      unoptimized
+                      className="object-cover"
+                    />
+                  </button>
+                </IconTooltip>
               ))
             ) : (
               <span className="self-center text-2xs text-muted-foreground">
@@ -146,7 +154,7 @@ export function StudioOperatorAddMenu({
               </span>
             )}
           </div>
-          <div className="mx-1 border-t border-border/60" />
+          <div className="mx-1 border-t border-border" />
           <button
             type="button"
             data-testid="operator-add-library"
@@ -154,7 +162,7 @@ export function StudioOperatorAddMenu({
               setOpen(false)
               onOpenLibrary()
             }}
-            className={ROW_CLASS}
+            className={cn('touch-target-y', ROW_CLASS)}
           >
             <Images className="size-4 text-muted-foreground" aria-hidden />
             {t('library')}
@@ -167,7 +175,7 @@ export function StudioOperatorAddMenu({
               onUpload()
               setOpen(false)
             }}
-            className={ROW_CLASS}
+            className={cn('touch-target-y', ROW_CLASS)}
           >
             <Paperclip className="size-4 text-muted-foreground" aria-hidden />
             {t('upload')}
@@ -176,7 +184,7 @@ export function StudioOperatorAddMenu({
             type="button"
             data-testid="operator-add-mention"
             onClick={() => afterClose(onMention)}
-            className={ROW_CLASS}
+            className={cn('touch-target-y', ROW_CLASS)}
           >
             <AtSign className="size-4 text-muted-foreground" aria-hidden />
             {t('mention')}

@@ -360,9 +360,8 @@ describe('LoraWorkbench — 从库带过来的那一把', () => {
 
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith(
-        'LoraWorkbench.browse:arrivedMounted',
+        'LoraWorkbench.browse:arrivedTriggers',
         expect.objectContaining({
-          description: 'LoraWorkbench.browse:arrivedTriggers',
           action: expect.objectContaining({ label: 'Feedback:undo' }),
         }),
       ),
@@ -372,7 +371,7 @@ describe('LoraWorkbench — 从库带过来的那一把', () => {
     const call = vi
       .mocked(toast.success)
       .mock.calls.find(
-        ([title]) => title === 'LoraWorkbench.browse:arrivedMounted',
+        ([title]) => title === 'LoraWorkbench.browse:arrivedTriggers',
       )
     const action = call?.[1]?.action
     expect(action).toMatchObject({ label: 'Feedback:undo' })

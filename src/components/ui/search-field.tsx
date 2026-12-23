@@ -50,7 +50,7 @@ export function SearchField({
           aria-label={label}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => onChange('')}
-          className="touch-target -mr-1.5 grid size-5 shrink-0 place-items-center rounded-full bg-fill-strong/85 text-muted-foreground active:bg-fill-strong md:hidden"
+          className="touch-target -mr-1.5 grid size-5 shrink-0 place-items-center rounded-full bg-fill-strong text-muted-foreground md:hidden"
         >
           <X className="size-3" aria-hidden />
         </button>

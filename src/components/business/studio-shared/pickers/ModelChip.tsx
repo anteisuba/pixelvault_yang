@@ -19,12 +19,11 @@ import { cn } from '@/lib/utils'
  * 与手机 composer、画布节点、助手栏、配音间）用的是**同一颗**，⛔ 不按宿主改形状
  * —— 改了就又变回收口前那八套各长各样的选择器。
  *
- * 四态（画板逐格）：
- * | 态 | 右侧写什么 | 描边 |
- * | 默认 | 已选渠道的单价 | `border-border` |
- * | 先选渠道 | 「先选渠道」 | `border-status-warning` |
- * | 缺 key | 「缺 key」 | `border-status-warning` |
- * | 空 | 什么都不写（名字位写「选模型」） | `border-border` |
+ * 四态，右侧写什么：
+ * | 默认 | 已选渠道的单价，免费模型写「免费」 |
+ * | 先选渠道 | 「先选渠道」，警告底 |
+ * | 缺 key | 「缺 key」，警告底 |
+ * | 空 | 什么都不写（名字位写「选模型」） |
  *
  * ⚠ 状态字用 `text-status-warning`（#a04f00 / 暗色 #f0b25a），⛔ 不用 Tailwind 调色板
  * （ui-defaults §2.4）。⚠ 状态只在触发器上用**字**表达，绿 / 黄**点**只在渠道面板里
@@ -39,7 +38,7 @@ export interface ModelChipProps {
   statusLabel?: string | null
   /** 右侧那一格是不是警告态（「先选渠道」/「缺 key」）。 */
   statusTone?: 'default' | 'warning'
-  /** 弹层开着 / 当前被聚焦：描边收成前景色。 */
+  /** 弹层开着 / 当前被聚焦：底色深一档。 */
   active?: boolean
   disabled?: boolean
   /** 右侧的 caret。栏里只放一颗模型 chip 时可以关掉。 */
@@ -79,20 +78,14 @@ export function ModelChip({
       data-active={active ? 'true' : undefined}
       data-status-tone={warning ? 'warning' : undefined}
       data-compact={compact || undefined}
-      whileTap={compact && !reduceMotion ? { scale: 0.96 } : undefined}
+      whileTap={compact && !reduceMotion ? { scale: 0.98 } : undefined}
       transition={SPRING.press}
-      title={[modelLabel, variantLabel, statusLabel]
-        .filter(Boolean)
-        .join(' · ')}
       className={cn(
-        'touch-target-y',
+        'touch-target-y outline-none focus-visible:shadow-focus',
         compact
-          ? 'inline-flex h-7 min-w-0 max-w-60 items-center gap-1 rounded-full bg-surface-fill px-2.5 text-2sm text-foreground hover:bg-surface-fill-hover data-[active=true]:bg-surface-fill-track'
+          ? 'inline-flex h-7 min-w-0 max-w-60 items-center gap-1 rounded-full bg-surface-fill px-2.5 text-2sm text-foreground hover:tint-hover data-[active=true]:bg-surface-fill-track'
           : 'inline-flex h-8 min-w-0 max-w-60 items-center gap-1 rounded-full pl-3 pr-2.5 text-2sm',
         'transition-[background-color,color,box-shadow] duration-fast ease-standard motion-reduce:transition-none',
-        compact
-          ? 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-          : 'focus-visible:outline-none focus-visible:shadow-focus',
         'disabled:pointer-events-none disabled:opacity-60',
         compact
           ? null

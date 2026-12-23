@@ -202,7 +202,6 @@ export function StudioImageEditStage({
           size="sm"
           disabled={isRunning}
           onClick={onBack}
-          className="touch-target-y h-8 shrink-0 rounded-full px-3 text-xs text-muted-foreground"
         >
           <ArrowLeft className="size-3.5" aria-hidden />
           {t('stageBack')}
@@ -219,11 +218,10 @@ export function StudioImageEditStage({
                   key={`${step.url}-${index}`}
                   type="button"
                   aria-current={current ? 'step' : undefined}
-                  title={step.summary}
                   onClick={() => adopt(step)}
                   disabled={isRunning}
                   className={cn(
-                    'max-w-56 shrink-0 truncate rounded-full border px-2.5 text-2xs transition-colors duration-fast ease-standard',
+                    'touch-target-y max-w-56 shrink-0 truncate rounded-full border px-2.5 text-2xs transition-colors duration-fast ease-standard',
                     current
                       ? 'border-foreground/20 bg-foreground text-background'
                       : 'border-border/70 text-muted-foreground hover:text-foreground',
@@ -240,14 +238,15 @@ export function StudioImageEditStage({
           <span className="flex-1" />
         )}
         {onChangeSource ? (
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             disabled={isRunning}
             onClick={onChangeSource}
-            className="touch-target-y h-8 shrink-0 rounded-full px-3 text-xs text-muted-foreground transition-colors duration-fast ease-standard hover:bg-muted hover:text-foreground disabled:opacity-50"
           >
             {t('changeSource')}
-          </button>
+          </Button>
         ) : null}
       </div>
 

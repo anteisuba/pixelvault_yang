@@ -118,7 +118,7 @@ export function ShellCommandPalette({
         aria-label={t('title')}
         tabIndex={-1}
         onClick={close}
-        className="pointer-events-auto absolute inset-0 z-canvas-transient cursor-default"
+        className="touch-target pointer-events-auto absolute inset-0 z-canvas-transient cursor-default"
       />
       <div
         data-testid="shell-command-palette"
@@ -126,7 +126,7 @@ export function ShellCommandPalette({
           width: CANVAS_SHELL_LAYOUT.palettePopoverWidthPx,
           top: `calc(var(--canvas-topbar-h) * 2)`,
         }}
-        className="pointer-events-auto absolute left-1/2 z-canvas-transient -translate-x-1/2 overflow-hidden rounded-xl border border-node-panel-inner bg-node-panel shadow-node-menu"
+        className="pointer-events-auto absolute left-1/2 z-canvas-transient -translate-x-1/2 overflow-hidden rounded-12 bg-node-panel shadow-pop"
       >
         <Command
           label={t('title')}

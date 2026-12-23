@@ -1,12 +1,13 @@
 'use client'
 
-import { useState, useCallback, useEffect } from 'react'
-import { Check, ExternalLink, XCircle } from '@/components/icons'
+import { useState, useEffect, type FormEvent } from 'react'
+import { Check, ExternalLink } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 
 import {
   AI_ADAPTER_TYPES,
-  getAdapterApiGuide,
+  API_KEY_PAGE_URLS,
+  getDefaultProviderConfig,
   isBytedanceArkAdapter,
 } from '@/constants/providers'
 import { ROUTES } from '@/constants/routes'
@@ -14,20 +15,17 @@ import { API_KEY_ADAPTER_OPTIONS } from '@/constants/api-keys'
 import { createApiKey, deleteApiKey } from '@/lib/api-client'
 import { useApiKeysContext } from '@/contexts/api-keys-context'
 import { useStudioFormOptional } from '@/contexts/studio-context'
-import { getDefaultProviderConfig } from '@/constants/providers'
 import type { CreateApiKeyRequest } from '@/types'
-import {
-  ResponsiveDialog,
-  ResponsiveDialogContent,
-  ResponsiveDialogHeader,
-  ResponsiveDialogTitle,
-  ResponsiveDialogDescription,
-} from '@/components/ui/responsive-dialog'
 import { BlurSwap } from '@/components/ui/blur-swap'
-import { Spinner } from '@/components/ui/spinner'
+import { Button } from '@/components/ui/button'
+import { studioOutlineChipClass } from '@/components/ui/chip'
+import { FormDialog } from '@/components/ui/form-dialog'
 import { Input } from '@/components/ui/input'
+import { ResponsiveDialogFooter } from '@/components/ui/responsive-dialog'
+import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
 import { getBytedanceStationTwin } from '@/lib/bytedance-stations'
+import { keyCheckReason } from '@/lib/key-check-reason'
 import { useErrorText } from '@/hooks/use-error-text'
 
 /** 同一个型号可以配哪几家的 key（弹窗顶上那一排）。 */
@@ -86,6 +84,9 @@ interface QuickSetupDialogProps {
 }
 
 type SetupStep = 'guide' | 'verifying' | 'success' | 'error'
+
+/** 比这还短的一定没粘贴完整。 */
+const MIN_KEY_LENGTH = 10
 
 /**
  * Narrows AI_ADAPTER_TYPES to the API-key-eligible subset CreateApiKeyRequest
@@ -191,15 +192,17 @@ export function QuickSetupDialog({
   // auto-picked anyway.
   const studioForm = useStudioFormOptional()
   const t = useTranslations('QuickSetup')
+  const tCommon = useTranslations('Common')
   const errText = useErrorText()
 
-  const guide = getAdapterApiGuide(adapterType)
+  const keyAdapter = isApiKeyEligibleAdapter(adapterType) ? adapterType : null
   // 字节 key 哪站都能填、保存时认站；只有这个型号只在一站上时要说清是哪一站。
   const bytedanceStationOnly =
     isBytedanceArkAdapter(adapterType) && !getBytedanceStationTwin(modelId)
       ? adapterType
       : null
   const providerConfig = getDefaultProviderConfig(adapterType)
+  const busy = step === 'verifying' || step === 'success'
 
   // Prefill the label with the model name so a user who doesn't care about
   // naming can just paste the key and click Verify. Reset every time the
@@ -213,21 +216,24 @@ export function QuickSetupDialog({
     setLabelValue(labelDefault ?? modelLabel)
   }, [open, modelLabel, labelDefault])
 
-  const handleVerify = useCallback(async () => {
-    if (keyValue.trim().length < 10) return
-    if (!isApiKeyEligibleAdapter(adapterType)) {
-      setStep('error')
-      setErrorMsg(t('verifyFailed'))
+  const fail = (message: string) => {
+    setStep('error')
+    setErrorMsg(message)
+  }
+
+  const handleVerify = async () => {
+    if (busy || !keyAdapter) return
+    if (keyValue.trim().length < MIN_KEY_LENGTH) {
+      fail(t('keyTooShort'))
       return
     }
-    const finalLabel = labelValue.trim() || labelDefault || modelLabel
     setStep('verifying')
     setErrorMsg('')
 
     // Step 1: persist the key. createApiKey only stores it — the actual
     // upstream check happens in step 2.
     const created = await createApiKey({
-      adapterType,
+      adapterType: keyAdapter,
       providerConfig: {
         ...providerConfig,
         ...(adapterType === AI_ADAPTER_TYPES.ANTHROPIC &&
@@ -236,13 +242,12 @@ export function QuickSetupDialog({
           : {}),
       },
       modelId,
-      label: finalLabel,
+      label: labelValue.trim() || labelDefault || modelLabel,
       keyValue: keyValue.trim(),
     })
 
     if (!created.success || !created.data?.id) {
-      setStep('error')
-      setErrorMsg(errText.api(created, t('verifyFailed')))
+      fail(errText.api(created, t('saveFailed')))
       return
     }
 
@@ -251,14 +256,14 @@ export function QuickSetupDialog({
     // Step 2: actually hit the provider to check the key works. Only flip
     // to "available" (green dot) once this passes — saving a bad key used
     // to leave the dot green until the next generation failed.
-    const status = await verify(keyId)
+    const { status, error } = await verify(keyId)
     if (status !== 'available') {
-      // Roll back the stored key so the user doesn't end up with a dud
-      // route taking up a slot in the picker.
-      await deleteApiKey(keyId)
+      const reason = keyCheckReason(error)
+      // 只有服务商明确不认的才删；断网、没钱、套餐不够都留着，再按一次就是重验
+      // （同一型号再存一次是更新那一行，⛔ 多出一把）。
+      if (reason === 'rejected') await deleteApiKey(keyId)
       await refresh()
-      setStep('error')
-      setErrorMsg(t('verifyFailed'))
+      fail(t(`failed.${reason}`, { provider: providerConfig.label }))
       return
     }
 
@@ -282,25 +287,18 @@ export function QuickSetupDialog({
       setAnthropicWorkspaceId('')
       setLabelValue('')
     }, 1500)
-  }, [
-    errText,
-    keyValue,
-    anthropicWorkspaceId,
-    labelValue,
-    labelDefault,
-    modelLabel,
-    adapterType,
-    providerConfig,
-    modelId,
-    optionId,
-    refresh,
-    verify,
-    studioForm,
-    onOpenChange,
-    onVerified,
-    selectStudioModel,
-    t,
-  ])
+  }
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    // 弹窗常被别的表单里的组件打开：React 事件会顺着组件树冒上去，⛔ 把外面那张也提交了。
+    event.stopPropagation()
+    void handleVerify()
+  }
+
+  const clearError = () => {
+    if (step === 'error') setStep('guide')
+  }
 
   const handleClose = (v: boolean) => {
     if (!v) {
@@ -314,194 +312,205 @@ export function QuickSetupDialog({
   }
 
   return (
-    <ResponsiveDialog open={open} onOpenChange={handleClose}>
-      {/* 从按下的那颗键（「配置 / 换一把 / 再加一把」、选择器里没 key 的模型）长到正中。 */}
-      <ResponsiveDialogContent className="sm:max-w-md" growFromPointer>
-        <ResponsiveDialogHeader>
-          <ResponsiveDialogTitle>
-            {t('title', { model: modelLabel })}
-          </ResponsiveDialogTitle>
-          <ResponsiveDialogDescription>
-            {t('description')}
-          </ResponsiveDialogDescription>
-        </ResponsiveDialogHeader>
-
-        <div className="space-y-4 pt-2">
-          {channelChoices && channelChoices.length > 1 && onChannelChange ? (
-            <div className="space-y-2">
-              <p id="quick-setup-channel" className="text-2sm font-semibold">
-                {t('channelPick')}
-              </p>
-              <div
-                role="radiogroup"
-                aria-labelledby="quick-setup-channel"
-                className="flex flex-wrap gap-1.5"
-              >
-                {channelChoices.map((choice) => {
-                  const checked = choice.id === channelId
-                  return (
-                    <button
-                      key={choice.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={checked}
-                      data-quick-setup-channel={choice.id}
-                      disabled={step === 'verifying' || step === 'success'}
-                      onClick={() => {
-                        if (checked) return
-                        if (step === 'error') setStep('guide')
-                        onChannelChange(choice.id)
-                      }}
-                      className={cn(
-                        'inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-2sm transition-colors duration-fast ease-standard focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50',
-                        checked
-                          ? 'border-foreground bg-foreground text-background'
-                          : 'border-border/60 text-foreground hover:bg-muted',
-                      )}
-                    >
-                      {choice.label}
-                      {choice.price ? (
-                        <span
-                          className={cn(
-                            'font-mono tabular-nums',
-                            checked
-                              ? 'text-background/70'
-                              : 'text-muted-foreground',
-                          )}
-                        >
-                          {choice.price}
-                        </span>
-                      ) : null}
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-          ) : null}
-
-          {/* Step 1: Guide */}
-          <div className="rounded-lg border border-border/60 bg-muted/30 p-3 space-y-2">
-            <p className="text-2sm font-semibold">{t('step1')}</p>
-            <a
-              href={guide.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 text-2sm text-primary hover:underline"
-            >
-              {providerConfig.label}
-              <ExternalLink className="size-3.5" />
-            </a>
-            <p className="text-2xs text-muted-foreground">
-              {adapterType === AI_ADAPTER_TYPES.IDEOGRAM
-                ? t('ideogramGuide')
-                : guide.steps}
+    <FormDialog
+      open={open}
+      onOpenChange={handleClose}
+      title={t('title', { model: modelLabel })}
+      description={t('description')}
+      // 从按下的那颗键（「配置 / 换一把 / 再加一把」、选择器里没 key 的模型）长到正中。
+      growFromPointer
+    >
+      <form
+        noValidate
+        onSubmit={handleSubmit}
+        className="flex min-w-0 flex-col gap-4"
+      >
+        {channelChoices && channelChoices.length > 1 && onChannelChange ? (
+          <div className="space-y-2">
+            <p id="quick-setup-channel" className="text-2sm font-semibold">
+              {t('channelPick')}
             </p>
+            <div
+              role="radiogroup"
+              aria-labelledby="quick-setup-channel"
+              className="flex flex-wrap gap-1.5"
+            >
+              {channelChoices.map((choice) => {
+                const checked = choice.id === channelId
+                return (
+                  <button
+                    key={choice.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={checked}
+                    data-quick-setup-channel={choice.id}
+                    disabled={busy}
+                    onClick={() => {
+                      if (checked) return
+                      clearError()
+                      onChannelChange(choice.id)
+                    }}
+                    className={cn(
+                      'touch-target-y',
+                      studioOutlineChipClass,
+                      checked &&
+                        'bg-foreground font-semibold text-background hover:text-background',
+                    )}
+                  >
+                    {choice.label}
+                    {choice.price ? (
+                      <span
+                        className={cn(
+                          'font-mono text-2xs font-normal tabular-nums',
+                          !checked && 'text-muted-foreground',
+                        )}
+                      >
+                        {choice.price}
+                      </span>
+                    ) : null}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        ) : null}
+
+        {keyAdapter ? (
+          <div className="flex flex-col items-start gap-2">
+            <p className="text-2sm font-semibold">{t('step1')}</p>
+            <Button asChild variant="secondary" size="sm">
+              <a
+                href={API_KEY_PAGE_URLS[keyAdapter]}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {providerConfig.label}
+                <ExternalLink aria-hidden className="size-3.5" />
+              </a>
+            </Button>
+            <p className="text-2xs text-muted-foreground">
+              {t(`steps.${keyAdapter}`)}
+            </p>
+            {keyAdapter === AI_ADAPTER_TYPES.GEMINI ? (
+              <p className="text-2xs text-foreground">{t('geminiFree')}</p>
+            ) : null}
             {bytedanceStationOnly ? (
-              <p className="text-2xs font-semibold text-foreground">
+              <p className="text-2xs text-foreground">
                 {t(`bytedanceStationOnly.${bytedanceStationOnly}`)}
               </p>
             ) : null}
           </div>
+        ) : null}
 
-          {/* Step 2: Input key */}
-          <div className="space-y-2">
-            <label htmlFor="quick-setup-key" className="text-2sm font-semibold">
-              {t('step2')}
-            </label>
-            <Input
-              id="quick-setup-key"
-              type="password"
-              value={keyValue}
-              onChange={(e) => {
-                setKeyValue(e.target.value)
-                if (step === 'error') setStep('guide')
-              }}
-              placeholder={t('keyPlaceholder')}
-              disabled={step === 'verifying' || step === 'success'}
-            />
-          </div>
+        <div className="space-y-2">
+          <label htmlFor="quick-setup-key" className="text-2sm font-semibold">
+            {t('step2')}
+          </label>
+          <Input
+            id="quick-setup-key"
+            type="password"
+            autoComplete="off"
+            value={keyValue}
+            onChange={(e) => {
+              setKeyValue(e.target.value)
+              clearError()
+            }}
+            placeholder={t('keyPlaceholder')}
+            aria-describedby={
+              step === 'error' ? 'quick-setup-error' : undefined
+            }
+            disabled={busy}
+          />
+        </div>
 
-          {adapterType === AI_ADAPTER_TYPES.ANTHROPIC && (
-            <div className="space-y-2">
-              <label
-                htmlFor="quick-setup-anthropic-workspace"
-                className="text-2sm font-semibold"
-              >
-                {t('anthropicWorkspaceId')}
-              </label>
-              <Input
-                id="quick-setup-anthropic-workspace"
-                type="text"
-                value={anthropicWorkspaceId}
-                onChange={(event) => {
-                  setAnthropicWorkspaceId(event.target.value)
-                  if (step === 'error') setStep('guide')
-                }}
-                placeholder="wrkspc_..."
-                autoComplete="off"
-                spellCheck={false}
-                className="font-mono"
-                disabled={step === 'verifying' || step === 'success'}
-              />
-              <p className="text-2xs text-muted-foreground/70">
-                {t('anthropicWorkspaceHint')}
-              </p>
-            </div>
-          )}
-
-          {/* Step 3: Custom label so the user can distinguish multiple keys
-              that share the same provider (e.g. a personal + a work Gemini
-              account). Defaults to the model name. */}
+        {adapterType === AI_ADAPTER_TYPES.ANTHROPIC && (
           <div className="space-y-2">
             <label
-              htmlFor="quick-setup-label"
+              htmlFor="quick-setup-anthropic-workspace"
               className="text-2sm font-semibold"
             >
-              {t('step3')}
+              {t('anthropicWorkspaceId')}
             </label>
             <Input
-              id="quick-setup-label"
+              id="quick-setup-anthropic-workspace"
               type="text"
-              value={labelValue}
-              onChange={(e) => {
-                setLabelValue(e.target.value)
-                if (step === 'error') setStep('guide')
+              value={anthropicWorkspaceId}
+              onChange={(event) => {
+                setAnthropicWorkspaceId(event.target.value)
+                clearError()
               }}
-              placeholder={t('labelPlaceholder')}
-              disabled={step === 'verifying' || step === 'success'}
-              maxLength={64}
+              placeholder="wrkspc_..."
+              autoComplete="off"
+              spellCheck={false}
+              className="font-mono"
+              disabled={busy}
             />
-            <p className="text-2xs text-muted-foreground/70">
-              {t('labelHint')}
+            <p className="text-2xs text-muted-foreground">
+              {t('anthropicWorkspaceHint')}
             </p>
           </div>
+        )}
 
-          {/* Error message */}
-          {step === 'error' && (
-            <div className="flex items-center gap-2 text-2sm text-destructive">
-              <XCircle className="size-4 shrink-0" />
-              <span>{errorMsg}</span>
-            </div>
-          )}
+        {/* Step 3: Custom label so the user can distinguish multiple keys
+            that share the same provider (e.g. a personal + a work Gemini
+            account). Defaults to the model name. */}
+        <div className="space-y-2">
+          <label htmlFor="quick-setup-label" className="text-2sm font-semibold">
+            {t('step3')}
+          </label>
+          <Input
+            id="quick-setup-label"
+            type="text"
+            value={labelValue}
+            onChange={(e) => {
+              setLabelValue(e.target.value)
+              clearError()
+            }}
+            placeholder={t('labelPlaceholder')}
+            disabled={busy}
+            maxLength={64}
+          />
+        </div>
 
-          {/* Verify button —— 结果写在键上（ui-defaults §7.1）：「检查中」转圈 →
-              「✓ 已保存」→ 弹窗自己关。字由糊变清换进来。 */}
-          <button
+        {step === 'error' && (
+          <p
+            id="quick-setup-error"
+            role="alert"
+            className="text-2sm text-destructive"
+          >
+            {errorMsg}
+          </p>
+        )}
+
+        {/* 结果写在键上（ui-defaults §7.1）：「检查中」转圈 → 「✓ 已保存」→ 弹窗自己关。
+            字由糊变清换进来。键一直能按：没粘贴完整就在上面说一句，⛔ 灰着不说原因。 */}
+        <ResponsiveDialogFooter className="mt-0 flex-col-reverse items-center gap-2 p-0 sm:flex-row">
+          {/* ⚠ 故意是**不带语言前缀的 `<a>`**，不是 `@/i18n/navigation` 的
+              `Link`：这个弹层被画布 / 选择器 / 助手面板等十来个组件间接引入，
+              而 next-intl 的 `createNavigation` 在 vitest 里解析不了
+              `next/navigation`，加它会让九个**与本页无关**的测试文件整体挂掉。
+              未带前缀的路径由 next-intl 中间件按 NEXT_LOCALE 补全，落点一样。
+              开新标签页：整页跳走会丢掉正在跑的图和没写完的提示词。 */}
+          <a
+            href={ROUTES.SETTINGS_KEYS}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="touch-target-y text-2xs text-muted-foreground transition-colors duration-fast hover:text-foreground sm:mr-auto"
+          >
+            {t('manageAllKeys')}
+          </a>
+          <Button
             type="button"
-            onClick={() => void handleVerify()}
-            disabled={
-              keyValue.trim().length < 10 ||
-              step === 'verifying' ||
-              step === 'success'
-            }
-            className={cn(
-              'flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-2sm font-semibold transition-[background-color,color,transform] duration-fast ease-standard motion-reduce:transition-none',
-              step === 'verifying' || step === 'success'
-                ? 'bg-foreground text-background'
-                : keyValue.trim().length >= 10
-                  ? 'bg-primary text-primary-foreground hover:bg-primary/90 active:scale-[.98]'
-                  : 'bg-muted text-muted-foreground cursor-not-allowed',
-            )}
+            variant="secondary"
+            className="w-full sm:w-auto"
+            onClick={() => handleClose(false)}
+          >
+            {tCommon('cancel')}
+          </Button>
+          <Button
+            type="submit"
+            disabled={busy}
+            className="w-full disabled:opacity-100 sm:w-auto"
           >
             <BlurSwap swapKey={step} className="gap-2">
               {step === 'verifying' ? (
@@ -518,34 +527,16 @@ export function QuickSetupDialog({
                 t('verify')
               )}
             </BlurSwap>
-          </button>
-          <span role="status" aria-live="polite" className="sr-only">
-            {step === 'verifying'
-              ? t('checking')
-              : step === 'success'
-                ? t('saved')
-                : ''}
-          </span>
-
-          {/* 面 1 唯一的出口（D3 ④）：底部虚线上一行灰字，跳 /settings/keys。
-              ⛔ 这里不摆第二个录入表单，弹层本体一律不动。
-
-              ⚠ 故意是**不带语言前缀的 `<a>`**，不是 `@/i18n/navigation` 的
-              `Link`：这个弹层被画布 / 选择器 / 助手面板等十来个组件间接引入，
-              而 next-intl 的 `createNavigation` 在 vitest 里解析不了
-              `next/navigation`，加它会让九个**与本页无关**的测试文件整体挂掉。
-              未带前缀的路径由 next-intl 中间件按 NEXT_LOCALE 补全，落点一样。 */}
-          <div className="flex justify-center border-t border-dashed border-border/60 pt-2.5">
-            <a
-              href={ROUTES.SETTINGS_KEYS}
-              onClick={() => onOpenChange(false)}
-              className="text-2xs text-muted-foreground transition-colors hover:text-foreground"
-            >
-              {t('manageAllKeys')}
-            </a>
-          </div>
-        </div>
-      </ResponsiveDialogContent>
-    </ResponsiveDialog>
+          </Button>
+        </ResponsiveDialogFooter>
+        <span role="status" aria-live="polite" className="sr-only">
+          {step === 'verifying'
+            ? t('checking')
+            : step === 'success'
+              ? t('saved')
+              : ''}
+        </span>
+      </form>
+    </FormDialog>
   )
 }

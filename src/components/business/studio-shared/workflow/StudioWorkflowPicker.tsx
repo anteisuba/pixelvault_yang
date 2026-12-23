@@ -62,10 +62,10 @@ export function StudioWorkflowPicker({
               )}
             >
               <div className="grid gap-2 px-4 py-4">
-                <div className="text-sm font-semibold leading-tight text-foreground">
+                <div className="text-2sm font-semibold leading-tight text-foreground">
                   {copy.name}
                 </div>
-                <p className="text-xs leading-5 text-muted-foreground">
+                <p className="text-2xs leading-5 text-muted-foreground">
                   {copy.description}
                 </p>
               </div>

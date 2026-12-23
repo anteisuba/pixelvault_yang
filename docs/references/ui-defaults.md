@@ -29,25 +29,20 @@
 3. **首页营销域与 legal 页也只用这三槽**：首页保留的只是"标题用衬线"这个用法（走 `font-display`），不另起字体家族变量。
 4. 根布局挂载 7 个家族（Geist · Geist Mono · Fraunces · Noto Sans SC · Noto Sans JP · Noto Serif SC · Noto Serif JP，见 `src/i18n/fonts.ts`）。
 5. **字号只走下面这张表**，⛔ 不写 `text-[13px]` 一类 arbitrary（Hard Rule 5），⛔ 不为同一个值再起第二个名字。更大的只在 `font-display` 槽里出现。
-6. **字重**：正文 400 · 强调/按钮 500 · 小标题 600 · 700 只在 `font-display`。CJK 不用 700 以上。
+6. **字重只有两种**：正文 400 · 要认出来的那一项 600（`font-semibold`）。⛔ `font-medium`、⛔ `font-bold`。
 7. **行高**：正文 `leading-normal`(1.5)，CJK 段落 `leading-relaxed`(1.625)，标题 `leading-tight`。
 8. **助手面板例外（owner 2026-10-16，P4 第 9 项）**：面板根挂 `assistant-type`，zh 下 CJK 那一位换成系统字优先（PingFang SC → Hiragino Sans GB → Microsoft YaHei → Noto Sans SC），拉丁仍 Geist 打头、ja 不变；正文与输入框 `text-md leading-reading`（15px · 1.7）。⛔ 别处照抄这一档，要扩到全站先问 owner。
 
-**字号档 → 用途（2026-09-20 收口，进度表 32 ③；真值 SoT = `src/app/globals.css`）**
+**字号档 → 用途（四档两重，owner 2026-11-11 定、2026-12-24 全站换完；真值 SoT = `src/app/globals.css`，机器门 = `src/test/typography.contract.test.ts`）**
 
-| 档                              | 值                      | 用途                                                   |
-| ------------------------------- | ----------------------- | ------------------------------------------------------ |
-| `text-3xs`                      | 0.625rem / 10px         | 密排数据：网格角标、缩略图上的读数、序号。**全站下限** |
-| `text-2xs`                      | 0.6875rem / 11px        | 标签、分组头、chip、导航项（配 `tracking-nav` 大写）   |
-| `text-xs`                       | 0.75rem / 12px（内置）  | 辅助文字、说明行                                       |
-| `text-2sm`                      | 0.8125rem / 13px        | 面板里的辅助文字（2026-09-06 从 12 抬的那一档）        |
-| `text-sm`                       | 0.875rem / 14px（内置） | 控件正文，默认档                                       |
-| `text-md`                       | 0.9375rem / 15px        | 面板正文（2026-09-06 抬的那一档）                      |
-| `text-base`                     | 1rem / 16px（内置）     | 长文正文                                               |
-| `text-lg` / `text-xl`           | 1.125 / 1.25rem（内置） | 卡片标题、区块标题                                     |
-| `text-brand`                    | 1.12rem / 17.9px        | 只给 wordmark，⛔ 不外借                               |
-| `text-2xl` 及以上               | 内置                    | 应用内页面 h1；再大只在首页营销域                      |
-| `text-hero-title` / `-subtitle` | clamp()                 | 首页 hero，营销域专用                                  |
+| 档         | 值               | 用途                                                    |
+| ---------- | ---------------- | ------------------------------------------------------- |
+| `text-2xs` | 0.6875rem / 11px | 时间、计数、标签、角标、图上编号。**全站下限**          |
+| `text-2sm` | 0.8125rem / 13px | 控件、菜单、行标题、说明，默认档                        |
+| `text-md`  | 0.9375rem / 15px | 对话与提示词正文；配 `font-semibold` 是弹窗和面板的标题 |
+| `text-xl`  | 1.25rem / 20px   | 一屏里最大的那一行，最多一处                            |
+
+例外只有这几处：创作首页那句大字 `text-3xl font-semibold`、首页大输入框 `text-lg`、手机上的输入框 `text-base`（不到 16px，iOS 一点就放大整页；`md` 起回到四档）、wordmark `text-brand`、首页营销域的 `text-hero-*`。
 
 **展示槽已拍板（2026-09-03）：A = Fraunces + Noto Serif SC/JP**，全站唯一衬线，首页 08-28 方向 B 的衬线标题与 legal 页 Fraunces 合成这一个槽。代价是 zh/ja 页面首屏多一个 Noto Serif 请求，`preload: false` 已挡在关键路径外。
 
@@ -140,8 +135,8 @@
 
 | 交互                                      | 配方                                                                                                                                                                                                                                                                                                                                                                                                                      | 库                 |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| 按钮/卡片按压                             | `active:scale-[.98] transition-transform duration-fast`（`.98` 尚无 token，是本表唯一容许的 arbitrary）                                                                                                                                                                                                                                                                                                                   | CSS                |
-| hover 提亮                                | `transition-colors duration-fast hover:bg-accent`                                                                                                                                                                                                                                                                                                                                                                         | CSS                |
+| 按钮/卡片按压                             | `active:scale-98 transition-transform duration-fast`（`<Button>` 自带）                                                                                                                                                                                                                                                                                                                                                   | CSS                |
+| hover 提亮                                | `transition-colors duration-fast hover:tint-hover`（任何底色叠同一层，ui-spec §8）                                                                                                                                                                                                                                                                                                                                        | CSS                |
 | 焦点环                                    | 只在 `:focus-visible` 出：2px 实色 `ring`（= `highlight`）、离边 2px、不透明、不做动画，全局默认在 `globals.css` base 层，⛔ 半透明、⛔ 鼠标点下也出环；贴圆角 / 压在图上的控件改写 `focus-visible:shadow-focus` + `outline-none`（同一观感）                                                                                                                                                                             | CSS                |
 | Dialog 开/关                              | 已内置：`data-[state=open]:animate-in fade-in-0 zoom-in-95` / closed 反向，`duration-200`。**不要覆盖**。例外只有两处（owner 2026-10-08）：`AlertDialog`（删了找不回的大事）与 `QuickSetupDialog`（点「配置 / 换一把」那颗键弹出的录入框，`DialogContent growFromPointer`）——从按下的那一点长到正中（`spring-expand`），关上缩回那一点（`duration-base` + `ease-in`），实现收在 `lib/grow-from-pointer.ts`，⛔ 调用方不写 | radix + tw-animate |
 | Sheet / Drawer 开/关                      | Sheet 已内置 slide；手机底部抽屉走 vaul，自带拖拽关闭。**不要自己写 translateY**                                                                                                                                                                                                                                                                                                                                          | radix / vaul       |
@@ -233,22 +228,22 @@
 
 **全站空态落点清单（2026-09-20 收口，进度表 33 ①）**——机器门 `src/test/empty-state.contract.test.ts` 守这张表：名册写死，长出第四类落点就红；每个落点都得给一句话 + 一个 `rounded-full` 主动作。
 
-| 落点                          | 文件                                                                                                            |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| 画布空项目                    | `node/NodeCanvasEmptyGuide.tsx`（画布皮肤覆盖）                                                                 |
-| 画廊为空                      | `GalleryGrid.tsx`                                                                                               |
-| 素材库空库                    | `features/assets/components/AssetStateBlocks.tsx`（整页与挑选弹框共用，弹框传 `variant="picker"`）              |
-| 角色卡为空                    | `cards/CharacterRoster.tsx`                                                                                     |
-| 画廊提示词为空                | `gallery/GalleryPromptList.tsx`                                                                                 |
-| 设置页记忆为空                | `settings/SettingsAssistantSection.tsx`                                                                         |
-| LoRA 我的库 / 类型筛空        | `lora/LoraWorkbench.tsx` · `lora/library/LoraLibraryTypeStates.tsx`                                             |
-| LoRA 库收藏 / 自训 / 角色为空 | `lora/library/LoraFavoritesBrowse.tsx`（去 LoRA 库 / 去训练）                                                   |
-| LoRA 训练起手                 | `lora/training/EmptyState.tsx`                                                                                  |
-| 音色库没收藏                  | `voices/VoicesLibraryDesk.tsx`（没克隆时第一格就是「克隆音色」，不另画空态）                                    |
-| dev 展柜                      | `dev/ui-states/UiStateGallery.tsx`                                                                              |
-| 404                           | `app/[locale]/not-found.tsx`（图标角**不放**红点：404 不是出错）                                                |
-| 路由段出错                    | `RouteErrorState.tsx`（四个 `error.tsx` 共用）· `studio-shared/chrome/StudioErrorBoundary.tsx`                  |
-| 整页加载失败                  | `PageLoadError.tsx`（画廊、素材库、LoRA 库三格、酒馆卡库、角色、音色库与各挑选框共用，owner 2026-10-08 加载中） |
+| 落点                          | 文件                                                                                                                                                                                           |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 画布空项目                    | `node/NodeCanvasEmptyGuide.tsx`（画布皮肤覆盖）                                                                                                                                                |
+| 画廊为空                      | `GalleryGrid.tsx`                                                                                                                                                                              |
+| 素材库空库                    | `features/assets/components/AssetStateBlocks.tsx`（整页与挑选弹框共用，弹框传 `variant="picker"`）                                                                                             |
+| 角色卡为空                    | `cards/CharacterRoster.tsx`                                                                                                                                                                    |
+| 画廊提示词为空                | `gallery/GalleryPromptList.tsx`                                                                                                                                                                |
+| 设置页记忆为空                | `settings/SettingsAssistantSection.tsx`                                                                                                                                                        |
+| LoRA 我的库 / 类型筛空        | `lora/LoraWorkbench.tsx` · `lora/library/LoraLibraryTypeStates.tsx`                                                                                                                            |
+| LoRA 库收藏 / 自训 / 角色为空 | `lora/library/LoraFavoritesBrowse.tsx`（去 LoRA 库 / 去训练）                                                                                                                                  |
+| LoRA 训练起手                 | `lora/training/EmptyState.tsx`                                                                                                                                                                 |
+| 音色库没收藏                  | `voices/VoicesLibraryDesk.tsx`（没克隆时第一格就是「克隆音色」，不另画空态）                                                                                                                   |
+| dev 展柜                      | `dev/ui-states/UiStateGallery.tsx`                                                                                                                                                             |
+| 404                           | `NotFoundState.tsx`（图标角**不放**红点：404 不是出错；登录了回工作台、没登录回首页）。三处 `not-found.tsx` 共用：`[locale]`（整屏）· `(main)`（导航留着）· `(shell)/studio`（外壳和对话留着） |
+| 路由段出错                    | `RouteErrorState.tsx`（各 `error.tsx` 共用；库与我的主页经 `LibraryRouteErrorState.tsx` 画在叠层里）· `studio-shared/chrome/StudioErrorBoundary.tsx` · 根布局也坏了：`app/global-error.tsx`    |
+| 整页加载失败                  | `PageLoadError.tsx`（画廊、素材库、LoRA 库三格、酒馆卡库、角色、音色库与各挑选框共用，owner 2026-10-08 加载中）                                                                                |
 
 **故意不收进原语的几处**（理由写在契约测试的 `EXCEPTIONS` 头注里，改代码前先读）：
 

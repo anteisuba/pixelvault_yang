@@ -75,7 +75,7 @@ function setThumbnailDragImage(data: DataTransfer, url: string) {
     height: `${DRAG_PREVIEW_SIZE}px`,
     objectFit: 'cover',
     borderRadius: '8px',
-    boxShadow: '0 4px 12px rgba(0,0,0,0.25)',
+    boxShadow: 'var(--elevation-lift)',
     pointerEvents: 'none',
   })
   document.body.appendChild(img)

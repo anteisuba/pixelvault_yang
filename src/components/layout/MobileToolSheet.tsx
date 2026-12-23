@@ -96,14 +96,14 @@ function ToolTile({
       aria-current={isActive ? 'page' : undefined}
       className={cn(
         'relative flex h-20 flex-col items-center justify-center gap-1.5 rounded-16 bg-muted text-2sm text-foreground',
-        'transition-[background-color,scale] duration-fast ease-standard active:scale-[.98] active:bg-fill-strong motion-reduce:transition-none',
+        'transition-[background-color,scale] duration-fast ease-standard active:scale-98 active:bg-fill-strong motion-reduce:transition-none',
         'aria-[current=page]:bg-fill-strong aria-[current=page]:font-semibold',
       )}
     >
       <Icon className="size-6 shrink-0" />
       <span className="max-w-full truncate px-1">{t(item.labelKey)}</span>
       {item.id === lastToolId && !isActive ? (
-        <span className="absolute top-1.5 right-1.5 rounded-full bg-background px-1.5 text-3xs font-medium text-muted-foreground">
+        <span className="absolute top-1.5 right-1.5 rounded-full bg-background px-1.5 text-2xs text-muted-foreground">
           {tMobile('last')}
         </span>
       ) : null}

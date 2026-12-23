@@ -48,7 +48,7 @@ export function LoraViewerVideo({
   }
 
   return (
-    <div className="relative size-full bg-foreground">
+    <div className="relative size-full bg-black">
       <video
         ref={ref}
         src={rewriteCivitaiImageUrl(src, { width: CIVITAI_PREVIEW_WIDTH })}
@@ -76,33 +76,47 @@ export function LoraViewerVideo({
         }
         className="size-full animate-in object-contain fade-in-0 duration-base motion-reduce:animate-none"
       />
-      <div className="absolute inset-x-0 bottom-0 flex items-center gap-2.5 bg-linear-to-t from-foreground/60 to-transparent px-3 pb-2.5 pt-6 text-background">
+      {/* 与全站播放器（`VideoPlayer`）同一条黑玻璃药丸，少音量 / 全屏 / 下载三颗。 */}
+      <div className="absolute inset-x-3 bottom-3 mx-auto flex h-10 max-w-md items-center gap-1 rounded-full bg-black/55 px-1 text-white backdrop-blur-md">
         <button
           type="button"
           onClick={toggle}
           aria-label={playing ? t('pause') : t('play')}
-          className="grid size-7 shrink-0 place-items-center rounded-full focus-visible:outline-none focus-visible:shadow-focus"
+          className="touch-target grid size-8 shrink-0 place-items-center rounded-full transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
         >
           {playing ? (
-            <Pause weight="fill" className="size-3.5" aria-hidden />
+            <Pause weight="fill" className="size-4" aria-hidden />
           ) : (
-            <Play weight="fill" className="size-3.5" aria-hidden />
+            <Play weight="fill" className="size-4" aria-hidden />
           )}
         </button>
-        <input
-          type="range"
-          min={0}
-          max={time.duration || 0}
-          step={0.05}
-          value={time.current}
-          aria-label={t('seek')}
-          onChange={(event) => {
-            const video = ref.current
-            if (video) video.currentTime = Number(event.currentTarget.value)
-          }}
-          className="h-1 min-w-0 flex-1 cursor-pointer accent-background"
-        />
-        <span className="shrink-0 font-mono text-2xs tabular-nums">
+        <span className="relative h-8 min-w-0 flex-1">
+          <input
+            type="range"
+            min={0}
+            max={time.duration || 0}
+            step={0.05}
+            value={time.current}
+            aria-label={t('seek')}
+            onChange={(event) => {
+              const video = ref.current
+              if (video) video.currentTime = Number(event.currentTarget.value)
+            }}
+            className="peer absolute inset-0 size-full cursor-pointer opacity-0"
+          />
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-white/30 peer-focus-visible:shadow-focus"
+          >
+            <span
+              className="absolute inset-0 origin-left bg-white"
+              style={{
+                transform: `scaleX(${time.duration > 0 ? time.current / time.duration : 0})`,
+              }}
+            />
+          </span>
+        </span>
+        <span className="shrink-0 px-1.5 font-mono text-2xs tabular-nums">
           {formatTime(time.current)} / {formatTime(time.duration)}
         </span>
       </div>

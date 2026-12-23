@@ -796,7 +796,7 @@ describe('查资料 B · 手机', () => {
     setViewportWidth(MOBILE_WIDTH)
     await renderPanel()
     await search('miku')
-    expect(screen.getByText(L('pickHint'))).toBeInTheDocument()
+    expect(mikuRow()).toBeInTheDocument()
     expect(
       screen.queryByRole('button', { name: L('addTags', { count: 1 }) }),
     ).not.toBeInTheDocument()

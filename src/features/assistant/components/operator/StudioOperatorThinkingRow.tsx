@@ -237,7 +237,7 @@ export function StudioOperatorThinkingRow({
             {seconds > 0 ? (
               <span
                 data-testid="operator-message-pending-seconds"
-                className="font-mono tabular-nums text-muted-foreground"
+                className="tabular-nums text-muted-foreground"
               >
                 {t('seconds', { count: seconds })}
               </span>
@@ -308,7 +308,7 @@ export function StudioOperatorThoughtReceipt({
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="flex h-8 w-fit items-center gap-2 rounded-sm text-2xs text-muted-foreground transition-colors duration-fast ease-standard hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="touch-target-y flex h-8 w-fit items-center gap-2 rounded-sm text-2xs text-muted-foreground transition-colors duration-fast ease-standard hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
       >
         <ThoughtTrail count={steps.length} live={false} />
         {label}
@@ -322,22 +322,32 @@ export function StudioOperatorThoughtReceipt({
       </button>
       <AnimatePresence initial={false}>
         {open ? (
-          <motion.ol
+          <motion.div
             key="steps"
-            data-testid="operator-message-thought-steps"
-            initial={reduceMotion ? false : { height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={reduceMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
+            initial={
+              reduceMotion ? false : { gridTemplateRows: '0fr', opacity: 0 }
+            }
+            animate={{ gridTemplateRows: '1fr', opacity: 1 }}
+            exit={
+              reduceMotion
+                ? { opacity: 0 }
+                : { gridTemplateRows: '0fr', opacity: 0 }
+            }
             transition={{
               duration: reduceMotion ? 0 : DURATION.slow,
               ease: EASE_STANDARD,
             }}
-            className="overflow-hidden"
+            className="grid"
           >
-            {steps.map((step, index) => (
-              <ThoughtStepRow key={index} step={step} />
-            ))}
-          </motion.ol>
+            <ol
+              data-testid="operator-message-thought-steps"
+              className="min-h-0 overflow-hidden"
+            >
+              {steps.map((step, index) => (
+                <ThoughtStepRow key={index} step={step} />
+              ))}
+            </ol>
+          </motion.div>
         ) : null}
       </AnimatePresence>
     </div>

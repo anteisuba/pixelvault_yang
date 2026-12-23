@@ -457,3 +457,21 @@ describe('layer decomposition vs transparent background', () => {
     )
   })
 })
+
+describe('免费的 Gemini key 出图', () => {
+  const raw = (limit: number) =>
+    `You exceeded your current quota, please check your plan and billing details. Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: ${limit}, model: gemini-3-pro-image`
+  const keyOf = (message: string) =>
+    getGenerationErrorI18nKeyForCode(
+      GENERATION_ERROR_CODES.PROVIDER_INSUFFICIENT_BALANCE,
+      message,
+    )
+
+  it('上限是 0：说这把 key 不能出图，⛔ 说余额不足', () => {
+    expect(keyOf(raw(0))).toBe('errors.provider.freeKeyNoImages')
+  })
+
+  it('有额度只是用完了：照旧', () => {
+    expect(keyOf(raw(20))).toBe('errors.provider.insufficientBalance')
+  })
+})

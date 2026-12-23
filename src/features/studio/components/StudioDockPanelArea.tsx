@@ -18,6 +18,7 @@ import {
   getReferenceCapabilityMax,
 } from '@/constants/reference-image-capabilities'
 import { VIDEO_REFERENCE_LIMITS } from '@/constants/video-reference-limits'
+import { Button, buttonVariants } from '@/components/ui/button'
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,
@@ -161,7 +162,7 @@ export const StudioDockPanelArea = memo(function StudioDockPanelArea() {
           <StudioPanelHeader icon={<Key className="size-3.5 text-primary" />}>
             {tPanels('civitai')}
             {civitai.hasToken && (
-              <span className="ml-1 rounded-full bg-primary/10 px-2 py-0.5 text-2xs text-primary">
+              <span className="ml-1 rounded-full bg-muted px-2 py-0.5 text-2xs text-ink-2">
                 {t('tokenSaved')}
               </span>
             )}
@@ -190,18 +191,20 @@ export const StudioDockPanelArea = memo(function StudioDockPanelArea() {
                   feedback={tokenSavedFeedback}
                   onClick={handleSaveToken}
                   disabled={!state.tokenInput.trim() && !tokenSavedFeedback}
-                  className="rounded-md bg-primary px-3 py-1.5 text-2sm text-primary-foreground disabled:opacity-40"
+                  className={buttonVariants({ size: 'sm' })}
                 >
                   {t('save')}
                 </FeedbackButton>
                 {civitai.hasToken && (
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="sm"
                     onClick={() => civitai.remove()}
-                    className="rounded-md border border-status-risk/40 px-3 py-1.5 text-2sm text-status-risk hover:tint-hover"
+                    className="text-status-risk hover:text-status-risk"
                   >
                     {t('removeToken')}
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>

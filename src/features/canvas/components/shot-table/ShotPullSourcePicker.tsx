@@ -115,7 +115,7 @@ export function ShotPullSourcePicker({
                     data-testid="shot-pull-picker-clip"
                     data-node-id={item.id}
                     onClick={() => pick(item.id)}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors duration-fast hover:tint-hover"
+                    className="touch-target-y flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors duration-fast hover:tint-hover focus-visible:shadow-focus focus-visible:outline-none"
                   >
                     <span className="relative aspect-video w-16 shrink-0 overflow-hidden rounded-md bg-surface-fill">
                       {item.poster ? (
@@ -176,9 +176,6 @@ export function ShotPullSourcePicker({
             }}
           />
         ) : null}
-        <p className="px-2 pb-1 pt-1.5 text-2xs text-muted-foreground">
-          {t('pull.picker.note')}
-        </p>
       </PopoverContent>
     </Popover>
   )
@@ -200,7 +197,7 @@ function PickerAction({
       type="button"
       data-testid={testId}
       onClick={onClick}
-      className="flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-2sm transition-colors duration-fast hover:tint-hover"
+      className="touch-target-y flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-2sm transition-colors duration-fast hover:tint-hover focus-visible:shadow-focus focus-visible:outline-none"
     >
       <span className="text-muted-foreground">{icon}</span>
       <span>{label}</span>

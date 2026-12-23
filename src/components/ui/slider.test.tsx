@@ -1,4 +1,4 @@
-import { fireEvent, render } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { Slider } from './slider'
@@ -49,6 +49,20 @@ function dragPastRightEnd(stretch?: boolean) {
   fireEvent.pointerMove(root, { clientX: 260, pointerId: 1 })
   return { root, track, container }
 }
+
+describe('Slider · 名字', () => {
+  it('`aria-label` 落在拇指上（读屏读到的那个 slider），⛔ 留在外层', () => {
+    const { container } = render(
+      <Slider min={0} max={10} value={[5]} aria-label="步数" />,
+    )
+    expect(screen.getByRole('slider', { name: '步数' })).toBe(
+      container.querySelector('[data-slot="slider-thumb"]'),
+    )
+    expect(container.querySelector('[data-slot="slider"]')).not.toHaveAttribute(
+      'aria-label',
+    )
+  })
+})
 
 describe('Slider · 拖过头的橡皮筋（owner 2026-10-08 B）', () => {
   it('拉过右端：条从左端往右拉长、变细，圆钮跟着出去', () => {

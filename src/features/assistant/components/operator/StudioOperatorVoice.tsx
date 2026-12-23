@@ -11,12 +11,15 @@ import {
 import { ChevronDown, Play, Square, Volume2, VolumeX } from '@/components/icons'
 import { QuickSetupDialog } from '@/components/business/studio-shared/setup/QuickSetupDialog'
 import { VoicePickerDialog } from '@/components/business/voices/VoicePickerDialog'
+import { Button } from '@/components/ui/button'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
+import { Spinner } from '@/components/ui/spinner'
+import { IconTooltip } from '@/components/ui/tooltip'
 import {
   playOperatorVoice,
   retryOperatorReply,
@@ -58,16 +61,17 @@ export function StudioOperatorVoiceKey({
     const shortTier = t(`shortModels.${voiceModelKeyOf(modelId)}`)
     if (!on) {
       return (
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="icon-sm"
           data-testid="operator-voice-key"
           aria-pressed={false}
           aria-label={t('turnOn')}
           onClick={() => setOn(true)}
-          className="touch-target grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors duration-fast ease-standard hover:bg-surface-fill hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none"
         >
           <Volume2 className="size-4" aria-hidden />
-        </button>
+        </Button>
       )
     }
 
@@ -75,19 +79,17 @@ export function StudioOperatorVoiceKey({
       <>
         <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
           <PopoverTrigger asChild>
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
               data-testid="operator-voice-key"
               aria-pressed={true}
               aria-label={t('controls')}
-              className="touch-target flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-muted/90 px-2.5 text-xs font-medium text-foreground ring-1 ring-inset ring-border/70 transition-colors duration-fast ease-standard hover:bg-fill-strong focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none"
             >
-              <Volume2
-                className="size-3.5 shrink-0 text-foreground/80"
-                aria-hidden
-              />
-              <span className="leading-none">{shortTier}</span>
-            </button>
+              <Volume2 className="size-3.5" aria-hidden />
+              {shortTier}
+            </Button>
           </PopoverTrigger>
           <PopoverContent
             align="end"
@@ -99,18 +101,19 @@ export function StudioOperatorVoiceKey({
               <span className="text-2sm font-semibold text-foreground">
                 {t('label')}
               </span>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 data-testid="operator-voice-turn-off"
                 onClick={() => {
                   setPopoverOpen(false)
                   setOn(false)
                 }}
-                className="inline-flex h-7 items-center gap-1 rounded-full bg-muted px-2.5 text-2xs font-medium text-muted-foreground transition-colors duration-fast hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <VolumeX className="size-3.5" aria-hidden />
                 {t('turnOff')}
-              </button>
+              </Button>
             </div>
             <button
               type="button"
@@ -119,10 +122,10 @@ export function StudioOperatorVoiceKey({
                 setPopoverOpen(false)
                 setPicking(true)
               }}
-              className="touch-target-y flex h-9 w-full items-center justify-between gap-2 rounded-lg bg-muted px-3 text-2sm text-foreground transition-colors duration-fast ease-standard hover:bg-surface-fill focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none"
+              className="touch-target-y flex h-9 w-full items-center justify-between gap-2 rounded-lg bg-muted px-3 text-2sm text-foreground transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none"
             >
               <span className="text-muted-foreground">{t('voiceLabel')}</span>
-              <span className="flex min-w-0 items-center gap-1 font-medium">
+              <span className="flex min-w-0 items-center gap-1">
                 <span className="truncate">
                   {voice.voiceName ?? t('pickVoice')}
                 </span>
@@ -167,7 +170,7 @@ export function StudioOperatorVoiceKey({
         'touch-target flex h-8 shrink-0 items-center gap-1.5 overflow-hidden rounded-full px-2 max-md:overflow-visible text-2sm transition-[width,background-color,color] duration-spring-expand ease-spring-expand focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none',
         on
           ? 'w-18 bg-primary text-primary-foreground max-md:w-8 @max-md/operator-head:w-8'
-          : 'w-8 text-muted-foreground hover:bg-surface-fill hover:text-foreground',
+          : 'w-8 text-muted-foreground hover:tint-hover hover:text-foreground',
       )}
     >
       <Volume2 className="size-4 shrink-0" aria-hidden />
@@ -175,7 +178,7 @@ export function StudioOperatorVoiceKey({
           开着只是一颗实心圆：拉长成胶囊会把顶栏的名字挤没（日文「おしゃべり」+「音声」）。 */}
       <span
         className={cn(
-          'whitespace-nowrap transition-[opacity,transform] delay-75 duration-base ease-standard motion-reduce:transition-none max-md:hidden @max-md/operator-head:hidden',
+          'whitespace-nowrap transition-[opacity,transform] duration-base ease-standard motion-reduce:transition-none max-md:hidden @max-md/operator-head:hidden',
           on ? 'opacity-100' : '-translate-x-1 opacity-0',
         )}
       >
@@ -208,7 +211,7 @@ export function StudioOperatorVoiceStrip() {
       {/* `@container/voice-strip`：按面板自己的宽收（外壳那一栏默认 400）。窄时那句话不写、
           嗓子键让宽；还放不下（长音色名 / 日文档位）就整条横着滚，⛔ 第三档被右边缘切掉（用户 11-18）。 */}
       <div className="@container/voice-strip">
-        <div className="mx-4 mb-2 flex h-11 scrollbar-none items-center gap-2 overflow-x-auto rounded-full bg-primary/10 pr-1.5 pl-3 text-2sm">
+        <div className="mx-4 mb-2 flex h-11 scrollbar-none items-center gap-2 overflow-x-auto rounded-full bg-muted pr-1.5 pl-3 text-2sm">
           <span
             aria-hidden
             className="flex h-3.5 shrink-0 items-center gap-0.5 text-primary"
@@ -247,7 +250,7 @@ export function StudioOperatorVoiceStrip() {
             type="button"
             data-testid="operator-voice-pick"
             onClick={() => setPicking(true)}
-            className="touch-target-y flex h-8 max-w-40 min-w-16 shrink items-center gap-1 rounded-full bg-card px-3 text-2sm text-foreground transition-colors duration-fast ease-standard hover:bg-surface-fill focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none max-md:max-w-none max-md:min-w-0 max-md:flex-1 max-md:justify-between @max-lg/voice-strip:max-w-none @max-lg/voice-strip:flex-1 @max-lg/voice-strip:justify-between"
+            className="touch-target-y flex h-8 max-w-40 min-w-16 shrink items-center gap-1 rounded-full bg-raise px-3 text-2sm text-foreground shadow-soft transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none max-md:max-w-none max-md:min-w-0 max-md:flex-1 max-md:justify-between @max-lg/voice-strip:max-w-none @max-lg/voice-strip:flex-1 @max-lg/voice-strip:justify-between"
           >
             <span className="truncate">
               {voice.voiceName ?? t('pickVoice')}
@@ -299,10 +302,6 @@ export function StudioOperatorChatVoice({
   const [dialog, setDialog] = useState<'voice' | 'key' | null>(null)
   const retry = () => retryOperatorReply(entryId)
 
-  const action = compact
-    ? 'touch-target-y inline-flex h-7 w-fit items-center gap-1 rounded-full border border-border bg-card px-2.5 text-2xs text-foreground transition-colors duration-fast ease-standard hover:bg-surface-fill focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none'
-    : 'touch-target-y flex h-8 w-fit items-center gap-1 rounded-full border border-border bg-card px-3 text-2sm text-foreground transition-colors duration-fast ease-standard hover:bg-surface-fill focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none'
-
   return (
     <div
       data-testid="operator-chat-voice"
@@ -318,42 +317,43 @@ export function StudioOperatorChatVoice({
             compact ? 'px-1.5' : 'px-1',
           )}
         >
-          <Volume2
-            className={cn(
-              'size-3.5',
-              compact && 'animate-pulse motion-reduce:animate-none',
-            )}
-            aria-hidden
-          />
-          {compact ? null : t('pending')}
+          {compact ? (
+            <Spinner size="sm" />
+          ) : (
+            <>
+              <Volume2 className="size-3.5" aria-hidden />
+              {t('pending')}
+            </>
+          )}
         </span>
       ) : voice.status === 'ready' ? (
         compact ? (
-          <button
-            type="button"
-            aria-pressed={playing}
-            aria-label={playing ? t('stop') : t('replay')}
-            title={playing ? t('stop') : t('replay')}
-            onClick={() =>
-              playing
-                ? stopOperatorVoice()
-                : playOperatorVoice(entryId, voice.url)
-            }
-            className={cn(
-              'touch-target inline-flex size-8 items-center justify-center rounded-full transition-colors duration-fast hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              playing ? 'bg-muted text-foreground' : 'text-muted-foreground/70',
-            )}
-          >
-            {playing ? (
-              <Square className="size-3.5" aria-hidden />
-            ) : (
-              <Volume2 className="size-4" aria-hidden />
-            )}
-          </button>
+          <IconTooltip label={playing ? t('stop') : t('replay')}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-pressed={playing}
+              aria-label={playing ? t('stop') : t('replay')}
+              onClick={() =>
+                playing
+                  ? stopOperatorVoice()
+                  : playOperatorVoice(entryId, voice.url)
+              }
+              className={playing ? 'bg-fill-strong text-foreground' : undefined}
+            >
+              {playing ? (
+                <Square className="size-3.5" aria-hidden />
+              ) : (
+                <Volume2 className="size-4" aria-hidden />
+              )}
+            </Button>
+          </IconTooltip>
         ) : (
-          <button
+          <Button
             type="button"
-            className={action}
+            variant="secondary"
+            size="sm"
             aria-pressed={playing}
             onClick={() =>
               playing
@@ -367,28 +367,30 @@ export function StudioOperatorChatVoice({
               <Play className="size-3" aria-hidden />
             )}
             {playing ? t('stop') : t('replay')}
-          </button>
+          </Button>
         )
       ) : voice.status === 'unbound' ? (
-        <button
+        <Button
           type="button"
-          className={action}
+          variant="secondary"
+          size="sm"
           onClick={() => setDialog('voice')}
         >
           {t('pickVoice')}
-        </button>
+        </Button>
       ) : voice.status === 'needsKey' ? (
-        <button
+        <Button
           type="button"
-          className={action}
+          variant="secondary"
+          size="sm"
           onClick={() => setDialog('key')}
         >
           {t('setupKey')}
-        </button>
+        </Button>
       ) : (
-        <button type="button" className={action} onClick={retry}>
+        <Button type="button" variant="secondary" size="sm" onClick={retry}>
           {t('failed')}
-        </button>
+        </Button>
       )}
 
       <VoicePickerDialog

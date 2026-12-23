@@ -55,6 +55,9 @@ function Slider({
   onPointerMove,
   onPointerUp,
   onPointerCancel,
+  // 读屏认的是拇指（`role="slider"` 在它身上），名字给它；⛔ 留在外层那个没角色的 span 上。
+  'aria-label': ariaLabel,
+  'aria-labelledby': ariaLabelledBy,
   ...props
 }: SliderProps) {
   const _values = React.useMemo(
@@ -168,10 +171,12 @@ function Slider({
         <SliderPrimitive.Thumb
           data-slot="slider-thumb"
           key={index}
+          aria-label={ariaLabel}
+          aria-labelledby={ariaLabelledBy}
           className={cn(
             look === 'bar'
               ? 'block size-4 shrink-0 rounded-full focus-visible:shadow-focus focus-visible:outline-hidden disabled:pointer-events-none'
-              : 'block size-4 shrink-0 rounded-full border border-primary bg-background shadow-sm ring-ring/50 transition-[color,box-shadow] hover:ring-4 focus-visible:ring-4 focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50',
+              : 'block size-4 shrink-0 rounded-full border border-primary bg-background shadow-soft transition-shadow duration-fast ease-standard focus-visible:shadow-focus focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50',
             thumbClassName,
           )}
         />

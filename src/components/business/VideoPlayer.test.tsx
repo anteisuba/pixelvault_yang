@@ -49,6 +49,43 @@ describe('VideoPlayer sizing', () => {
     )
   })
 
+  it('进度条是真滑杆：念得出时间，左右键走 5 秒', () => {
+    const { container, getByRole } = render(
+      <VideoPlayer src="https://cdn.example.com/square.mp4" />,
+    )
+    const video = container.querySelector('video')!
+    Object.defineProperty(video, 'duration', { value: 20 })
+    video.currentTime = 10
+    fireEvent.loadedMetadata(video)
+
+    const slider = getByRole('slider', { name: 'seek' })
+    expect(slider).toHaveAttribute('aria-valuetext', '0:10 / 0:20')
+    fireEvent.keyDown(slider, { key: 'ArrowRight' })
+    expect(video.currentTime).toBe(15)
+    fireEvent.change(slider, { target: { value: '3' } })
+    expect(video.currentTime).toBe(3)
+  })
+
+  it('触屏上控件一直在', () => {
+    const { container } = render(
+      <VideoPlayer src="https://cdn.example.com/square.mp4" />,
+    )
+    expect(container.querySelector('[data-video-controls]')).toHaveClass(
+      'coarse:opacity-100',
+      'coarse:pointer-events-auto',
+    )
+  })
+
+  it('放不出来时说一句，点重试再放一次', () => {
+    const { container, getByRole } = render(
+      <VideoPlayer src="https://cdn.example.com/square.mp4" />,
+    )
+    fireEvent.error(container.querySelector('video')!)
+    expect(getByRole('alert')).toHaveTextContent('errorPlayback')
+    fireEvent.click(getByRole('button', { name: 'retry' }))
+    expect(container.querySelector('video')).toBeInTheDocument()
+  })
+
   it('keeps the existing fill behavior by default', () => {
     const { container } = render(
       <VideoPlayer src="https://cdn.example.com/landscape.mp4" />,

@@ -6,7 +6,9 @@ import { useLocale, useTranslations } from 'next-intl'
 import { ThirdPartyImage } from '@/components/business/ThirdPartyImage'
 import { Check, Search } from '@/components/icons'
 import { Button } from '@/components/ui/button'
-import { useStudioForm, useStudioGen } from '@/contexts/studio-context'
+import { LiquidSegmented } from '@/components/ui/liquid-segmented'
+import { SearchField } from '@/components/ui/search-field'
+import { useStudioForm } from '@/contexts/studio-context'
 import { useDanbooruFavorites } from '@/hooks/use-danbooru-favorites'
 import {
   addLookupTags,
@@ -66,7 +68,6 @@ export function StudioTagFavoritesPanel({
   const locale = useLocale()
   const favorites = useDanbooruFavorites()
   const { state, dispatch } = useStudioForm()
-  const { isGenerating } = useStudioGen()
   const chips = state.tagChips
   const sheet = variant === 'sheet'
 
@@ -151,15 +152,13 @@ export function StudioTagFavoritesPanel({
       className="flex flex-col items-start gap-1.5 px-0.5 pt-2.5"
     >
       <b className="text-md font-semibold text-foreground">{t('emptyTitle')}</b>
-      <span className="text-2xs leading-5 text-muted-foreground">
-        {t('emptyText')}
-      </span>
+      <span className="text-2sm text-muted-foreground">{t('emptyText')}</span>
       {onOpenLookup ? (
         <Button
           type="button"
           variant="secondary"
           size="sm"
-          className="mt-1 min-h-11 lg:min-h-0"
+          className="mt-1"
           onClick={onOpenLookup}
         >
           <Search aria-hidden />
@@ -183,9 +182,9 @@ export function StudioTagFavoritesPanel({
             aria-label={section.label}
             className="flex min-w-0 flex-col gap-2.5"
           >
-            <h3 className="flex items-center gap-2 text-2xs font-semibold text-foreground/85">
+            <h3 className="flex items-center gap-2 text-2sm font-semibold">
               <span>{section.label}</span>
-              <span className="rounded-full bg-muted px-2 py-0.5 font-mono text-[11px] font-normal tabular-nums text-muted-foreground">
+              <span className="font-mono text-2xs font-normal tabular-nums text-muted-foreground">
                 {section.items.length}
               </span>
               <span className="h-px flex-1 bg-border/70" aria-hidden />
@@ -228,17 +227,16 @@ export function StudioTagFavoritesPanel({
                           ? t('removeLabel', { tag: promptTag })
                           : t('addLabel', { tag: promptTag })
                       }
-                      disabled={isGenerating}
                       onClick={() => toggle(item)}
                       className={cn(
-                        'touch-target-y group relative flex w-full flex-col overflow-hidden rounded-12 bg-card text-left transition-[transform,box-shadow,border-color] duration-fast ease-standard hover:-translate-y-0.5 focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45 motion-reduce:transform-none',
+                        'touch-target-y relative flex w-full flex-col overflow-hidden rounded-12 bg-card text-left transition-shadow duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus',
                         added
-                          ? 'ring-2 ring-foreground shadow-soft'
-                          : 'ring-1 ring-inset ring-border hover:ring-foreground/25 hover:shadow-soft',
+                          ? 'ring-2 ring-foreground'
+                          : 'ring-1 ring-inset ring-border',
                       )}
                     >
                       {/* 顶部 4:3 画册封面：画师多图自动三联拼图，单图铺满，缺图统一暖灰 Monogram */}
-                      <span className="relative block aspect-4/3 w-full overflow-hidden bg-surface-companion">
+                      <span className="relative block aspect-4/3 w-full overflow-hidden bg-muted">
                         {showTriptych ? (
                           <span
                             className={cn(
@@ -269,20 +267,20 @@ export function StudioTagFavoritesPanel({
                             alt=""
                             fill
                             sizes="220px"
-                            className="object-cover object-top transition-transform duration-base ease-standard group-hover:scale-[1.03] motion-reduce:transform-none"
+                            className="object-cover object-top"
                           />
                         ) : (
                           <span
                             aria-hidden
-                            className="flex size-full items-center justify-center bg-surface-companion font-mono text-xl font-semibold text-muted-foreground/70"
+                            className="flex size-full items-center justify-center text-xl font-semibold text-muted-foreground"
                           >
                             {monogramOf(cardTitle)}
                           </span>
                         )}
 
                         {added ? (
-                          <span className="absolute top-1.5 right-1.5 inline-flex items-center gap-0.5 rounded-full bg-foreground px-1.5 py-0.5 text-[10px] font-semibold text-background shadow-media-action">
-                            <Check className="size-2.5" aria-hidden />
+                          <span className="absolute top-1.5 right-1.5 inline-flex h-5 items-center gap-0.5 rounded-full bg-foreground px-1.5 text-2xs font-semibold text-background shadow-media-action">
+                            <Check className="size-3" aria-hidden />
                             <span>{t('added')}</span>
                           </span>
                         ) : null}
@@ -290,10 +288,10 @@ export function StudioTagFavoritesPanel({
 
                       {/* 底部固定双行信息区，所有卡片底部齐平 */}
                       <span className="flex min-w-0 flex-col gap-0.5 px-2.5 py-2">
-                        <span className="truncate text-2xs font-semibold text-foreground">
+                        <span className="truncate text-2sm font-semibold text-foreground">
                           {cardTitle}
                         </span>
-                        <span className="truncate text-[11px] text-muted-foreground">
+                        <span className="truncate text-2xs text-muted-foreground">
                           {cardSubtitle ?? '\u00a0'}
                         </span>
                       </span>
@@ -333,64 +331,30 @@ export function StudioTagFavoritesPanel({
 
         {total > 0 ? (
           <>
-            <div
-              role="tablist"
-              aria-label={t('filterLabel')}
-              className="scrollbar-none flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full bg-muted p-0.5"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={resolvedFilter === ALL_FILTER}
-                onClick={() => setActiveFilter(ALL_FILTER)}
-                className={cn(
-                  'touch-target-y inline-flex h-6.5 shrink-0 items-center gap-1 rounded-full px-2.5 text-2xs transition-colors focus-visible:outline-none focus-visible:shadow-focus',
-                  resolvedFilter === ALL_FILTER
-                    ? 'bg-card font-semibold text-foreground shadow-seg'
-                    : 'text-muted-foreground hover:text-foreground',
-                )}
-              >
-                <span>{t('allFilter')}</span>
-                <span className="font-mono text-[10.5px] tabular-nums text-muted-foreground">
-                  {total}
-                </span>
-              </button>
-              {allSections.map((section) => {
-                const active = resolvedFilter === section.key
-                return (
-                  <button
-                    key={section.key}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setActiveFilter(section.key)}
-                    className={cn(
-                      'touch-target-y inline-flex h-6.5 shrink-0 items-center gap-1 rounded-full px-2.5 text-2xs transition-colors focus-visible:outline-none focus-visible:shadow-focus',
-                      active
-                        ? 'bg-card font-semibold text-foreground shadow-seg'
-                        : 'text-muted-foreground hover:text-foreground',
-                    )}
-                  >
-                    <span>{section.label}</span>
-                    <span className="font-mono text-[10.5px] tabular-nums text-muted-foreground">
-                      {section.items.length}
-                    </span>
-                  </button>
-                )
-              })}
+            <div className="scrollbar-none max-w-full overflow-x-auto rounded-full">
+              <LiquidSegmented
+                ariaLabel={t('filterLabel')}
+                size="row"
+                value={resolvedFilter}
+                onChange={setActiveFilter}
+                items={[
+                  { value: ALL_FILTER, label: t('allFilter'), count: total },
+                  ...allSections.map((section) => ({
+                    value: section.key,
+                    label: section.label,
+                    count: section.items.length,
+                  })),
+                ]}
+              />
             </div>
 
-            <label className="ml-auto flex h-8 w-44 min-w-0 items-center gap-1.5 rounded-full bg-muted px-3 text-muted-foreground">
-              <Search className="size-3.5 shrink-0" aria-hidden />
-              <input
-                type="search"
-                aria-label={t('searchPlaceholder')}
-                placeholder={t('searchPlaceholder')}
-                value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
-                className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground/70 md:text-2xs"
-              />
-            </label>
+            <SearchField
+              label={t('searchPlaceholder')}
+              placeholder={t('searchPlaceholder')}
+              value={searchQuery}
+              onChange={setSearchQuery}
+              className="ml-auto h-8 w-44"
+            />
           </>
         ) : (
           <span className="min-w-0 flex-1 truncate text-2xs text-muted-foreground">
@@ -398,13 +362,7 @@ export function StudioTagFavoritesPanel({
           </span>
         )}
 
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          className="min-h-11 shrink-0 lg:min-h-0"
-          onClick={onClose}
-        >
+        <Button type="button" variant="secondary" size="sm" onClick={onClose}>
           {t('close')}
         </Button>
       </div>

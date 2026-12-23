@@ -35,8 +35,10 @@ import { ArrowUp, Plus, X } from '@/components/icons'
 import { CANVAS_SHELL_SAFE_LEFT_DEFAULT_PX } from '@/constants/canvas-shell'
 import { NODE_V4_CHROME } from '@/constants/node-studio'
 import { CHIP_POPOVER, DURATION, EASE_IN, SPRING } from '@/constants/motion'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
+import { IconTooltip } from '../../../IconTooltip'
 import {
   MentionPicker,
   matchMentionOptions,
@@ -61,8 +63,8 @@ export interface NodePromptBarProps {
   /**
    * 这一枪被挡住了，按钮上写什么（今天只有一种：「先选渠道」，D2 Q1）。
    *
-   * ⚠ 发送键是 30px 的圆形图标键，装不下文案 —— 挡住的原因走 `aria-label` /
-   * `title` + 一圈 warning 描边。⛔ 不把它 `disabled`：禁用的按钮收不到点击，用户
+   * ⚠ 发送键是 32px 的圆形图标键，装不下文案 —— 挡住的原因走 `aria-label` /
+   * 悬停标签 + 一圈 warning 描边。⛔ 不把它 `disabled`：禁用的按钮收不到点击，用户
    * 就只剩「点了没反应」这一种反馈（与工作台那两颗生成键同一条规矩）。
    */
   readonly blockedLabel?: string
@@ -383,23 +385,21 @@ export function NodePromptBar({
       }}
     >
       <DropdownMenuPrimitive.Trigger asChild>
-        <motion.button
+        <Button
           ref={addTriggerRef}
           type="button"
+          variant="ghost"
+          size="icon-sm"
           aria-label={t('add')}
           data-prompt-bar-add
           disabled={generating}
           className={cn(
-            'nodrag nopan flex size-8 shrink-0 items-center justify-center rounded-full text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50',
-            addOpen
-              ? 'bg-surface-fill-track'
-              : 'bg-surface-fill hover:tint-hover',
+            'nodrag nopan text-foreground',
+            addOpen ? 'bg-surface-fill-track' : 'bg-surface-fill',
           )}
-          whileTap={reduceMotion ? undefined : { scale: 0.96 }}
-          transition={SPRING.press}
         >
-          <Plus aria-hidden className="size-4" />
-        </motion.button>
+          <Plus aria-hidden />
+        </Button>
       </DropdownMenuPrimitive.Trigger>
       {addMounted ? (
         <DropdownMenuPrimitive.Portal forceMount>
@@ -449,40 +449,40 @@ export function NodePromptBar({
   ) : null
 
   const trailingButton = generating ? (
-    <motion.button
+    <Button
       type="button"
+      variant="ghost"
+      size="icon-sm"
       aria-label={t('cancel')}
       data-prompt-bar-cancel
       onClick={() => onCancel?.()}
-      className="nodrag nopan flex size-8 shrink-0 items-center justify-center rounded-full bg-surface-fill-track text-foreground hover:tint-hover hover:text-status-risk focus-visible:outline-none focus-visible:shadow-focus"
-      whileTap={reduceMotion ? undefined : { scale: 0.96 }}
-      transition={SPRING.press}
+      className="nodrag nopan bg-surface-fill-track text-foreground hover:text-status-risk"
     >
-      <X aria-hidden className="size-4" />
-    </motion.button>
+      <X aria-hidden />
+    </Button>
   ) : (
-    <motion.button
-      type="button"
-      aria-label={blockedLabel ?? sendLabel ?? t('send')}
-      title={blockedLabel ?? sendLabel}
-      data-prompt-bar-send
-      data-prompt-bar-blocked={blockedLabel ? 'true' : undefined}
-      disabled={value.trim().length === 0}
-      onClick={blockedLabel ? onBlockedClick : onSubmit}
-      className={cn(
-        'nodrag nopan flex size-8 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none',
-        compact ? 'disabled:opacity-100' : 'disabled:opacity-50',
-        // 挡住时降到次级填充 + warning 描边（与工作台生成键同一条规矩：降的是底
-        // 不是字）。
-        blockedLabel
-          ? 'border border-status-warning bg-surface-fill text-status-warning'
-          : 'bg-primary text-primary-foreground',
-      )}
-      whileTap={reduceMotion ? undefined : { scale: 0.96 }}
-      transition={SPRING.press}
-    >
-      <ArrowUp aria-hidden className="size-4" />
-    </motion.button>
+    <IconTooltip label={blockedLabel ?? sendLabel ?? t('send')}>
+      <Button
+        type="button"
+        variant={blockedLabel ? 'ghost' : 'default'}
+        size="icon-sm"
+        aria-label={blockedLabel ?? sendLabel ?? t('send')}
+        data-prompt-bar-send
+        data-prompt-bar-blocked={blockedLabel ? 'true' : undefined}
+        disabled={value.trim().length === 0}
+        onClick={blockedLabel ? onBlockedClick : onSubmit}
+        className={cn(
+          'nodrag nopan',
+          compact && 'disabled:opacity-100',
+          // 挡住时降到次级填充 + warning 描边（与工作台生成键同一条规矩：降的是底
+          // 不是字）。
+          blockedLabel &&
+            'border border-status-warning bg-surface-fill text-status-warning hover:text-status-warning',
+        )}
+      >
+        <ArrowUp aria-hidden />
+      </Button>
+    </IconTooltip>
   )
 
   /** 选区回调的唯一出口 —— 点击 / 方向键 / 输入 / `select` 都从这里报。 */

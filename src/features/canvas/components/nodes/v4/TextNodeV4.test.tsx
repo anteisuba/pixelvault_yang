@@ -334,7 +334,7 @@ describe('S2b 文本节点 · 选中态', () => {
     // 和图片卡一样撑满停靠格；动作 chip 与文档纸同一套 32 高填充药丸。
     expect(promptBar).toHaveClass('w-full')
     for (const chip of promptBar.querySelectorAll('[data-assist-action]')) {
-      expect(chip).toHaveClass('h-8', 'rounded-full', 'bg-surface-fill')
+      expect(chip).toHaveClass('h-8', 'rounded-full', 'bg-muted')
       expect(chip).not.toHaveClass('border', 'text-2xs')
     }
     // 最左「对象」药丸：卡名，没有缩略图；点了定位到这张卡。
@@ -490,7 +490,7 @@ describe('节点打磨 ② · 文本文档是一张纸', () => {
     expect(screen.getByRole('heading').textContent).toBe('doc.title:t_02')
     const header = frame.querySelector('[data-node-frame-header]')!
     const download = header.querySelector('[data-text-doc-download]')!
-    expect(download).toHaveClass('rounded-full', 'bg-surface-fill')
+    expect(download).toHaveClass('h-8', 'rounded-full', 'bg-raise')
     expect(download.nextElementSibling).toHaveAttribute('data-node-frame-close')
   })
 
@@ -519,7 +519,7 @@ describe('节点打磨 ② · 文本文档是一张纸', () => {
     )!
     expect(writingBar).toHaveClass('pb-2.5')
     const actionChip = writingBar.querySelector('[data-assist-action]')!
-    expect(actionChip).toHaveClass('h-8', 'rounded-full', 'bg-surface-fill')
+    expect(actionChip).toHaveClass('h-8', 'rounded-full', 'bg-muted')
     const send = writingBar.querySelector('[data-prompt-bar-send]')!
     expect(send).toHaveClass('bg-primary', 'disabled:opacity-100')
   })

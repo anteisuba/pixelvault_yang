@@ -12,37 +12,29 @@ import {
   upsertAssistantConversation,
 } from '@/features/assistant/server'
 import {
+  ListAssistantConversationsQuerySchema,
   UpdateAssistantConversationRoundRequestSchema,
   UpsertAssistantConversationRequestSchema,
 } from '@/types/assistant-conversation'
 
 export const GET = createApiGetRoute({
-  schema: z.object({
+  schema: ListAssistantConversationsQuerySchema.extend({
     id: z.string().uuid().optional(),
-    /** When "1", return a list of conversation summaries instead of one body. */
+    /** When "1", return a page of conversation summaries instead of one body. */
     list: z.enum(['0', '1']).optional(),
     operatorOnly: z.enum(['0', '1']).optional(),
-    limit: z.coerce.number().int().min(1).max(50).optional(),
   }),
   routeName: 'GET /api/assistant/conversation',
   requireAuth: true,
   rateLimit: RATE_LIMIT_CONFIGS.authedRead,
-  handler: async ({ clerkId, data }) => {
-    if (data.list === '1') {
-      return listAssistantConversations(clerkId!, {
-        limit: data.limit,
-        ...(data.operatorOnly !== undefined
-          ? { operatorOnly: data.operatorOnly === '1' }
-          : {}),
-      })
+  handler: async ({ clerkId, data: { id, list, operatorOnly, ...page } }) => {
+    const filter =
+      operatorOnly !== undefined ? { operatorOnly: operatorOnly === '1' } : {}
+    if (list === '1') {
+      return listAssistantConversations(clerkId!, { ...page, ...filter })
     }
 
-    return getAssistantConversation(clerkId!, {
-      id: data.id,
-      ...(data.operatorOnly !== undefined
-        ? { operatorOnly: data.operatorOnly === '1' }
-        : {}),
-    })
+    return getAssistantConversation(clerkId!, { id, ...filter })
   },
 })
 

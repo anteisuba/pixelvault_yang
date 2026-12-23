@@ -40,6 +40,7 @@ import { Pause, Play } from '@/components/icons'
 import { NODE_V4_AUDIO_TRIM } from '@/constants/node-studio'
 import type { AudioTrimRange } from '@/lib/audio-trim'
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
 
 import {
   buildAudioWaveformBars,
@@ -123,7 +124,7 @@ function TrimBars({
         <i
           key={index}
           className={cn(
-            'block w-0.5 shrink-0 rounded-xs',
+            'block w-0.5 shrink-0 rounded-full',
             tone === 'selected' ? 'bg-foreground' : 'bg-foreground/18',
           )}
           style={{
@@ -485,7 +486,7 @@ export function AudioTrimPanel({
                 }}
                 // 命中区 16 宽、骑在窗边上；里面那只黑括号只有 10 宽（画板）。
                 className={cn(
-                  'absolute top-0 bottom-0 flex items-center cursor-ew-resize',
+                  'touch-target-y absolute top-0 bottom-0 flex items-center cursor-ew-resize',
                   isStart
                     ? '-translate-x-1/2 justify-start'
                     : 'translate-x-1/2 justify-end',
@@ -515,7 +516,7 @@ export function AudioTrimPanel({
           {/* 窗顶居中那颗选区时长（画板 `8.1s`）。 */}
           <span
             data-audio-trim-selection
-            className="-top-0.5 -translate-x-1/2 absolute left-1/2 rounded-xs bg-card px-1 text-2xs font-semibold tabular-nums text-foreground"
+            className="-top-0.5 -translate-x-1/2 absolute left-1/2 rounded-sm bg-card px-1 text-2xs font-semibold tabular-nums text-foreground"
           >
             {formatAudioTrimDuration(selectionSec)}
           </span>
@@ -523,26 +524,22 @@ export function AudioTrimPanel({
       </div>
 
       <div className="flex items-center gap-2.5">
-        <button
+        <Button
           type="button"
+          variant="secondary"
+          size="icon-sm"
           data-audio-trim-preview
           data-playing={playing ? 'true' : 'false'}
           aria-label={t(playing ? 'pausePreview' : 'preview')}
           disabled={total <= 0}
           onClick={togglePreview}
-          className={cn(
-            'flex size-7.5 shrink-0 items-center justify-center rounded-full',
-            'bg-surface-fill text-foreground transition-colors duration-fast hover:tint-hover',
-            ' focus-visible:outline-none focus-visible:shadow-focus',
-            'disabled:pointer-events-none disabled:opacity-50',
-          )}
         >
           {playing ? (
             <Pause aria-hidden className="size-3.5" />
           ) : (
             <Play aria-hidden className="size-3.5" />
           )}
-        </button>
+        </Button>
         <span
           data-audio-trim-clock
           className="text-2xs tabular-nums text-foreground"
@@ -563,15 +560,15 @@ export function AudioTrimPanel({
         <kbd className="rounded-sm border border-border px-1.5 py-px text-2xs font-normal text-muted-foreground">
           {t('keyEsc')}
         </kbd>
-        <button
+        <Button
           type="button"
+          size="sm"
           data-audio-trim-confirm
           disabled={!canConfirm}
           onClick={() => onConfirm({ startSec, endSec })}
-          className="flex h-8 shrink-0 items-center rounded-full bg-primary px-4.5 text-2sm font-semibold text-primary-foreground transition-opacity duration-fast hover:opacity-90 focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50"
         >
           {busy ? t('confirming') : t('confirm')}
-        </button>
+        </Button>
       </div>
 
       {previewRef ? null : (

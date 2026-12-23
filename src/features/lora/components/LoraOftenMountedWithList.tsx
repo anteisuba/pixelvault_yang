@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react'
 import { useTranslations } from 'next-intl'
 
 import { Check } from '@/components/icons'
+import { Button } from '@/components/ui/button'
 import { CIVITAI_MODEL_SEARCH_URL } from '@/constants/lora'
 import { useActiveLoraStack } from '@/features/lora/hooks/use-active-lora-stack'
 import { formatLoraDisplayName } from '@/features/lora/lib/lora-display-name'
@@ -88,15 +89,12 @@ export function LoraOftenMountedWithList({
 
   return (
     <div className={cn('border-t border-border/50 pt-2.5', className)}>
-      <p
-        className={cn(
-          'mb-1.5 text-2xs font-medium text-muted-foreground',
-          titleClassName,
-        )}
+      <h3
+        className={cn('mb-1.5 text-2xs text-muted-foreground', titleClassName)}
       >
         {t('generate.oftenMountedWith')}
-      </p>
-      <ul className="divide-y divide-border/40">
+      </h3>
+      <ul className="flex flex-col">
         {extras.map(({ extra, count }) => {
           const key = extraLoraKey(extra)
           const alreadyInStack = isExtraMountedInStack(extra, stack.items)
@@ -105,11 +103,11 @@ export function LoraOftenMountedWithList({
           return (
             <li
               key={key}
-              className="flex min-h-9 items-center gap-2 py-1 text-xs first:pt-0 last:pb-0"
+              className="flex min-h-9 items-center gap-2 py-0.5 text-2sm"
             >
               <span
                 title={label}
-                className="min-w-0 flex-1 truncate font-medium text-foreground"
+                className="min-w-0 flex-1 truncate text-foreground"
               >
                 {label}
               </span>
@@ -117,36 +115,39 @@ export function LoraOftenMountedWithList({
                 ×{count}
               </span>
               {status === 'mounted' ? (
-                <span className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-status-applied-surface px-2.5 text-2xs font-medium text-status-applied">
-                  <Check className="size-3" aria-hidden />
+                <span className="inline-flex h-7 shrink-0 items-center gap-1 px-2.5 text-2sm text-muted-foreground">
+                  <Check className="size-3.5 text-status-applied" aria-hidden />
                   {tExtra('recipeExtraMounted')}
                 </span>
               ) : status === 'failed' ? (
-                <a
-                  href={`${CIVITAI_MODEL_SEARCH_URL}?query=${encodeURIComponent(
-                    toCivitaiModelSearchQuery(label),
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="touch-target-y inline-flex h-7 shrink-0 items-center rounded-full bg-muted px-2.5 text-2xs font-medium text-ink-2 transition-colors hover:text-foreground"
-                >
-                  {tExtra('recipeExtraSearchLink')}
-                </a>
+                <Button asChild variant="secondary" size="sm" className="h-7">
+                  <a
+                    href={`${CIVITAI_MODEL_SEARCH_URL}?query=${encodeURIComponent(
+                      toCivitaiModelSearchQuery(label),
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {tExtra('recipeExtraSearchLink')}
+                  </a>
+                </Button>
               ) : status === 'incompatible' ? (
-                <span className="inline-flex h-6 shrink-0 items-center rounded-full bg-status-warning-surface px-2.5 text-2xs text-status-warning">
+                <span className="inline-flex h-7 shrink-0 items-center px-2.5 text-2sm text-muted-foreground">
                   {tExtra('recipeExtraIncompatible')}
                 </span>
               ) : (
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
+                  size="sm"
                   disabled={status === 'loading'}
                   onClick={() => mount(extra)}
-                  className="touch-target-y inline-flex h-7 shrink-0 items-center rounded-full bg-muted px-3 text-2xs font-semibold text-foreground transition-colors duration-fast hover:tint-hover active:bg-fill-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                  className="h-7"
                 >
                   {status === 'loading'
                     ? tExtra('recipeExtraResolving')
                     : tExtra('recipeExtraMount')}
-                </button>
+                </Button>
               )}
             </li>
           )

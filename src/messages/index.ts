@@ -6,6 +6,7 @@
 import type { AppLocale } from '@/i18n/routing'
 
 import commonEn from './common/en.json'
+import globalErrorEn from './global-error/en.json'
 import marketingEn from './marketing/en.json'
 import modelsEn from './models/en.json'
 import studioEn from './studio/en.json'
@@ -20,6 +21,7 @@ import galleryEn from './gallery/en.json'
 import assetsEn from './assets/en.json'
 import settingsEn from './settings/en.json'
 import commonJa from './common/ja.json'
+import globalErrorJa from './global-error/ja.json'
 import marketingJa from './marketing/ja.json'
 import modelsJa from './models/ja.json'
 import studioJa from './studio/ja.json'
@@ -34,6 +36,7 @@ import galleryJa from './gallery/ja.json'
 import assetsJa from './assets/ja.json'
 import settingsJa from './settings/ja.json'
 import commonZh from './common/zh.json'
+import globalErrorZh from './global-error/zh.json'
 import marketingZh from './marketing/zh.json'
 import modelsZh from './models/zh.json'
 import studioZh from './studio/zh.json'
@@ -50,6 +53,7 @@ import settingsZh from './settings/zh.json'
 
 export const en = {
   ...commonEn,
+  ...globalErrorEn,
   ...marketingEn,
   ...modelsEn,
   ...studioEn,
@@ -67,6 +71,7 @@ export const en = {
 
 export const ja = {
   ...commonJa,
+  ...globalErrorJa,
   ...marketingJa,
   ...modelsJa,
   ...studioJa,
@@ -84,6 +89,7 @@ export const ja = {
 
 export const zh = {
   ...commonZh,
+  ...globalErrorZh,
   ...marketingZh,
   ...modelsZh,
   ...studioZh,

@@ -10,6 +10,7 @@ import { lookLabel } from '@/lib/character-looks'
 import { parseTagChips, serializeTagChips } from '@/lib/tag-composer'
 import { useCharacterCards } from '@/features/cards/hooks'
 import { lookTagsText, seedLabel } from './StudioTagAddCharacter'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 
 /** 两份标签原文是不是同一串（空格、空格子、权重写法不算差别）。 */
@@ -31,7 +32,7 @@ function promptToLookTags(prompt: string) {
 }
 
 const itemClass =
-  'flex h-9 w-full items-center justify-between gap-2 rounded-md px-2 text-left text-2xs transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-50'
+  'touch-target-y relative flex h-9 w-full items-center justify-between gap-2 rounded-md px-2 text-left text-2sm transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-45'
 
 /**
  * 角色页签 ⋯ 里排在「这次出场」前面的几项（owner 11-01 定，稿 tag-studio-ui/q1b 第 3 格）：
@@ -140,9 +141,10 @@ export function StudioTagCharacterMenuExtra({
                     })
                   }}
                   className={cn(
-                    'h-7 rounded-full border border-border px-2.5 text-2xs transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus',
-                    on &&
-                      'border-foreground bg-foreground text-background hover:tint-hover',
+                    'touch-target-y relative h-7 rounded-full px-2.5 text-2sm transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus',
+                    on
+                      ? 'bg-foreground font-semibold text-background'
+                      : 'bg-muted text-foreground',
                   )}
                 >
                   {label}
@@ -190,14 +192,14 @@ export function StudioTagCharacterMenuExtra({
               }}
               className="h-8 min-w-0 flex-1 px-2.5"
             />
-            <button
+            <Button
               type="button"
+              size="sm"
               disabled={busy || !newLook.trim()}
               onClick={() => void saveAsNewLook()}
-              className="h-8 rounded-md bg-foreground px-2.5 text-2xs text-background disabled:opacity-50"
             >
               {tLooks('save')}
-            </button>
+            </Button>
           </div>
         )
       ) : null}

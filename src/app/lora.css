@@ -64,7 +64,7 @@
  *   `.lora-composer`（共用 `STUDIO_MOBILE_COMPOSER_CARD_CLASS`，只在「生成」有，
  *   portal 进地台底部那一格），装配在抽屉里。下面这几个类只剩这一套在用。
  *   ⚠ 两套由 `useIsMobile`（768）挑，注释里旧的「1024」已过时。 */
-/* 生成 tab 锁高：值与 `.editorial-page` / `.studio-layout-v2`（globals.css）
+/* 生成 tab 锁高：值与 `.studio-layout-v2`（globals.css）
  * 同一枚已验证的移动端顶栏预留（3.5rem）——`/studio/lora` 在 <1024 上方有一条
  * 不属于 domain-lora 的 App 顶栏，`h-dvh` 会把这段也算进来、把卡片顶出视口
  * 底部造成整页滚动（真机验证发现）。≥768 是侧栏壳，没有顶栏，回到满高。 */
@@ -287,8 +287,8 @@
 }
 
 /* iOS 输入聚焦缩放（owner 2026-09-03 报）：Safari 在聚焦一个字号 <16px 的表单
- * 控件时会整页放大。可见控件已在 JSX 里按 `text-base md:text-<原值>` 逐个抬到
- * 16px；这里补的是 Radix Select 为表单冒泡渲染的**隐藏原生 `<select>`**——它是
+ * 控件时会整页放大。可见控件已在 JSX 里逐个抬到 16px（md 起回到原值，ui-spec §9
+ *「填字框」：手机 16）；这里补的是 Radix Select 为表单冒泡渲染的**隐藏原生 `<select>`**——它是
  * SelectTrigger 的兄弟节点，字号从外层 `text-2xs` 标签继承（11px），够不到
  * trigger 上的类。本域没有任何可见的原生 select，所以整档抬到 16px 无视觉影响。
  * ⛔ 不用 `maximum-scale=1` 那种解法：那会连带禁掉用户自己的缩放。 */

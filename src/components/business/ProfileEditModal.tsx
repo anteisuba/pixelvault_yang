@@ -181,7 +181,7 @@ export function ProfileEditModal({
   return (
     <ResponsiveDialog open onOpenChange={(open) => !open && onClose()}>
       <ResponsiveDialogContent
-        className="w-[min(100%-2rem,34rem)] rounded-3xl border-border/70 bg-card p-0 shadow-2xl max-md:w-full max-md:rounded-b-none"
+        className="p-0 max-md:w-full max-md:rounded-b-none"
         mobileBodyClassName="px-0 pt-0"
         flushMobileBottom
         closeLabel={t('close')}
@@ -191,10 +191,8 @@ export function ProfileEditModal({
         }}
       >
         <ResponsiveDialogHeader className="space-y-2 border-b border-border/70 px-6 py-5 text-left">
-          <ResponsiveDialogTitle className="text-xl font-semibold tracking-tight">
-            {t('editProfile')}
-          </ResponsiveDialogTitle>
-          <ResponsiveDialogDescription className="text-sm leading-6 text-muted-foreground">
+          <ResponsiveDialogTitle>{t('editProfile')}</ResponsiveDialogTitle>
+          <ResponsiveDialogDescription className="sr-only">
             {t('editProfileDescription')}
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
@@ -204,7 +202,7 @@ export function ProfileEditModal({
             <button
               type="button"
               onClick={handleAvatarPick}
-              className="group relative size-20 overflow-hidden rounded-full border border-border/70 bg-muted transition-colors hover:border-primary/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+              className="group relative size-20 shrink-0 overflow-hidden rounded-full bg-muted focus-visible:outline-none focus-visible:shadow-focus"
               aria-label={t('changeAvatar')}
             >
               {displayedAvatar ? (
@@ -217,13 +215,11 @@ export function ProfileEditModal({
                   unoptimized={!!avatarPreview}
                 />
               ) : (
-                <div className="flex size-full items-center justify-center bg-primary/8">
-                  <span className="text-xl text-primary/60">
-                    {(currentProfile.displayName ?? currentProfile.username)
-                      .charAt(0)
-                      .toUpperCase()}
-                  </span>
-                </div>
+                <span className="flex size-full items-center justify-center text-xl font-semibold text-foreground">
+                  {(currentProfile.displayName ?? currentProfile.username)
+                    .charAt(0)
+                    .toUpperCase()}
+                </span>
               )}
               <div className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
                 <Camera className="size-5 text-white" />
@@ -231,8 +227,10 @@ export function ProfileEditModal({
             </button>
 
             <div className="space-y-1">
-              <p className="font-medium text-foreground">{t('changeAvatar')}</p>
-              <p className="text-sm leading-6 text-muted-foreground">
+              <p className="text-2sm font-semibold text-foreground">
+                {t('changeAvatar')}
+              </p>
+              <p className="text-2sm text-muted-foreground">
                 {t('unsupportedImageType')} {t('avatarTooLarge')}
               </p>
             </div>
@@ -247,10 +245,10 @@ export function ProfileEditModal({
           </div>
 
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-3 rounded-2xl border border-border/70 bg-muted/20 p-3">
+            <div className="flex items-center justify-between gap-3 rounded-2xl bg-muted p-3">
               <div className="flex min-w-0 items-center gap-3">
                 {displayedBanner ? (
-                  <div className="relative h-11 w-18 shrink-0 overflow-hidden rounded-lg border border-border/60 bg-muted">
+                  <div className="relative h-11 w-18 shrink-0 overflow-hidden rounded-lg bg-muted">
                     <Image
                       src={displayedBanner}
                       alt=""
@@ -261,10 +259,10 @@ export function ProfileEditModal({
                   </div>
                 ) : null}
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-foreground">
+                  <p className="text-2sm font-semibold text-foreground">
                     {t('changeBanner')}
                   </p>
-                  <p className="truncate text-xs leading-5 text-muted-foreground">
+                  <p className="truncate text-2xs text-muted-foreground">
                     {t('bannerTooLarge')}
                   </p>
                 </div>
@@ -293,12 +291,12 @@ export function ProfileEditModal({
             <div className="space-y-1.5">
               <label
                 htmlFor={usernameId}
-                className="text-sm font-medium text-foreground"
+                className="text-2sm font-semibold text-foreground"
               >
                 {t('username')}
               </label>
               <div className="flex items-center gap-2 rounded-xl border border-input bg-background px-3">
-                <span className="text-sm text-muted-foreground">@</span>
+                <span className="text-2sm text-muted-foreground">@</span>
                 <Input
                   id={usernameId}
                   ref={usernameInputRef}
@@ -313,7 +311,7 @@ export function ProfileEditModal({
                   autoComplete="username"
                 />
               </div>
-              <p className="text-xs leading-5 text-muted-foreground">
+              <p className="text-2xs text-muted-foreground">
                 {t('usernameHint')}
               </p>
             </div>
@@ -321,7 +319,7 @@ export function ProfileEditModal({
             <div className="space-y-1.5">
               <label
                 htmlFor={displayNameId}
-                className="text-sm font-medium text-foreground"
+                className="text-2sm font-semibold text-foreground"
               >
                 {t('displayName')}
               </label>
@@ -339,10 +337,10 @@ export function ProfileEditModal({
             <div className="space-y-1.5">
               <label
                 htmlFor={bioId}
-                className="flex items-center justify-between gap-3 text-sm font-medium text-foreground"
+                className="flex items-center justify-between gap-3 text-2sm font-semibold text-foreground"
               >
                 <span>{t('bio')}</span>
-                <span className="text-xs font-normal text-muted-foreground">
+                <span className="text-2xs font-normal text-muted-foreground tabular-nums">
                   {bio.length}/{PROFILE.BIO_MAX_LENGTH}
                 </span>
               </label>
@@ -357,15 +355,15 @@ export function ProfileEditModal({
               />
             </div>
 
-            <div className="flex items-start justify-between gap-4 rounded-2xl border border-border/70 bg-muted/20 px-4 py-3">
+            <div className="flex items-start justify-between gap-4 rounded-2xl bg-muted px-4 py-3">
               <div className="space-y-1">
                 <label
                   htmlFor={profileVisibilityId}
-                  className="text-sm font-medium text-foreground"
+                  className="text-2sm font-semibold text-foreground"
                 >
                   {t('publicProfile')}
                 </label>
-                <p className="text-xs leading-5 text-muted-foreground">
+                <p className="text-2xs text-muted-foreground">
                   {t('publicProfileHint')}
                 </p>
               </div>
@@ -387,13 +385,13 @@ export function ProfileEditModal({
             type="button"
             data-testid="profile-assistant-settings"
             onClick={() => setAssistantSettingsOpen(true)}
-            className="flex w-full items-center justify-between gap-3 rounded-2xl border border-border/70 px-4 py-3 text-left transition-colors hover:border-primary/40"
+            className="flex w-full items-center justify-between gap-3 touch-target-y rounded-2xl bg-muted px-4 py-3 text-left transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
           >
             <span className="min-w-0">
-              <span className="block text-sm font-medium text-foreground">
+              <span className="block text-2sm font-semibold text-foreground">
                 {tAssistant('title')}
               </span>
-              <span className="block text-xs leading-5 text-muted-foreground">
+              <span className="block text-2xs text-muted-foreground">
                 {tAssistant('description')}
               </span>
             </span>
@@ -401,7 +399,7 @@ export function ProfileEditModal({
           </button>
 
           {error ? (
-            <p className="rounded-2xl border border-status-risk/30 bg-status-risk-surface px-4 py-3 text-sm text-status-risk">
+            <p className="rounded-2xl bg-status-risk-surface px-4 py-3 text-2sm text-status-risk">
               {error}
             </p>
           ) : null}

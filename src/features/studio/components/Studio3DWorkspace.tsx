@@ -1,6 +1,13 @@
 'use client'
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
   AlertTriangle,
   Box,
@@ -84,7 +91,7 @@ import { ModelViewer } from '@/components/business/ModelViewer'
 import { StageStepperBar } from '@/components/business/StageStepperBar'
 import { WireframeModelPreview } from '@/components/business/WireframeModelPreview'
 import { MainModelPicker } from '@/components/business/studio-shared/pickers'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import {
   studioOutlineChipClass,
   studioOutlineChipOpenClass,
@@ -99,6 +106,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Label } from '@/components/ui/label'
+import { LiquidSegmented } from '@/components/ui/liquid-segmented'
+import { MEDIA_TILE_ROUND_CLASS } from '@/components/ui/media-tile'
 import {
   Popover,
   PopoverContent,
@@ -242,9 +251,11 @@ function RodinAngleSlot({
   onUpload,
   onRemove,
 }: RodinAngleSlotProps) {
+  const t = useTranslations('Model3DGenerate')
+
   if (isUploading) {
     return (
-      <div className="flex aspect-square flex-col items-center justify-center gap-1 rounded-md border border-border/60 bg-muted/20">
+      <div className="grid aspect-square place-items-center rounded-12 bg-muted">
         <Spinner size="md" className="text-muted-foreground" />
       </div>
     )
@@ -252,29 +263,16 @@ function RodinAngleSlot({
 
   if (url) {
     return (
-      <div className="group relative aspect-square overflow-hidden rounded-md border border-primary/40 bg-primary/5">
-        <Image
-          src={url}
-          alt={label}
-          fill
-          unoptimized
-          className="object-cover"
-          sizes="80px"
-        />
-        <span className="absolute bottom-0 left-0 right-0 bg-background/80 py-0.5 text-center text-2xs text-foreground backdrop-blur-sm">
-          {label}
-        </span>
+      <ViewTile src={url} label={label}>
         <button
           type="button"
-          onClick={(e) => {
-            e.stopPropagation()
-            onRemove()
-          }}
-          className="absolute right-0.5 top-0.5 hidden rounded-sm bg-background/80 p-0.5 text-foreground hover:tint-hover group-hover:flex"
+          onClick={onRemove}
+          aria-label={t('manualViewRemoveLabel', { view: label })}
+          className={cn(MEDIA_TILE_ROUND_CLASS, 'absolute top-1 right-1')}
         >
-          <X className="h-3 w-3" />
+          <X aria-hidden />
         </button>
-      </div>
+      </ViewTile>
     )
   }
 
@@ -282,11 +280,77 @@ function RodinAngleSlot({
     <button
       type="button"
       onClick={onUpload}
-      className="flex aspect-square flex-col items-center justify-center gap-1 rounded-md border border-dashed border-border/60 text-muted-foreground transition-colors hover:border-primary/60 hover:text-foreground"
+      className="flex aspect-square flex-col items-center justify-center gap-1 rounded-12 bg-muted text-muted-foreground transition-colors duration-fast ease-standard hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
     >
-      <ImageIcon className="h-3.5 w-3.5" />
-      <span className="text-2xs uppercase tracking-wide">{label}</span>
+      <ImageIcon className="size-4" aria-hidden />
+      <span className="text-2xs">{label}</span>
     </button>
+  )
+}
+
+const VIEW_NAME_CLASS =
+  'pointer-events-none absolute inset-x-0 bottom-0 bg-black/55 py-0.5 text-center text-2xs text-white'
+
+/** 参数里的一张视角小图：图 + 底下一条视角名（图上半透明黑底白字）。 */
+function ViewTile({
+  src,
+  label,
+  alt = label,
+  children,
+}: {
+  src: string
+  label: string
+  alt?: string
+  children?: ReactNode
+}) {
+  return (
+    <div className="relative aspect-square overflow-hidden rounded-12 bg-muted">
+      <Image
+        src={src}
+        alt={alt}
+        fill
+        unoptimized
+        className="object-cover"
+        sizes="80px"
+      />
+      <span className={VIEW_NAME_CLASS}>{label}</span>
+      {children}
+    </div>
+  )
+}
+
+/** 参数里的一行开关：左边名字、右边开关，整行 36（触屏 44）。 */
+function SwitchRow({
+  id,
+  label,
+  checked,
+  disabled,
+  onCheckedChange,
+}: {
+  id: string
+  label: string
+  checked: boolean
+  disabled?: boolean
+  onCheckedChange: (checked: boolean) => void
+}) {
+  return (
+    <div className="flex h-9 items-center justify-between gap-3 coarse:h-11">
+      <Label
+        htmlFor={id}
+        className={cn(
+          'min-w-0 flex-1 font-normal',
+          disabled ? 'text-muted-foreground' : 'cursor-pointer',
+        )}
+      >
+        {label}
+      </Label>
+      <Switch
+        id={id}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={onCheckedChange}
+      />
+    </div>
   )
 }
 
@@ -1175,7 +1239,7 @@ export function Studio3DWorkspace({
     <>
       <button
         type="button"
-        className={styles.modelButton}
+        className="touch-target-y relative flex w-full items-center justify-between gap-3 rounded-12 bg-muted px-4 py-3 transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
         onClick={() => setModelPickerOpen(true)}
         aria-label={t('changeModelButton')}
       >
@@ -1198,7 +1262,7 @@ export function Studio3DWorkspace({
   const modeField = (
     <>
       {isRodin && (
-        <div className={styles.field}>
+        <div className="flex flex-col gap-2">
           <Label htmlFor="rodin-input-mode">{t('rodinModeLabel')}</Label>
           <Select
             value={rodinMode}
@@ -1226,12 +1290,9 @@ export function Studio3DWorkspace({
               prompt stays in the Advanced section as supplementary guidance. */}
       {isRodin && rodinMode === 'text' && (
         <div className="flex flex-col gap-1.5">
-          <Label
-            htmlFor="rodin-prompt-top"
-            className="flex items-center gap-1 text-2xs uppercase tracking-wider text-muted-foreground"
-          >
+          <Label htmlFor="rodin-prompt-top" className="gap-1.5">
             {t('rodinPromptLabel')}
-            <span className="text-2xs normal-case tracking-normal text-status-warning">
+            <span className="text-2xs font-normal text-status-warning">
               {t('rodinPromptRequiredBadge')}
             </span>
           </Label>
@@ -1253,12 +1314,10 @@ export function Studio3DWorkspace({
               (Rodin only) — text mode has no source image at all. */}
       {!(isRodin && rodinTextMode) && (
         <div className="flex flex-col gap-2">
-          <Label className="text-2xs uppercase tracking-wider text-muted-foreground">
-            {t('sourceImageLabel')}
-          </Label>
+          <Label>{t('sourceImageLabel')}</Label>
           {sourceImage ? (
-            <div className="flex gap-3 rounded-lg border border-border/50 bg-background/60 p-2">
-              <div className="relative size-20 shrink-0 overflow-hidden rounded-md ring-1 ring-border/40">
+            <div className="flex gap-3 rounded-16 bg-muted p-2">
+              <div className="relative size-20 shrink-0 overflow-hidden rounded-12">
                 <Image
                   src={sourceImage.url}
                   alt={t('sourceImageLabel')}
@@ -1270,10 +1329,13 @@ export function Studio3DWorkspace({
                 <button
                   type="button"
                   onClick={handleClearSource}
-                  className="absolute right-1 top-1 flex size-5 items-center justify-center rounded-full bg-background/85 text-foreground shadow-media-action backdrop-blur-sm transition-colors hover:tint-hover"
+                  className={cn(
+                    MEDIA_TILE_ROUND_CLASS,
+                    'absolute top-1 right-1',
+                  )}
                   aria-label={t('removeSourceImageLabel')}
                 >
-                  <X className="size-3" />
+                  <X aria-hidden />
                 </button>
               </div>
               <div className="flex min-w-0 flex-1 flex-col justify-center gap-2">
@@ -1294,11 +1356,9 @@ export function Studio3DWorkspace({
                     size="sm"
                     onClick={() => setPickerOpen(true)}
                     disabled={uploading || isGenerating}
-                    className="h-8 rounded-full px-2"
                     aria-label={t('selectFromAssets')}
-                    title={t('selectFromAssets')}
                   >
-                    <FolderOpen className="size-3.5" />
+                    <FolderOpen className="size-3.75" />
                   </Button>
                   <Button
                     type="button"
@@ -1306,9 +1366,7 @@ export function Studio3DWorkspace({
                     size="sm"
                     onClick={handleUploadClick}
                     disabled={uploading || isGenerating}
-                    className="h-8 rounded-full px-2"
                     aria-label={uploading ? t('uploading') : t('uploadButton')}
-                    title={uploading ? t('uploading') : t('uploadButton')}
                   >
                     {uploading ? (
                       <Spinner size="sm" />
@@ -1323,7 +1381,7 @@ export function Studio3DWorkspace({
             <div className="space-y-1">
               <button
                 type="button"
-                className={styles.referenceButton}
+                className="flex min-h-22 w-full items-center justify-center gap-2 rounded-12 bg-muted text-2sm text-muted-foreground transition-colors duration-fast ease-standard hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-45"
                 onClick={() => setPickerOpen(true)}
                 disabled={uploading || isGenerating}
               >
@@ -1336,7 +1394,7 @@ export function Studio3DWorkspace({
                 size="sm"
                 onClick={handleUploadClick}
                 disabled={uploading || isGenerating}
-                className="w-full text-2xs text-muted-foreground"
+                className="w-full"
               >
                 <Upload className="size-3.5" />
                 {uploading ? t('uploading') : t('uploadButton')}
@@ -1347,16 +1405,19 @@ export function Studio3DWorkspace({
       )}
 
       {sourceImage && sourceQualityIssues.length > 0 && (
-        <div className="rounded-lg border border-status-risk/40 bg-status-risk-surface p-3 text-2xs leading-5 text-status-risk">
-          <div className="mb-1 flex items-center gap-1.5">
-            <AlertTriangle className="size-3.5" />
-            <span>{t('sourceQualityBlocked')}</span>
-          </div>
-          <ul className="list-disc space-y-1 pl-4">
+        <div className="flex items-start gap-1.5 text-2sm">
+          <AlertTriangle
+            className="mt-0.5 size-3.75 shrink-0 text-status-risk"
+            aria-hidden
+          />
+          <div className="flex min-w-0 flex-col gap-1">
+            <span className="font-semibold">{t('sourceQualityBlocked')}</span>
             {sourceQualityIssues.map((issue) => (
-              <li key={issue}>{issue}</li>
+              <span key={issue} className="text-muted-foreground">
+                {issue}
+              </span>
             ))}
-          </ul>
+          </div>
         </div>
       )}
     </>
@@ -1368,17 +1429,17 @@ export function Studio3DWorkspace({
        * generation controls only appear once a source image is chosen.
        */}
       {supportsMultiViewInput && (
-        <div className="rounded-lg border border-border/60 bg-background/60 p-3">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <Label className="flex items-center gap-1.5 text-2xs uppercase tracking-wider text-muted-foreground">
-              <Wand2 className="size-3" />
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <Label className="gap-1.5">
+              <Wand2 className="size-3.75" />
               {t('multiViewLabel')}
             </Label>
             <Select
               value={selectedMultiViewModelId}
               onValueChange={(v) => setSelectedMultiViewModelId(v)}
             >
-              <SelectTrigger className="h-8 w-auto max-w-37.5 rounded-full px-3 text-2sm">
+              <SelectTrigger size="sm" className="max-w-37.5">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -1410,22 +1471,22 @@ export function Studio3DWorkspace({
                       void handleGenerate4Views()
                     }}
                     disabled={isGeneratingViews}
-                    className="w-full rounded-full"
+                    className="w-full"
                   >
                     {isGeneratingViews ? (
                       <>
-                        <Spinner size="sm" className="mr-1.5" />
+                        <Spinner size="sm" />
                         {t('multiViewLoading')}
                       </>
                     ) : (
                       <>
-                        <Sparkles className="mr-1.5 size-3.5" />
+                        <Sparkles className="size-3.75" />
                         {t('multiViewButton')}
                       </>
                     )}
                   </Button>
                   {!canUseSelectedMultiViewModel && (
-                    <p className="text-2xs leading-4 text-muted-foreground">
+                    <p className="text-2xs text-muted-foreground">
                       {t('multiViewApiKeyMissing')}
                     </p>
                   )}
@@ -1446,27 +1507,15 @@ export function Studio3DWorkspace({
                           type="button"
                           key={gen.id}
                           onClick={() => setMultiViewLightboxIndex(index)}
-                          className={cn(
-                            'relative aspect-square overflow-hidden rounded-md ring-1 transition-opacity hover:opacity-90 focus:outline-none focus-visible:shadow-focus',
-                            isFront ? 'ring-2 ring-primary' : 'ring-border/40',
-                          )}
+                          className="rounded-12 transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus"
                         >
-                          <Image
-                            src={gen.url}
-                            alt={label}
-                            fill
-                            unoptimized
-                            className="object-cover"
-                            sizes="80px"
-                          />
-                          {isFront && (
-                            <div className="absolute right-0.5 top-0.5 flex size-3.5 items-center justify-center rounded-full bg-primary text-primary-foreground">
-                              <Check className="size-2.5" />
-                            </div>
-                          )}
-                          <span className="absolute bottom-0 left-0 right-0 bg-background/80 py-0.5 text-center text-2xs text-foreground backdrop-blur-sm">
-                            {label}
-                          </span>
+                          <ViewTile src={gen.url} label={label}>
+                            {isFront && (
+                              <div className="absolute top-1 right-1 grid size-4 place-items-center rounded-full bg-primary text-primary-foreground">
+                                <Check className="size-2.5" />
+                              </div>
+                            )}
+                          </ViewTile>
                         </button>
                       )
                     })}
@@ -1483,16 +1532,16 @@ export function Studio3DWorkspace({
                       void handleGenerate4Views({ force: true })
                     }}
                     disabled={isGeneratingViews}
-                    className="h-8 w-full rounded-full text-2sm"
+                    className="w-full"
                   >
                     {isGeneratingViews ? (
                       <>
-                        <Spinner size="sm" className="mr-1.5" />
+                        <Spinner size="sm" />
                         {t('multiViewLoading')}
                       </>
                     ) : (
                       <>
-                        <Sparkles className="mr-1.5 size-3" />
+                        <Sparkles className="size-3.75" />
                         {t('multiViewRegenerateButton')}
                       </>
                     )}
@@ -1512,7 +1561,7 @@ export function Studio3DWorkspace({
                     carousel={{ finite: true }}
                     zoom={{ maxZoomPixelRatio: 3, scrollToZoom: true }}
                     styles={{
-                      container: { backgroundColor: 'rgba(0, 0, 0, 0.9)' },
+                      container: { backgroundColor: 'var(--color-black)' },
                     }}
                     animation={{ fade: 300, swipe: 300 }}
                   />
@@ -1520,15 +1569,15 @@ export function Studio3DWorkspace({
               )}
 
               {/* Manual upload — always available when a source image is set */}
-              <div className="mt-2 flex flex-col gap-2 border-t border-border/30 pt-2">
+              <div className="flex flex-col gap-2">
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
                   onClick={() => setManualMultiViewOpen((open) => !open)}
-                  className="h-8 justify-start rounded-full px-2 text-2sm"
+                  className="self-start"
                 >
-                  <Upload className="mr-1.5 size-3" />
+                  <Upload className="size-3.75" />
                   {manualMultiViewOpen
                     ? t('manualViewHide')
                     : t('manualViewShow')}
@@ -1545,49 +1594,40 @@ export function Studio3DWorkspace({
                           key={view}
                           className="relative flex min-w-0 flex-col gap-1"
                         >
-                          <div className="relative aspect-square overflow-hidden rounded-md border border-dashed border-border/60 bg-muted/30">
-                            {manualImage ? (
-                              <Image
-                                src={manualImage.url}
-                                alt={label}
-                                fill
-                                unoptimized
-                                className="object-cover"
-                                sizes="80px"
-                              />
-                            ) : (
-                              <div className="flex size-full items-center justify-center text-muted-foreground">
-                                <ImageIcon className="size-4" />
-                              </div>
-                            )}
-                            <span className="absolute bottom-0 left-0 right-0 bg-background/80 py-0.5 text-center text-2xs text-foreground backdrop-blur-sm">
-                              {label}
-                            </span>
-                            {manualImage && (
+                          {manualImage ? (
+                            <ViewTile src={manualImage.url} label={label}>
                               <button
                                 type="button"
                                 onClick={() => handleRemoveManualView(view)}
-                                className="absolute right-1 top-1 flex size-5 items-center justify-center rounded-full bg-background/85 text-foreground shadow-media-action backdrop-blur-sm hover:tint-hover"
+                                className={cn(
+                                  MEDIA_TILE_ROUND_CLASS,
+                                  'absolute top-1 right-1',
+                                )}
                                 aria-label={t('manualViewRemoveLabel', {
                                   view: label,
                                 })}
                               >
-                                <X className="size-3" />
+                                <X aria-hidden />
                               </button>
-                            )}
-                          </div>
+                            </ViewTile>
+                          ) : (
+                            <div className="flex aspect-square flex-col items-center justify-center gap-1 rounded-12 bg-muted text-muted-foreground">
+                              <ImageIcon className="size-4" aria-hidden />
+                              <span className="text-2xs">{label}</span>
+                            </div>
+                          )}
                           <Button
                             type="button"
                             variant="secondary"
                             size="sm"
                             onClick={() => handleManualViewUploadClick(view)}
                             disabled={uploadingManualView !== null}
-                            className="rounded-full px-2 text-2xs"
+                            className="px-2"
                           >
                             {isUploading ? (
-                              <Spinner size="sm" className="mr-1" />
+                              <Spinner size="sm" />
                             ) : (
-                              <Upload className="mr-1 size-3" />
+                              <Upload className="size-3.5" />
                             )}
                             {manualImage
                               ? t('manualViewReplace')
@@ -1615,25 +1655,19 @@ export function Studio3DWorkspace({
         </div>
       )}
 
-      {/* HunyuanV3 controls — individual cards matching Rodin style */}
+      {/* HunyuanV3 controls — 参数一项接一项，和 Rodin 那组同一副 */}
       {isHunyuanV3 && (
-        <div className="flex flex-col gap-2">
-          <div className="rounded-lg border border-border/60 bg-background/60 p-3">
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-2">
             <div className="flex flex-col gap-3">
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="enable-pbr" className="text-2sm">
-                  {t('enablePbrLabel')}
-                </Label>
-                <Switch
-                  id="enable-pbr"
-                  checked={enablePbr}
-                  onCheckedChange={setEnablePbr}
-                />
-              </div>
+              <SwitchRow
+                id="enable-pbr"
+                label={t('enablePbrLabel')}
+                checked={enablePbr}
+                onCheckedChange={setEnablePbr}
+              />
               <div className="flex flex-col gap-2">
-                <Label className="text-2xs uppercase tracking-wider text-muted-foreground">
-                  {t('faceCountLabel')}
-                </Label>
+                <Label>{t('faceCountLabel')}</Label>
                 <Select
                   value={String(faceCount)}
                   onValueChange={(v) => setFaceCount(Number(v))}
@@ -1652,30 +1686,22 @@ export function Studio3DWorkspace({
               </div>
             </div>
           </div>
-          <div className="rounded-lg border border-border/60 bg-background/60 p-3">
-            <div className="flex items-center justify-between gap-2">
-              <Label htmlFor="prep-3d-hunyuan" className="text-2sm">
-                {t('prep3DLabel')}
-              </Label>
-              <Switch
-                id="prep-3d-hunyuan"
-                checked={prep3D}
-                onCheckedChange={setPrep3D}
-              />
-            </div>
-          </div>
+          <SwitchRow
+            id="prep-3d-hunyuan"
+            label={t('prep3DLabel')}
+            checked={prep3D}
+            onCheckedChange={setPrep3D}
+          />
         </div>
       )}
 
-      {/* Trellis 2 controls — individual cards */}
+      {/* Trellis 2 controls */}
       {isTrellis2 && (
-        <div className="flex flex-col gap-2">
-          <div className="rounded-lg border border-border/60 bg-background/60 p-3">
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-2">
             <div className="grid grid-cols-2 gap-3">
               <div className="flex flex-col gap-2">
-                <Label className="text-2xs uppercase tracking-wider text-muted-foreground">
-                  {t('trellisResolutionLabel')}
-                </Label>
+                <Label>{t('trellisResolutionLabel')}</Label>
                 <Select
                   value={String(trellisResolution)}
                   onValueChange={(v) =>
@@ -1697,9 +1723,7 @@ export function Studio3DWorkspace({
                 </Select>
               </div>
               <div className="flex flex-col gap-2">
-                <Label className="text-2xs uppercase tracking-wider text-muted-foreground">
-                  {t('trellisTextureLabel')}
-                </Label>
+                <Label>{t('trellisTextureLabel')}</Label>
                 <Select
                   value={String(trellisTextureSize)}
                   onValueChange={(v) =>
@@ -1722,10 +1746,8 @@ export function Studio3DWorkspace({
               </div>
             </div>
           </div>
-          <div className="rounded-lg border border-border/60 bg-background/60 p-3">
-            <Label className="mb-2 block text-2xs uppercase tracking-wider text-muted-foreground">
-              {t('trellisDecimationLabel')}
-            </Label>
+          <div className="flex flex-col gap-2">
+            <Label>{t('trellisDecimationLabel')}</Label>
             <Select
               value={String(trellisDecimationTarget)}
               onValueChange={(v) => setTrellisDecimationTarget(Number(v))}
@@ -1742,67 +1764,43 @@ export function Studio3DWorkspace({
               </SelectContent>
             </Select>
           </div>
-          <div className="rounded-lg border border-border/60 bg-background/60 p-3">
-            <div className="flex items-center justify-between gap-2">
-              <Label htmlFor="trellis-remesh" className="text-2sm">
-                {t('trellisRemeshLabel')}
-              </Label>
-              <Switch
-                id="trellis-remesh"
-                checked={trellisRemesh}
-                onCheckedChange={setTrellisRemesh}
-              />
-            </div>
-          </div>
-          <div className="rounded-lg border border-border/60 bg-background/60 p-3">
-            <div className="flex items-center justify-between gap-2">
-              <Label htmlFor="prep-3d-trellis" className="text-2sm">
-                {t('prep3DLabel')}
-              </Label>
-              <Switch
-                id="prep-3d-trellis"
-                checked={prep3D}
-                onCheckedChange={setPrep3D}
-              />
-            </div>
-          </div>
+          <SwitchRow
+            id="trellis-remesh"
+            label={t('trellisRemeshLabel')}
+            checked={trellisRemesh}
+            onCheckedChange={setTrellisRemesh}
+          />
+          <SwitchRow
+            id="prep-3d-trellis"
+            label={t('prep3DLabel')}
+            checked={prep3D}
+            onCheckedChange={setPrep3D}
+          />
         </div>
       )}
 
       {/* TripoSR controls */}
       {isTriposr && (
         <div className="flex flex-col gap-2">
-          <div className="rounded-lg border border-border/60 bg-background/60 p-3">
-            <div className="flex items-center justify-between gap-2">
-              <Label htmlFor="remove-bg" className="text-2sm">
-                {t('removeBackgroundLabel')}
-              </Label>
-              <Switch
-                id="remove-bg"
-                checked={removeBackground}
-                onCheckedChange={setRemoveBackground}
-              />
-            </div>
-          </div>
-          <div className="rounded-lg border border-border/60 bg-background/60 p-3">
-            <div className="flex items-center justify-between gap-2">
-              <Label htmlFor="prep-3d-triposr" className="text-2sm">
-                {t('prep3DLabel')}
-              </Label>
-              <Switch
-                id="prep-3d-triposr"
-                checked={prep3D}
-                onCheckedChange={setPrep3D}
-              />
-            </div>
-          </div>
+          <SwitchRow
+            id="remove-bg"
+            label={t('removeBackgroundLabel')}
+            checked={removeBackground}
+            onCheckedChange={setRemoveBackground}
+          />
+          <SwitchRow
+            id="prep-3d-triposr"
+            label={t('prep3DLabel')}
+            checked={prep3D}
+            onCheckedChange={setPrep3D}
+          />
         </div>
       )}
 
       {/* T11: Rodin Inspector — Quality / Geometry / Texture & Material */}
       {isRodin && (
         <div className="flex flex-col gap-5">
-          <div className={styles.field}>
+          <div className="flex flex-col gap-2">
             <Label htmlFor="rodin-tier">{t('rodinTierLabel')}</Label>
             <Select
               value={rodinTier}
@@ -1821,7 +1819,7 @@ export function Studio3DWorkspace({
               </SelectContent>
             </Select>
           </div>
-          <div className={styles.field}>
+          <div className="flex flex-col gap-2">
             <Label htmlFor="rodin-format">
               {t('rodinGeometryFileFormatLabel')}
             </Label>
@@ -1844,7 +1842,7 @@ export function Studio3DWorkspace({
             </Select>
           </div>
 
-          <div className={styles.advanced}>
+          <div className="border-t border-border pt-3">
             {/* 收合行照 ui-spec §9（同 AssistantPersonaPane「高级」）：默认收着、
                 ▸ 打开转 90°，内容收着时不挂载。 */}
             <button
@@ -1852,7 +1850,7 @@ export function Studio3DWorkspace({
               aria-expanded={rodinAdvancedOpen}
               aria-controls={rodinAdvancedId}
               onClick={() => setRodinAdvancedOpen((open) => !open)}
-              className="flex min-h-9 w-full items-center gap-2 rounded-md text-left text-2sm text-muted-foreground transition-colors duration-fast ease-linear hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus coarse:min-h-11"
+              className="flex min-h-9 w-full items-center gap-2 rounded-md px-1 text-left text-2sm text-muted-foreground transition-colors duration-fast ease-linear hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus coarse:min-h-11"
             >
               <ChevronRight
                 aria-hidden
@@ -1868,15 +1866,13 @@ export function Studio3DWorkspace({
             {rodinAdvancedOpen && (
               <div
                 id={rodinAdvancedId}
-                className="mt-3 flex flex-col gap-3 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-1 motion-safe:duration-base"
+                className="mt-3 flex flex-col gap-4 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-1 motion-safe:duration-base"
               >
-                {/* Geometry preset card — unified mesh_mode + quality grid.
+                {/* Geometry preset — unified mesh_mode + quality grid.
                   Drop to 2 columns on very narrow inspector (mobile portrait)
                   so each chip still reads cleanly; 4 columns at md+. */}
-                <div className="rounded-lg border border-border/60 bg-background/60 p-3">
-                  <Label className="mb-2 block text-2xs uppercase tracking-wider text-muted-foreground">
-                    {t('rodinMeshModeLabel')}
-                  </Label>
+                <div className="flex flex-col gap-2">
+                  <Label>{t('rodinMeshModeLabel')}</Label>
                   <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                     {RODIN_MESH_MODES.flatMap((mode) =>
                       RODIN_QUALITIES.map((quality) => {
@@ -1891,20 +1887,19 @@ export function Studio3DWorkspace({
                               setRodinMeshMode(mode)
                               setRodinQuality(quality)
                             }}
+                            aria-pressed={isActive}
                             className={cn(
-                              'flex flex-col items-center gap-0.5 rounded-md border px-1 py-2 text-center transition-colors',
+                              'touch-target-y relative flex flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-center text-2sm transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus',
                               isActive
-                                ? 'border-primary bg-primary/5 text-primary'
-                                : 'border-border/60 text-muted-foreground hover:border-border hover:text-foreground',
+                                ? 'bg-fill-strong font-semibold text-foreground'
+                                : 'bg-muted text-ink-2',
                             )}
                           >
-                            <span className="text-2xs font-semibold leading-tight">
-                              {faceLabel}
-                            </span>
-                            <span className="text-2xs leading-tight opacity-80">
+                            <span>{faceLabel}</span>
+                            <span className="text-2xs font-normal text-muted-foreground">
                               {mode === RODIN_MESH_MODE.QUAD
-                                ? 'Quad'
-                                : 'Triangle'}
+                                ? t('rodinTopologyQuad')
+                                : t('rodinTopologyTriangle')}
                             </span>
                           </button>
                         )
@@ -1913,51 +1908,33 @@ export function Studio3DWorkspace({
                   </div>
                 </div>
 
-                {/* Material card — segmented + HighPack switch */}
-                <div className="rounded-lg border border-border/60 bg-background/60 p-3">
-                  <Label className="mb-2 block text-2xs uppercase tracking-wider text-muted-foreground">
-                    {t('rodinMaterialLabel')}
-                  </Label>
-                  <div className="flex gap-0.5 rounded-md bg-muted/50 p-0.5">
-                    {RODIN_MATERIALS.map((mat) => (
-                      <button
-                        key={mat}
-                        type="button"
-                        onClick={() => setRodinMaterial(mat)}
-                        className={cn(
-                          'flex-1 rounded px-2 py-1 text-2xs transition-colors',
-                          rodinMaterial === mat
-                            ? 'bg-primary text-primary-foreground'
-                            : 'text-muted-foreground hover:text-foreground',
-                        )}
-                      >
-                        {mat}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="mt-2 flex items-center gap-2 border-t border-border/40 pt-2">
-                    <Switch
-                      id="rodin-highpack"
-                      checked={rodinHighPack}
-                      onCheckedChange={setRodinHighPack}
-                    />
-                    <Label
-                      htmlFor="rodin-highpack"
-                      className="flex-1 cursor-pointer text-2xs"
-                    >
-                      {t('rodinHighPackLabel')}
-                    </Label>
-                  </div>
-                  {/* Mesh-first preview promoted to the top-of-panel mode
-                    picker — no inline switch here anymore. */}
+                {/* Material + HighPack switch */}
+                <div className="flex flex-col gap-2">
+                  <Label>{t('rodinMaterialLabel')}</Label>
+                  <LiquidSegmented
+                    semantics="radio"
+                    size="xs"
+                    fill
+                    ariaLabel={t('rodinMaterialLabel')}
+                    value={rodinMaterial}
+                    onChange={setRodinMaterial}
+                    items={RODIN_MATERIALS.map((value) => ({
+                      value,
+                      label: t(`rodinMaterials.${value}`),
+                    }))}
+                  />
+                  <SwitchRow
+                    id="rodin-highpack"
+                    label={t('rodinHighPackLabel')}
+                    checked={rodinHighPack}
+                    onCheckedChange={setRodinHighPack}
+                  />
                 </div>
 
                 {/* T12: Input Images — cross/compass layout */}
                 {sourceImage && (
-                  <div className="rounded-lg border border-border/60 bg-background/60 p-3">
-                    <Label className="mb-2 block text-2xs uppercase tracking-wider text-muted-foreground">
-                      {t('rodinAdditionalImagesLabel')}
-                    </Label>
+                  <div className="flex flex-col gap-2">
+                    <Label>{t('rodinAdditionalImagesLabel')}</Label>
                     {/* 3×3 grid: cross shape — Front center, Back top, Left/Right sides, LFrt bottom-left */}
                     <div className="grid grid-cols-3 gap-1.5">
                       {/* Row 1: _ Back _ */}
@@ -1987,19 +1964,11 @@ export function Studio3DWorkspace({
                         onRemove={() => handleRemoveRodinImage('left')}
                       />
                       {/* Front = sourceImage (always filled) */}
-                      <div className="relative aspect-square overflow-hidden rounded-md border-2 border-primary/40 bg-muted/30">
-                        <Image
-                          src={sourceImage.url}
-                          alt={t('sourceImageLabel')}
-                          fill
-                          unoptimized
-                          className="object-cover"
-                          sizes="80px"
-                        />
-                        <span className="absolute bottom-0 left-0 right-0 bg-background/80 py-0.5 text-center text-2xs text-foreground backdrop-blur-sm">
-                          {t('viewFront')}
-                        </span>
-                      </div>
+                      <ViewTile
+                        src={sourceImage.url}
+                        alt={t('sourceImageLabel')}
+                        label={t('viewFront')}
+                      />
                       <RodinAngleSlot
                         angle="right"
                         label={t('viewRight')}
@@ -2046,154 +2015,89 @@ export function Studio3DWorkspace({
                   </div>
                 )}
 
-                {/* Geometry instruction card — faithful vs creative */}
-                <div className="rounded-lg border border-border/60 bg-background/60 p-3">
-                  <Label className="mb-2 block text-2xs uppercase tracking-wider text-muted-foreground">
-                    {t('rodinGeometryInstructModeLabel')}
-                  </Label>
-                  <div className="flex gap-0.5 rounded-md bg-muted/50 p-0.5">
-                    {RODIN_GEOMETRY_INSTRUCT_MODES.map((mode) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        onClick={() => setRodinGeometryInstructMode(mode)}
-                        className={cn(
-                          'flex-1 rounded px-2 py-1 text-2xs transition-colors',
-                          rodinGeometryInstructMode === mode
-                            ? 'bg-primary text-primary-foreground'
-                            : 'text-muted-foreground hover:text-foreground',
-                        )}
-                      >
-                        {mode === RODIN_GEOMETRY_INSTRUCT_MODE.FAITHFUL
+                {/* Geometry instruction — faithful vs creative */}
+                <div className="flex flex-col gap-2">
+                  <Label>{t('rodinGeometryInstructModeLabel')}</Label>
+                  <LiquidSegmented
+                    semantics="radio"
+                    size="xs"
+                    fill
+                    ariaLabel={t('rodinGeometryInstructModeLabel')}
+                    value={rodinGeometryInstructMode}
+                    onChange={setRodinGeometryInstructMode}
+                    items={RODIN_GEOMETRY_INSTRUCT_MODES.map((value) => ({
+                      value,
+                      label:
+                        value === RODIN_GEOMETRY_INSTRUCT_MODE.FAITHFUL
                           ? t('rodinFaithfulLabel')
-                          : t('rodinCreativeLabel')}
-                      </button>
-                    ))}
-                  </div>
+                          : t('rodinCreativeLabel'),
+                    }))}
+                  />
                 </div>
 
-                {/* Texture quality card — 5-way segmented */}
-                <div className="rounded-lg border border-border/60 bg-background/60 p-3">
-                  <Label className="mb-2 block text-2xs uppercase tracking-wider text-muted-foreground">
-                    {t('rodinTextureModeLabel')}
-                  </Label>
-                  <div className="flex gap-0.5 rounded-md bg-muted/50 p-0.5">
-                    {RODIN_TEXTURE_MODES.map((mode) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        onClick={() => setRodinTextureMode(mode)}
-                        className={cn(
-                          'flex-1 rounded px-1 py-1 text-2xs capitalize transition-colors',
-                          rodinTextureMode === mode
-                            ? 'bg-primary text-primary-foreground'
-                            : 'text-muted-foreground hover:text-foreground',
-                        )}
-                      >
-                        {mode}
-                      </button>
-                    ))}
-                  </div>
+                {/* Texture quality */}
+                <div className="flex flex-col gap-2">
+                  <Label>{t('rodinTextureModeLabel')}</Label>
+                  <LiquidSegmented
+                    semantics="radio"
+                    size="xs"
+                    fill
+                    ariaLabel={t('rodinTextureModeLabel')}
+                    value={rodinTextureMode}
+                    onChange={setRodinTextureMode}
+                    items={RODIN_TEXTURE_MODES.map((value) => ({
+                      value,
+                      label: t(`rodinTextureModes.${value}`),
+                    }))}
+                  />
                 </div>
 
-                <div className="flex flex-col gap-3 border-t border-border/40 p-3">
-                  {/* Toggle row 1 */}
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="flex items-center gap-2">
-                      <Switch
-                        id="rodin-tapose"
-                        checked={rodinTAPose}
-                        onCheckedChange={setRodinTAPose}
-                      />
-                      <Label
-                        htmlFor="rodin-tapose"
-                        className="flex-1 cursor-pointer text-2xs"
-                      >
-                        {t('rodinTAPoseLabel')}
-                      </Label>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Switch
-                        id="rodin-hd-texture"
-                        checked={rodinHdTexture}
-                        onCheckedChange={setRodinHdTexture}
-                      />
-                      <Label
-                        htmlFor="rodin-hd-texture"
-                        className="flex-1 cursor-pointer text-2xs"
-                      >
-                        {t('rodinHdTextureLabel')}
-                      </Label>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Switch
-                        id="rodin-texture-delight"
-                        checked={rodinTextureDelight}
-                        onCheckedChange={setRodinTextureDelight}
-                      />
-                      <Label
-                        htmlFor="rodin-texture-delight"
-                        className="flex-1 cursor-pointer text-2xs"
-                      >
-                        {t('rodinTextureDelightLabel')}
-                      </Label>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Switch
-                        id="rodin-use-original-alpha"
-                        checked={rodinUseOriginalAlpha}
-                        onCheckedChange={setRodinUseOriginalAlpha}
-                      />
-                      <Label
-                        htmlFor="rodin-use-original-alpha"
-                        className="flex-1 cursor-pointer text-2xs"
-                      >
-                        {t('rodinUseOriginalAlphaLabel')}
-                      </Label>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Switch
-                        id="rodin-preview-render"
-                        checked={rodinPreviewRender}
-                        onCheckedChange={setRodinPreviewRender}
-                      />
-                      <Label
-                        htmlFor="rodin-preview-render"
-                        className="flex-1 cursor-pointer text-2xs"
-                      >
-                        {t('rodinPreviewRenderLabel')}
-                      </Label>
-                    </div>
-                    <div
-                      className={cn(
-                        'flex items-center gap-2',
-                        rodinTier !== RODIN_IS_MICRO_REQUIRED_TIER &&
-                          'opacity-50',
-                      )}
-                    >
-                      <Switch
-                        id="rodin-is-micro"
-                        checked={rodinIsMicro}
-                        disabled={rodinTier !== RODIN_IS_MICRO_REQUIRED_TIER}
-                        onCheckedChange={setRodinIsMicro}
-                      />
-                      <Label
-                        htmlFor="rodin-is-micro"
-                        className="flex-1 cursor-pointer text-2xs"
-                      >
-                        {t('rodinIsMicroLabel')}
-                      </Label>
-                    </div>
+                <div className="flex flex-col gap-4 border-t border-border pt-3">
+                  <div className="flex flex-col">
+                    <SwitchRow
+                      id="rodin-tapose"
+                      label={t('rodinTAPoseLabel')}
+                      checked={rodinTAPose}
+                      onCheckedChange={setRodinTAPose}
+                    />
+                    <SwitchRow
+                      id="rodin-hd-texture"
+                      label={t('rodinHdTextureLabel')}
+                      checked={rodinHdTexture}
+                      onCheckedChange={setRodinHdTexture}
+                    />
+                    <SwitchRow
+                      id="rodin-texture-delight"
+                      label={t('rodinTextureDelightLabel')}
+                      checked={rodinTextureDelight}
+                      onCheckedChange={setRodinTextureDelight}
+                    />
+                    <SwitchRow
+                      id="rodin-use-original-alpha"
+                      label={t('rodinUseOriginalAlphaLabel')}
+                      checked={rodinUseOriginalAlpha}
+                      onCheckedChange={setRodinUseOriginalAlpha}
+                    />
+                    <SwitchRow
+                      id="rodin-preview-render"
+                      label={t('rodinPreviewRenderLabel')}
+                      checked={rodinPreviewRender}
+                      onCheckedChange={setRodinPreviewRender}
+                    />
+                    <SwitchRow
+                      id="rodin-is-micro"
+                      label={t('rodinIsMicroLabel')}
+                      checked={rodinIsMicro}
+                      disabled={rodinTier !== RODIN_IS_MICRO_REQUIRED_TIER}
+                      onCheckedChange={setRodinIsMicro}
+                    />
                   </div>
 
                   {/* Prompt (image/mesh modes only — text mode promotes
                         prompt to a top-of-panel input). */}
                   {rodinMode !== 'text' && (
-                    <div className="flex flex-col gap-1">
-                      <Label
-                        htmlFor="rodin-prompt"
-                        className="text-2xs uppercase tracking-wider text-muted-foreground"
-                      >
+                    <div className="flex flex-col gap-2">
+                      <Label htmlFor="rodin-prompt">
                         {t('rodinPromptLabel')}
                       </Label>
                       <Textarea
@@ -2209,13 +2113,8 @@ export function Studio3DWorkspace({
 
                   {/* Numeric inputs */}
                   <div className="grid grid-cols-2 gap-2">
-                    <div className="flex flex-col gap-1">
-                      <Label
-                        htmlFor="rodin-seed"
-                        className="text-2xs uppercase tracking-wider text-muted-foreground"
-                      >
-                        {t('rodinSeedLabel')}
-                      </Label>
+                    <div className="flex flex-col gap-2">
+                      <Label htmlFor="rodin-seed">{t('rodinSeedLabel')}</Label>
                       <Input
                         id="rodin-seed"
                         type="number"
@@ -2223,14 +2122,11 @@ export function Studio3DWorkspace({
                         value={rodinSeedInput}
                         onChange={(e) => setRodinSeedInput(e.target.value)}
                         placeholder="-1"
-                        className="h-8 px-2.5"
+                        className="px-3"
                       />
                     </div>
-                    <div className="flex flex-col gap-1">
-                      <Label
-                        htmlFor="rodin-quality-override"
-                        className="text-2xs uppercase tracking-wider text-muted-foreground"
-                      >
+                    <div className="flex flex-col gap-2">
+                      <Label htmlFor="rodin-quality-override">
                         {t('rodinQualityOverrideLabel')}
                       </Label>
                       <Input
@@ -2242,16 +2138,14 @@ export function Studio3DWorkspace({
                           setRodinQualityOverrideInput(e.target.value)
                         }
                         placeholder={t('rodinQualityOverridePlaceholder')}
-                        className="h-8 px-2.5"
+                        className="px-3"
                       />
                     </div>
                   </div>
 
                   {/* Bbox condition (W / H / L) */}
-                  <div className="flex flex-col gap-1">
-                    <Label className="text-2xs uppercase tracking-wider text-muted-foreground">
-                      {t('rodinBboxLabel')}
-                    </Label>
+                  <div className="flex flex-col gap-2">
+                    <Label>{t('rodinBboxLabel')}</Label>
                     <div className="grid grid-cols-3 gap-1.5">
                       <Input
                         type="number"
@@ -2259,7 +2153,7 @@ export function Studio3DWorkspace({
                         value={rodinBboxWidth}
                         onChange={(e) => setRodinBboxWidth(e.target.value)}
                         placeholder="W"
-                        className="h-8 px-2.5"
+                        className="px-3"
                       />
                       <Input
                         type="number"
@@ -2267,7 +2161,7 @@ export function Studio3DWorkspace({
                         value={rodinBboxHeight}
                         onChange={(e) => setRodinBboxHeight(e.target.value)}
                         placeholder="H"
-                        className="h-8 px-2.5"
+                        className="px-3"
                       />
                       <Input
                         type="number"
@@ -2275,17 +2169,15 @@ export function Studio3DWorkspace({
                         value={rodinBboxLength}
                         onChange={(e) => setRodinBboxLength(e.target.value)}
                         placeholder="L"
-                        className="h-8 px-2.5"
+                        className="px-3"
                       />
                     </div>
                   </div>
                 </div>
                 {/* Rodin BYOK key selector (optional) */}
                 {rodinActiveKeys.length > 1 && (
-                  <div className="rounded-lg border border-border/60 bg-background/60 p-3">
-                    <Label className="mb-2 block text-2xs uppercase tracking-wider text-muted-foreground">
-                      {t('apiKeyDropdownLabel')}
-                    </Label>
+                  <div className="flex flex-col gap-2">
+                    <Label>{t('apiKeyDropdownLabel')}</Label>
                     <Select
                       value={selectedRodinKeyId}
                       onValueChange={setSelectedRodinKeyId}
@@ -2296,7 +2188,7 @@ export function Studio3DWorkspace({
                             (k) => k.id === selectedRodinKeyId,
                           )
                           return sel ? (
-                            <span className="">{sel.label}</span>
+                            <span>{sel.label}</span>
                           ) : (
                             <span className="text-muted-foreground">
                               {t('apiKeyDropdownPlaceholder')}
@@ -2308,7 +2200,7 @@ export function Studio3DWorkspace({
                         {rodinActiveKeys.map((k) => (
                           <SelectItem key={k.id} value={k.id}>
                             <div className="flex flex-col gap-0.5">
-                              <span className="">{k.label}</span>
+                              <span>{k.label}</span>
                               <span className="font-mono text-2xs text-muted-foreground">
                                 {k.maskedKey}
                               </span>
@@ -2326,6 +2218,9 @@ export function Studio3DWorkspace({
       )}
     </>
   )
+  // 舞台上什么都没有（起手屏）：⛔ 铺预览台那块渐变底。
+  const stageEmpty =
+    !displayGeneration && !isGenerating && !previewModelUrl && !sourceImage
   // ── 桌面：和图像 / 标签 / 视频同一副（owner 2026-11-11 小样 5 选 B）──
   // 预览铺满舞台，下面一张浮起的输入框；参考图进「＋」、模式 / 参数 / 模型各一颗药丸。
   const generationCost = isRodin
@@ -2381,18 +2276,18 @@ export function Studio3DWorkspace({
       )}
     >
       {isRodin && rodinTextMode ? (
-        <textarea
+        <Textarea
+          bare
           ref={rodinPromptRef}
           id="rodin-prompt-top"
           value={rodinPrompt}
           onChange={(e) => setRodinPrompt(e.target.value)}
           placeholder={t('rodinTextPromptPlaceholder')}
           aria-label={t('rodinPromptLabel')}
-          rows={2}
           // 槽高与没选图的占位行、选图后的 48 缩略图行同一个 48（两行 × 24），切模式输入卡不跳；
           // ⛔ `leading-reading`（25.5 × 2 = 51，比另两态高 3px）。写长了在槽里滚。
-          // 手机保底 16px（text-base）防 iOS Safari 聚焦放大，桌面维持 text-md。
-          className="h-12 w-full resize-none bg-transparent text-base leading-6 text-foreground outline-none placeholder:text-muted-foreground lg:text-md"
+          // 手机保底 16px（`Textarea` 自带那一档）防 iOS Safari 聚焦放大，桌面维持 text-md。
+          className="h-12 min-h-12 resize-none leading-6 md:text-md"
         />
       ) : sourceImage ? (
         <div className="flex items-center gap-3">
@@ -2408,10 +2303,10 @@ export function Studio3DWorkspace({
             <button
               type="button"
               onClick={handleClearSource}
-              className="absolute right-0.5 top-0.5 grid size-5 place-items-center rounded-full bg-black/55 text-white transition-colors duration-fast hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
+              className="touch-target absolute top-0.5 right-0.5 grid size-5 place-items-center rounded-full bg-black/55 text-white transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus [&>svg]:size-3"
               aria-label={t('removeSourceImageLabel')}
             >
-              <X className="size-3" />
+              <X aria-hidden />
             </button>
           </div>
           <div className="min-w-0">
@@ -2430,7 +2325,7 @@ export function Studio3DWorkspace({
           type="button"
           onClick={() => setPickerOpen(true)}
           disabled={uploading || isGenerating}
-          className="min-h-12 w-full text-left text-md leading-reading text-muted-foreground transition-colors duration-fast hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
+          className="min-h-12 w-full rounded-lg text-left text-md leading-reading text-muted-foreground transition-colors duration-fast ease-standard hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
         >
           {t('sourceImagePlaceholder')}
         </button>
@@ -2453,7 +2348,7 @@ export function Studio3DWorkspace({
           aria-expanded={settingsOpen}
           className={cn(
             studioOutlineChipClass,
-            'max-w-48 bg-transparent pr-2 pl-2.5 text-foreground active:bg-muted lg:hidden',
+            'max-w-48 text-foreground lg:hidden',
           )}
         >
           <SlidersHorizontal className="size-3.5 shrink-0" aria-hidden />
@@ -2607,13 +2502,6 @@ export function Studio3DWorkspace({
                     : t('selectImageToGenerate')
                   : t('generateButton')
           }
-          title={
-            !isGenerating && !generationKeyMissing && !hasGenerationInput
-              ? isRodin && rodinTextMode
-                ? t('enterPromptToGenerate')
-                : t('selectImageToGenerate')
-              : undefined
-          }
           disabled={
             isGenerating || (!generationKeyMissing && !hasGenerationInput)
           }
@@ -2653,7 +2541,7 @@ export function Studio3DWorkspace({
       <h1 className="sr-only">{t('title')}</h1>
       {/* 两档都是「舞台在上、输入卡在下」：间距差走 CSS 断点，⛔ 按 isMobile 切（首帧闪）。 */}
       <div className={styles.workspace} data-layout="stack">
-        <main className={styles.canvas}>
+        <main className={styles.canvas} data-empty={stageEmpty || undefined}>
           {/* 台顶第一行（壳收起对话时头像落在这一行）：⛔ 角标字，留空行。 */}
           <div data-bench-header className={styles.stageHeader} />
           {displayGeneration ? (
@@ -2680,10 +2568,10 @@ export function Studio3DWorkspace({
                   getGenerationModel3DVisualUrl(displayGeneration) ??
                   undefined
                 }
-                alt={displayGeneration.prompt || '3D model'}
+                alt={displayGeneration.prompt || t('title')}
                 loadingLabel={t('viewerLoading')}
                 className={cn(
-                  'h-full w-full transition-opacity duration-500',
+                  'h-full w-full transition-opacity duration-reveal ease-standard',
                   previewModelUrl && !finalModelVisible
                     ? 'pointer-events-none opacity-0'
                     : 'opacity-100',
@@ -2721,7 +2609,10 @@ export function Studio3DWorkspace({
                   type="button"
                   // 贴舞台右下角（舞台铺满整列）：外壳「拉」时叠补偿平移（一般台的列是居中锚）。
                   {...studioShellPullAnchorProps('end')}
-                  className="absolute bottom-24 right-6 inline-flex items-center gap-1.5 rounded-full bg-foreground px-3 py-1.5 text-2sm font-semibold text-background shadow-media-action hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
+                  className={cn(
+                    buttonVariants({ size: 'sm' }),
+                    'absolute right-6 bottom-24',
+                  )}
                 >
                   <Box className="size-3.5" />
                   {t('openInAR')}
@@ -2733,7 +2624,7 @@ export function Studio3DWorkspace({
                     href={displayGeneration.modelUrl ?? displayGeneration.url}
                     download
                   >
-                    <Download className="mr-1.5 size-3.5" />
+                    <Download className="size-3.75" />
                     {t('downloadGlb')}
                   </a>
                 </Button>
@@ -2752,7 +2643,7 @@ export function Studio3DWorkspace({
                     onClick={() => void handleRetryWithNewSeed()}
                     title={t('retrySeedHint')}
                   >
-                    <Dices className="mr-1.5 size-3.5" />
+                    <Dices className="size-3.75" />
                     {t('retrySeedLabel')}
                   </Button>
                 )}
@@ -2770,10 +2661,10 @@ export function Studio3DWorkspace({
                     onClick={handleRefineWithHunyuan}
                     title={t('refineHint')}
                   >
-                    <Sparkles className="mr-1.5 size-3.5" />
+                    <Sparkles className="size-3.75" />
                     {t('refineLabel')}
                     {hunyuanCost && (
-                      <span className="ml-1.5 text-2xs opacity-70">
+                      <span className="text-2xs">
                         · {t('creditAmount', { credits: hunyuanCost })}
                       </span>
                     )}
@@ -2789,7 +2680,7 @@ export function Studio3DWorkspace({
                       size="sm"
                       onClick={() => void handleContinueToTextures()}
                     >
-                      <Sparkles className="mr-1.5 size-3.5" />
+                      <Sparkles className="size-3.75" />
                       {t('rodinContinueToTextureLabel')}
                     </Button>
                     <Button
@@ -2798,14 +2689,14 @@ export function Studio3DWorkspace({
                       size="sm"
                       onClick={handleKeepAsFinal}
                     >
-                      <Check className="mr-1.5 size-3.5" />
+                      <Check className="size-3.75" />
                       {t('rodinKeepAsFinalLabel')}
                     </Button>
                   </>
                 )}
               </div>
               {isDisplayingMeshOnlyPreview && (
-                <div className="absolute left-1/2 top-6 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-status-warning/40 bg-status-warning-surface px-3 py-1.5 text-2sm text-status-warning shadow-soft backdrop-blur-sm">
+                <div className="absolute left-1/2 top-6 flex -translate-x-1/2 h-8 items-center gap-1.5 rounded-full bg-status-warning-surface px-3 text-2sm text-status-warning shadow-soft">
                   <Box className="size-3.5" />
                   <span>{t('rodinMeshOnlyPreviewBadge')}</span>
                 </div>
@@ -2828,7 +2719,7 @@ export function Studio3DWorkspace({
                 loadingLabel={t('viewerLoading')}
                 className="h-full w-full"
               />
-              <div className="absolute left-1/2 top-6 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-status-applied/40 bg-status-applied-surface px-3 py-1.5 text-2sm text-status-applied shadow-soft backdrop-blur-sm">
+              <div className="absolute left-1/2 top-6 flex -translate-x-1/2 h-8 items-center gap-1.5 rounded-full bg-status-applied-surface px-3 text-2sm text-status-applied shadow-soft">
                 <Check className="size-3.5" />
                 <span>{t('provisionalSavingLabel')}</span>
               </div>
@@ -2850,66 +2741,53 @@ export function Studio3DWorkspace({
               className="h-full w-full"
             />
           ) : sourceImage ? (
-            <div className="relative h-full max-h-[70vh] w-full max-w-2xl">
+            <div className="relative size-full max-w-2xl">
               <Image
                 src={sourceImage.url}
-                alt={sourceImage.prompt || 'Source image'}
+                alt={sourceImage.prompt || t('sourceImageLabel')}
                 fill
                 unoptimized
-                className="rounded-xl object-contain"
+                className="rounded-12 object-contain"
                 sizes="(max-width: 768px) 100vw, 60vw"
               />
             </div>
           ) : (
-            <div className={styles.emptyStage}>
-              <div
-                className={styles.modelObject}
-                data-view={cameraView.view}
-                aria-hidden="true"
-              >
-                <div className={styles.modelHead} />
-                <div className={styles.modelBody} />
-                <div className={styles.modelBase} />
-              </div>
-              {/* 起手屏共用一份（StudioStarterState）：3D 吃图不吃字，⛔ 文字例子 ——
-                  换成「上传 / 从素材选」两颗入口 + 原来的「打开已有 3D」。 */}
-              <StudioStarterState
-                className="grow-0 py-0 lg:py-0"
-                title={t('starterTitle')}
-                description={t('starterDescription')}
-                action={
-                  <>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={handleUploadClick}
-                    >
-                      <Upload className="size-4" />
-                      {t('uploadButton')}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => setPickerOpen(true)}
-                    >
-                      <ImageIcon className="size-4" />
-                      {t('selectFromAssets')}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => setExistingModelPickerOpen(true)}
-                    >
-                      <FolderOpen className="size-4" />
-                      {t('openExistingModel')}
-                    </Button>
-                  </>
-                }
-              />
-            </div>
+            // 起手屏共用一份：3D 吃图不吃字，⛔ 文字例子 —— 换成三颗入口（上传 / 从素材选 / 打开已有 3D）。
+            <StudioStarterState
+              title={t('starterTitle')}
+              description={t('starterDescription')}
+              action={
+                <>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={handleUploadClick}
+                  >
+                    <Upload className="size-4" />
+                    {t('uploadButton')}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setPickerOpen(true)}
+                  >
+                    <ImageIcon className="size-4" />
+                    {t('selectFromAssets')}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setExistingModelPickerOpen(true)}
+                  >
+                    <FolderOpen className="size-4" />
+                    {t('openExistingModel')}
+                  </Button>
+                </>
+              }
+            />
           )}
 
           {!isGenerating && !error && displayGeneration && (
@@ -2923,7 +2801,6 @@ export function Studio3DWorkspace({
                   key={view}
                   variant="ghost"
                   size="sm"
-                  className="rounded-full px-3"
                   onClick={() =>
                     setCameraView((current) => ({
                       view,
@@ -3003,9 +2880,9 @@ export function Studio3DWorkspace({
                   type="button"
                   variant="secondary"
                   size="sm"
-                  className="absolute right-6 top-6 rounded-full bg-background/80 backdrop-blur-sm"
+                  className="absolute top-6 right-6"
                 >
-                  <X className="mr-1.5 size-3.5" />
+                  <X className="size-3.75" />
                   {t('cancel3DLabel')}
                 </Button>
               }

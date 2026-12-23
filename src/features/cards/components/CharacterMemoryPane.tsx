@@ -14,6 +14,7 @@ import type { AssistantMemory } from '@/types/assistant-memory'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { EmptyState } from '@/components/ui/empty-state'
+import { Input } from '@/components/ui/input'
 import { SettingsSection } from '@/components/ui/settings-section'
 import { Spinner } from '@/components/ui/spinner'
 import { CharacterMemoryWorkShelf } from '@/features/cards/components/CharacterMemoryWorkShelf'
@@ -140,7 +141,7 @@ export function CharacterMemoryPane({ memories }: { memories: Memories }) {
             void submit()
           }}
         >
-          <input
+          <Input
             autoFocus
             value={draft}
             maxLength={ASSISTANT_MEMORY_LIMITS.maxTextChars}
@@ -155,7 +156,7 @@ export function CharacterMemoryPane({ memories }: { memories: Memories }) {
                 setAdding(false)
               }
             }}
-            className="h-8 min-w-0 flex-1 rounded-full bg-muted px-3.5 text-base outline-none focus-visible:shadow-focus lg:text-2sm"
+            className="h-8 flex-1 coarse:h-8"
           />
           <Button
             type="button"
@@ -215,7 +216,7 @@ export function CharacterMemoryPane({ memories }: { memories: Memories }) {
             aria-expanded={sleepOpen}
             onClick={() => setSleepOpen((open) => !open)}
             data-testid="character-memory-sleep"
-            className="flex items-center gap-1.5 self-start rounded-full py-1 pr-2 text-2sm text-muted-foreground transition-colors duration-fast hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
+            className="touch-target-y flex items-center gap-1.5 self-start rounded-full py-1 pr-2 text-2sm text-muted-foreground transition-colors duration-fast hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
           >
             {t('sleeping', { count: dormant.length })}
             <ChevronRight
@@ -298,11 +299,11 @@ function RowShell({
     // 手机：钉住 · 改 · 删除换到下一行靠右，正文吃满一行（三列并排时正文只剩 100 来宽，11-13 手机）。
     <div
       className={cn(
-        'group flex flex-wrap items-start gap-x-3 rounded-xl bg-muted/60 px-3 py-2.5 max-md:rounded-2xl max-md:bg-card max-md:px-3.5 max-md:py-3 max-md:shadow-ring md:flex-nowrap',
+        'group flex flex-wrap items-start gap-x-3 rounded-xl bg-muted px-3 py-2.5 max-md:rounded-2xl max-md:bg-card max-md:px-3.5 max-md:py-3 max-md:shadow-ring md:flex-nowrap',
         className,
       )}
     >
-      <span className="w-8 shrink-0 pt-0.5 text-xs leading-reading text-muted-foreground">
+      <span className="w-8 shrink-0 pt-0.5 text-2xs leading-reading text-muted-foreground">
         {label}
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">{children}</div>
@@ -321,13 +322,15 @@ function RowAction({
   children: ReactNode
 }) {
   return (
-    <button
+    <Button
       type="button"
+      variant="ghost"
+      size="xs"
       onClick={onClick}
-      className="touch-target-y h-7 rounded-full px-2 text-xs coarse:min-w-11 text-muted-foreground transition-colors duration-fast hover:text-foreground hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
+      className="coarse:min-w-11"
     >
       {children}
-    </button>
+    </Button>
   )
 }
 
@@ -369,7 +372,7 @@ function MemoryRow({
       }
     >
       <p className="text-2sm leading-reading break-words">{memory.text}</p>
-      <p className="text-xs text-muted-foreground">{meta.join(' · ')}</p>
+      <p className="text-2xs text-muted-foreground">{meta.join(' · ')}</p>
     </RowShell>
   )
 }
@@ -401,7 +404,7 @@ function SleepingRow({
       <p className="text-2sm leading-reading break-words text-ink-2">
         {memory.text}
       </p>
-      <p className="text-xs text-muted-foreground">
+      <p className="text-2xs text-muted-foreground">
         {until
           ? t('until', { date: shortDate(dayOf(until)) })
           : t('sleptOn', { date: shortDate(memory.updatedAt) })}

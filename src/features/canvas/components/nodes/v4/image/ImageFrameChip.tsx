@@ -73,12 +73,12 @@ export interface ImageFrameChipProps {
 }
 
 const moreTierClass =
-  'inline-flex h-11 min-w-11 items-center justify-center rounded-lg border px-2.5 text-2sm transition-colors duration-fast ease-standard md:h-7.5'
+  'inline-flex h-8 min-w-11 items-center justify-center rounded-full border px-2.5 text-2sm transition-colors duration-fast ease-standard focus-visible:shadow-focus focus-visible:outline-none'
 const moreTierActiveClass = 'border-foreground bg-foreground text-background'
 const moreTierIdleClass =
-  'border-border bg-background text-foreground hover:border-foreground/40'
+  'border-border bg-background text-foreground hover:tint-hover'
 const moreTierBlockedClass =
-  'cursor-not-allowed border-border bg-background text-muted-foreground/60 line-through'
+  'cursor-not-allowed border-border bg-background text-muted-foreground line-through'
 
 export function ImageFrameChip({
   aspectRatio,
@@ -215,7 +215,7 @@ export function ImageFrameChip({
         compact ? undefined : (
           <div className="flex flex-col gap-3">
             <div className="flex flex-col gap-1.5">
-              <span className="flex items-center justify-between gap-2 text-2xs text-muted-foreground/70">
+              <span className="flex items-center justify-between gap-2 text-2xs text-muted-foreground">
                 {tSpec('moreItem.batchCount')}
                 {promptTemplate ? (
                   <span className="font-normal">
@@ -240,6 +240,7 @@ export function ImageFrameChip({
                         onCountChange(Number(option.value))
                       }}
                       className={cn(
+                        'touch-target-y',
                         moreTierClass,
                         String(effectiveCount ?? '') === option.value
                           ? moreTierActiveClass
@@ -269,7 +270,7 @@ export function ImageFrameChip({
                   type="button"
                   aria-expanded={templateOpen}
                   onClick={() => setTemplateOpen((open) => !open)}
-                  className="self-start rounded-md text-2xs text-muted-foreground underline-offset-4 transition-colors duration-fast hover:text-foreground hover:underline focus-visible:outline-none focus-visible:shadow-focus"
+                  className="touch-target-y self-start rounded-md text-2sm text-muted-foreground underline-offset-4 transition-colors duration-fast hover:text-foreground hover:underline focus-visible:outline-none focus-visible:shadow-focus"
                 >
                   {templateOpen
                     ? t('template.fullTextHide')
@@ -278,7 +279,7 @@ export function ImageFrameChip({
                 {templateOpen ? (
                   <p
                     data-storyboard-template
-                    className="whitespace-pre-wrap rounded-lg bg-muted/60 px-2.5 py-2 font-mono text-2xs leading-4 text-foreground"
+                    className="whitespace-pre-wrap rounded-lg bg-muted px-2.5 py-2 font-mono text-2xs leading-4 text-foreground"
                   >
                     {wrapImagePromptTemplate(
                       promptTemplate,

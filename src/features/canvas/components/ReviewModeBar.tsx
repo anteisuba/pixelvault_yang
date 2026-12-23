@@ -12,8 +12,11 @@ import {
   resolveMediaReviewState,
 } from '@/lib/node-media-review'
 import { findPreviousVersionUrl } from '@/lib/node-review-queue'
-import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Spinner } from '@/components/ui/spinner'
 
+import { IconTooltip } from './IconTooltip'
 import { useBrokenThumbs } from './nodes/v4/chrome/NodeMediaMissing'
 import { useNodeCanvasActions } from './nodes/v4/NodeV4ActionsBridge'
 
@@ -107,39 +110,44 @@ export function ReviewModeBar() {
       className="canvas-review-bar pointer-events-auto absolute left-1/2 z-canvas-chrome flex -translate-x-1/2 flex-col gap-2 canvas-glass"
     >
       <div className="flex items-center gap-2">
-        <span className="canvas-review-bar-title">{t('title')}</span>
-        <span className="canvas-review-bar-count">
+        <span className="text-2sm font-semibold">{t('title')}</span>
+        <span className="text-2xs tabular-nums text-muted-foreground">
           {t('remaining', { count: reviewMode.remaining })}
         </span>
         <span className="canvas-review-bar-sep" aria-hidden />
-        <button
+        <IconTooltip label={t('previous')} side="bottom">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            onClick={reviewMode.goPrev}
+            disabled={!reviewMode.hasPrev}
+            aria-label={t('previous')}
+          >
+            <ChevronLeft aria-hidden />
+          </Button>
+        </IconTooltip>
+        <IconTooltip label={t('next')} side="bottom">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            onClick={reviewMode.goNext}
+            disabled={!canGoNext}
+            aria-label={t('next')}
+          >
+            <ChevronRight aria-hidden />
+          </Button>
+        </IconTooltip>
+        <Button
           type="button"
-          onClick={reviewMode.goPrev}
-          disabled={!reviewMode.hasPrev}
-          aria-label={t('previous')}
-          title={t('previous')}
-          className="canvas-review-bar-btn"
-        >
-          <ChevronLeft className="size-4" aria-hidden />
-        </button>
-        <button
-          type="button"
-          onClick={reviewMode.goNext}
-          disabled={!canGoNext}
-          aria-label={t('next')}
-          title={t('next')}
-          className="canvas-review-bar-btn"
-        >
-          <ChevronRight className="size-4" aria-hidden />
-        </button>
-        <button
-          type="button"
+          variant="ghost"
+          size="sm"
           onClick={reviewMode.exit}
-          className="canvas-review-bar-btn canvas-review-bar-btn--text"
         >
           <X className="size-3.5" aria-hidden />
           {t('exit')}
-        </button>
+        </Button>
       </div>
 
       {isRejected ? (
@@ -173,9 +181,11 @@ export function ReviewModeBar() {
             </div>
           ) : null}
 
-          <label className="canvas-review-field">
-            <span>{t('reasonLabel')}</span>
-            <input
+          <label className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+            <span className="shrink-0 text-2xs text-muted-foreground">
+              {t('reasonLabel')}
+            </span>
+            <Input
               type="text"
               value={active.reason}
               placeholder={t('reasonPlaceholder')}
@@ -186,9 +196,11 @@ export function ReviewModeBar() {
             />
           </label>
 
-          <label className="canvas-review-field">
-            <span>{t('promptPatchLabel')}</span>
-            <input
+          <label className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+            <span className="shrink-0 text-2xs text-muted-foreground">
+              {t('promptPatchLabel')}
+            </span>
+            <Input
               type="text"
               value={active.promptPatch}
               placeholder={t('promptPatchPlaceholder')}
@@ -200,27 +212,30 @@ export function ReviewModeBar() {
           </label>
 
           <div className="flex items-center justify-end gap-2">
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={() => void handleRegenerate()}
               disabled={regenerating}
-              className="canvas-review-bar-btn canvas-review-bar-btn--text"
             >
-              <RefreshCw
-                className={cn('size-3.5', regenerating && 'animate-spin')}
-                aria-hidden
-              />
+              {regenerating ? (
+                <Spinner size="sm" />
+              ) : (
+                <RefreshCw className="size-3.5" aria-hidden />
+              )}
               {regenerating ? t('regenerating') : t('regenerate')}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={reviewMode.goNext}
               disabled={!canGoNext}
-              className="canvas-review-bar-btn canvas-review-bar-btn--text"
             >
               {t('next')}
               <ChevronRight className="size-3.5" aria-hidden />
-            </button>
+            </Button>
           </div>
         </div>
       ) : null}

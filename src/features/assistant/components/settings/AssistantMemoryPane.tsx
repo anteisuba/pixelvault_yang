@@ -255,20 +255,20 @@ function MemorySection({
   const rowTransition = reducedMotion
     ? { duration: 0 }
     : {
-        height: SPRING.slot,
+        gridTemplateRows: SPRING.slot,
         opacity: { duration: DURATION.base, ease: EASE_STANDARD },
       }
   /** 退场：高度收起 + 糊掉一起走（原型「这一行收起」）。⛔ 移除不走弹簧（§4.1）。 */
   const rowExit = reducedMotion
-    ? { opacity: 0, height: 0, transition: { duration: 0 } }
+    ? { opacity: 0, gridTemplateRows: '0fr', transition: { duration: 0 } }
     : {
         opacity: 0,
-        height: 0,
+        gridTemplateRows: '0fr',
         filter: `blur(${LIQUID_TIMING.blurPx}px)`,
         transition: {
           opacity: { duration: DURATION.base, ease: EASE_STANDARD },
           filter: { duration: DURATION.base, ease: EASE_STANDARD },
-          height: { duration: DURATION.slow, ease: EASE_STANDARD },
+          gridTemplateRows: { duration: DURATION.slow, ease: EASE_STANDARD },
         },
       }
 
@@ -287,7 +287,7 @@ function MemorySection({
         {/* 两份记忆各管各的（11-18）：角色作为她自己记下的不在这儿，在她页「记忆」。 */}
         <p
           data-testid="assistant-memory-characters-note"
-          className="-mt-2 text-xs leading-5 text-muted-foreground"
+          className="-mt-2 text-2xs text-muted-foreground"
         >
           {t('memory.charactersNote')}
         </p>
@@ -333,10 +333,10 @@ function MemorySection({
                   data-testid={`assistant-memory-filter-${id}`}
                   onClick={() => pickFilter(id)}
                   className={cn(
-                    'relative inline-flex h-7 items-center rounded-full px-2.75 text-2sm whitespace-nowrap transition-colors duration-fast ease-linear focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none coarse:h-8.5 coarse:px-3.25',
+                    'touch-target-y relative inline-flex h-8 items-center rounded-full px-3 text-2sm whitespace-nowrap transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus',
                     filter === id
                       ? 'text-background'
-                      : 'text-muted-foreground hover:bg-surface-fill hover:text-foreground',
+                      : 'text-ink-2 hover:tint-hover hover:text-foreground',
                   )}
                 >
                   {filter === id ? (
@@ -356,13 +356,15 @@ function MemorySection({
             {shown.length > 0 ? (
               <ConfirmDialog
                 trigger={
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="sm"
                     data-testid="assistant-memory-clear"
-                    className="-mx-2 -my-1 rounded-lg px-2 py-1 text-2sm text-muted-foreground transition-colors duration-fast ease-linear hover:bg-surface-fill hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none coarse:-my-3 coarse:py-3 coarse:text-md"
+                    className="-mr-3.5"
                   >
                     {clearLabel}
-                  </button>
+                  </Button>
                 }
                 title={clearTitle}
                 description={clearDescription}
@@ -386,25 +388,27 @@ function MemorySection({
             {shown.map((memory) => (
               <motion.li
                 key={memory.id}
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: 'auto', opacity: 1 }}
+                initial={{ gridTemplateRows: '0fr', opacity: 0 }}
+                animate={{ gridTemplateRows: '1fr', opacity: 1 }}
                 exit={rowExit}
                 transition={rowTransition}
                 data-testid="assistant-memory-row"
                 className={cn(
-                  'overflow-hidden border-t border-border/60 last:border-b',
+                  'grid border-t border-border/60 last:border-b',
                   freshId === memory.id && 'motion-safe:animate-row-fresh',
                 )}
               >
-                <MemoryRow
-                  memory={memory}
-                  editing={editingId === memory.id}
-                  justSaved={savedId === memory.id}
-                  onStartEdit={() => setEditingId(memory.id)}
-                  onEndEdit={() => setEditingId(null)}
-                  onSave={(input) => saveMemory(memory.id, input)}
-                  onDelete={() => deleteMemory(memory.id)}
-                />
+                <div className="min-h-0 overflow-hidden">
+                  <MemoryRow
+                    memory={memory}
+                    editing={editingId === memory.id}
+                    justSaved={savedId === memory.id}
+                    onStartEdit={() => setEditingId(memory.id)}
+                    onEndEdit={() => setEditingId(null)}
+                    onSave={(input) => saveMemory(memory.id, input)}
+                    onDelete={() => deleteMemory(memory.id)}
+                  />
+                </div>
               </motion.li>
             ))}
           </AnimatePresence>
@@ -548,7 +552,7 @@ function MemoryRow({
                 type="button"
                 aria-label={t('memory.scopeAria', { scope: scopeLabel })}
                 data-testid="assistant-memory-scope"
-                className="flex h-9 w-34 shrink-0 items-center gap-2 rounded-lg border border-input pr-2.5 pl-3 text-left text-sm transition-colors duration-fast ease-linear hover:border-ring/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:border-foreground coarse:h-11"
+                className="touch-target-y flex h-9 w-34 shrink-0 items-center gap-2 rounded-full bg-muted pr-2.5 pl-3.5 text-left text-2sm transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus data-[state=open]:bg-fill-strong coarse:h-11"
               >
                 <span className="min-w-0 flex-1 truncate">{scopeLabel}</span>
                 <ChevronDown
@@ -561,7 +565,7 @@ function MemoryRow({
               align="end"
               sideOffset={6}
               aria-label={t('memory.scopeLabel')}
-              className={cn('w-44 rounded-xl p-1.5', MENU_MOTION.className)}
+              className={cn('w-44', MENU_MOTION.className)}
               style={MENU_MOTION.style}
               onCloseAutoFocus={(event) => {
                 // 关下拉后焦点回到输入框：用户接着改字，而不是停在按钮上。
@@ -583,7 +587,7 @@ function MemoryRow({
                   <DropdownMenuRadioItem
                     value={PROJECT_SCOPE_VALUE}
                     indicator="check-end"
-                    className="min-h-9 rounded-lg coarse:min-h-11"
+                    className="coarse:min-h-11"
                   >
                     {projectLabel}
                   </DropdownMenuRadioItem>
@@ -593,7 +597,7 @@ function MemoryRow({
                     key={scope}
                     value={scope}
                     indicator="check-end"
-                    className="min-h-9 rounded-lg coarse:min-h-11"
+                    className="coarse:min-h-11"
                   >
                     {t(`memory.scope.${scope}`)}
                   </DropdownMenuRadioItem>
@@ -602,7 +606,6 @@ function MemoryRow({
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-        <p className="text-2sm text-muted-foreground">{t('memory.editHint')}</p>
       </div>
     )
   }
@@ -615,14 +618,14 @@ function MemoryRow({
         type="button"
         onClick={startEdit}
         aria-label={t('memory.edit', { text: memory.text })}
-        className="min-w-0 cursor-text rounded-md pt-2.75 pb-1 text-left text-sm leading-5.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none @md:flex-1 @md:py-2.75"
+        className="touch-target-y min-w-0 cursor-text rounded-md pt-2.75 pb-1 text-left text-2sm leading-5.5 focus-visible:outline-none focus-visible:shadow-focus @md:flex-1 @md:py-2.75"
       >
         {memory.text}
       </button>
       <div className="flex items-center gap-2 @md:contents">
-        <span className="flex min-w-0 flex-1 items-center gap-2 text-xs text-muted-foreground @md:flex-none @md:shrink-0">
+        <span className="flex min-w-0 flex-1 items-center gap-2 text-2xs text-muted-foreground @md:flex-none @md:shrink-0">
           {memory.scope !== ASSISTANT_MEMORY_SCOPE_IDS.global ? (
-            <span className="inline-flex h-5 items-center rounded-md bg-surface-fill px-1.5 text-2xs whitespace-nowrap text-foreground/75">
+            <span className="inline-flex h-5 items-center rounded-full bg-muted px-2 text-2xs whitespace-nowrap text-ink-2">
               {scopeLabel}
             </span>
           ) : null}
@@ -648,14 +651,16 @@ function MemoryRow({
           confirmLabel={tFeedback('deleteDialog.confirm')}
           onConfirm={onDelete}
           trigger={
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               aria-label={t('memory.deleteAria')}
               data-testid="assistant-memory-delete"
-              className="touch-target h-7 shrink-0 rounded-lg px-2.5 text-2sm text-status-risk opacity-0 group-hover:opacity-100 hover:bg-status-risk-surface focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:opacity-100 coarse:h-11 coarse:min-w-11 coarse:opacity-100"
+              className="px-2.5 text-status-risk opacity-0 group-hover:opacity-100 hover:text-status-risk focus-visible:opacity-100 data-[state=open]:opacity-100 coarse:opacity-100"
             >
               {t('memory.delete')}
-            </button>
+            </Button>
           }
         />
       </div>
@@ -794,21 +799,22 @@ function SourceTokens({
   }
 
   const chip =
-    'inline-flex h-7 items-center gap-1.5 rounded-full border border-border px-2.75 text-2sm whitespace-nowrap coarse:h-8.5 coarse:px-3.25'
+    'inline-flex h-8 items-center gap-1.5 rounded-full bg-muted px-3 text-2sm whitespace-nowrap'
 
   return (
     <div className="flex flex-wrap items-center gap-2">
       {tokens.map((token) => (
-        <span key={token.id} className={cn(chip, 'pr-1 text-foreground/80')}>
+        <span key={token.id} className={cn(chip, 'pr-1 text-ink-2')}>
           {token.text}
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon-xs"
             aria-label={t('sources.remove', { token: token.text })}
             onClick={() => onRemove(token.id)}
-            className="grid size-4.5 place-items-center rounded-full text-muted-foreground transition-colors duration-fast ease-linear hover:bg-surface-fill hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none coarse:size-7"
           >
-            <X className="size-2.5" aria-hidden />
-          </button>
+            <X className="size-3" aria-hidden />
+          </Button>
         </span>
       ))}
       {adding ? (
@@ -831,21 +837,20 @@ function SourceTokens({
           }}
           className={cn(
             chip,
-            'w-48 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-foreground md:text-2sm',
+            'w-48 text-base text-foreground outline-none placeholder:text-muted-foreground focus-visible:shadow-focus md:text-2sm',
           )}
         />
       ) : (
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           onClick={() => setAdding(true)}
-          className={cn(
-            chip,
-            'text-muted-foreground transition-colors duration-fast ease-linear hover:bg-surface-fill hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-          )}
+          className="px-3"
         >
           <Plus className="size-3" aria-hidden />
           {t('sources.add')}
-        </button>
+        </Button>
       )}
     </div>
   )

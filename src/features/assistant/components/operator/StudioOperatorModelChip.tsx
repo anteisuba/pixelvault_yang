@@ -47,6 +47,7 @@ import {
   type AI_ADAPTER_TYPES,
 } from '@/constants/providers'
 import { QuickSetupDialog } from '@/components/business/studio-shared/setup/QuickSetupDialog'
+import { LiquidSegmented } from '@/components/ui/liquid-segmented'
 import {
   ResponsivePopover,
   ResponsivePopoverContent,
@@ -308,22 +309,22 @@ export function StudioOperatorModelChip({
             /* D12 T-A：一行**灰字**，不穿框（输入区整块只有一个边框）；hover /
                展开才垫一层浅底。⛔ 不翻成近黑信号位：那一档只给发送键。 */
             className={cn(
-              'touch-target flex min-w-0 shrink items-center gap-1 transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none',
+              'touch-target flex min-w-0 shrink items-center gap-1 rounded-full transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none',
               mobileHeader
-                ? 'h-5 max-w-full rounded-full px-1.5 text-xs font-normal leading-tight text-muted-foreground/80 hover:text-foreground'
+                ? 'h-5 max-w-full px-1.5 text-2xs text-muted-foreground hover:text-foreground'
                 : mobileComposer
                   ? cn(
-                      'h-8 rounded-full px-2.5 text-2sm active:bg-muted',
+                      'h-8 px-2.5 text-2sm active:bg-muted',
                       open
                         ? 'bg-muted text-foreground'
-                        : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                        : 'text-muted-foreground hover:tint-hover hover:text-foreground',
                     )
                   : inDialog
-                    ? 'h-9 rounded-full bg-muted px-3.5 text-2sm text-foreground hover:tint-hover'
+                    ? 'h-9 bg-muted px-3.5 text-2sm text-foreground hover:tint-hover'
                     : cn(
-                        'h-8 rounded-md px-1.5 text-2sm hover:bg-accent hover:text-foreground',
+                        'h-8 px-2 text-2sm hover:tint-hover hover:text-foreground',
                         open
-                          ? 'bg-accent text-foreground'
+                          ? 'bg-muted text-foreground'
                           : 'text-muted-foreground',
                       ),
             )}
@@ -383,42 +384,26 @@ export function StudioOperatorModelChip({
           {effortControl ? (
             <div
               data-testid="operator-model-sheet-effort"
-              className="flex items-center justify-between gap-2 border-b border-border/60 px-3 py-2.5"
+              className="flex items-center justify-between gap-2 border-b border-border px-3 py-2.5"
             >
               <span className="text-2sm font-semibold text-foreground">
                 {tEffort('label')}
               </span>
-              <div
-                role="radiogroup"
-                aria-label={tEffort('label')}
-                className="grid grid-cols-3 gap-0.5 rounded-full bg-muted p-0.5"
-              >
-                {ASSISTANT_REASONING_EFFORTS.map((effort) => {
-                  const active = effortControl.value === effort
-                  return (
-                    <button
-                      key={effort}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      data-testid={`operator-model-sheet-effort-${effort}`}
-                      onClick={() => void effortControl.onChange(effort)}
-                      className={cn(
-                        'touch-target-y rounded-full px-2.5 py-1 text-2xs transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                        active
-                          ? 'bg-card font-semibold text-foreground shadow-seg'
-                          : 'text-muted-foreground hover:text-foreground',
-                      )}
-                    >
-                      {tEffort(`levels.${effort}`)}
-                    </button>
-                  )
-                })}
-              </div>
+              <LiquidSegmented<AssistantReasoningEffort>
+                semantics="radio"
+                size="row"
+                ariaLabel={tEffort('label')}
+                value={effortControl.value}
+                onChange={(effort) => void effortControl.onChange(effort)}
+                items={ASSISTANT_REASONING_EFFORTS.map((effort) => ({
+                  value: effort,
+                  label: tEffort(`levels.${effort}`),
+                }))}
+              />
             </div>
           ) : null}
           {searchable ? (
-            <label className="flex items-center gap-2 border-b border-border/60 px-3 py-2">
+            <label className="flex items-center gap-2 border-b border-border px-3 py-2">
               <Search
                 className="size-4 shrink-0 text-muted-foreground"
                 aria-hidden
@@ -430,7 +415,7 @@ export function StudioOperatorModelChip({
                 placeholder={t('search')}
                 aria-label={t('search')}
                 data-testid="operator-model-search"
-                className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground/70"
+                className="min-w-0 flex-1 bg-transparent text-2sm outline-none placeholder:text-muted-foreground max-md:text-base"
               />
             </label>
           ) : null}
@@ -439,7 +424,7 @@ export function StudioOperatorModelChip({
             role="menu"
             aria-label={t('label')}
             data-testid="operator-model-chip-menu"
-            className="flex max-h-[58svh] flex-col gap-0.5 overflow-y-auto overscroll-contain p-1.5 md:h-80 md:max-h-none"
+            className="flex max-h-96 flex-col gap-0.5 overflow-y-auto overscroll-contain p-1.5 md:h-80 md:max-h-none"
           >
             {needle ? null : (
               <button
@@ -449,7 +434,7 @@ export function StudioOperatorModelChip({
                 data-testid="operator-model-option-auto"
                 onClick={handlePickAuto}
                 className={cn(
-                  'touch-target-y flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition-colors duration-fast ease-standard hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  'touch-target-y flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus',
                   selected === ASSISTANT_ROUTE_MODEL_AUTO && 'bg-muted',
                 )}
               >
@@ -490,7 +475,7 @@ export function StudioOperatorModelChip({
                   className={cn(
                     'mt-0.5 px-2.5 pt-2.5 pb-1 text-2xs tracking-nav text-muted-foreground',
                     // 搜索时第一组顶上没有「自动」，不画分隔线。
-                    !(needle && index === 0) && 'border-t border-border/60',
+                    !(needle && index === 0) && 'border-t border-border',
                   )}
                 >
                   {group.providerLabel}
@@ -507,7 +492,7 @@ export function StudioOperatorModelChip({
                       data-testid={`operator-model-option-${model.modelId}`}
                       onClick={() => handlePick(model)}
                       className={cn(
-                        'touch-target-y flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-2sm text-foreground transition-colors duration-fast ease-standard hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring coarse:min-h-11',
+                        'touch-target-y flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-2sm text-foreground hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus coarse:min-h-11',
                         isSelected && 'bg-muted font-semibold',
                       )}
                     >
@@ -529,7 +514,7 @@ export function StudioOperatorModelChip({
             ))}
           </div>
           {footer ? (
-            <div className="border-t border-border/60 p-1.5">{footer}</div>
+            <div className="border-t border-border p-1.5">{footer}</div>
           ) : null}
         </ResponsivePopoverContent>
       </ResponsivePopover>

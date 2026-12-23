@@ -2,7 +2,8 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const deleteGenerationAPI = vi.fn()
-const toggleLikeAPI = vi.fn()
+const setLikeAPI = vi.fn()
+const setGenerationVisibility = vi.fn()
 const toastSuccess = vi.fn()
 const toastError = vi.fn()
 
@@ -22,8 +23,9 @@ vi.mock('@/lib/api-client', () => ({
   deleteGenerationAPI: (...args: unknown[]) => deleteGenerationAPI(...args),
   downloadRemoteAsset: vi.fn(),
   setAudioCoverAPI: vi.fn(),
-  setGenerationVisibility: vi.fn(),
-  toggleLikeAPI: (...args: unknown[]) => toggleLikeAPI(...args),
+  setGenerationVisibility: (...args: unknown[]) =>
+    setGenerationVisibility(...args),
+  setLikeAPI: (...args: unknown[]) => setLikeAPI(...args),
 }))
 
 import { FEEDBACK_TIMING } from '@/constants/motion'
@@ -39,11 +41,15 @@ const GENERATION = {
   mimeType: 'image/png',
 } as GenerationRecord
 
-function undoFromLastBar() {
+function lastBarAction() {
   const options = toastSuccess.mock.calls.at(-1)?.[1] as {
-    action: { onClick: () => void }
+    action: { label: string; onClick: () => void }
   }
-  options.action.onClick()
+  return options.action
+}
+
+function undoFromLastBar() {
+  lastBarAction().onClick()
 }
 
 describe('useAssetDetailActions · remove with undo', () => {
@@ -120,13 +126,13 @@ describe('useAssetDetailActions · remove with undo', () => {
 
 describe('useAssetDetailActions · button results', () => {
   beforeEach(() => {
-    toggleLikeAPI.mockReset()
+    setLikeAPI.mockReset()
     toastSuccess.mockClear()
     toastError.mockClear()
   })
 
   it('favorite resolves the result for the key instead of raising a bar', async () => {
-    toggleLikeAPI.mockResolvedValue({
+    setLikeAPI.mockResolvedValue({
       success: true,
       data: { liked: true, likeCount: 1 },
     })
@@ -138,6 +144,7 @@ describe('useAssetDetailActions · button results', () => {
     await act(async () => {
       label = await result.current.toggleFavorite()
     })
+    expect(setLikeAPI).toHaveBeenCalledWith('gen_1', true)
     expect(label).toBe('detailFavorited')
     expect(onUpdated).toHaveBeenCalledWith('gen_1', {
       isLiked: true,
@@ -146,8 +153,22 @@ describe('useAssetDetailActions · button results', () => {
     expect(toastSuccess).not.toHaveBeenCalled()
   })
 
+  it('pressing a filled mark asks for the like to be gone, not flipped', async () => {
+    setLikeAPI.mockResolvedValue({
+      success: true,
+      data: { liked: false, likeCount: 0 },
+    })
+    const { result } = renderHook(() =>
+      useAssetDetailActions({ generation: { ...GENERATION, isLiked: true } }),
+    )
+    await act(async () => {
+      await result.current.toggleFavorite()
+    })
+    expect(setLikeAPI).toHaveBeenCalledWith('gen_1', false)
+  })
+
   it('a failed favorite stays a red-dot bar and resolves null', async () => {
-    toggleLikeAPI.mockResolvedValue({ success: false })
+    setLikeAPI.mockResolvedValue({ success: false })
     const { result } = renderHook(() =>
       useAssetDetailActions({ generation: GENERATION }),
     )
@@ -157,5 +178,110 @@ describe('useAssetDetailActions · button results', () => {
     })
     expect(label).toBeNull()
     expect(toastError).toHaveBeenCalledWith('detailFavoriteFailed')
+  })
+})
+
+describe('useAssetDetailActions · delete without a list behind it', () => {
+  beforeEach(() => {
+    deleteGenerationAPI.mockReset()
+    toastSuccess.mockClear()
+    toastError.mockClear()
+  })
+
+  it('leaves only once the asset is really gone', async () => {
+    let finish: (result: { success: boolean }) => void = () => {}
+    deleteGenerationAPI.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+    )
+    const onLeave = vi.fn()
+    const { result } = renderHook(() =>
+      useAssetDetailActions({ generation: GENERATION, onLeave }),
+    )
+
+    act(() => void result.current.remove())
+    expect(onLeave).not.toHaveBeenCalled()
+
+    await act(async () => finish({ success: true }))
+    expect(onLeave).toHaveBeenCalledWith('delete')
+  })
+
+  it('stays put when the delete fails', async () => {
+    deleteGenerationAPI.mockResolvedValue({ success: false })
+    const onLeave = vi.fn()
+    const { result } = renderHook(() =>
+      useAssetDetailActions({ generation: GENERATION, onLeave }),
+    )
+
+    await act(() => result.current.remove())
+    expect(onLeave).not.toHaveBeenCalled()
+    expect(toastError).toHaveBeenCalledWith('detailDeleteFailed')
+  })
+})
+
+describe('useAssetDetailActions · sharing', () => {
+  const PUBLIC_LINK = `${window.location.origin}/en/gallery/gen_1`
+  const writeText = vi.fn(async () => {})
+
+  beforeEach(() => {
+    writeText.mockClear()
+    setGenerationVisibility.mockReset()
+    toastSuccess.mockClear()
+    toastError.mockClear()
+    Object.assign(navigator, { clipboard: { writeText } })
+  })
+
+  it('copies the public gallery address, which anyone can open', async () => {
+    const { result } = renderHook(() =>
+      useAssetDetailActions({ generation: { ...GENERATION, isPublic: true } }),
+    )
+    await act(async () => {
+      await result.current.copyLink()
+    })
+    expect(writeText).toHaveBeenCalledWith(PUBLIC_LINK)
+  })
+
+  it('hands over the link on the bar right after publishing', async () => {
+    setGenerationVisibility.mockResolvedValue({
+      success: true,
+      data: { isPublic: true, isPromptPublic: false },
+    })
+    const onUpdated = vi.fn()
+    const { result } = renderHook(() =>
+      useAssetDetailActions({ generation: GENERATION, onUpdated }),
+    )
+
+    await act(() => result.current.applyPublishScope('asset'))
+    expect(setGenerationVisibility).toHaveBeenCalledWith('gen_1', {
+      isPublic: true,
+      isPromptPublic: false,
+    })
+    expect(onUpdated).toHaveBeenCalledWith('gen_1', {
+      isPublic: true,
+      isPromptPublic: false,
+    })
+    expect(toastSuccess).toHaveBeenCalledWith(
+      'detailPublished',
+      expect.objectContaining({
+        action: expect.objectContaining({ label: 'detailCopyLink' }),
+      }),
+    )
+
+    await act(async () => lastBarAction().onClick())
+    expect(writeText).toHaveBeenCalledWith(PUBLIC_LINK)
+    expect(toastSuccess).toHaveBeenLastCalledWith('detailLinkCopied')
+  })
+
+  it('taking it back offers no link', async () => {
+    setGenerationVisibility.mockResolvedValue({
+      success: true,
+      data: { isPublic: false, isPromptPublic: false },
+    })
+    const { result } = renderHook(() =>
+      useAssetDetailActions({ generation: { ...GENERATION, isPublic: true } }),
+    )
+    await act(() => result.current.applyPublishScope('private'))
+    expect(toastSuccess).toHaveBeenCalledWith('detailUnpublished')
   })
 })

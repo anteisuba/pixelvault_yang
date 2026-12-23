@@ -66,7 +66,7 @@ export function LoraSourceBand({
         aria-expanded={active}
         className={cn(
           'touch-target-y flex h-9 max-w-full items-center gap-2 rounded-full bg-muted pr-3 pl-1.5 text-2sm text-ink-2 transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus',
-          active && 'bg-fill-strong font-medium text-foreground shadow-ring',
+          active && 'bg-fill-strong font-semibold text-foreground shadow-ring',
         )}
       >
         {lineThumbs.length > 0 ? (

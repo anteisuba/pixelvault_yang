@@ -4,7 +4,7 @@ import { useCallback, useState, type Ref } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useLocale, useTranslations } from 'next-intl'
 
-import { ChevronLeft, RefreshCw, Search } from '@/components/icons'
+import { ChevronLeft, RefreshCw } from '@/components/icons'
 import { DURATION_MS, EASE_STANDARD } from '@/constants/motion'
 import type { TagLookupTarget } from '@/contexts/studio-library-pick'
 import { useDanbooruCatalog } from '@/hooks/use-danbooru-catalog'
@@ -23,6 +23,7 @@ import {
   type DanbooruCatalogKind,
 } from '@/types/danbooru-catalog'
 import { Button } from '@/components/ui/button'
+import { SearchField } from '@/components/ui/search-field'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
 import { LookupRows, LookupSay, LookupSkeletonRows } from './lookup/LookupList'
 import {
@@ -41,9 +42,6 @@ import {
   type LookupItem,
   useLookupRowSub,
 } from './lookup/lookup-kinds'
-
-const PHONE_ICON_BUTTON_CLASS =
-  'grid size-11 shrink-0 place-items-center rounded-xl text-foreground/75 transition-colors duration-fast ease-linear active:bg-surface-fill focus-visible:outline-none focus-visible:shadow-focus'
 
 /** 五个页签：四类查询 + 收藏（owner 2026-09-28：收藏单独一页，按类别分段）。 */
 type LookupTab = DanbooruCatalogKind | 'favorites'
@@ -66,7 +64,7 @@ function byKind<T>(value: T): ByKind<T> {
  *   标签最前面；画法（`*_(medium)` 等说画面的 meta tag）原样加、接在画师标签后面。都是
  *   开关。「常画的 / 常一起出现的」只是参考，⛔ 不跟着加。
  * - 这一页查不到而别的页有：说「它是画师 / 作品…」，点了带着同一个词过去。
- * - 收藏（owner 2026-09-28）：详情标题旁一颗星，存账号里；第五页「收藏」按类别分段、
+ * - 收藏（owner 2026-09-28）：详情标题旁一颗书签，存账号里；第五页「收藏」按类别分段、
  *   默认选中第一条，⛔ 不再置顶在各页「随便看看」上面（收多了挤）。
  * - 手机：左右放不下，列表一页、点一行推进详情页，「加到哪 + 加入」钉在底部。
  */
@@ -273,24 +271,14 @@ export function StudioDanbooruPanel({
     : null
 
   const searchField = (
-    <label
-      className={cn(
-        'flex min-w-0 shrink-0 items-center gap-2 rounded-lg bg-surface-fill px-3 text-muted-foreground',
-        phone ? 'h-11' : 'h-9',
-      )}
-    >
-      <Search className="size-3.5 shrink-0" aria-hidden />
-      <input
-        type="search"
-        aria-label={t(text.search)}
-        placeholder={t(text.search)}
-        value={queries[activeKind]}
-        maxLength={100}
-        onChange={(event) => setQuery(activeKind, event.target.value)}
-        // ⚠ <768 必须 ≥16px，否则 iOS 聚焦即放大整页。
-        className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground/70 md:text-2sm"
-      />
-    </label>
+    <SearchField
+      label={t(text.search)}
+      placeholder={t(text.search)}
+      value={queries[activeKind]}
+      maxLength={100}
+      onChange={(value) => setQuery(activeKind, value)}
+      className="shrink-0"
+    />
   )
 
   const listColumn = (
@@ -298,19 +286,14 @@ export function StudioDanbooruPanel({
       {searchField}
       {listTitle ? (
         <div className="flex min-h-7 shrink-0 items-center gap-2">
-          <span className="flex min-w-0 flex-1 items-baseline gap-2.5">
-            <b className="truncate text-2sm font-semibold text-foreground">
-              {listTitle}
-            </b>
-            {phone && !loadingList && candidates.length ? (
-              <span className="shrink-0 text-2xs text-muted-foreground">
-                {t('pickHint')}
-              </span>
-            ) : null}
-          </span>
+          <b className="min-w-0 flex-1 truncate text-2sm font-semibold text-foreground">
+            {listTitle}
+          </b>
           {randomMode && !loadingList && candidates.length ? (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={() => {
                 setPick(activeKind, null)
                 setRounds((current) => ({
@@ -318,11 +301,11 @@ export function StudioDanbooruPanel({
                   [activeKind]: current[activeKind] + 1,
                 }))
               }}
-              className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2 text-2sm text-foreground/75 transition-colors duration-fast ease-linear hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none"
+              className="relative h-7"
             >
-              <RefreshCw className="size-3" aria-hidden />
+              <RefreshCw className="size-3.5" aria-hidden />
               {t('reroll')}
-            </button>
+            </Button>
           ) : null}
         </div>
       ) : null}
@@ -464,14 +447,15 @@ export function StudioDanbooruPanel({
         <>
           {/* 五个页签一行放不下标题，单独占下一行；英文等长文案等分放不下时横向滑。 */}
           <div className="-ml-2 flex h-11 shrink-0 items-center gap-1">
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon"
               aria-label={t('backToResults')}
               onClick={onClose}
-              className={PHONE_ICON_BUTTON_CLASS}
             >
-              <ChevronLeft className="size-4" aria-hidden />
-            </button>
+              <ChevronLeft aria-hidden />
+            </Button>
             <h2
               ref={headingRef}
               id="studio-lookup-title"
@@ -546,14 +530,15 @@ export function StudioDanbooruPanel({
               className="absolute inset-0 z-10 flex flex-col gap-3 bg-card"
             >
               <div className="-ml-2 flex h-11 shrink-0 items-center gap-1">
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon"
                   aria-label={t('backToList')}
                   onClick={() => setPhoneDetail(false)}
-                  className={PHONE_ICON_BUTTON_CLASS}
                 >
-                  <ChevronLeft className="size-4" aria-hidden />
-                </button>
+                  <ChevronLeft aria-hidden />
+                </Button>
                 <h3
                   ref={focusPhoneDetail}
                   tabIndex={-1}
@@ -561,10 +546,10 @@ export function StudioDanbooruPanel({
                 >
                   {nameOf(candidate.name)}
                 </h3>
-                <span className="inline-flex h-5 shrink-0 items-center rounded-md bg-muted px-1.75 text-2xs font-semibold text-foreground/75">
+                <span className="inline-flex h-5 shrink-0 items-center rounded-md bg-muted px-1.75 text-2xs font-semibold text-ink-2">
                   {t(kindLabelKey(activeKind, candidate.name))}
                 </span>
-                {favorite ? <LookupFavoriteButton phone {...favorite} /> : null}
+                {favorite ? <LookupFavoriteButton {...favorite} /> : null}
               </div>
               {pane}
             </motion.div>

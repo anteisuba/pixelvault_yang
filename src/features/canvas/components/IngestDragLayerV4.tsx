@@ -32,6 +32,7 @@ import { useTranslations } from 'next-intl'
 
 import type { NodeSlotId } from '@/constants/node-slots'
 import type { NodeV4, NodeWorkflowEdgeV4 } from '@/types/node-workflow'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 import {
@@ -227,24 +228,20 @@ function IngestSlotChooserV4({
       className="fixed z-canvas-drag flex -translate-x-1/2 -translate-y-full flex-col gap-2 rounded-node border bg-card/90 p-3 shadow-node-card-expanded backdrop-blur-md"
       style={{ left: choice.x, top: choice.y - 12 }}
     >
-      <span className="text-2xs font-semibold text-muted-foreground">
-        {title}
-      </span>
+      <span className="text-2sm font-semibold text-foreground">{title}</span>
       <div className="flex flex-wrap items-center gap-2">
         {choice.candidates.map((candidate) => {
           const full =
             candidate.capacity !== null &&
             candidate.capacity.current >= candidate.capacity.limit
           return (
-            <button
+            <Button
               key={candidate.slot}
               type="button"
+              variant="secondary"
+              size="sm"
               onClick={() => onPick(candidate.slot)}
-              className={cn(
-                'flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-2sm',
-                'transition-colors duration-spring-press ease-spring-press hover:tint-hover',
-                full ? 'text-node-status-failed' : 'text-card-foreground',
-              )}
+              className={cn(full && 'text-node-status-failed')}
             >
               <span>{slotLabel(candidate.slot)}</span>
               {candidate.capacity ? (
@@ -252,16 +249,12 @@ function IngestSlotChooserV4({
                   {candidate.capacity.current}/{candidate.capacity.limit}
                 </span>
               ) : null}
-            </button>
+            </Button>
           )
         })}
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded-full px-2 py-1.5 text-2xs text-muted-foreground hover:text-foreground"
-        >
+        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
           {cancelLabel}
-        </button>
+        </Button>
       </div>
     </div>,
     document.body,

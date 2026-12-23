@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, type RefObject } from 'react'
 
+import { DURATION_MS } from '@/constants/motion'
 import type { StoryboardLanding } from '@/features/canvas/hooks/use-storyboard-grid-split'
 import type { NodeV4 } from '@/types/node-workflow'
 
@@ -59,7 +60,7 @@ export function useStoryboardLanding(
     const delay = cellIndex * STAGGER_MS
     if (reduce) {
       element.animate([{ opacity: 0 }, { opacity: 1 }], {
-        duration: 120,
+        duration: DURATION_MS.fast,
         delay,
         fill: 'backwards',
       })

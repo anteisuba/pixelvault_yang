@@ -4,6 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Download, FastForward, Pause, Play, Rewind } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 
+import { Button } from '@/components/ui/button'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { downloadRemoteAsset } from '@/lib/api-client'
 import { cn } from '@/lib/utils'
 
 const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5] as const
@@ -75,6 +84,27 @@ function buildWaveformPeaks(
   return peaks.map((peak) =>
     Math.max(MIN_WAVEFORM_PEAK, Math.min(1, peak / maxPeak)),
   )
+}
+
+/** 放到哪了那一段。 */
+function PlayedBar({ progress }: { progress: number }) {
+  return (
+    <span className="absolute inset-0 overflow-hidden rounded-full">
+      <span
+        className="absolute inset-0 origin-left bg-primary transition-transform duration-base ease-standard motion-reduce:transition-none"
+        style={{ transform: `scaleX(${progress / 100})` }}
+      />
+    </span>
+  )
+}
+
+/** 音频在 CDN 上（跨域），`<a download>` 只会新开一页：走下载接口，失败了才新开一页。 */
+async function downloadAudio(src: string) {
+  const fileName =
+    new URL(src, window.location.href).pathname.split('/').pop() ||
+    'antei-audio.mp3'
+  const result = await downloadRemoteAsset(src, fileName)
+  if (!result.success) window.open(src, '_blank', 'noopener,noreferrer')
 }
 
 export function AudioPlayer({
@@ -259,7 +289,7 @@ export function AudioPlayer({
       tabIndex={0}
       onKeyDown={handleKeyDown}
       className={cn(
-        'rounded-xl border border-border bg-card outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-ring/40',
+        'rounded-xl border border-border bg-card outline-none focus-visible:shadow-focus',
         compact ? 'flex items-center gap-2 p-2' : 'space-y-3 p-3',
         className,
       )}
@@ -271,7 +301,7 @@ export function AudioPlayer({
           type="button"
           onClick={handleSeek}
           aria-label={t('waveform')}
-          className="group flex h-12 w-full items-center gap-1 rounded-lg bg-muted/30 px-2 outline-none transition-colors hover:bg-muted/45 focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex h-12 w-full items-center gap-1 rounded-lg px-2 outline-none hover:tint-hover focus-visible:shadow-focus"
         >
           {waveformPeaks.map((peak, index) => {
             const barProgress = ((index + 1) / waveformPeaks.length) * 100
@@ -280,9 +310,7 @@ export function AudioPlayer({
                 key={`${index}-${peak}`}
                 className={cn(
                   'flex-1 rounded-full transition-colors',
-                  barProgress <= progress
-                    ? 'bg-primary'
-                    : 'bg-muted-foreground/25 group-hover:bg-muted-foreground/35',
+                  barProgress <= progress ? 'bg-primary' : 'bg-input',
                 )}
                 style={{ height: `${Math.round(peak * 100)}%` }}
               />
@@ -292,40 +320,36 @@ export function AudioPlayer({
       )}
 
       <div className="flex items-center gap-3">
-        <button
-          type="button"
+        <Button
+          size={compact ? 'icon-sm' : 'icon-lg'}
           onClick={togglePlay}
           aria-label={isPlaying ? t('pause') : t('play')}
-          className={cn(
-            'flex shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-            compact ? 'size-8' : 'size-10',
-          )}
         >
           {isPlaying ? (
             <Pause className={compact ? 'size-3.5' : 'size-4'} />
           ) : (
             <Play className={cn(compact ? 'size-3.5' : 'size-4', 'ml-0.5')} />
           )}
-        </button>
+        </Button>
 
         {!compact && (
           <div className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="icon-sm"
               onClick={() => skipBy(-SKIP_SECONDS)}
               aria-label={t('rewind', { seconds: SKIP_SECONDS })}
-              className="flex size-8 items-center justify-center rounded-lg bg-background text-foreground transition-colors hover:bg-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <Rewind className="size-3.5" />
-            </button>
-            <button
-              type="button"
+              <Rewind />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
               onClick={() => skipBy(SKIP_SECONDS)}
               aria-label={t('forward', { seconds: SKIP_SECONDS })}
-              className="flex size-8 items-center justify-center rounded-lg bg-background text-foreground transition-colors hover:bg-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <FastForward className="size-3.5" />
-            </button>
+              <FastForward />
+            </Button>
           </div>
         )}
 
@@ -333,14 +357,11 @@ export function AudioPlayer({
           {compact ? (
             <button
               type="button"
-              className="group relative h-2 cursor-pointer rounded-full bg-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="touch-target-y relative h-2 rounded-full bg-border outline-none focus-visible:shadow-focus"
               onClick={handleSeek}
               aria-label={t('seek')}
             >
-              <span
-                className="absolute inset-y-0 left-0 rounded-full bg-primary transition-all"
-                style={{ width: `${progress}%` }}
-              />
+              <PlayedBar progress={progress} />
             </button>
           ) : (
             // Non-interactive thin indicator — seek interaction lives on the
@@ -352,47 +373,51 @@ export function AudioPlayer({
               aria-valuenow={Math.max(0, Math.round(currentTime))}
               className="relative h-1 rounded-full bg-border"
             >
-              <span
-                className="absolute inset-y-0 left-0 rounded-full bg-primary transition-all"
-                style={{ width: `${progress}%` }}
-              />
+              <PlayedBar progress={progress} />
             </div>
           )}
-          <div className="flex justify-between text-3xs text-muted-foreground">
+          <div className="flex justify-between text-2xs text-muted-foreground">
             <span>{formatTime(currentTime)}</span>
             <span>{duration > 0 ? formatTime(duration) : '--:--'}</span>
           </div>
         </div>
 
         {!compact && (
-          <select
-            value={playbackRate}
-            onChange={(event) => setPlaybackRate(Number(event.target.value))}
-            aria-label={t('playbackRate')}
-            className="h-8 shrink-0 rounded-lg border border-border/60 bg-background px-2 text-xs text-foreground outline-none transition-colors hover:bg-border/45 focus-visible:ring-2 focus-visible:ring-ring"
+          <Select
+            value={String(playbackRate)}
+            onValueChange={(value) => setPlaybackRate(Number(value))}
           >
-            {PLAYBACK_RATES.map((rate) => (
-              <option key={rate} value={rate}>
-                {rate}x
-              </option>
-            ))}
-          </select>
+            <SelectTrigger
+              size="sm"
+              aria-label={t('playbackRate')}
+              className="shrink-0"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PLAYBACK_RATES.map((rate) => (
+                <SelectItem key={rate} value={String(rate)}>
+                  {rate}x
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         )}
 
         {!compact && (
-          <a
-            href={src}
-            download
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => void downloadAudio(src)}
             aria-label={t('download')}
-            className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-background text-foreground transition-colors hover:bg-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <Download className="size-3.5" />
-          </a>
+            <Download />
+          </Button>
         )}
       </div>
 
       {!compact && segments.length > 0 && (
-        <div className="max-h-32 space-y-1 overflow-y-auto rounded-lg border border-border/50 bg-background/40 p-2">
+        <div className="max-h-32 space-y-1 overflow-y-auto rounded-lg border border-border p-2">
           {segments.map((segment, index) => (
             <button
               key={`${segment.start}-${segment.end}-${segment.text}`}
@@ -400,10 +425,10 @@ export function AudioPlayer({
               onClick={() => seekToTime(segment.start)}
               aria-current={activeSegmentIndex === index ? 'true' : undefined}
               className={cn(
-                'block w-full rounded-md px-2 py-1 text-left text-xs leading-5 transition-colors',
+                'touch-target-y block w-full rounded-md px-2 py-1 text-left text-2sm leading-5 transition-colors duration-fast ease-standard outline-none hover:tint-hover focus-visible:shadow-focus',
                 activeSegmentIndex === index
-                  ? 'bg-primary/10 text-foreground'
-                  : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+                  ? 'bg-row-selected text-foreground'
+                  : 'text-muted-foreground hover:text-foreground',
               )}
             >
               <span className="mr-2 font-mono text-2xs text-muted-foreground">

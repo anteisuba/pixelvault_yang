@@ -36,7 +36,6 @@ export function StudioTagsStage({
   panel,
   onClose,
   onOpenPanel,
-  bottom = false,
   templates,
   onEditImage,
 }: {
@@ -44,8 +43,6 @@ export function StudioTagsStage({
   onClose: () => void
   /** 面板里跳去另一块（「收藏」空着时去查资料）。 */
   onOpenPanel?: (panel: TagWorkbenchPanel) => void
-  /** 桌面底部输入框：参考图住在输入框的附件行里，舞台不画参考轨。 */
-  bottom?: boolean
   /** 模板面板（宿主给，它自带头部与「返回结果」）。 */
   templates?: ReactNode
   onEditImage?: (target: StudioImageEditTarget) => void
@@ -130,7 +127,7 @@ export function StudioTagsStage({
             {t(key)}
           </h2>
           {c.mode ? (
-            <label className="flex items-center gap-2 text-2xs text-muted-foreground">
+            <label className="flex items-center gap-2 text-2sm text-muted-foreground">
               {t('auto')}
               <Switch
                 checked={c.layout?.positioning !== 'manual'}
@@ -179,7 +176,8 @@ export function StudioTagsStage({
         panelKey={favoritesInSheet ? null : panel}
         renderResults={(motionClass) => (
           <StudioCanvas
-            referenceRail={!bottom}
+            // 参考图住在输入框的附件行里，舞台不画参考轨。
+            referenceRail={false}
             className={motionClass}
             onEdit={onEditImage}
           />
@@ -245,7 +243,6 @@ export function StudioTagsWorkbench({
           panel={panel}
           onClose={showResults}
           onOpenPanel={openPanel}
-          bottom
           templates={templates}
           onEditImage={onEditImage}
         />

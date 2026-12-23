@@ -77,6 +77,8 @@ import { allLookSlots, characterCoverUrl } from '@/lib/card-bus'
 import { characterWork } from '@/lib/character-works'
 import { useProjects } from '@/hooks/use-projects'
 import { AssetPickerFolderNav, type PickerScope } from '@/features/assets'
+import { Button } from '@/components/ui/button'
+import { LiquidSegmented } from '@/components/ui/liquid-segmented'
 import {
   Popover,
   PopoverContent,
@@ -98,6 +100,7 @@ import type {
 import type { NodeV4Data } from '@/types/node-workflow'
 
 import { CastDock } from '../../CastDock'
+import { IconTooltip } from '../../IconTooltip'
 import { useBrokenThumbs } from '../../nodes/v4/chrome/NodeMediaMissing'
 import { CanvasAddMenu } from './CanvasAddMenu'
 
@@ -277,15 +280,17 @@ function ShellLoadMore({
   const t = useTranslations('StudioNode.shell.panels')
   if (!visible) return null
   return (
-    <button
+    <Button
       type="button"
+      variant="ghost"
+      size="sm"
       data-testid={testId}
       disabled={isLoading}
       onClick={onLoadMore}
-      className="mt-1 self-center rounded-md px-2 py-1 text-2xs text-node-muted transition-colors hover:text-node-foreground disabled:opacity-50"
+      className="mt-1 self-center"
     >
       {isLoading ? t('loading') : t('loadMore')}
-    </button>
+    </Button>
   )
 }
 
@@ -321,15 +326,17 @@ function ShellPanelFrame({
         <span className="min-w-0 flex-1 truncate text-node-foreground canvas-panel-title">
           {title}
         </span>
-        <button
-          type="button"
-          aria-label={t('close')}
-          title={t('close')}
-          onClick={onClose}
-          className="flex size-6 shrink-0 items-center justify-center rounded-md text-node-muted transition-colors hover:text-node-foreground"
-        >
-          <PanelLeftClose className="size-3.5" aria-hidden />
-        </button>
+        <IconTooltip label={t('close')} side="bottom">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t('close')}
+            onClick={onClose}
+          >
+            <PanelLeftClose aria-hidden />
+          </Button>
+        </IconTooltip>
       </motion.div>
       <motion.div style={bodyStyle} className="min-h-0 flex-1 overflow-y-auto">
         {children}
@@ -353,7 +360,7 @@ function ShellCardsPanel({
 
   if (!loaded && cards.length === 0) {
     return (
-      <p className="px-3 py-6 text-center text-2xs text-node-muted">
+      <p className="px-3 py-6 text-center text-2sm text-node-muted">
         {t('loading')}
       </p>
     )
@@ -361,16 +368,19 @@ function ShellCardsPanel({
   if (cards.length === 0) {
     return (
       <div className="flex flex-col items-center gap-2.5 px-3 py-8 text-center">
-        <p className="text-2xs text-node-foreground">{t('cardsEmpty')}</p>
+        <p className="text-2sm font-semibold text-node-foreground">
+          {t('cardsEmpty')}
+        </p>
         <p className="text-2xs text-node-muted">{t('cardsEmptyHint')}</p>
-        <a
-          href={`/${locale}${cardManagementPath()}`}
-          target="_blank"
-          rel="noopener"
-          className="inline-flex h-8 items-center rounded-full border border-border bg-background px-3.5 text-2sm text-foreground transition-colors duration-fast hover:tint-hover"
-        >
-          {t('cardsOpenRoster')} ↗
-        </a>
+        <Button asChild variant="secondary" size="sm">
+          <a
+            href={`/${locale}${cardManagementPath()}`}
+            target="_blank"
+            rel="noopener"
+          >
+            {t('cardsOpenRoster')} ↗
+          </a>
+        </Button>
       </div>
     )
   }
@@ -392,7 +402,7 @@ function ShellCardsPanel({
             onClick={() => onPlaceCharacter(card)}
             style={{ height: CANVAS_SHELL_LAYOUT.nodeRowHeightPx }}
             className={cn(
-              'flex items-center gap-2.5 rounded-lg px-2 text-left transition-colors hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus',
+              'touch-target-y flex items-center gap-2.5 rounded-lg px-2 text-left transition-colors hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus',
               onCanvas && 'bg-node-panel-inner',
             )}
           >
@@ -417,7 +427,7 @@ function ShellCardsPanel({
               ) : null}
             </span>
             <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-2xs text-node-foreground">
+              <span className="truncate text-2sm text-node-foreground">
                 {card.name}
               </span>
               <span className="truncate text-2xs text-node-muted">
@@ -432,7 +442,6 @@ function ShellCardsPanel({
           </button>
         )
       })}
-      <p className="px-2 pt-2 text-2xs text-node-muted">{t('cardsHint')}</p>
     </div>
   )
 }
@@ -478,10 +487,10 @@ function ShellLibraryPanel({
         )
 
   const filters = [
-    { id: CANVAS_SHELL_LIBRARY_FILTER_IDS.all, label: t('libraryAll') },
-    { id: CANVAS_SHELL_LIBRARY_FILTER_IDS.image, label: t('libraryImage') },
-    { id: CANVAS_SHELL_LIBRARY_FILTER_IDS.video, label: t('libraryVideo') },
-    { id: CANVAS_SHELL_LIBRARY_FILTER_IDS.audio, label: t('libraryAudio') },
+    { value: CANVAS_SHELL_LIBRARY_FILTER_IDS.all, label: t('libraryAll') },
+    { value: CANVAS_SHELL_LIBRARY_FILTER_IDS.image, label: t('libraryImage') },
+    { value: CANVAS_SHELL_LIBRARY_FILTER_IDS.video, label: t('libraryVideo') },
+    { value: CANVAS_SHELL_LIBRARY_FILTER_IDS.audio, label: t('libraryAudio') },
   ] as const
 
   return (
@@ -491,21 +500,22 @@ function ShellLibraryPanel({
     >
       <div className="flex items-center justify-between gap-2">
         <span className="text-2xs text-node-muted">{t('libraryHint')}</span>
-        <button
+        <Button
           type="button"
+          variant="secondary"
+          size="sm"
           data-testid="shell-library-upload"
           onClick={onUpload}
-          className="rounded-md px-2 py-1 text-2xs text-node-foreground hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
         >
           {t('libraryUpload')}
-        </button>
+        </Button>
       </div>
       <Popover open={foldersOpen} onOpenChange={setFoldersOpen}>
         <PopoverTrigger asChild>
           <button
             type="button"
             data-testid="shell-library-folders"
-            className="flex min-h-9 w-full items-center gap-2 rounded-lg border border-node-panel-inner px-2 text-left text-2sm text-node-foreground hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
+            className="touch-target-y flex h-9 w-full items-center gap-2 rounded-full bg-node-panel-inner px-3.5 text-left text-2sm text-node-foreground hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
           >
             <FolderOpen className="size-3.5 shrink-0" aria-hidden />
             <span className="min-w-0 flex-1 truncate">
@@ -516,15 +526,17 @@ function ShellLibraryPanel({
         </PopoverTrigger>
         <PopoverContent align="start" className="flex max-h-96 flex-col p-2">
           {foldersLoading ? (
-            <p className="p-2 text-2xs text-muted-foreground">{t('loading')}</p>
+            <p className="p-2 text-2sm text-muted-foreground">{t('loading')}</p>
           ) : foldersError ? (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={() => void refresh()}
-              className="rounded-md p-2 text-2sm text-status-risk"
+              className="text-status-risk hover:text-status-risk"
             >
               {t('libraryLoadFailed')}
-            </button>
+            </Button>
           ) : (
             <AssetPickerFolderNav
               projects={projects}
@@ -539,44 +551,37 @@ function ShellLibraryPanel({
           )}
           <Link
             href={ROUTES.ASSETS}
-            className="mt-2 shrink-0 rounded-md border-t border-border px-2 py-3 text-2xs text-muted-foreground hover:text-foreground"
+            className="mt-2 shrink-0 rounded-md border-t border-border px-2 py-3 text-2sm text-muted-foreground hover:text-foreground"
           >
             {t('libraryManageFolders')}
           </Link>
         </PopoverContent>
       </Popover>
-      <div className="flex gap-0.5 self-start rounded-lg bg-node-panel-inner p-0.5">
-        {filters.map((entry) => (
-          <button
-            key={entry.id}
-            type="button"
-            onClick={() => setFilter(entry.id)}
-            aria-pressed={filter === entry.id}
-            className={cn(
-              'rounded-md px-2 py-1 text-2xs transition-colors',
-              filter === entry.id
-                ? 'bg-node-panel text-node-foreground'
-                : 'text-node-muted hover:text-node-foreground',
-            )}
-          >
-            {entry.label}
-          </button>
-        ))}
-      </div>
+      <LiquidSegmented
+        items={filters}
+        value={filter}
+        onChange={setFilter}
+        ariaLabel={t('library')}
+        semantics="radio"
+        size="xs"
+        fill
+      />
       {failed ? (
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           onClick={retry}
-          className="rounded-lg px-2 py-4 text-2xs text-status-risk"
+          className="my-2 self-center text-status-risk hover:text-status-risk"
         >
           {t('libraryLoadFailed')}
-        </button>
+        </Button>
       ) : isLoading && records.length === 0 ? (
-        <p className="py-6 text-center text-2xs text-node-muted">
+        <p className="py-6 text-center text-2sm text-node-muted">
           {t('loading')}
         </p>
       ) : records.length === 0 ? (
-        <p className="py-6 text-center text-2xs text-node-muted">
+        <p className="py-6 text-center text-2sm text-node-muted">
           {t('empty')}
         </p>
       ) : (
@@ -626,9 +631,6 @@ function ShellLibraryPanel({
         onLoadMore={loadMore}
         testId="shell-library-more"
       />
-      {records.length > 0 ? (
-        <p className="px-1 pt-1 text-2xs text-node-muted">{t('placeHint')}</p>
-      ) : null}
     </div>
   )
 }

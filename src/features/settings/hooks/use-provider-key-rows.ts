@@ -14,10 +14,15 @@ import {
   type AI_ADAPTER_TYPES,
 } from '@/constants/providers'
 import { useApiKeysContext } from '@/contexts/api-keys-context'
+import {
+  isCheckInconclusive,
+  keyCheckReason,
+  type KeyCheckReason,
+} from '@/lib/key-check-reason'
 import type { ApiKeyHealthStatus, UserApiKeyRecord } from '@/types'
 
 /**
- * key 行的三态（D3 ④ key 行画板）：绿 = 可用 · 红 = 失效（401 / 403）·
+ * key 行的三态（D3 ④ key 行画板）：绿 = 可用 · 红 = 失效（校验没过）·
  * 灰 = 未配置。⚠ 「黄 = 缺 key」只在模型选择器的渠道面板里出现，设置页没有
  * 「缺」只有「未配置」。
  */
@@ -50,6 +55,8 @@ export interface ProviderKeyRow {
    * 本月有成功调用（`ApiUsageLedger.wasSuccessful`）。其余状态为 null。
    */
   healthySource: 'verified' | 'usage' | null
+  /** 上次校验没过的原因；`invalid` 一定有，没查成（断网 / 太勤）时 `unverified` 也带着。 */
+  failure: KeyCheckReason | null
   /** 这家已启用的 key（停用的不算「配过」）。 */
   keys: UserApiKeyRecord[]
 }
@@ -60,6 +67,7 @@ export interface ProviderKeyRowsResult {
   invalidKeyCount: number
   healthMap: Record<string, ApiKeyHealthStatus>
   verifiedAtMap: Record<string, number>
+  verifyErrorMap: Record<string, string>
   isLoading: boolean
 }
 
@@ -75,25 +83,36 @@ const STATE_ORDER: Record<ProviderKeyState, number> = {
  * ⚠ 体检结果（`healthMap`）只住在**本浏览器**的 localStorage：只有在这台机器上点过
  * 「校验」/ 录入时自动校验过才有。换浏览器、清缓存之后它是空的 —— 本月成功调用上百次的
  * key 也会落成「未校验」（2026-11-19 真机走查）。所以「没校验过」时再看本月用量：
- * 这家有过成功调用 = 可用。校验失败仍然最优先说（失效要用户去换），⛔ 被用量盖掉。
+ * 这家有过成功调用 = 可用。校验没过仍然最优先说（要用户去换），⛔ 被用量盖掉；
+ * 没查成（断网 / 查得太勤）说明不了 key 的好坏，照「没校验过」算。
  */
 function resolveState(
   activeKeys: UserApiKeyRecord[],
   healthMap: Record<string, ApiKeyHealthStatus>,
+  verifyErrorMap: Record<string, string>,
   succeededThisMonth: boolean,
-): Pick<ProviderKeyRow, 'state' | 'healthySource'> {
+): Pick<ProviderKeyRow, 'state' | 'healthySource' | 'failure'> {
   if (activeKeys.length === 0) {
-    return { state: 'unconfigured', healthySource: null }
+    return { state: 'unconfigured', healthySource: null, failure: null }
   }
-  const statuses = activeKeys.map((key) => healthMap[key.id] ?? 'unknown')
-  if (statuses.some((status) => status === 'available')) {
-    return { state: 'healthy', healthySource: 'verified' }
+  if (activeKeys.some((key) => healthMap[key.id] === 'available')) {
+    return { state: 'healthy', healthySource: 'verified', failure: null }
   }
-  if (statuses.some((status) => status === 'failed')) {
-    return { state: 'invalid', healthySource: null }
+  const failures = activeKeys
+    .filter((key) => healthMap[key.id] === 'failed')
+    .map((key) => keyCheckReason(verifyErrorMap[key.id]))
+  const atFault = failures.find((reason) => !isCheckInconclusive(reason))
+  if (atFault) {
+    return { state: 'invalid', healthySource: null, failure: atFault }
   }
-  if (succeededThisMonth) return { state: 'healthy', healthySource: 'usage' }
-  return { state: 'unverified', healthySource: null }
+  if (succeededThisMonth) {
+    return { state: 'healthy', healthySource: 'usage', failure: null }
+  }
+  return {
+    state: 'unverified',
+    healthySource: null,
+    failure: failures[0] ?? null,
+  }
 }
 
 export interface ProviderKeyRowsOptions {
@@ -109,7 +128,8 @@ export interface ProviderKeyRowsOptions {
 export function useProviderKeyRows({
   succeededAdapterTypes,
 }: ProviderKeyRowsOptions = {}): ProviderKeyRowsResult {
-  const { keys, healthMap, verifiedAtMap, isLoading } = useApiKeysContext()
+  const { keys, healthMap, verifiedAtMap, verifyErrorMap, isLoading } =
+    useApiKeysContext()
 
   const rows = useMemo(() => {
     const models = getAvailableModels()
@@ -154,6 +174,7 @@ export function useProviderKeyRows({
           ...resolveState(
             activeKeys,
             healthMap,
+            verifyErrorMap,
             adapterTypes.some((type) => succeededAdapterTypes?.has(type)),
           ),
           keys: activeKeys,
@@ -164,14 +185,25 @@ export function useProviderKeyRows({
           STATE_ORDER[left.state] - STATE_ORDER[right.state] ||
           left.label.localeCompare(right.label),
       )
-  }, [keys, healthMap, succeededAdapterTypes])
+  }, [keys, healthMap, verifyErrorMap, succeededAdapterTypes])
 
   const invalidKeyCount = useMemo(
     () =>
-      keys.filter((key) => key.isActive && healthMap[key.id] === 'failed')
-        .length,
-    [keys, healthMap],
+      keys.filter(
+        (key) =>
+          key.isActive &&
+          healthMap[key.id] === 'failed' &&
+          !isCheckInconclusive(keyCheckReason(verifyErrorMap[key.id])),
+      ).length,
+    [keys, healthMap, verifyErrorMap],
   )
 
-  return { rows, invalidKeyCount, healthMap, verifiedAtMap, isLoading }
+  return {
+    rows,
+    invalidKeyCount,
+    healthMap,
+    verifiedAtMap,
+    verifyErrorMap,
+    isLoading,
+  }
 }

@@ -22,8 +22,6 @@
         "healthy": "可用",
         "healthyWithStamp": "可用 · {stamp}校验",
         "healthyByUsage": "可用 · 本月调用成功过",
-        "invalid": "key 失效",
-        "invalidWithStamp": "key 失效 · {stamp}校验",
         "unverified": "已配置 · 未校验",
         "unconfigured": "未配置"
       },
@@ -49,7 +47,18 @@
         "description": "「{label}」会被移除。走这把 key 的模型在你补一把之前用不了。",
         "cancel": "取消",
         "confirm": "删除"
-      }
+      },
+      "failed": {
+        "rejected": "key 不对或已停用",
+        "noCredit": "余额不足",
+        "plan": "key 没错，套餐不够",
+        "unreadable": "存的 key 读不出来",
+        "limited": "查得太勤，过会儿再校验",
+        "region": "这个地区用不了这家",
+        "unreachable": "没连上，过会儿再校验",
+        "other": "没通过校验"
+      },
+      "failedWithStamp": "{reason} · {stamp}校验"
     },
     "usage": {
       "loading": "正在读取用量…",
@@ -59,15 +68,15 @@
       "columnCost": "估算花费",
       "costNote": "估算花费 = 次数 × 公开单价，以各服务商账单为准。部分服务商不回传价格，那一格显示「—」。",
       "noPrice": "没有价格数据",
-      "runnerTitle": "ANTEI Runner 免费额度",
+      "runnerTitle": "免费模型 · 本月额度",
       "runnerQuota": "{used} / {limit}",
-      "runnerExplain": "LoRA 出图这类跑在 ANTEI 自己机器上的生成由平台出钱，不花你的 key，每人每月 {limit} 次，{date} 重置。额度按出图任务数计；上表的 ANTEI Runner 按每次请求计（含失败和重试），所以两个数不一样。",
-      "runnerExplainExempt": "LoRA 出图这类跑在 ANTEI 自己机器上的生成由平台出钱，不花你的 key。你的账号不受每月额度限制，计数 {date} 归零。",
+      "runnerExplain": "LoRA 出图这类免费模型由平台出钱，不花你的 key，每人每月 {limit} 次，{date} 重置。这里按出图任务算，上面的表按每次请求算（失败和重试也算），所以两个数不一样。",
+      "runnerExplainExempt": "LoRA 出图这类免费模型由平台出钱，不花你的 key。你的账号没有每月上限，计数 {date} 归零。",
       "h3VideoTitle": "MiniMax H3 视频体验额度",
       "h3VideoQuota": "{used} / {limit} 格",
       "h3VideoQuotaExempt": "{used} 格",
-      "h3VideoExplain": "自托管 H200 视频与生图 Runner 分桶独立计额，每人每月 {limit} 格，{date} 重置。480p 快抽 = 1 格、Pass 2 精修 = 2 格、1080p 精修 = 3 格（7–10s 翻倍）。",
-      "h3VideoExplainExempt": "你的账号不受 H3 视频限额约束，计数 {date} 归零。非管理员全站共享池剩余：今日 {siteDailyRemaining} 格 · 本月 {siteMonthlyRemaining} 格。",
+      "h3VideoExplain": "免费视频的额度和出图分开算，每人每月 {limit} 格，{date} 重置。480p 草稿 1 格，精修 2 格，1080p 精修 3 格；7–10 秒的片子翻倍。",
+      "h3VideoExplainExempt": "你的账号没有上限，计数 {date} 归零。其他人共用的额度还剩：今天 {siteDailyRemaining} 格，本月 {siteMonthlyRemaining} 格。",
       "total": "合计"
     },
     "preferences": {
@@ -78,7 +87,6 @@
       "saved": "已保存",
       "displayNameFailed": "显示名没能保存",
       "notifyOnComplete": "生成完成时通知",
-      "notifyOnCompleteHint": "页面不在前台时，生成好了或失败了都会弹一条浏览器通知。",
       "notifyDenied": "浏览器没给通知权限，所以没打开。要用的话先在浏览器的网站设置里允许通知，再回来打开。",
       "reduceMotion": "减少动效"
     },
@@ -113,8 +121,7 @@
     },
     "connections": {
       "claudeCode": {
-        "title": "Claude Code",
-        "description": "贴一个令牌，Claude Code、Cursor 这类工具就能查看和整理你的库、剪画布。每个令牌单独选能做到哪一步。"
+        "title": "Claude Code"
       },
       "create": "生成令牌",
       "limit": "最多 {count} 个，先吊销一个不用的",
@@ -122,12 +129,10 @@
       "empty": "还没有令牌。生成一个贴进 Claude Code，Claude 就能帮你剪片。",
       "retry": "重试",
       "nameLabel": "令牌名字",
-      "nameHint": "起个能认出是哪台电脑的名字 · 回车生成，Esc 取消",
       "generate": "生成",
       "cancel": "取消",
       "copy": "复制",
       "copyCommand": "复制命令",
-      "copied": "已复制",
       "live": "Claude 在用",
       "usedAt": "{stamp}用过",
       "neverUsed": "从未使用",

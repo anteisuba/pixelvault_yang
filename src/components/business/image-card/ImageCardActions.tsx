@@ -2,7 +2,12 @@
 
 import { Download } from '@/components/icons'
 import { FavoriteBookmark } from '@/components/ui/favorite-bookmark'
+import {
+  MEDIA_TILE_PILL_CLASS,
+  MEDIA_TILE_ROUND_CLASS,
+} from '@/components/ui/media-tile'
 import { RollingNumber } from '@/components/ui/rolling-number'
+import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
 
 interface ImageCardActionsProps {
@@ -23,8 +28,8 @@ interface ImageCardActionsProps {
 }
 
 /**
- * 画廊卡右上角的 ♥ · 下载（卡片与详情 A）：白底圆键，悬停 / 键盘进到这一格才出；
- * 命中区跟着透明度一起开关，看不见的东西点不到。
+ * 画廊卡右上角的 ♥ · 下载（卡片与详情 A）：图上那一家 28 的白键（`ui/media-tile`），
+ * 悬停 / 键盘进到这一格才出；命中区跟着透明度一起开关，看不见的东西点不到。
  */
 export function ImageCardActions({
   liked,
@@ -51,7 +56,10 @@ export function ImageCardActions({
         onClick={onLike}
         disabled={isLikePending}
         aria-pressed={liked}
-        className="flex h-8 min-w-8 items-center justify-center gap-1 rounded-full bg-background/95 px-2 text-2xs text-foreground shadow-sm transition-colors duration-fast hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none"
+        className={cn(
+          MEDIA_TILE_PILL_CLASS,
+          'touch-target-y min-w-7 justify-center gap-1 px-2',
+        )}
         aria-label={liked ? unlikeLabel : likeLabel}
       >
         <FavoriteBookmark saved={liked} />
@@ -61,12 +69,14 @@ export function ImageCardActions({
         type="button"
         onClick={onDownload}
         disabled={isDownloading}
-        className="grid size-8 place-items-center rounded-full bg-background/95 text-foreground shadow-sm transition-colors duration-fast hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none"
+        // 下载中这颗键不变淡：里面那三个点就是状态。
+        className={cn(
+          MEDIA_TILE_ROUND_CLASS,
+          'touch-target disabled:opacity-100',
+        )}
         aria-label={downloadLabel}
       >
-        <Download
-          className={cn('size-3.5', isDownloading && 'animate-pulse')}
-        />
+        {isDownloading ? <Spinner size="sm" /> : <Download aria-hidden />}
       </button>
     </div>
   )

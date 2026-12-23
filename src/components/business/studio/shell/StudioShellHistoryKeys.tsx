@@ -1,146 +1,19 @@
 'use client'
 
-import { useMemo, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useTranslations } from 'next-intl'
 
 import { EASE_STANDARD, SHELL_MOTION } from '@/constants/motion'
-import { ROUTES, studioConversationPath } from '@/constants/routes'
-import { STUDIO_OPERATOR_HISTORY } from '@/constants/studio-assistant-operator'
-import { STUDIO_SHELL_RAIL } from '@/constants/studio-shell'
 import { ChevronDown, History } from '@/components/icons'
+import { Button } from '@/components/ui/button'
 import {
   StudioOperatorAvatarSwitcher,
   StudioOperatorCurrentAvatar,
 } from '@/features/assistant'
 import { STUDIO_SHELL_AVATAR_ATTR } from '@/components/business/studio/shell/StudioShellAvatarFlight'
-import {
-  ShellHistoryMenu,
-  type ShellHistoryItem,
-} from '@/components/business/studio/shell/ShellHistoryMenu'
-import {
-  deleteAssistantConversationAPI,
-  listAssistantConversationsAPI,
-  renameAssistantConversationAPI,
-} from '@/lib/api-client'
+import { ShellHistoryMenu } from '@/components/business/studio/shell/ShellHistoryMenu'
 import { useChatPersona } from '@/hooks/use-chat-persona'
-import { useStudioOperatorActions } from '@/features/assistant/hooks'
-import { useStudioOperatorHistoryView } from '@/hooks/use-studio-operator-history'
 import { useStudioOperatorSelector } from '@/hooks/use-studio-operator-store'
-import { usePathname, useRouter } from '@/i18n/navigation'
-import { studioShellRouteKind } from '@/lib/studio-shell-route'
-import type { AssistantConversationSummary } from '@/types/assistant-conversation'
-
-/** 对话头里的图标键（和头部 ⋯ 同一档）。 */
-const HEADER_KEY_CLASS =
-  'touch-target grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors duration-fast ease-standard hover:bg-surface-fill hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus data-[state=open]:bg-surface-fill data-[state=open]:text-foreground motion-reduce:transition-none [&>svg]:size-4.5'
-
-/**
- * 工作台的对话记录（对话头「记录」那颗下拉，左栏「＋ 新对话」也从这里拿）。
- *
- * ⚠ 对话面板在场时读它发布的那份历史（`useStudioOperatorHistoryView`），选一段就地换上；
- *   不在场就自己拿一份列表（`refresh` 时拿），选一段去 `/studio/c/<编号>`。
- */
-export function useShellWorkHistory() {
-  const pathname = usePathname()
-  const router = useRouter()
-  const kind = studioShellRouteKind(pathname)
-  const actions = useStudioOperatorActions()
-  const view = useStudioOperatorHistoryView()
-  const status = useStudioOperatorSelector((state) => state.status)
-  const working = view !== null && status === 'working'
-  const inPlace = view !== null && (kind === 'home' || kind === 'bench')
-
-  /** 面板不在场时自己拿的那份。 */
-  const [own, setOwn] = useState<AssistantConversationSummary[] | null>(null)
-  const [ownBusy, setOwnBusy] = useState<{
-    renaming: string | null
-    deleting: string | null
-  }>({ renaming: null, deleting: null })
-  const [ownError, setOwnError] = useState<string | null>(null)
-
-  const sessions = useMemo(
-    () => (view ? view.sessions : (own ?? [])),
-    [view, own],
-  )
-  const currentId = inPlace ? (view?.currentSessionId ?? null) : null
-
-  const items: ShellHistoryItem[] = sessions.map((session) => ({
-    id: session.id,
-    title: session.title,
-    updatedAt: session.updatedAt,
-  }))
-  const find = (id: string) => sessions.find((session) => session.id === id)
-
-  const loadOwn = async () => {
-    const result = await listAssistantConversationsAPI({
-      operatorOnly: true,
-      limit: STUDIO_OPERATOR_HISTORY.listLimit,
-    })
-    if (result.success) {
-      setOwn(result.data)
-      setOwnError(null)
-    } else setOwnError(result.error)
-  }
-
-  return {
-    items,
-    currentId,
-    loading: view ? view.isHydrating : own === null,
-    error: view ? view.error : ownError,
-    newDisabled: working,
-    renamingId: view ? view.renamingSessionId : ownBusy.renaming,
-    deletingId: view ? view.deletingSessionId : ownBusy.deleting,
-    selectDisabled: () => working || Boolean(view?.loadingSessionId),
-    deleteDisabled: (id: string) => working && id === currentId,
-    refresh: () => {
-      if (view) view.refreshSessions(true)
-      else void loadOwn()
-    },
-    onNew: () => {
-      if (kind === 'home' && actions) {
-        actions.newThread()
-        return
-      }
-      router.push(ROUTES.STUDIO)
-    },
-    onSelect: (id: string) => {
-      const session = find(id)
-      if (inPlace && view && session) view.selectSession(session)
-      else router.push(studioConversationPath(id))
-    },
-    onRename: (id: string, title: string) => {
-      const session = find(id)
-      if (!session) return
-      if (view) {
-        void view.renameSession(session, title)
-        return
-      }
-      setOwnBusy((busy) => ({ ...busy, renaming: id }))
-      void renameAssistantConversationAPI(id, title).then((result) => {
-        setOwnBusy((busy) => ({ ...busy, renaming: null }))
-        if (result.success)
-          setOwn((list) =>
-            (list ?? []).map((item) =>
-              item.id === id ? { ...item, title: result.data.title } : item,
-            ),
-          )
-        else setOwnError(result.error)
-      })
-    },
-    onDelete: async (id: string) => {
-      const session = find(id)
-      if (!session) return false
-      if (view) return view.deleteSession(session)
-      setOwnBusy((busy) => ({ ...busy, deleting: id }))
-      const result = await deleteAssistantConversationAPI(id)
-      setOwnBusy((busy) => ({ ...busy, deleting: null }))
-      if (!result.success) return false
-      setOwn((list) => (list ?? []).filter((item) => item.id !== id))
-      return true
-    },
-  }
-}
 
 /**
  * 对话头最左那颗「记录」（owner 11-04：首页、台上、手机同一颗）：点开 = 搜索 +「＋ 新对话」+
@@ -148,32 +21,19 @@ export function useShellWorkHistory() {
  */
 export function StudioShellHistoryKey() {
   const t = useTranslations('StudioShell')
-  const { refresh, ...history } = useShellWorkHistory()
 
   return (
-    <ShellHistoryMenu
-      testId="studio-shell-work-history"
-      tooltip={t('history')}
-      newLabel={t('newChat')}
-      search={{
-        placeholder: t('historySearch'),
-        emptyLabel: t('historyNoMatch'),
-        allLabel: t('historyAll'),
-        limit: STUDIO_SHELL_RAIL.historyRecentLimit,
-      }}
-      {...history}
-      onOpenChange={(open) => {
-        if (open) refresh()
-      }}
-    >
-      <button
+    <ShellHistoryMenu testId="studio-shell-work-history">
+      <Button
         type="button"
+        variant="ghost"
+        size="icon-sm"
         aria-label={t('history')}
         data-testid="studio-shell-history"
-        className={HEADER_KEY_CLASS}
+        className="data-[state=open]:tint-hover"
       >
-        <History />
-      </button>
+        <History className="size-4.5" />
+      </Button>
     </ShellHistoryMenu>
   )
 }
@@ -209,7 +69,7 @@ export function StudioShellPersonaKey() {
           type="button"
           aria-label={t('switchPersona', { name })}
           data-testid="studio-shell-persona"
-          className="group/persona touch-target-y relative flex h-9 min-w-0 shrink items-center gap-2 rounded-full py-0 pr-2 pl-0.5 text-foreground transition-colors duration-fast ease-standard hover:bg-surface-fill focus-visible:outline-none focus-visible:shadow-focus data-[state=open]:bg-surface-fill motion-reduce:transition-none max-md:h-6.5 max-md:gap-1.5 max-md:bg-transparent max-md:px-1.5 max-md:shadow-none"
+          className="group/persona touch-target-y relative flex h-9 min-w-0 shrink items-center gap-2 rounded-full py-0 pr-2 pl-0.5 text-foreground transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus data-[state=open]:tint-hover motion-reduce:transition-none max-md:h-6 max-md:gap-1.5 max-md:bg-transparent max-md:px-1.5 max-md:shadow-none"
         >
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.span
@@ -223,18 +83,18 @@ export function StudioShellPersonaKey() {
             >
               <span
                 {...{ [STUDIO_SHELL_AVATAR_ATTR]: 'header' }}
-                className="size-5.5 shrink-0 rounded-full md:size-8"
+                className="size-5 shrink-0 rounded-full md:size-8"
               >
                 <StudioOperatorCurrentAvatar />
               </span>
-              <span className="min-w-0 truncate text-md font-medium tracking-tight md:text-md md:font-medium">
+              <span className="min-w-0 truncate text-md font-semibold">
                 {name}
               </span>
             </motion.span>
           </AnimatePresence>
           <ChevronDown
             aria-hidden
-            className="size-3.5 shrink-0 text-muted-foreground/75 transition-transform duration-base ease-standard group-data-[state=open]/persona:rotate-180 motion-reduce:transition-none"
+            className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-base ease-standard group-data-[state=open]/persona:rotate-180 motion-reduce:transition-none"
           />
         </button>
       </StudioOperatorAvatarSwitcher>

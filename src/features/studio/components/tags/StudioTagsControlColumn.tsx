@@ -276,7 +276,7 @@ function ControlCard({
       className={
         flat
           ? 'flex flex-col gap-2'
-          : 'flex flex-col gap-2 rounded-xl border border-border bg-card p-2.5'
+          : 'flex flex-col gap-2 rounded-12 border border-border bg-card p-2.5'
       }
     >
       <div
@@ -287,7 +287,7 @@ function ControlCard({
         }
       >
         <h3
-          className={hideTitle ? 'sr-only' : 'shrink-0 text-2xs font-semibold'}
+          className={hideTitle ? 'sr-only' : 'shrink-0 text-2sm font-semibold'}
         >
           {title}
         </h3>
@@ -309,7 +309,7 @@ const NOVELAI_OPUS_COST_MESSAGE = {
 } as const satisfies Record<NovelAiOpusCost, string>
 
 /**
- * 分辩率 · 额度。
+ * 分辨率 · 额度。
  *
  * ⚠ 额度这一格报的是**官方写过的那条判据**（`getNovelAiOpusCost`：文生图 · 单张 ·
  * ≤1024² · ≤28 步；V5 计入用量条），⛔ 不报一个「大约多少 Anlas」的数 ——
@@ -354,7 +354,7 @@ function ResolutionCard({
       title={t('resolutionTitle')}
       note={note(novelAi.map((model) => model.modelId))}
     >
-      <div className="flex items-center justify-between gap-2 text-2xs">
+      <div className="flex items-center justify-between gap-2 text-2sm">
         <span className="font-mono tabular-nums">
           {width}×{height}
         </span>

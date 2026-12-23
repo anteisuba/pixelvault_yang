@@ -85,9 +85,9 @@ export function PickRow({
       onPointerEnter={onHover}
       onFocus={onHover}
       className={cn(
-        'flex h-8 w-full items-center gap-2.5 rounded-lg px-2 text-left text-2sm text-foreground',
+        'touch-target-y flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-left text-2sm text-foreground',
         'transition-colors duration-fast ease-standard motion-reduce:transition-none',
-        'hover:outline hover:outline-1 hover:outline-border',
+        'hover:tint-hover',
         'focus-visible:outline-none focus-visible:shadow-focus',
         selected && 'bg-muted',
         className,

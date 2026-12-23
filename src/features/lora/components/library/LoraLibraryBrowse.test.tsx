@@ -361,6 +361,34 @@ describe('LoraLibraryBrowse（库 B · Civitai）', () => {
     expect(screen.getByRole('button', { name: 'Roccia' })).toBeInTheDocument()
   })
 
+  it('a failed search says so with a retry instead of keeping the old results', async () => {
+    await renderLoaded()
+    civ.list.mockResolvedValue({ success: false, error: 'upstream 403' })
+
+    searchFor('jinhsi')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'LoraWorkbench:communityLoadFailed',
+    )
+    expect(screen.queryByRole('button', { name: 'Roccia' })).toBeNull()
+
+    // 框里又改了字、还没回车就点「重试」：按框里那个词搜。
+    civ.list.mockImplementation(async (params: ListParams) =>
+      listResult(params),
+    )
+    fireEvent.change(
+      screen.getByRole('textbox', { name: 'LoraWorkbench:communitySearch' }),
+      { target: { value: 'roccia' } },
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Feedback:retry' }))
+
+    expect(
+      await screen.findByRole('button', { name: 'Roccia' }),
+    ).toBeInTheDocument()
+    expect(gridCalls().at(-1)?.search).toBe('roccia')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('asks for the next segment when the bottom comes within reach', async () => {
     const observers: IntersectionObserverCallback[] = []
     vi.stubGlobal(
@@ -546,7 +574,10 @@ describe('LoraLibraryBrowse（库 B · Civitai）', () => {
         expect(getLoraLibraryAgentState().picks).toHaveLength(0),
       )
       expect(getLoraLibraryAgentState().query).toBeNull()
-      expect(screen.queryByText('LoraWorkbench.browse:agentPick')).toBeNull()
+      // 角标是淡出的，等它走完。
+      await waitFor(() =>
+        expect(screen.queryByText('LoraWorkbench.browse:agentPick')).toBeNull(),
+      )
     })
 
     it('mounting a ringed card drops its ring and tells the thread', async () => {

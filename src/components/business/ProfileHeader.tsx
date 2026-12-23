@@ -2,22 +2,28 @@
 
 import { useRef, useState } from 'react'
 import Image from 'next/image'
-import { useTranslations } from 'next-intl'
+import { useLocale, useTranslations } from 'next-intl'
 import {
   UserPlus,
   UserCheck,
   Settings,
   ImageIcon,
-  Heart,
+  Bookmark,
   Users,
   Camera,
+  Link2,
   MoreHorizontal,
 } from '@/components/icons'
 import { toast } from 'sonner'
 
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
+import {
+  FeedbackButton,
+  useButtonFeedback,
+} from '@/components/ui/feedback-button'
 import { Spinner } from '@/components/ui/spinner'
 import { PROFILE } from '@/constants/config'
+import { creatorProfilePath } from '@/constants/routes'
 import { uploadBannerAPI } from '@/lib/api-client'
 import { getApiErrorMessage } from '@/lib/api-error-message'
 import type { CreatorProfilePageData } from '@/types'
@@ -42,6 +48,8 @@ export function ProfileHeader({
   const tNav = useTranslations('Navbar')
   const [showEditModal, setShowEditModal] = useState(false)
   const [isUploadingBanner, setIsUploadingBanner] = useState(false)
+  const linkFeedback = useButtonFeedback()
+  const locale = useLocale()
   const bannerInputRef = useRef<HTMLInputElement>(null)
 
   const { isOwnProfile, isFollowing } = profile.viewerRelation
@@ -88,6 +96,18 @@ export function ProfileHeader({
 
   const displayName = profile.displayName ?? profile.username
 
+  // ⛔ 复制地址栏：自己看到的是 `/u/me`，发给别人就成了对方自己的主页。
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(
+        `${window.location.origin}/${locale}${creatorProfilePath(profile.username)}`,
+      )
+      linkFeedback.show({ label: t('linkCopied') })
+    } catch {
+      toast.error(t('copyLinkFailed'))
+    }
+  }
+
   return (
     <>
       {/* 封面：只有用户自己传过才画（ui-spec §1：⛔ 渐变横幅）；自己的封面右下角可就地换。 */}
@@ -108,8 +128,7 @@ export function ProfileHeader({
               onClick={handleBannerPick}
               disabled={isUploadingBanner}
               aria-label={t('changeBanner')}
-              title={t('changeBanner')}
-              className="touch-target absolute right-2.5 bottom-2.5 size-8 rounded-full border-0 bg-black/45 text-white backdrop-blur-md hover:bg-black/65 lg:hidden"
+              className="touch-target absolute right-2.5 bottom-2.5 size-8 rounded-full border-0 bg-black/45 text-white backdrop-blur-md lg:hidden"
             >
               {isUploadingBanner ? (
                 <Spinner size="sm" />
@@ -128,7 +147,7 @@ export function ProfileHeader({
             avatarUrl={profile.avatarUrl}
             name={displayName}
             size={64}
-            className="size-16 ring-1 ring-foreground/8"
+            className="size-16"
           />
 
           <div className="min-w-0 flex-1 text-center sm:text-left">
@@ -136,13 +155,13 @@ export function ProfileHeader({
               <h1 className="truncate text-xl font-semibold text-foreground">
                 {displayName}
               </h1>
-              <span className="font-mono text-xs text-muted-foreground sm:text-sm">
+              <span className="text-2sm text-muted-foreground">
                 @{profile.username}
               </span>
             </div>
 
             {profile.bio && (
-              <p className="mt-1.5 max-w-md text-sm leading-relaxed text-muted-foreground">
+              <p className="mt-1.5 max-w-md text-2sm leading-relaxed text-muted-foreground">
                 {profile.bio}
               </p>
             )}
@@ -155,7 +174,6 @@ export function ProfileHeader({
                   variant="secondary"
                   size="sm"
                   onClick={() => setShowEditModal(true)}
-                  className="touch-target-y h-9 rounded-full border-0 bg-muted px-4 text-2sm font-medium shadow-none hover:tint-hover sm:border sm:border-border sm:bg-secondary"
                 >
                   <Settings className="size-4" />
                   {t('editProfile')}
@@ -166,7 +184,6 @@ export function ProfileHeader({
                   onClick={handleBannerPick}
                   disabled={isUploadingBanner}
                   aria-label={t('changeBanner')}
-                  title={t('changeBanner')}
                   className="max-lg:hidden"
                 >
                   {isUploadingBanner ? (
@@ -189,8 +206,7 @@ export function ProfileHeader({
                     variant="secondary"
                     size="icon-sm"
                     aria-label={tNav('settings')}
-                    title={tNav('settings')}
-                    className="touch-target size-9 rounded-full border-0 bg-muted shadow-none hover:tint-hover lg:hidden"
+                    className="lg:hidden"
                   >
                     <MoreHorizontal className="size-4" />
                   </Button>
@@ -202,7 +218,6 @@ export function ProfileHeader({
                 size="sm"
                 onClick={onFollow}
                 disabled={isFollowPending}
-                className="touch-target-y h-9 rounded-full px-4"
               >
                 {isFollowing ? (
                   <>
@@ -217,25 +232,35 @@ export function ProfileHeader({
                 )}
               </Button>
             )}
+            {profile.isPublic ? (
+              <FeedbackButton
+                feedback={linkFeedback.feedback}
+                onClick={() => void copyLink()}
+                className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+              >
+                <Link2 className="size-4" aria-hidden />
+                {t('copyLink')}
+              </FeedbackButton>
+            ) : null}
           </div>
         </div>
 
         <div className="mt-4 flex items-center justify-center gap-5 sm:justify-start">
-          <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
+          <div className="flex items-center gap-1.5 text-2sm text-muted-foreground">
             <ImageIcon className="size-3.5" />
             <span className="font-semibold text-foreground tabular-nums">
               {profile.publicImageCount}
             </span>
             <span>{t('works')}</span>
           </div>
-          <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-            <Heart className="size-3.5" />
+          <div className="flex items-center gap-1.5 text-2sm text-muted-foreground">
+            <Bookmark className="size-3.5" />
             <span className="font-semibold text-foreground tabular-nums">
               {profile.likeCount}
             </span>
             <span>{t('likes')}</span>
           </div>
-          <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
+          <div className="flex items-center gap-1.5 text-2sm text-muted-foreground">
             <Users className="size-3.5" />
             <span className="font-semibold text-foreground tabular-nums">
               {profile.followerCount}

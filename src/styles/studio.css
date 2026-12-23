@@ -58,7 +58,11 @@
     width: auto;
     height: auto;
     max-width: 100%;
-    max-height: var(--studio-generation-media-max-height);
+    /* 工作台外（分享页）没有这个变量：一屏减掉外壳与返回那一行。 */
+    max-height: var(
+      --studio-generation-media-max-height,
+      calc(var(--screen-h, 100svh) - 8rem)
+    );
     object-fit: contain;
   }
 
@@ -365,7 +369,8 @@
 
 /* ── Studio result image ─────────────────────────────────────── */
 .studio-generation-image {
-  animation: studio-generation-image-in 360ms ease-out both;
+  animation: studio-generation-image-in var(--duration-slow)
+    var(--ease-standard) both;
 }
 
 @keyframes studio-generation-image-in {
@@ -454,7 +459,8 @@
   }
 
   .studio-generation-stage-out {
-    animation: studio-generation-stage-out 120ms ease-out both;
+    animation: studio-generation-stage-out var(--duration-fast)
+      var(--ease-standard) both;
   }
 }
 

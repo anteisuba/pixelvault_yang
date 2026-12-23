@@ -39,7 +39,9 @@ import { toast } from 'sonner'
 
 import { DURATION_MS, EASE_STANDARD } from '@/constants/motion'
 import { getChipZoomMotion } from '@/components/business/studio-shared/primitives/tool-surface'
+import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { Input } from '@/components/ui/input'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -97,7 +99,7 @@ function RowItem({
       disabled={disabled}
       onClick={onSelect}
       className={cn(
-        'relative flex cursor-default items-center text-left text-2sm outline-hidden select-none disabled:pointer-events-none disabled:opacity-50',
+        'touch-target-y flex cursor-default items-center text-left text-2sm select-none focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50',
         className,
       )}
       {...rest}
@@ -232,192 +234,195 @@ export function StudioOperatorSessionRow({
     <motion.div
       initial={false}
       animate={
-        deleting ? { height: 0, opacity: 0 } : { height: 'auto', opacity: 1 }
+        deleting
+          ? { gridTemplateRows: '0fr', opacity: 0 }
+          : { gridTemplateRows: '1fr', opacity: 1 }
       }
       transition={
         reducedMotion
           ? { duration: 0 }
           : { duration: DURATION_MS.base / 1000, ease: EASE_STANDARD }
       }
-      className="overflow-hidden"
+      className="grid"
     >
-      <div
-        ref={rowRef}
-        data-testid="operator-session-row"
-        data-session-id={session.id}
-        {...(current ? { 'aria-current': 'true' as const } : {})}
-        className={cn(
-          // 触屏上紧凑行也补到 44（手机「记录」下拉），鼠标照旧 36。
-          compact ? 'h-9 coarse:h-11' : 'h-11',
-          'group/row relative flex items-center gap-2 rounded-md pr-1.5 pl-2.25 transition-[background-color,box-shadow] duration-fast ease-linear motion-reduce:transition-none',
-          editing
-            ? 'bg-background ring-1 ring-surface-fill-track ring-inset'
-            : current
-              ? 'bg-surface-fill hover:bg-surface-fill-track focus-within:bg-surface-fill-track'
-              : 'hover:bg-surface-fill-hover focus-within:bg-surface-fill-hover',
-          menuAt &&
-            !editing &&
-            (current ? 'bg-surface-fill-track' : 'bg-surface-fill-hover'),
-        )}
-        onContextMenu={onContextMenu}
-        /* 白板列里双击进改名（像 Finder）；挂在整行上 —— 选中键在飞时是禁用的，禁用按钮收不到双击。 */
-        onDoubleClick={inMenu || editing ? undefined : startRename}
-        onPointerDown={(event) => {
-          pressAt.current = { x: event.clientX, y: event.clientY }
-          pressHandlers.onPointerDown(event)
-        }}
-        onPointerMove={pressHandlers.onPointerMove}
-        onPointerUp={pressHandlers.onPointerUp}
-        onPointerCancel={pressHandlers.onPointerCancel}
-        onKeyDown={(event) => {
-          if (event.key !== 'F2' || editing) return
-          event.preventDefault()
-          event.stopPropagation()
-          startRename()
-        }}
-      >
-        {editing ? (
-          /* ⚠ 整格挡住菜单的 typeahead 与 Esc（见头注），⛔ 是 `DropdownMenuItem`。 */
-          <div
-            className={cn(
-              'flex min-w-0 flex-1',
-              compact ? 'items-center' : 'flex-col',
-            )}
-            onKeyDown={(event) => event.stopPropagation()}
-          >
-            <input
-              autoFocus
-              type="text"
-              data-testid="operator-session-rename-input"
-              value={draft}
-              disabled={renaming}
-              maxLength={titleMaxLength}
-              aria-label={t('history.renameLabel', { title })}
-              onChange={(event) => setDraft(event.target.value)}
-              /* 光标落在句尾，⛔ 选中整句（owner 10-27：选中后整块灰底看着像出错）。 */
-              onFocus={(event) => {
-                const end = event.currentTarget.value.length
-                event.currentTarget.setSelectionRange(end, end)
-              }}
-              onBlur={commitRename}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') event.currentTarget.blur()
-                if (event.key === 'Escape') {
-                  // 只取消改名：⛔ 让这一下冒到外层把助手面板收起（Esc 收起，owner 11-10）。
-                  event.preventDefault()
-                  cancelledRef.current = true
-                  event.currentTarget.blur()
-                }
-              }}
-              className="h-6 w-full min-w-0 bg-transparent p-0 text-2sm text-foreground outline-none"
-            />
-            {compact ? null : (
-              <span className="block truncate text-2xs leading-snug text-muted-foreground">
-                {domainLabel ? <span>{`${domainLabel} · `}</span> : null}
-                <span className="font-mono tabular-nums">{dateLabel}</span>
-              </span>
-            )}
-          </div>
-        ) : (
-          <RowItem
-            inMenu={inMenu}
-            /* ⚠ 菜单项自己那一层底色**关掉**：亮起来的是整行（见上）。 */
-            className="min-w-0 flex-1 gap-1.5 rounded-sm p-0 focus:bg-transparent"
-            disabled={selectDisabled}
-            data-testid="operator-session-item"
-            data-session-id={session.id}
-            data-surface={session.surface}
-            data-current={current ? 'true' : 'false'}
-            onSelect={onSelect}
-          >
-            {compact ? (
-              <>
-                {leading}
-                {titleText}
-              </>
-            ) : (
-              <span className="flex min-w-0 flex-1 flex-col">
-                {titleText}
-                {/* ⚠ `block` 不是 `flex`：flex 会把 span 首尾空白裁掉（「图片工作台 ·09/10」）。 */}
-                <span className="block truncate text-2xs leading-snug text-muted-foreground">
-                  {domainLabel ? <span>{`${domainLabel} · `}</span> : null}
-                  <span className="font-mono tabular-nums">{dateLabel}</span>
-                </span>
-              </span>
-            )}
-          </RowItem>
-        )}
-
-        {/* 右边那一格：当前行 = ⋯，别的行 = 时间（两层那一种时间在第二行，不画）。 */}
-        {editing ? null : current ? (
-          <button
-            type="button"
-            data-testid="operator-session-more"
-            aria-label={t('history.moreLabel', { title })}
-            aria-haspopup="menu"
-            onClick={(event) => {
-              const rect = event.currentTarget.getBoundingClientRect()
-              openMenuAt(rect.left, rect.bottom + 4)
-            }}
-            className="grid size-8 shrink-0 place-items-center rounded-sm text-muted-foreground transition-colors duration-fast ease-linear hover:bg-surface-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none"
-          >
-            <MoreHorizontal className="size-4" aria-hidden />
-          </button>
-        ) : compact ? (
-          <span className="shrink-0 font-mono text-2xs tabular-nums text-muted-foreground">
-            {dateLabel}
-          </span>
-        ) : null}
-
-        <DropdownMenu
-          modal={false}
-          open={menuAt !== null}
-          onOpenChange={(open) => {
-            if (!open) setMenuAt(null)
+      <div className="min-h-0 overflow-hidden">
+        <div
+          ref={rowRef}
+          data-testid="operator-session-row"
+          data-session-id={session.id}
+          {...(current ? { 'aria-current': 'true' as const } : {})}
+          className={cn(
+            // 触屏上紧凑行也补到 44（手机「记录」下拉），鼠标照旧 36。
+            compact ? 'h-9 coarse:h-11' : 'h-11',
+            'group/row relative flex items-center gap-2 rounded-md pr-1.5 pl-2.25 transition-[background-color,box-shadow] duration-fast ease-linear motion-reduce:transition-none',
+            editing
+              ? 'bg-background ring-1 ring-surface-fill-track ring-inset'
+              : 'focus-within:tint-hover hover:tint-hover',
+            current && !editing && 'bg-row-selected',
+            menuAt && !editing && 'tint-hover',
+          )}
+          onContextMenu={onContextMenu}
+          /* 白板列里双击进改名（像 Finder）；挂在整行上 —— 选中键在飞时是禁用的，禁用按钮收不到双击。 */
+          onDoubleClick={inMenu || editing ? undefined : startRename}
+          onPointerDown={(event) => {
+            pressAt.current = { x: event.clientX, y: event.clientY }
+            pressHandlers.onPointerDown(event)
+          }}
+          onPointerMove={pressHandlers.onPointerMove}
+          onPointerUp={pressHandlers.onPointerUp}
+          onPointerCancel={pressHandlers.onPointerCancel}
+          onKeyDown={(event) => {
+            if (event.key !== 'F2' || editing) return
+            event.preventDefault()
+            event.stopPropagation()
+            startRename()
           }}
         >
-          <DropdownMenuTrigger asChild>
-            <span
-              aria-hidden
-              tabIndex={-1}
-              className="pointer-events-none absolute size-0"
-              style={menuAt ? { left: menuAt.x, top: menuAt.y } : undefined}
-            />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            {...{ [SESSION_ROW_MENU_ATTR]: '' }}
-            side="bottom"
-            align="start"
-            sideOffset={0}
-            data-testid="operator-session-menu"
-            className={cn('w-37', ROW_MENU_MOTION.className)}
-            style={ROW_MENU_MOTION.style}
-            onKeyDown={(event) => event.stopPropagation()}
-          >
-            <DropdownMenuItem
-              data-testid="operator-session-rename"
-              disabled={renaming || deleting}
-              onSelect={startRename}
-              className="h-8 rounded-lg px-2.5 text-2sm"
+          {editing ? (
+            /* ⚠ 整格挡住菜单的 typeahead 与 Esc（见头注），⛔ 是 `DropdownMenuItem`。 */
+            <div
+              className={cn(
+                'flex min-w-0 flex-1',
+                compact ? 'items-center' : 'flex-col',
+              )}
+              onKeyDown={(event) => event.stopPropagation()}
             >
-              <Pencil className="size-3.5 text-current" aria-hidden />
-              {t('history.rename')}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              data-testid="operator-session-delete"
-              disabled={deleteDisabled}
-              onSelect={() => {
-                setMenuAt(null)
-                onRequestDelete()
+              <Input
+                bare
+                autoFocus
+                type="text"
+                data-testid="operator-session-rename-input"
+                value={draft}
+                disabled={renaming}
+                maxLength={titleMaxLength}
+                aria-label={t('history.renameLabel', { title })}
+                onChange={(event) => setDraft(event.target.value)}
+                /* 光标落在句尾，⛔ 选中整句（owner 10-27：选中后整块灰底看着像出错）。 */
+                onFocus={(event) => {
+                  const end = event.currentTarget.value.length
+                  event.currentTarget.setSelectionRange(end, end)
+                }}
+                onBlur={commitRename}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') event.currentTarget.blur()
+                  if (event.key === 'Escape') {
+                    // 只取消改名：⛔ 让这一下冒到外层把助手面板收起（Esc 收起，owner 11-10）。
+                    event.preventDefault()
+                    cancelledRef.current = true
+                    event.currentTarget.blur()
+                  }
+                }}
+                className="h-6 coarse:h-6"
+              />
+              {compact ? null : (
+                <span className="block truncate text-2xs leading-snug text-muted-foreground">
+                  {domainLabel ? <span>{`${domainLabel} · `}</span> : null}
+                  <span className="tabular-nums">{dateLabel}</span>
+                </span>
+              )}
+            </div>
+          ) : (
+            <RowItem
+              inMenu={inMenu}
+              /* ⚠ 菜单项自己那一层底色**关掉**：亮起来的是整行（见上）。 */
+              className="min-w-0 flex-1 gap-1.5 rounded-sm p-0 focus:bg-transparent"
+              disabled={selectDisabled}
+              data-testid="operator-session-item"
+              data-session-id={session.id}
+              data-surface={session.surface}
+              data-current={current ? 'true' : 'false'}
+              onSelect={onSelect}
+            >
+              {compact ? (
+                <>
+                  {leading}
+                  {titleText}
+                </>
+              ) : (
+                <span className="flex min-w-0 flex-1 flex-col">
+                  {titleText}
+                  {/* ⚠ `block` 不是 `flex`：flex 会把 span 首尾空白裁掉（「图片工作台 ·09/10」）。 */}
+                  <span className="block truncate text-2xs leading-snug text-muted-foreground">
+                    {domainLabel ? <span>{`${domainLabel} · `}</span> : null}
+                    <span className="tabular-nums">{dateLabel}</span>
+                  </span>
+                </span>
+              )}
+            </RowItem>
+          )}
+
+          {/* 右边那一格：当前行 = ⋯，别的行 = 时间（两层那一种时间在第二行，不画）。 */}
+          {editing ? null : current ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              data-testid="operator-session-more"
+              aria-label={t('history.moreLabel', { title })}
+              aria-haspopup="menu"
+              onClick={(event) => {
+                const rect = event.currentTarget.getBoundingClientRect()
+                openMenuAt(rect.left, rect.bottom + 4)
               }}
-              className="h-8 rounded-lg px-2.5 text-2sm text-status-risk focus:text-status-risk"
             >
-              <Trash2 className="size-3.5 text-current" aria-hidden />
-              {t('history.delete')}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+              <MoreHorizontal className="size-4" aria-hidden />
+            </Button>
+          ) : compact ? (
+            <span className="shrink-0 text-2xs tabular-nums text-muted-foreground">
+              {dateLabel}
+            </span>
+          ) : null}
+
+          <DropdownMenu
+            modal={false}
+            open={menuAt !== null}
+            onOpenChange={(open) => {
+              if (!open) setMenuAt(null)
+            }}
+          >
+            <DropdownMenuTrigger asChild>
+              <span
+                aria-hidden
+                tabIndex={-1}
+                className="pointer-events-none absolute size-0"
+                style={menuAt ? { left: menuAt.x, top: menuAt.y } : undefined}
+              />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              {...{ [SESSION_ROW_MENU_ATTR]: '' }}
+              side="bottom"
+              align="start"
+              sideOffset={0}
+              data-testid="operator-session-menu"
+              className={cn('w-37', ROW_MENU_MOTION.className)}
+              style={ROW_MENU_MOTION.style}
+              onKeyDown={(event) => event.stopPropagation()}
+            >
+              <DropdownMenuItem
+                data-testid="operator-session-rename"
+                disabled={renaming || deleting}
+                onSelect={startRename}
+                className="h-8 rounded-lg px-2.5 text-2sm"
+              >
+                <Pencil className="size-3.5 text-current" aria-hidden />
+                {t('history.rename')}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                data-testid="operator-session-delete"
+                disabled={deleteDisabled}
+                onSelect={() => {
+                  setMenuAt(null)
+                  onRequestDelete()
+                }}
+                className="h-8 rounded-lg px-2.5 text-2sm text-status-risk focus:text-status-risk"
+              >
+                <Trash2 className="size-3.5 text-current" aria-hidden />
+                {t('history.delete')}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
     </motion.div>
   )

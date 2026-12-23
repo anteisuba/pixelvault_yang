@@ -18,7 +18,7 @@ export function MobileDrawerTrigger({ className }: { className?: string }) {
       aria-label={tMobile('drawer.label')}
       data-testid="studio-mobile-drawer-trigger"
       className={cn(
-        'touch-target grid size-9 shrink-0 place-items-center rounded-full text-ink-2 transition-colors duration-fast ease-standard hover:bg-muted hover:text-foreground active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&>svg]:size-5',
+        'touch-target grid size-9 shrink-0 place-items-center rounded-full text-ink-2 transition-colors duration-fast ease-standard hover:tint-hover hover:text-foreground active:bg-muted focus-visible:outline-none focus-visible:shadow-focus [&>svg]:size-5',
         className,
       )}
     >

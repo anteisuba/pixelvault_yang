@@ -382,12 +382,12 @@ describe('ModelPickerPopover — 画布模型弹层', () => {
     expect(
       within(popup).getByPlaceholderText(T('ModelPicker.searchPlaceholder'))
         .parentElement,
-    ).toHaveClass('h-8.5')
+    ).toHaveClass('h-9')
     expect(
       within(popup).getByRole('button', {
         name: T('ModelPicker.manageChannels'),
       }),
-    ).toHaveClass('h-10')
+    ).toHaveClass('h-9')
   })
 
   it('系列组行只写型号，第二行是选中渠道及该渠道单价；缺 key 仍可点开配置窗', async () => {
@@ -585,6 +585,42 @@ describe('ModelPickerPopover — 行只有 模型 · 型号 · 价格', () => {
     expect(pro.querySelector('.bg-status-applied')).toBeNull()
     expect(pro.querySelector('.bg-status-warning')).toBeNull()
     expect(pro.textContent).not.toMatch(/fal|VolcEngine|火山/i)
+  })
+})
+
+describe('ModelPickerPopover — 免费模型', () => {
+  const free = option({
+    optionId: 'workspace:z-image',
+    modelId: AI_MODELS.Z_IMAGE_TURBO_RUNNER,
+    adapterType: AI_ADAPTER_TYPES.RUNNER,
+  })
+  const keyless = FIXTURE.filter((item) =>
+    ['workspace:seedream-lite', 'workspace:gpt-image-2'].includes(
+      item.optionId,
+    ),
+  )
+  const modelIds = () =>
+    [...document.querySelectorAll('[data-model-key]')].map((el) =>
+      el.getAttribute('data-model-key'),
+    )
+  const freeKey = AI_MODELS.Z_IMAGE_TURBO_RUNNER as string
+
+  it('价格位写「免费」，⛔ 不写单价也不写「缺 key」', async () => {
+    openPicker({ options: [...keyless, free] })
+    const freeRow = row(freeKey)
+    expect(freeRow).toHaveTextContent(T('ModelPicker.free'))
+    expect(freeRow).not.toHaveTextContent(PRICE)
+    expect(freeRow).not.toHaveTextContent(T('ModelPicker.missingKey'))
+  })
+
+  it('一把 key 都没有：点了就能出图的排最前', async () => {
+    openPicker({ options: [...keyless, free] })
+    expect(modelIds()[0]).toBe(freeKey)
+  })
+
+  it('有自己的 key：照目录顺序，⛔ 不挪', async () => {
+    openPicker({ options: [...FIXTURE, free] })
+    expect(modelIds().at(-1)).toBe(freeKey)
   })
 })
 

@@ -150,7 +150,7 @@ export function StudioOperatorAvatarSwitcher({
         <Command
           aria-label={t('mode.pickCharacter')}
           data-testid="operator-avatar-switcher"
-          className="max-h-[65svh] md:max-h-(--radix-popover-content-available-height)"
+          className="max-h-96 md:max-h-(--radix-popover-content-available-height)"
         >
           <CommandList className="max-h-none flex-1 p-1.5">
             <PickItem
@@ -215,7 +215,7 @@ function PickItem({
       aria-current={current ? 'true' : undefined}
       data-testid={testId}
       onSelect={onSelect}
-      className="h-10 px-1.5 coarse:h-12"
+      className="h-10 px-1.5 coarse:h-11"
     >
       <span
         className={cn(

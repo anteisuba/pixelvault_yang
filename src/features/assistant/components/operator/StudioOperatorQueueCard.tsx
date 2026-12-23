@@ -29,6 +29,7 @@ import type { AssistantOperatorGenerationRequest } from '@/types/assistant-opera
 import type { StudioOperatorConfirmPrompt } from '@/types/studio-assistant-operator'
 import { StudioGeneratingProgress } from '@/components/business/studio-shared/primitives/StudioGeneratingProgress'
 import { BlurSwap, useBlurSwapIn } from '@/components/ui/blur-swap'
+import { Button } from '@/components/ui/button'
 import { useMediaReveal } from '@/components/ui/load-reveal'
 import { RollingNumber } from '@/components/ui/rolling-number'
 import { Spinner } from '@/components/ui/spinner'
@@ -114,17 +115,19 @@ export function StudioOperatorQueueCard({
             time: confirm.decidedAt ? formatTime(confirm.decidedAt) : '',
           })}
         </span>
-        <span className="min-w-0 truncate text-muted-foreground/70">
+        <span className="min-w-0 truncate text-muted-foreground">
           · {t('confirm.batch.summary', { count: nodes.length })}
         </span>
-        <button
+        <Button
           type="button"
+          variant="link"
+          size="xs"
           data-testid="operator-confirm-retry"
           onClick={onRetry}
-          className="shrink-0 rounded-sm text-foreground/80 transition-colors duration-fast ease-standard hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-auto px-0 text-ink-2"
         >
           · {t('confirm.generate.retry')}
-        </button>
+        </Button>
       </motion.p>
     )
   }
@@ -141,9 +144,7 @@ export function StudioOperatorQueueCard({
             : 'confirm.batch.cost',
           {
             amount: formatUnitPriceAmount(total),
-            a: (chunks) => (
-              <span className="font-mono tabular-nums">{chunks}</span>
-            ),
+            a: (chunks) => <span className="tabular-nums">{chunks}</span>,
           },
         )
 
@@ -191,25 +192,25 @@ export function StudioOperatorQueueCard({
           {t('confirm.state.confirmed', {
             time: confirm.decidedAt ? formatTime(confirm.decidedAt) : '',
           })}
-          <span className="text-muted-foreground/70">
+          <span className="text-muted-foreground">
             {' · '}
             {t('confirm.batch.summary', { count: chosen.length })}
           </span>
         </motion.p>
       ) : (
         <div className="flex items-center gap-2 px-3 pb-3 pt-1.5">
-          <button
+          <Button
             type="button"
+            size="sm"
             data-testid="operator-confirm-primary"
             disabled={busy || chosen.length === 0 || !canGenerate}
             aria-busy={busy}
             onClick={() => onConfirm(chosen.map((node) => node.id))}
-            className="flex h-8 items-center rounded-full bg-foreground px-3.5 text-2sm font-semibold text-background transition-[background-color,transform] duration-fast ease-standard hover:bg-foreground/90 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
           >
             <BlurSwap swapKey={busy ? 'busy' : 'idle'} className="gap-1.5">
               {busy ? (
                 <>
-                  <Spinner size="sm" className="text-background" />
+                  <Spinner size="sm" className="text-primary-foreground" />
                   {t('confirm.state.submitting')}
                 </>
               ) : (
@@ -224,7 +225,7 @@ export function StudioOperatorQueueCard({
                 })
               )}
             </BlurSwap>
-          </button>
+          </Button>
           {costLine ? (
             <span
               data-testid="operator-queue-cost"
@@ -233,15 +234,17 @@ export function StudioOperatorQueueCard({
               {costLine}
             </span>
           ) : null}
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             data-testid="operator-confirm-secondary"
             disabled={busy}
             onClick={onCancel}
-            className="ml-auto flex h-8 items-center rounded-full px-2.5 text-2sm text-muted-foreground transition-colors duration-fast ease-standard hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none"
+            className="ml-auto"
           >
             {t('confirm.generate.cancel')}
-          </button>
+          </Button>
         </div>
       )}
     </section>
@@ -309,7 +312,7 @@ function QueueTile({
         aria-label={name}
         disabled={disabled}
         onClick={onPress}
-        className="group flex w-full flex-col items-center gap-1 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none"
+        className="touch-target group flex w-full flex-col items-center gap-1 rounded-md focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none"
       >
         <motion.span
           animate={{

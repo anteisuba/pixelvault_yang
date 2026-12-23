@@ -87,8 +87,8 @@ export function NodeFrameProgress({
       >
         <span className="h-0.5 flex-1 overflow-hidden rounded-full bg-surface-fill-track">
           <span
-            className="block h-full rounded-full bg-foreground transition-[width] duration-slow ease-linear motion-reduce:transition-none"
-            style={{ width: `${percent}%` }}
+            className="block h-full origin-left bg-foreground transition-transform duration-slow ease-linear motion-reduce:transition-none"
+            style={{ transform: `scaleX(${percent / 100})` }}
           />
         </span>
         <span className="shrink-0 text-2xs tabular-nums text-muted-foreground">

@@ -72,7 +72,7 @@ export function CharacterImagePickGrid({
 
   if (tiles.length === 0) {
     return (
-      <p className={cn('px-3 pb-3 text-xs text-muted-foreground', className)}>
+      <p className={cn('px-3 pb-3 text-2xs text-muted-foreground', className)}>
         {usage.isLoading ? t('loading') : t('empty')}
       </p>
     )
@@ -97,7 +97,6 @@ export function CharacterImagePickGrid({
               data-testid="card-picker-image"
               aria-pressed={on}
               disabled={blocked}
-              title={blocked ? t('limitReached') : undefined}
               onClick={() =>
                 onChange(
                   on
@@ -108,7 +107,7 @@ export function CharacterImagePickGrid({
                 )
               }
               className={cn(
-                'relative aspect-3/4 w-18 shrink-0 overflow-hidden rounded-lg bg-muted outline-none transition-opacity duration-fast focus-visible:ring-2 focus-visible:ring-ring',
+                'touch-target relative aspect-3/4 w-18 shrink-0 overflow-hidden rounded-lg bg-muted outline-none transition-opacity duration-fast focus-visible:shadow-focus',
                 on && 'ring-2 ring-foreground',
                 blocked && 'cursor-not-allowed opacity-40',
               )}
@@ -122,7 +121,7 @@ export function CharacterImagePickGrid({
                 className="object-cover object-top"
               />
               {tile.badge ? (
-                <span className="absolute left-1 top-1 rounded-full bg-background/90 px-1.5 text-3xs">
+                <span className="absolute left-1 top-1 rounded-full bg-background/90 px-1.5 text-2xs">
                   {tile.badge}
                 </span>
               ) : null}
@@ -136,7 +135,7 @@ export function CharacterImagePickGrid({
         })}
       </div>
       {remaining <= 0 ? (
-        <p className="mt-1.5 px-0.5 text-xs text-muted-foreground">
+        <p className="mt-1.5 px-0.5 text-2xs text-muted-foreground">
           {t('limitReached')}
         </p>
       ) : null}

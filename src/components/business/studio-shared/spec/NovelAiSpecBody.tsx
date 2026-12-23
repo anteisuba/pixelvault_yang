@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl'
 import { ArrowLeftRight } from '@/components/icons'
 import { Input } from '@/components/ui/input'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
+import { IconTooltip } from '@/components/ui/tooltip'
 import { StudioRatioGlyph } from '@/components/business/studio-shared/primitives/tool-surface'
 import {
   NOVELAI_DIMENSION_MAX,
@@ -222,7 +223,7 @@ export function NovelAiSpecBody({
     >
       <div className="flex flex-col gap-1.5">
         <div className="flex items-baseline justify-between gap-2">
-          <span className="text-2xs text-muted-foreground/70">
+          <span className="text-2xs text-muted-foreground">
             {t('novelAi.presetLabel')}
           </span>
           {tierHeaderNote ? (
@@ -276,7 +277,7 @@ export function NovelAiSpecBody({
 
       <div className="flex flex-col gap-1.5">
         <div className="flex items-baseline justify-between gap-2">
-          <span className="text-2xs text-muted-foreground/70">
+          <span className="text-2xs text-muted-foreground">
             {t('novelAi.customLabel')}
           </span>
           {opusCost ? (
@@ -308,16 +309,17 @@ export function NovelAiSpecBody({
             onKeyDown={(event) => handleKeyDown('w', event)}
             className="h-9 coarse:h-11 md:h-8 min-w-0 flex-1 rounded-full px-3 text-center font-mono text-base tabular-nums md:text-2sm"
           />
-          <button
-            type="button"
-            disabled={isBlocked}
-            onClick={handleSwap}
-            title={t('novelAi.swapDimensions')}
-            aria-label={t('novelAi.swapDimensions')}
-            className="touch-target inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-muted-foreground transition-colors duration-fast ease-standard hover:border-foreground/30 hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45"
-          >
-            <ArrowLeftRight className="size-3.5" aria-hidden />
-          </button>
+          <IconTooltip label={t('novelAi.swapDimensions')}>
+            <button
+              type="button"
+              disabled={isBlocked}
+              onClick={handleSwap}
+              aria-label={t('novelAi.swapDimensions')}
+              className="touch-target inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-muted-foreground transition-colors duration-fast ease-standard hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45"
+            >
+              <ArrowLeftRight className="size-3.5" aria-hidden />
+            </button>
+          </IconTooltip>
           <Input
             type="number"
             inputMode="numeric"

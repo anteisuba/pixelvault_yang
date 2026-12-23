@@ -52,11 +52,11 @@ export function UiStateGallery() {
     <UiStateStudioProvider>
       <div className="flex min-h-0 flex-1 flex-col lg:h-svh lg:flex-none lg:flex-row">
         <div className="studio-param-panel flex shrink-0 flex-col gap-3 border-b border-border/60 p-3 lg:w-72 lg:overflow-y-auto lg:border-r lg:border-b-0 lg:p-4">
-          <p className="text-xs font-medium text-muted-foreground">
+          <p className="text-2xs font-semibold text-muted-foreground">
             结果区状态样板间
           </p>
-          <h1 className="text-lg font-semibold">交互细节 · 演示 Mock</h1>
-          <p className="text-xs leading-relaxed text-muted-foreground">
+          <h1 className="text-xl font-semibold">交互细节 · 演示 Mock</h1>
+          <p className="text-2xs leading-relaxed text-muted-foreground">
             参考图：← → 切换，Home / End
             跳到首尾。结果：方向键按顺序浏览，跳过生成中与失败项；Tab
             直接进入动作栏。浏览不会自动定为最佳。
@@ -72,7 +72,7 @@ export function UiStateGallery() {
           >
             恢复参考图
           </Button>
-          <p role="status" className="text-sm leading-relaxed">
+          <p role="status" className="text-2sm leading-relaxed">
             {feedback}
           </p>
           <div className="flex flex-col gap-2">
@@ -87,7 +87,7 @@ export function UiStateGallery() {
                   setSelectedId(null)
                 }}
                 className={cn(
-                  'rounded-lg border px-3 py-2 text-left text-xs leading-snug transition-colors',
+                  'rounded-lg border px-3 py-2 text-left text-2xs leading-snug transition-colors',
                   c.key === active.key
                     ? 'border-primary/40 bg-primary/5 text-foreground'
                     : 'border-border/60 text-muted-foreground hover:text-foreground',

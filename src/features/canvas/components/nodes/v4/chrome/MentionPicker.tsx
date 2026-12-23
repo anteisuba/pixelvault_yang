@@ -64,14 +64,14 @@ function OptionThumb({ media }: { readonly media?: MentionChipMedia }) {
       <MentionMediaThumb
         thumbnailUrl={media.thumbnailUrl}
         videoUrl={media.videoUrl}
-        className="size-4 rounded-xs"
+        className="size-4 rounded-sm"
       />
     )
   }
   return (
     <span
       aria-hidden
-      className="size-4 shrink-0 rounded-xs bg-surface-fill-track"
+      className="size-4 shrink-0 rounded-sm bg-surface-fill-track"
     />
   )
 }
@@ -111,7 +111,7 @@ export function MentionPicker({
     >
       <ul role="listbox" aria-label={ariaLabel} className="flex flex-col">
         {options.length === 0 ? (
-          <li className="px-2 py-1.5 text-2xs text-muted-foreground">
+          <li className="px-2 py-1.5 text-2sm text-muted-foreground">
             {emptyLabel}
           </li>
         ) : null}
@@ -137,7 +137,7 @@ export function MentionPicker({
                       onSelect(option)
                     }}
                     className={cn(
-                      'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-2sm text-foreground',
+                      'touch-target-y flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-2sm text-foreground',
                       option.id === activeId && 'bg-surface-fill',
                     )}
                   >

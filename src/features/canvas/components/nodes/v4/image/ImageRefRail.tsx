@@ -26,6 +26,7 @@ import type { NovelAiPreciseReferenceKind } from '@/constants/novelai'
 import { cn } from '@/lib/utils'
 import type { VideoRailEntry } from '@/lib/video-node-rail'
 
+import { IconTooltip } from '../../../IconTooltip'
 import { useBrokenThumbs } from '../chrome/NodeMediaMissing'
 import {
   FADE_ONLY,
@@ -142,83 +143,87 @@ export function ImageRefRail({
           return (
             <RailCell key={item.edgeId} enter={enter} frame={frame}>
               <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <motion.button
-                    type="button"
-                    disabled={disabled}
-                    data-image-rail-item
-                    data-image-rail-index={item.index}
-                    title={item.sourceName}
-                    aria-label={tImage('rail.itemLabel', {
-                      index: item.index,
-                      name: item.sourceName,
-                    })}
-                    onKeyDown={(event) => {
-                      if (event.key !== 'Backspace' && event.key !== 'Delete') {
-                        return
-                      }
-                      event.preventDefault()
-                      onRemove(item.edgeId)
-                    }}
-                    animate={{ backgroundColor: 'var(--surface-fill)' }}
-                    whileHover={{
-                      backgroundColor: 'var(--surface-fill-hover)',
-                    }}
-                    transition={hoverTransition}
-                    className={cn(
-                      // ⚠ `block`：按钮默认 inline-block，坐在基线上会多出 1px 降部空隙，
-                      // 撑出滚动行的竖向溢出 —— Windows 常驻滚动条上就是右边、下面各一条。
-                      'nodrag nopan relative block shrink-0 bg-surface-fill',
-                      frame
-                        ? 'size-11 rounded-lg'
-                        : 'size-12 rounded-node-thumb',
-                      ' focus-visible:outline-none focus-visible:shadow-focus',
-                      'disabled:pointer-events-none disabled:opacity-60',
-                    )}
-                  >
-                    {thumbs.usable(item.thumbnailUrl) ? (
-                      <Image
-                        src={item.thumbnailUrl!}
-                        alt=""
-                        width={frame ? 44 : RAIL_THUMB_PX}
-                        height={frame ? 44 : RAIL_THUMB_PX}
-                        unoptimized
-                        onError={() => thumbs.markBroken(item.thumbnailUrl!)}
-                        className={cn(
-                          'size-full object-cover',
-                          frame ? 'rounded-lg' : 'rounded-node-thumb',
-                        )}
-                      />
-                    ) : (
-                      <span className="flex size-full items-center justify-center text-muted-foreground">
-                        <ImageIcon aria-hidden className="size-5" />
-                      </span>
-                    )}
-                    {!frame ? (
-                      <span
-                        aria-hidden
-                        data-image-rail-badge
-                        className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-2xs font-semibold text-primary-foreground tabular-nums"
-                      >
-                        {item.index}
-                      </span>
-                    ) : null}
-                    {!frame && naiMode ? (
-                      <span
-                        aria-hidden
-                        data-image-rail-nai-mode={naiMode.mode}
-                        className={cn(
-                          'pointer-events-none absolute inset-x-0.5 bottom-0.5 truncate rounded-sm px-1 text-center text-2xs leading-3.5',
-                          naiMode.mode === 'precise'
-                            ? 'bg-foreground/85 text-background'
-                            : 'bg-background/85 text-foreground ring-1 ring-border/70',
-                        )}
-                      >
-                        {naiMode.badgeLabel}
-                      </span>
-                    ) : null}
-                  </motion.button>
-                </DropdownMenuTrigger>
+                <IconTooltip label={item.sourceName}>
+                  <DropdownMenuTrigger asChild>
+                    <motion.button
+                      type="button"
+                      disabled={disabled}
+                      data-image-rail-item
+                      data-image-rail-index={item.index}
+                      aria-label={tImage('rail.itemLabel', {
+                        index: item.index,
+                        name: item.sourceName,
+                      })}
+                      onKeyDown={(event) => {
+                        if (
+                          event.key !== 'Backspace' &&
+                          event.key !== 'Delete'
+                        ) {
+                          return
+                        }
+                        event.preventDefault()
+                        onRemove(item.edgeId)
+                      }}
+                      animate={{ backgroundColor: 'var(--surface-fill)' }}
+                      whileHover={{
+                        backgroundColor: 'var(--surface-fill-hover)',
+                      }}
+                      transition={hoverTransition}
+                      className={cn(
+                        // ⚠ `block`：按钮默认 inline-block，坐在基线上会多出 1px 降部空隙，
+                        // 撑出滚动行的竖向溢出 —— Windows 常驻滚动条上就是右边、下面各一条。
+                        'nodrag nopan touch-target block shrink-0 bg-surface-fill',
+                        frame
+                          ? 'size-11 rounded-lg'
+                          : 'size-12 rounded-node-thumb',
+                        'focus-visible:outline-none focus-visible:shadow-focus',
+                        'disabled:pointer-events-none disabled:opacity-45',
+                      )}
+                    >
+                      {thumbs.usable(item.thumbnailUrl) ? (
+                        <Image
+                          src={item.thumbnailUrl!}
+                          alt=""
+                          width={frame ? 44 : RAIL_THUMB_PX}
+                          height={frame ? 44 : RAIL_THUMB_PX}
+                          unoptimized
+                          onError={() => thumbs.markBroken(item.thumbnailUrl!)}
+                          className={cn(
+                            'size-full object-cover',
+                            frame ? 'rounded-lg' : 'rounded-node-thumb',
+                          )}
+                        />
+                      ) : (
+                        <span className="flex size-full items-center justify-center text-muted-foreground">
+                          <ImageIcon aria-hidden className="size-5" />
+                        </span>
+                      )}
+                      {!frame ? (
+                        <span
+                          aria-hidden
+                          data-image-rail-badge
+                          className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-2xs font-semibold text-primary-foreground tabular-nums"
+                        >
+                          {item.index}
+                        </span>
+                      ) : null}
+                      {!frame && naiMode ? (
+                        <span
+                          aria-hidden
+                          data-image-rail-nai-mode={naiMode.mode}
+                          className={cn(
+                            'pointer-events-none absolute inset-x-0.5 bottom-0.5 truncate rounded-sm px-1 text-center text-2xs leading-3.5',
+                            naiMode.mode === 'precise'
+                              ? 'bg-foreground text-background'
+                              : 'bg-background/85 text-foreground ring-1 ring-border/70',
+                          )}
+                        >
+                          {naiMode.badgeLabel}
+                        </span>
+                      ) : null}
+                    </motion.button>
+                  </DropdownMenuTrigger>
+                </IconTooltip>
                 <DropdownMenuContent align="start" className="w-44">
                   {naiMode ? (
                     <>
@@ -283,20 +288,25 @@ export function ImageRefRail({
         item.error ? (
           <RailCell key={item.id} frame={frame}>
             <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  data-image-rail-pending-state="error"
-                  title={item.error}
-                  aria-label={tImage('rail.uploadFailed', { name: item.name })}
-                  className={cn(
-                    'nodrag nopan flex shrink-0 items-center justify-center border border-dashed border-destructive text-destructive focus-visible:outline-none focus-visible:shadow-focus',
-                    frame ? 'size-11 rounded-lg' : 'size-12 rounded-node-thumb',
-                  )}
-                >
-                  <AlertTriangle aria-hidden className="size-4" />
-                </button>
-              </DropdownMenuTrigger>
+              <IconTooltip label={item.error}>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    data-image-rail-pending-state="error"
+                    aria-label={tImage('rail.uploadFailed', {
+                      name: item.name,
+                    })}
+                    className={cn(
+                      'nodrag nopan touch-target flex shrink-0 items-center justify-center border border-dashed border-destructive text-destructive focus-visible:outline-none focus-visible:shadow-focus',
+                      frame
+                        ? 'size-11 rounded-lg'
+                        : 'size-12 rounded-node-thumb',
+                    )}
+                  >
+                    <AlertTriangle aria-hidden className="size-4" />
+                  </button>
+                </DropdownMenuTrigger>
+              </IconTooltip>
               <DropdownMenuContent align="start" className="w-42">
                 <DropdownMenuItem
                   data-image-rail-pending-retry

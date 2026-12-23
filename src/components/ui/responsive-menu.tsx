@@ -107,7 +107,7 @@ function ResponsiveMenuContent({
   if (useDrawer) {
     return (
       <DrawerContent className="bg-bubble dark:bg-background">
-        <DrawerTitle className="shrink-0 px-4 pt-2.5 pb-2 text-center text-xs font-semibold text-muted-foreground">
+        <DrawerTitle className="shrink-0 px-4 pt-2.5 pb-2 text-center text-2xs font-semibold text-muted-foreground">
           {label}
         </DrawerTitle>
         <div
@@ -138,9 +138,9 @@ function ResponsiveMenuContent({
   )
 }
 
-/** 抽屉里一行：高 44、不压缩（shrink-0）、字 14，按下变灰底（Apple iOS Action Sheet 质感）。 */
+/** 抽屉里一行：高 44、不压缩（shrink-0）、字 15，按下变灰底（Apple iOS Action Sheet 质感）。 */
 const DRAWER_ITEM_CLASS =
-  "flex h-11 shrink-0 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium text-foreground transition-colors duration-fast ease-standard active:bg-muted disabled:pointer-events-none disabled:opacity-50 data-[variant=destructive]:text-status-risk [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4.5 [&_svg:not([class*='text-'])]:text-muted-foreground data-[variant=destructive]:*:[svg]:text-status-risk!"
+  "flex h-11 shrink-0 w-full items-center gap-3 rounded-xl px-3 text-left text-md text-foreground transition-colors duration-fast ease-standard active:bg-muted disabled:pointer-events-none disabled:opacity-50 data-[variant=destructive]:text-status-risk [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4.5 [&_svg:not([class*='text-'])]:text-muted-foreground data-[variant=destructive]:*:[svg]:text-status-risk!"
 
 interface ResponsiveMenuItemProps extends Omit<
   React.ComponentProps<typeof DropdownMenuItem>,

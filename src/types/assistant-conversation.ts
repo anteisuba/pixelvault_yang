@@ -205,10 +205,26 @@ export type UpsertAssistantConversationRequest = z.infer<
   typeof UpsertAssistantConversationRequestSchema
 >
 
+/** 翻页书签 `<更新时间>_<编号>` = 上一页最后那一段；时间会并列，所以带上编号。 */
+const AssistantConversationCursorSchema = z
+  .string()
+  .transform((value) => {
+    const [updatedAt = '', id = ''] = value.split('_')
+    return { updatedAt, id }
+  })
+  .pipe(z.object({ updatedAt: z.coerce.date<string>(), id: z.string().uuid() }))
+
 /** 会话不按台分（第 9d 步）：列的是这个人全部的会话，⛔ 不按工作区圈。 */
 export const ListAssistantConversationsQuerySchema = z.object({
   operatorOnly: z.boolean().optional(),
   limit: z.coerce.number().int().min(1).max(50).optional(),
+  /** 只搜标题。 */
+  q: z
+    .string()
+    .trim()
+    .max(ASSISTANT_CONVERSATION_LIMITS.titleMaxLength)
+    .optional(),
+  cursor: AssistantConversationCursorSchema.optional(),
 })
 
 export type ListAssistantConversationsQuery = z.infer<
@@ -288,16 +304,49 @@ export interface AssistantConversationSummary {
   bench?: string | null
 }
 
+/** 会话列表的一页；`nextCursor` 原样递回来就是下一页，`null` = 没有更多了。 */
+export interface AssistantConversationPage {
+  items: AssistantConversationSummary[]
+  nextCursor: string | null
+}
+
+/** 读一段：比存下来的多一格「和谁聊」——名字要查角色卡，存的那一下用不上。 */
+export interface AssistantConversationDetail extends AssistantConversationRecord {
+  chatCharacter: NonNullable<
+    AssistantConversationSummary['chatCharacter']
+  > | null
+}
+
 export interface AssistantConversationShare {
   token: string
   expiresAt: string
 }
 
+/**
+ * 分享页画得出来的那几格。⛔ 直接用存下来的那条消息：草稿、台面设置、过程记录、角色编号
+ * 都是对话主人自己的，不随链接给出去；新加的字段默认也不带。
+ */
+export const SharedAssistantConversationMessageSchema =
+  AssistantConversationMessageSchema.pick({
+    id: true,
+    role: true,
+    content: true,
+    createdAt: true,
+  }).extend({
+    mediaReferences: z
+      .array(AssistantMediaReferenceSchema.omit({ nodeId: true, source: true }))
+      .optional(),
+  })
+
+export type SharedAssistantConversationMessage = z.infer<
+  typeof SharedAssistantConversationMessageSchema
+>
+
 export interface SharedAssistantConversationRecord {
   id: string
   surface: AssistantSurfaceId
   title: string | null
-  messages: AssistantConversationMessageStored[]
+  messages: SharedAssistantConversationMessage[]
   createdAt: string
   updatedAt: string
 }

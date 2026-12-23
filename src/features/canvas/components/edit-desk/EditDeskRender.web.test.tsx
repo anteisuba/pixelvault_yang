@@ -253,9 +253,9 @@ describe('顶栏进度', () => {
         '导出中 · 编码 58%',
       ),
     )
-    expect(screen.getByTestId('edit-desk-render-progress').style.width).toBe(
-      '58%',
-    )
+    expect(
+      screen.getByTestId('edit-desk-render-progress').style.transform,
+    ).toBe('scaleX(0.58)')
   })
 
   it('完成 + 导出到画布 → 拉回服务端落好的卡、回执说一声；⛔ 不自动退出，⛔ 浏览器不自己建卡', async () => {

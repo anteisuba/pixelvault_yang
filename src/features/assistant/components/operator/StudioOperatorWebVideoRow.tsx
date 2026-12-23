@@ -45,6 +45,7 @@ import {
   operatorFindRingClass,
   useOperatorFindHighlighted,
 } from '@/features/assistant/components/operator/StudioOperatorFindRef'
+import { Button } from '@/components/ui/button'
 import { revealStep, useMediaReveal } from '@/components/ui/load-reveal'
 import { Skeleton } from '@/components/ui/skeleton'
 import { operatorFindKey } from '@/lib/studio-operator-timeline'
@@ -160,14 +161,16 @@ export function StudioOperatorWebVideoRow({
             )}
       </ul>
       {hiddenCount > 0 ? (
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           data-testid="operator-web-videos-more"
           onClick={() => setExpanded(true)}
-          className="mt-1 h-8 rounded-full px-3 text-2sm text-muted-foreground transition-colors duration-fast ease-standard hover:bg-surface-fill hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+          className="mt-1"
         >
           {t('web.moreVideos', { count: hiddenCount })}
-        </button>
+        </Button>
       ) : null}
 
       {playing ? (
@@ -227,7 +230,7 @@ function WebVideoCard({
     <>
       <span
         className={cn(
-          'relative block aspect-video w-28 shrink-0 overflow-hidden rounded-lg bg-accent',
+          'relative block aspect-video w-28 shrink-0 overflow-hidden rounded-lg bg-muted',
           playing && 'ring-2 ring-foreground',
           operatorFindRingClass(named, highlighted),
         )}
@@ -317,7 +320,7 @@ function WebVideoCard({
     ...(named ? { 'aria-describedby': namedId } : {}),
   }
   const className =
-    'group flex w-full min-w-0 scroll-m-2 items-start gap-2.5 rounded-lg p-1 text-left transition-colors duration-fast ease-standard hover:bg-surface-fill focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none'
+    'group flex w-full min-w-0 scroll-m-2 items-start gap-2.5 rounded-lg p-1 text-left hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus'
 
   /** 认不出稿件号 / 别的站：新窗口开源页（⛔ 不带我们的页面句柄与 Referer）。 */
   if (!embedUrl)
@@ -348,7 +351,7 @@ function WebVideoCard({
       aria-pressed={playing}
       aria-label={t('web.videoPlay', { title: video.title })}
       onClick={onPlay}
-      className={className}
+      className={cn('touch-target-y', className)}
     >
       {body}
     </button>

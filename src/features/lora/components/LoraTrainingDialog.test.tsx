@@ -166,9 +166,17 @@ describe('LoraTrainingForm — P1-2 API key gate (Hard Rule 8)', () => {
     expect(
       screen.getByText('LoraTraining:noApiKey(provider=Replicate)'),
     ).toBeInTheDocument()
+  })
+
+  it('sets up a provider without a key instead of selecting it', async () => {
+    await mountForm([replicateKey()])
+
+    fireEvent.click(screen.getByRole('radio', { name: /^fal\.ai/ }))
+
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
     expect(
-      screen.getByText('LoraTraining:addApiKeyHint(provider=Replicate)'),
-    ).toBeInTheDocument()
+      screen.getByRole('radio', { name: 'Replicate', hidden: true }),
+    ).toHaveAttribute('aria-checked', 'true')
   })
 
   it('still disables Submit for real form-validity reasons (e.g. no images), independent of API key state', async () => {

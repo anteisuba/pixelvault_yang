@@ -107,13 +107,13 @@ export function CharacterMentionRail({
                     count: picks.length,
                   })}
                   className={cn(
-                    'nodrag nopan relative shrink-0 bg-surface-fill',
+                    'nodrag nopan touch-target shrink-0 bg-surface-fill',
                     expanded
                       ? 'size-11 rounded-lg'
                       : 'size-12 rounded-node-thumb',
                     'transition-colors duration-fast ease-standard hover:tint-hover',
-                    ' focus-visible:outline-none focus-visible:shadow-focus',
-                    'disabled:pointer-events-none disabled:opacity-60',
+                    'focus-visible:outline-none focus-visible:shadow-focus',
+                    'disabled:pointer-events-none disabled:opacity-45',
                   )}
                 >
                   {thumb ? (

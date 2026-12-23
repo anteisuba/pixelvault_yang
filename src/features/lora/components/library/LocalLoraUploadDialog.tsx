@@ -9,7 +9,6 @@ import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -17,6 +16,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
+import { Progress } from '@/components/ui/progress'
 import {
   Select,
   SelectContent,
@@ -221,10 +221,9 @@ export function LocalLoraUploadDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent aria-describedby={undefined} className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{tu('dialogTitle')}</DialogTitle>
-          <DialogDescription>{tu('dialogDescription')}</DialogDescription>
         </DialogHeader>
 
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
@@ -256,29 +255,24 @@ export function LocalLoraUploadDialog({
               void handleSelectFile(dropped)
             }}
             className={cn(
-              'touch-target-y flex w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-6 text-center transition-colors',
-              dragging
-                ? 'border-foreground bg-muted/70'
-                : 'border-input bg-muted/35 hover:border-foreground/40 hover:bg-muted/55',
-              uploading && 'pointer-events-none opacity-60',
+              'touch-target-y flex w-full flex-col items-center justify-center gap-2 rounded-16 border border-dashed px-4 py-6 text-center transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus',
+              dragging ? 'border-foreground bg-muted' : 'border-input',
+              uploading && 'pointer-events-none opacity-45',
             )}
           >
             {file && parsed ? (
               <>
-                <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                <div className="flex items-center gap-2 text-2sm font-semibold text-foreground">
                   <FileUp className="size-4 shrink-0" aria-hidden />
                   <span className="max-w-72 truncate">{file.name}</span>
                 </div>
                 <div className="flex flex-wrap items-center justify-center gap-1.5 text-2xs text-muted-foreground">
-                  <span className="inline-flex items-center gap-1 text-foreground/80">
-                    <CheckCircle2 className="size-3.5" aria-hidden />
+                  <span className="inline-flex items-center gap-1">
+                    <CheckCircle2
+                      className="size-3.5 text-status-applied"
+                      aria-hidden
+                    />
                     {formatFileSize(file.size)}
-                  </span>
-                  {parsed.networkDim ? (
-                    <span>· rank {parsed.networkDim}</span>
-                  ) : null}
-                  <span>
-                    · {tu('tensorCount', { count: parsed.tensorCount })}
                   </span>
                   {parsed.suggestedBaseModel ? (
                     <span>
@@ -293,10 +287,8 @@ export function LocalLoraUploadDialog({
               </>
             ) : (
               <>
-                <span className="grid size-9 place-items-center rounded-full bg-background shadow-ring">
-                  <Upload className="size-4 text-foreground" aria-hidden />
-                </span>
-                <span className="text-sm font-medium text-foreground">
+                <Upload className="size-5 text-muted-foreground" aria-hidden />
+                <span className="text-2sm font-semibold text-foreground">
                   {tu('dropzoneTitle')}
                 </span>
                 <span className="text-2xs text-muted-foreground">
@@ -307,7 +299,7 @@ export function LocalLoraUploadDialog({
           </button>
 
           {inspectError ? (
-            <p role="alert" className="text-xs text-status-risk">
+            <p role="alert" className="text-2sm text-status-risk">
               {inspectError}
             </p>
           ) : null}
@@ -384,17 +376,12 @@ export function LocalLoraUploadDialog({
                 </span>
                 <span className="font-mono tabular-nums">{progress}%</span>
               </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                <div
-                  className="h-full rounded-full bg-foreground transition-[width] duration-150"
-                  style={{ width: `${progress}%` }}
-                />
-              </div>
+              <Progress value={progress} aria-label={tu('uploadingStatus')} />
             </div>
           ) : null}
 
           {submitError ? (
-            <p role="alert" className="text-xs text-status-risk">
+            <p role="alert" className="text-2sm text-status-risk">
               {submitError}
             </p>
           ) : null}

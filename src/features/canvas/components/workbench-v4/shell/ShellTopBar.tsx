@@ -101,7 +101,7 @@ export function ShellTopBar({
           data-testid="shell-edit-desk"
           onClick={onOpenEditDesk}
           style={{ height: CANVAS_SHELL_LAYOUT.pillHeightPx }}
-          className="canvas-glass pointer-events-auto inline-flex items-center gap-1.5 rounded-full px-3 text-2sm text-node-foreground"
+          className="touch-target-y canvas-glass pointer-events-auto inline-flex items-center gap-1.5 rounded-full px-3 text-2sm text-node-foreground hover:tint-hover focus-visible:shadow-focus focus-visible:outline-none"
         >
           <Scissors className="size-4 shrink-0" aria-hidden />
           <span>{t('editDesk')}</span>

@@ -10,10 +10,8 @@ import {
   ChevronLeft,
   FileText,
   Layers,
-  MoreHorizontal,
   Pencil,
   Plus,
-  Search,
   Trash2,
 } from '@/components/icons'
 import { DURATION_MS, EASE_STANDARD } from '@/constants/motion'
@@ -57,6 +55,11 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { getChipZoomMotion } from '@/components/business/studio-shared/primitives/tool-surface'
 import { Input } from '@/components/ui/input'
+import {
+  MEDIA_TILE_PILL_CLASS,
+  MediaTileMoreTrigger,
+} from '@/components/ui/media-tile'
+import { SearchField } from '@/components/ui/search-field'
 import { Textarea } from '@/components/ui/textarea'
 import { useErrorText } from '@/hooks/use-error-text'
 import {
@@ -112,10 +115,6 @@ const NAME_PLACEHOLDER_KEY = {
   lora: 'namePlaceholderTags',
   video: 'namePlaceholderVideo',
 } as const
-
-/** 手机上那几颗键 44px（ui-defaults §6）；头部两颗是图标键。 */
-const PHONE_ICON_BUTTON_CLASS =
-  'grid size-11 shrink-0 place-items-center rounded-xl text-foreground/75 transition-colors duration-fast ease-linear active:bg-surface-fill focus-visible:outline-none focus-visible:shadow-focus'
 
 /** 「存下当前」要用的那一份：这一台此刻的提示词、模型与参数。 */
 export interface StudioTemplateSaveContext {
@@ -550,23 +549,13 @@ export function StudioTemplatesPanel({
   const formShown = creating || formLeaving
 
   const searchField = (
-    <label
-      className={cn(
-        'flex min-w-0 items-center gap-2 rounded-full bg-muted px-3 text-muted-foreground',
-        phone ? 'h-11 w-full shrink-0' : 'h-9 w-64',
-      )}
-    >
-      <Search className="size-3.5 shrink-0" aria-hidden />
-      <input
-        type="search"
-        aria-label={t('search')}
-        placeholder={t('search')}
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        // ⚠ <768 必须 ≥16px，否则 iOS 聚焦即放大整页。
-        className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground/70 md:text-2sm"
-      />
-    </label>
+    <SearchField
+      value={query}
+      onChange={setQuery}
+      label={t('search')}
+      placeholder={t('search')}
+      className={phone ? 'h-11 w-full shrink-0' : 'w-64'}
+    />
   )
 
   return (
@@ -595,14 +584,16 @@ export function StudioTemplatesPanel({
       {phone ? (
         <>
           <div className="flex h-11 shrink-0 items-center gap-1.5">
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon"
               aria-label={t('back')}
               onClick={onClose}
-              className={PHONE_ICON_BUTTON_CLASS}
+              className="size-11"
             >
-              <ChevronLeft className="size-4" aria-hidden />
-            </button>
+              <ChevronLeft aria-hidden />
+            </Button>
             {/* ⚠ `outline-none`：打开时焦点被程序挪到这里（给读屏一个落点）。 */}
             <h2
               ref={heading}
@@ -613,15 +604,17 @@ export function StudioTemplatesPanel({
               {title}
             </h2>
             {creating ? null : (
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon"
                 aria-label={t('create')}
                 data-template-create=""
                 onClick={openForm}
-                className={PHONE_ICON_BUTTON_CLASS}
+                className="size-11"
               >
-                <Plus className="size-4" aria-hidden />
-              </button>
+                <Plus aria-hidden />
+              </Button>
             )}
           </div>
           {creating ? null : searchField}
@@ -689,8 +682,8 @@ export function StudioTemplatesPanel({
                 className={cn(
                   'flex h-full flex-col gap-2.5 rounded-12 border p-2 pb-3 transition-colors duration-base ease-linear',
                   saved
-                    ? 'border-transparent bg-surface-fill'
-                    : 'border-dashed border-border/80 bg-surface-companion/35',
+                    ? 'border-transparent bg-muted'
+                    : 'border-dashed border-border/80',
                 )}
               >
                 <TemplateCover url={lastCover} />
@@ -719,18 +712,16 @@ export function StudioTemplatesPanel({
                   </span>
                 </span>
                 {saved ? null : (
-                  <button
+                  <Button
                     type="button"
+                    size={phone ? 'default' : 'sm'}
                     disabled={!canSave}
                     onClick={saveNow}
-                    className={cn(
-                      'rounded-full bg-foreground px-3 text-2sm font-semibold text-background transition-opacity duration-fast ease-linear hover:opacity-90 focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-40',
-                      // 手机：整宽 36px（画板「模板 C · 手机」）。
-                      phone ? 'h-9 w-full' : 'ml-0.5 h-7.5 self-start',
-                    )}
+                    // 手机：整宽 36px（画板「模板 C · 手机」）。
+                    className={phone ? 'w-full' : 'ml-0.5 self-start'}
                   >
                     {t('save')}
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>
@@ -742,9 +733,9 @@ export function StudioTemplatesPanel({
                     aria-hidden
                     className="flex flex-col gap-2 p-1.5"
                   >
-                    <Skeleton className="aspect-4/3 w-full rounded-lg bg-surface-fill" />
-                    <Skeleton className="h-2.5 w-7/10 rounded-sm bg-surface-fill" />
-                    <Skeleton className="h-2 w-9/10 rounded-sm bg-surface-fill" />
+                    <Skeleton className="aspect-4/3 w-full rounded-lg bg-muted" />
+                    <Skeleton className="h-2.5 w-7/10 rounded-sm bg-muted" />
+                    <Skeleton className="h-2 w-9/10 rounded-sm bg-muted" />
                   </div>
                 ))
               : null}
@@ -829,7 +820,7 @@ export function StudioTemplatesPanel({
                         className={cn(
                           'group/card relative rounded-xl transition-colors duration-fast ease-linear',
                           phone ? 'p-1' : 'p-1.5',
-                          menuOpen ? 'bg-surface-fill' : 'hover:tint-hover',
+                          menuOpen ? 'bg-muted' : 'hover:tint-hover',
                         )}
                       >
                         {renaming === recipe.id ? (
@@ -872,9 +863,6 @@ export function StudioTemplatesPanel({
                                 onBlur={() => commitRename(recipe)}
                                 className="h-7 px-2.5 font-semibold"
                               />
-                              <span className="text-2xs text-muted-foreground">
-                                {t('renameHint')}
-                              </span>
                             </span>
                           </div>
                         ) : (
@@ -923,7 +911,8 @@ export function StudioTemplatesPanel({
                                   onOverlayStyle(recipe)
                                 }}
                                 className={cn(
-                                  'absolute right-11 top-3 inline-flex h-7 items-center gap-1 rounded-lg bg-card/95 px-2 text-2xs font-semibold text-foreground/85 shadow-media-action transition-opacity duration-fast ease-linear hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:shadow-focus',
+                                  MEDIA_TILE_PILL_CLASS,
+                                  'absolute top-3 right-11 gap-1 transition-opacity focus-visible:opacity-100',
                                   styleBlock
                                     ? 'opacity-100'
                                     : 'opacity-0 group-hover/card:opacity-100',
@@ -941,22 +930,16 @@ export function StudioTemplatesPanel({
                               }}
                             >
                               <DropdownMenuTrigger asChild>
-                                <button
-                                  type="button"
-                                  aria-label={t('more', { name })}
+                                <MediaTileMoreTrigger
+                                  label={t('more', { name })}
                                   className={cn(
-                                    // 触屏没有悬停：⋯ 常驻，命中区补到 44（-inset-2）。
-                                    'absolute right-3 top-3 grid size-7 place-items-center rounded-lg bg-card/95 text-foreground/75 shadow-media-action transition-opacity duration-fast ease-linear hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:shadow-focus coarse:opacity-100 coarse:before:absolute coarse:before:-inset-2',
+                                    // 触屏没有悬停：⋯ 常驻。
+                                    'absolute top-3 right-3 transition-opacity focus-visible:opacity-100 coarse:opacity-100',
                                     menuOpen
                                       ? 'opacity-100'
                                       : 'opacity-0 group-hover/card:opacity-100',
                                   )}
-                                >
-                                  <MoreHorizontal
-                                    className="size-4"
-                                    aria-hidden
-                                  />
-                                </button>
+                                />
                               </DropdownMenuTrigger>
                               <DropdownMenuContent
                                 align="end"
@@ -1015,14 +998,16 @@ export function StudioTemplatesPanel({
           {phone ? null : (
             <div className="flex shrink-0 items-center justify-between gap-3 text-2xs text-muted-foreground">
               <span className="truncate">{t(FOOT_KEY[kind])}</span>
-              <button
+              <Button
                 type="button"
+                variant="link"
+                size="xs"
                 onClick={() => router.push(ROUTES.PROMPTS)}
-                className="inline-flex shrink-0 items-center gap-1 rounded-sm text-foreground/75 transition-colors duration-fast ease-linear hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
+                className="px-0 has-[>svg]:px-0"
               >
                 {t('manage')}
-                <ArrowUpRight className="size-3" aria-hidden />
-              </button>
+                <ArrowUpRight aria-hidden />
+              </Button>
             </div>
           )}
         </div>
@@ -1044,7 +1029,7 @@ export function StudioTemplatesPanel({
               )}
             >
               <label className="flex flex-col gap-1.5">
-                <span className="text-2sm font-semibold text-foreground/75">
+                <span className="text-2sm font-semibold text-ink-2">
                   {t('nameLabel')}
                 </span>
                 <Input
@@ -1058,7 +1043,7 @@ export function StudioTemplatesPanel({
                 />
               </label>
               <label className="flex flex-col gap-1.5">
-                <span className="text-2sm font-semibold text-foreground/75">
+                <span className="text-2sm font-semibold text-ink-2">
                   {t(tags ? 'tagsLabel' : 'promptLabel')}
                 </span>
                 <Textarea
@@ -1077,10 +1062,10 @@ export function StudioTemplatesPanel({
                   {t('modelMissing')}
                 </span>
               ) : null}
-              <div className="flex items-center gap-2">
-                {phone ? null : (
+              <div className="flex items-center justify-end gap-2">
+                {phone || save.modelId ? null : (
                   <span className="mr-auto text-2xs text-muted-foreground">
-                    {save.modelId ? t('formNote') : t('modelMissing')}
+                    {t('modelMissing')}
                   </span>
                 )}
                 <Button
@@ -1165,9 +1150,9 @@ function TemplateCover({
     return (
       <span
         aria-hidden
-        className="flex aspect-4/3 w-full flex-col justify-between overflow-hidden rounded-lg bg-surface-fill p-2.5 text-left"
+        className="flex aspect-4/3 w-full flex-col justify-between overflow-hidden rounded-lg bg-muted p-2.5 text-left"
       >
-        <span className="text-xl font-semibold leading-none text-foreground/70">
+        <span className="text-xl font-semibold leading-none text-ink-2">
           {initial}
         </span>
         <span className="line-clamp-2 text-2xs leading-snug text-muted-foreground">
@@ -1184,7 +1169,7 @@ function TemplateCover({
       className="aspect-4/3 w-full rounded-lg object-cover"
     />
   ) : (
-    <span className="grid aspect-4/3 w-full place-items-center rounded-lg bg-surface-fill text-muted-foreground">
+    <span className="grid aspect-4/3 w-full place-items-center rounded-lg bg-muted text-muted-foreground">
       <FileText className="size-5" aria-hidden />
     </span>
   )

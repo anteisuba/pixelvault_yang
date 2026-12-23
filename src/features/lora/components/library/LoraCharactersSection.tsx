@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl'
 
 import { Check } from '@/components/icons'
 import { PageLoadError } from '@/components/business/PageLoadError'
+import { Button } from '@/components/ui/button'
 import { FormDialog, FormDialogActions } from '@/components/ui/form-dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { CharacterLoraGroup, FavoriteLoraRequest } from '@/types'
@@ -41,15 +42,15 @@ export function LoraCharactersSection({
     group.loras.find((item) => item.loraUrl === lora.loraUrl)?.lookId ?? null
   return (
     <section className="flex flex-col gap-2">
-      <h5 className={titleClassName}>{t('sectionTitle')}</h5>
+      <h3 className={titleClassName}>{t('sectionTitle')}</h3>
       {owners.length > 0 ? (
-        <div className="flex flex-wrap gap-1.5 text-xs">
+        <div className="flex flex-wrap gap-1.5 text-2xs">
           {owners.map((group) => {
             const look = group.looks.find((item) => item.id === lookIdIn(group))
             return (
               <span
                 key={group.characterCardId}
-                className="rounded-full bg-muted px-2 py-0.5 text-foreground/80"
+                className="rounded-full bg-muted px-2 py-0.5 text-ink-2"
               >
                 {group.name}
                 {look ? ` · ${lookLabel(look, group.looks, tLooks)}` : null}
@@ -58,13 +59,15 @@ export function LoraCharactersSection({
           })}
         </div>
       ) : null}
-      <button
+      <Button
         type="button"
+        variant="secondary"
+        size="sm"
         onClick={() => setOpen(true)}
-        className="touch-target-y self-start text-xs text-muted-foreground transition-colors duration-fast ease-linear hover:text-foreground"
+        className="self-start"
       >
         {t('addToCharacter')}
-      </button>
+      </Button>
       {open ? (
         <LoraCharactersDialog
           lora={lora}
@@ -157,15 +160,15 @@ function LoraCharactersDialog({
                   role="checkbox"
                   aria-checked={on}
                   onClick={() => toggle(group.characterCardId)}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-2sm transition-colors duration-fast hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="touch-target-y flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-2sm transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus coarse:h-11"
                 >
                   <span
                     aria-hidden
                     className={cn(
-                      'grid size-4 shrink-0 place-items-center rounded border',
+                      'grid size-4 shrink-0 place-items-center rounded-sm border',
                       on
                         ? 'border-primary bg-primary text-primary-foreground'
-                        : 'border-border',
+                        : 'border-input',
                     )}
                   >
                     {on ? <Check className="size-3" /> : null}
@@ -179,24 +182,20 @@ function LoraCharactersDialog({
                       const active =
                         (picked.get(group.characterCardId) ?? null) === lookId
                       return (
-                        <button
+                        <Button
                           key={lookId ?? 'all'}
                           type="button"
+                          variant={active ? 'default' : 'secondary'}
+                          size="xs"
                           aria-pressed={active}
                           onClick={() =>
                             pickLook(group.characterCardId, lookId)
                           }
-                          className={cn(
-                            'rounded-full px-2 py-0.5 text-2xs transition-colors duration-fast',
-                            active
-                              ? 'bg-foreground text-background'
-                              : 'bg-muted text-muted-foreground hover:text-foreground',
-                          )}
                         >
                           {look
                             ? lookLabel(look, group.looks, tLooks)
                             : tLooks('allLooks')}
-                        </button>
+                        </Button>
                       )
                     })}
                   </div>

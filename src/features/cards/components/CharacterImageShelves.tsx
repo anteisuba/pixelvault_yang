@@ -142,7 +142,7 @@ export function CharacterImageShelves({
               type="button"
               aria-label={t('addImage')}
               onClick={() => setPicking({ kind: 'add' })}
-              className="grid h-40 w-30 shrink-0 place-items-center rounded-12 border border-dashed border-border text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground"
+              className="touch-target grid h-40 w-30 shrink-0 place-items-center rounded-12 border border-dashed border-border text-muted-foreground transition-colors duration-fast hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
             >
               <Plus className="size-4.5" aria-hidden />
             </button>
@@ -178,7 +178,7 @@ export function CharacterImageShelves({
             })}
           </div>
           {madeTotal > made.length ? (
-            <p className="text-xs text-muted-foreground">
+            <p className="text-2xs text-muted-foreground">
               {t('imagesMore', { count: madeTotal - made.length })}
             </p>
           ) : null}
@@ -246,9 +246,9 @@ function Shelf({
 }) {
   return (
     <section className="flex flex-col gap-2.5">
-      <h3 className="flex items-baseline gap-2 text-sm font-semibold">
+      <h3 className="flex items-baseline gap-2 text-md font-semibold">
         {title}
-        <span className="font-mono text-xs font-normal tabular-nums text-muted-foreground">
+        <span className="font-mono text-2xs font-normal tabular-nums text-muted-foreground">
           {count}
         </span>
       </h3>
@@ -259,7 +259,7 @@ function Shelf({
 
 function TileChip({ children }: { children: string }) {
   return (
-    <span className="pointer-events-none absolute left-2 top-2 inline-flex h-5.5 items-center rounded-full bg-media-chip px-2 text-2xs font-medium text-on-media-chip">
+    <span className="pointer-events-none absolute left-2 top-2 inline-flex h-5 items-center rounded-full bg-media-chip px-2 text-2xs text-on-media-chip">
       {children}
     </span>
   )

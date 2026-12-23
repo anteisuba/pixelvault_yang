@@ -13,7 +13,9 @@ import { useStudioData, useStudioForm } from '@/contexts/studio-context'
 import { useStudioCharacterOutlet } from '@/features/studio/hooks/use-studio-character-outlet'
 import { useImageModelOptions } from '@/hooks/use-image-model-options'
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
 import { useStudioChipClasses } from '@/components/ui/chip'
+import { IconTooltip } from '@/components/ui/tooltip'
 import type { AdvancedParams } from '@/types'
 import { StudioInpaintEditor } from '@/features/studio/components/StudioInpaintEditor'
 import {
@@ -29,7 +31,7 @@ import {
  *
  * ⚠ 判据是**能力表**（`inpaint`），⛔ 组件里没有模型名分支 —— 与专属 chip 行
  * 同一条规矩。模型没声明 `inpaint` 就整颗不渲染（不支持不渲染）；声明了但底图
- * 不是恰好一张时画出来但点不动，并在 title 里说清为什么（⛔ 不隐藏，隐藏了用户
+ * 不是恰好一张时画出来但点不动，并在悬停提示里说清为什么（⛔ 不隐藏，隐藏了用户
  * 不知道这个模型有这档能力）。
  *
  * 画布复用编辑域那块 `StudioInpaintEditor`（画笔 / 拉框 / 橡皮 / 撤销 / 清空，
@@ -102,49 +104,44 @@ export function StudioInpaintMaskChip({ disabled }: { disabled?: boolean }) {
 
   const fallsBack = novelAiInpaintFallsBack(externalModelId)
   const unavailable = !sourceImage
-  const reason = unavailable ? t('needsOneReference') : undefined
-  const outline = chip.look === 'outline'
+  const hint = unavailable
+    ? t('needsOneReference')
+    : fallsBack
+      ? t('fallbackHint')
+      : null
+  const trigger = (
+    <button
+      type="button"
+      // ⚠ 「缺参考图」不禁用：禁用的键连提示都浮不出来，用户只看见一颗灰掉的
+      //   chip 却不知道差什么。点了不开编辑器。
+      disabled={disabled}
+      aria-disabled={unavailable || undefined}
+      onClick={() => {
+        if (!unavailable) setOpen(true)
+      }}
+      className={cn(
+        chip.trigger,
+        unavailable && 'text-muted-foreground',
+        mask && chip.set,
+      )}
+    >
+      {mask ? t('labelSet') : t('label')}
+    </button>
+  )
 
   return (
     <>
-      <button
-        type="button"
-        // ⚠ 描边外观下「缺参考图」不禁用：禁用的按钮连 title 都浮不出来，
-        //   用户只看见一颗灰掉的 chip 却不知道差什么。点了不开编辑器。
-        disabled={disabled || (unavailable && !outline)}
-        aria-disabled={unavailable || undefined}
-        title={reason ?? (fallsBack ? t('fallbackHint') : undefined)}
-        onClick={() => {
-          if (!unavailable) setOpen(true)
-        }}
-        className={
-          outline
-            ? cn(
-                chip.trigger,
-                unavailable && 'text-muted-foreground',
-                mask && chip.set,
-              )
-            : cn(
-                'inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-2sm transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none',
-                unavailable
-                  ? 'border-border bg-muted text-muted-foreground'
-                  : mask
-                    ? 'border-foreground bg-foreground text-background'
-                    : 'border-border bg-background text-foreground',
-              )
-        }
-      >
-        {mask ? t('labelSet') : t('label')}
-      </button>
+      {hint ? <IconTooltip label={hint}>{trigger}</IconTooltip> : trigger}
       {mask ? (
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           disabled={disabled}
           onClick={() => setMask(undefined)}
-          className="text-2xs text-muted-foreground underline underline-offset-2 disabled:pointer-events-none"
         >
           {t('clear')}
-        </button>
+        </Button>
       ) : null}
       <ResponsiveDialog open={open} onOpenChange={setOpen}>
         <ResponsiveDialogContent className="sm:max-w-4xl">

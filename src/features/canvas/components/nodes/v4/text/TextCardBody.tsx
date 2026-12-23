@@ -106,7 +106,7 @@ export function TextCardBody({
         ) : empty ? (
           <div data-text-empty className="flex flex-col items-center gap-2.5">
             <span className="text-2sm text-muted-foreground">{emptyLabel}</span>
-            <span className="text-2xs text-muted-foreground/75">
+            <span className="text-2xs text-muted-foreground">
               {emptyAssistLabel}
             </span>
           </div>
@@ -137,9 +137,9 @@ export function TextCardBody({
           data-text-resize
           data-dragging={dragging ? 'true' : undefined}
           className={cn(
-            'nodrag nopan absolute right-1.5 bottom-1.5 size-2.5 cursor-ns-resize',
+            'nodrag nopan touch-target absolute right-1.5 bottom-1.5 size-2.5 cursor-ns-resize',
             'border-r-2 border-b-2 border-border',
-            ' focus-visible:outline-none focus-visible:shadow-focus',
+            'focus-visible:outline-none focus-visible:shadow-focus',
           )}
           onDoubleClick={(event) => event.stopPropagation()}
           onPointerDown={(event) => {

@@ -8,6 +8,7 @@ import type { Root, Element } from 'hast'
 import { cn } from '@/lib/utils'
 import type { StreamFrame } from '@/lib/stream-text'
 import { streamMarkdown } from '@/lib/stream-markdown'
+import { isOwnStorageUrl } from '@/lib/video-poster'
 import { streamRun } from './stream-text'
 import { CodeBlock, CodeBlockCode, CodeBlockCopyButton } from './code-block'
 
@@ -58,6 +59,38 @@ const StreamSpan: Components['span'] = ({ node, children }) => {
   )
 }
 
+const InsideLink = createContext(false)
+
+const LINK_TARGET = { target: '_blank', rel: 'noopener noreferrer' } as const
+
+const MarkdownLink: Components['a'] = ({ href, title, children }) => (
+  <InsideLink.Provider value>
+    <a href={href} title={title} {...LINK_TARGET}>
+      {children}
+    </a>
+  </InsideLink.Provider>
+)
+
+/**
+ * 正文是模型写的，图却是一画就会去取：只画自家存储上的，别处的写成一行链接，点了才去。
+ * 链接里再套一张别处的图时只留说明文字（`<a>` 里不能再有 `<a>`）。
+ */
+const MarkdownImage: Components['img'] = ({ src, alt }) => {
+  const insideLink = useContext(InsideLink)
+  const url = typeof src === 'string' ? src : ''
+  if (isOwnStorageUrl(url)) {
+    // eslint-disable-next-line @next/next/no-img-element -- 尺寸事先不知道，跟着正文排
+    return <img src={url} alt={alt ?? ''} loading="lazy" />
+  }
+  const label = alt || url
+  if (insideLink || !url) return <>{label}</>
+  return (
+    <a href={url} {...LINK_TARGET}>
+      {label}
+    </a>
+  )
+}
+
 function parseMarkdownIntoBlocks(markdown: string) {
   const tokens = marked.lexer(markdown)
   let offset = 0
@@ -82,14 +115,13 @@ function extractLanguage(className?: string): string {
  * 悄悄退回裸 HTML（长提示词的横向滚动就是靠 `CodeBlock` 兜的）。
  */
 export const INITIAL_COMPONENTS: Partial<Components> = {
-  code: function CodeComponent({ className, children, ...props }) {
+  code: function CodeComponent({ node, className, children, ...props }) {
     const isInline =
-      !props.node?.position?.start.line ||
-      props.node?.position?.start.line === props.node?.position?.end.line
+      !node?.position?.start.line ||
+      node.position.start.line === node.position.end.line
 
     const stream = useContext(BlockStream)
-    const offset =
-      (stream?.offset ?? 0) + (props.node?.position?.start.offset ?? 0)
+    const offset = (stream?.offset ?? 0) + (node?.position?.start.offset ?? 0)
     const code = String(children)
     const start =
       stream?.frame.text.indexOf(code.replace(/\n$/, ''), offset) ?? -1
@@ -100,7 +132,7 @@ export const INITIAL_COMPONENTS: Partial<Components> = {
       return (
         <span
           className={cn(
-            'bg-primary-foreground rounded-sm px-1 font-mono text-sm',
+            'rounded-sm bg-muted px-1 font-mono text-2sm',
             className,
           )}
           {...props}
@@ -147,7 +179,13 @@ const MemoizedMarkdownBlock = memo(
         <ReactMarkdown
           remarkPlugins={[remarkGfm, remarkBreaks]}
           rehypePlugins={frame ? [markText] : undefined}
-          components={frame ? { ...components, span: StreamSpan } : components}
+          components={{
+            ...components,
+            // 排在调用方那张表后面：外站的图谁也不能悄悄放回来。
+            a: MarkdownLink,
+            img: MarkdownImage,
+            ...(frame ? { span: StreamSpan } : null),
+          }}
         >
           {content}
         </ReactMarkdown>

@@ -46,8 +46,6 @@ export interface GenerationCostEstimate {
   rangeBounds: { min: number; max: number } | null
   /** 恰好一条视频模型时的每秒单价（预览那一行写算式用）。 */
   videoPerSecond: number | null
-  /** Ideogram 高档：带不带参考图价钱不同。 */
-  referenceRange: boolean
 }
 
 /** 这条模型这次真会出 GIF 吗 —— 声明了帧数能力的才会（其余在发送时被裁回 PNG）。 */
@@ -67,7 +65,6 @@ export function estimateGenerationCost(
   let rangeMin = 0
   let rangeMax = 0
   let rangedCount = 0
-  let hasReferenceRange = false
   let perSecondForLine: number | null = null
   for (const model of models) {
     if (basis.kind === 'image') {
@@ -75,9 +72,6 @@ export function estimateGenerationCost(
       // 单张 PNG 的价顶上，帧数一多差几十倍）。
       if (basis.outputFormat === 'gif' && producesGif(model.modelId)) continue
       const ideogramPrice = getIdeogramImageOutputPrice(model.modelId, basis)
-      if (ideogramPrice && ideogramPrice.min !== ideogramPrice.max) {
-        hasReferenceRange = true
-      }
       const outputPrice =
         ideogramPrice ??
         (basis.aspectRatio
@@ -127,7 +121,6 @@ export function estimateGenerationCost(
     unpricedCount: models.length - priced - rangedCount,
     rangeBounds: rangedCount > 0 ? { min: rangeMin, max: rangeMax } : null,
     videoPerSecond: perSecondForLine,
-    referenceRange: hasReferenceRange,
   }
 }
 

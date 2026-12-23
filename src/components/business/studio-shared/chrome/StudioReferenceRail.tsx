@@ -68,7 +68,7 @@ export const StudioReferenceRail = memo(function StudioReferenceRail({
       // 助手挂 / 摘参考图时整条轨闪一次（进度表 21）。
       data-assistant-field="references"
     >
-      <span className="shrink-0 text-xs text-muted-foreground">{label}</span>
+      <span className="shrink-0 text-2xs text-muted-foreground">{label}</span>
 
       <div
         // ⚠ 不能 `flex-1` 把动作推到最右边：助手浮标（StudioAssistantFab）是
@@ -102,7 +102,6 @@ export const StudioReferenceRail = memo(function StudioReferenceRail({
               aria-selected={isActive}
               tabIndex={isActive ? 0 : -1}
               aria-describedby={isActive && reasonText ? reasonId : undefined}
-              title={disabledTitle}
               aria-label={t('previewReferenceImage', { index: index + 1 })}
               onClick={() => onActiveIndexChange(index)}
               onKeyDown={(event) => {
@@ -128,7 +127,7 @@ export const StudioReferenceRail = memo(function StudioReferenceRail({
                 tabRefs.current[nextIndex]?.focus()
               }}
               className={cn(
-                'relative size-11 shrink-0 overflow-hidden rounded-lg transition-shadow',
+                'touch-target relative size-11 shrink-0 overflow-hidden rounded-lg transition-shadow',
                 isActive
                   ? 'outline outline-2 -outline-offset-2 outline-foreground'
                   : 'outline outline-1 -outline-offset-1 outline-border/60',
@@ -145,7 +144,7 @@ export const StudioReferenceRail = memo(function StudioReferenceRail({
                 )}
               />
               {disabledTitle && (
-                <span className="absolute right-0 bottom-0 rounded-tl bg-background p-0.5 text-status-warning">
+                <span className="absolute right-0 bottom-0 rounded-tl-sm bg-background p-0.5 text-status-warning">
                   <AlertTriangle className="size-3" aria-hidden="true" />
                 </span>
               )}
@@ -179,7 +178,7 @@ export const StudioReferenceRail = memo(function StudioReferenceRail({
       {/* 「这几张只发给谁」—— 一句横幅，⛔ 不禁用参考轨（D10 ④）。它说的是
           收件人，与下面那条「这一张为什么没被用上」是两件事，各占一行。 */}
       {notice ? (
-        <p className="basis-full text-xs text-muted-foreground">{notice}</p>
+        <p className="basis-full text-2xs text-muted-foreground">{notice}</p>
       ) : null}
       <div
         className={reasonText ? 'basis-full' : 'sr-only'}
@@ -189,7 +188,7 @@ export const StudioReferenceRail = memo(function StudioReferenceRail({
         {reasonText && (
           <p
             id={reasonId}
-            className="flex items-start gap-2 text-xs text-status-warning"
+            className="flex items-start gap-2 text-2sm text-status-warning"
           >
             <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
             {reasonText}

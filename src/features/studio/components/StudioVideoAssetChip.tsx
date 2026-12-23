@@ -142,21 +142,17 @@ export function StudioVideoAssetMenu({
             type="button"
             disabled={disabled || item.reason !== null}
             onClick={() => pick(item.key)}
-            className="flex min-h-8.5 flex-col items-start justify-center gap-px rounded-lg px-2.5 py-1.5 text-left text-2sm transition-colors duration-fast ease-linear hover:bg-surface-fill focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:text-muted-foreground/70 disabled:hover:bg-transparent motion-reduce:transition-none coarse:min-h-11"
+            className="touch-target-y flex min-h-8 flex-col items-start justify-center gap-px rounded-md px-2.5 py-1.5 text-left text-2sm transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:text-muted-foreground coarse:min-h-11"
           >
             {item.label}
             {item.reason ? (
-              <small className="text-2xs leading-4 text-muted-foreground/70">
+              <small className="text-2xs text-muted-foreground">
                 {item.reason}
               </small>
             ) : null}
           </button>
         ))}
       </div>
-      <div className="mx-1.5 my-1 h-px bg-border/60" aria-hidden />
-      <p className="px-2.5 pt-0.5 pb-1 text-2xs leading-4 text-muted-foreground">
-        {t('menu.dropHint')}
-      </p>
     </>
   )
 }

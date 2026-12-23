@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useLocale, useTranslations } from 'next-intl'
 
 import { X } from '@/components/icons'
+import { Button } from '@/components/ui/button'
 import { SPRING } from '@/constants/motion'
 import { formatTagWeight, isDefaultTagWeight } from '@/lib/tag-composer'
 import { compactPostCount } from '@/lib/tag-lookup'
@@ -114,11 +115,11 @@ export function StudioTagTranslationStrip({
                 tooltipParts.length > 0 ? tooltipParts.join(' · ') : undefined
               }
               className={cn(
-                'group/tchip inline-flex max-w-full items-start gap-1 rounded-lg px-2 py-1 text-left transition-colors',
+                'group/tchip inline-flex max-w-full items-start gap-0.5 rounded-lg py-1 pr-0.5 pl-2 text-left',
                 isNegative
-                  ? 'bg-status-risk/10 ring-1 ring-status-risk/25 ring-inset'
+                  ? 'bg-status-risk-surface'
                   : showUnknown
-                    ? 'border border-dashed border-muted-foreground/45 bg-card/60'
+                    ? 'border border-dashed border-muted-foreground/45 bg-card'
                     : 'bg-card shadow-seg',
                 isZero && 'opacity-60',
               )}
@@ -133,7 +134,7 @@ export function StudioTagTranslationStrip({
                   }
                   onSelectIndex?.(index)
                 }}
-                className="touch-target-y flex min-w-0 flex-col gap-0.5 text-left focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-50"
+                className="touch-target-y relative flex min-w-0 flex-col gap-0.5 rounded-md text-left focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-45"
               >
                 <span className="flex items-center gap-1 text-2xs leading-tight font-semibold">
                   {recognition ? (
@@ -163,36 +164,31 @@ export function StudioTagTranslationStrip({
                   {hasWeight ? (
                     <span
                       className={cn(
-                        'shrink-0 rounded px-1 font-mono text-[10px] font-semibold tabular-nums',
+                        'shrink-0 font-mono text-2xs font-semibold tabular-nums',
                         isNegative
-                          ? 'bg-status-risk/15 text-status-risk'
-                          : 'bg-muted text-foreground/85',
+                          ? 'text-status-risk'
+                          : 'text-muted-foreground',
                       )}
                     >
                       {formatTagWeight(chip.weight)}
                     </span>
                   ) : null}
                 </span>
-                <span
-                  className={cn(
-                    'max-w-48 truncate text-[11px] leading-tight',
-                    showUnknown
-                      ? 'text-muted-foreground/80'
-                      : 'text-muted-foreground',
-                  )}
-                >
+                <span className="max-w-48 truncate text-2xs leading-tight text-muted-foreground">
                   {subText}
                 </span>
               </button>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon-xs"
                 disabled={disabled}
                 aria-label={t('translationStrip.removeTag', { tag: chip.text })}
                 onClick={() => onRemove(index)}
-                className="touch-target mt-0.5 grid size-4 shrink-0 place-items-center rounded text-muted-foreground/60 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-50"
+                className="text-muted-foreground"
               >
-                <X className="size-3" aria-hidden />
-              </button>
+                <X aria-hidden />
+              </Button>
             </motion.div>
           )
         })}

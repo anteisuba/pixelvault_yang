@@ -206,36 +206,40 @@ export function CharacterNodeV4({ id, data, selected }: NodeProps) {
       data-character-face="deleted"
       className="flex size-full flex-col items-center justify-center gap-2.5 bg-surface-fill-track px-4 text-center"
     >
-      <p className="text-2sm leading-5 text-foreground/80">{t('deleted')}</p>
-      <button
+      <p className="text-2sm leading-5 text-ink-2">{t('deleted')}</p>
+      <Button
         type="button"
+        variant="secondary"
+        size="sm"
         onClick={(event) => {
           event.stopPropagation()
           removeFromCanvas()
         }}
-        className="nodrag nopan inline-flex h-8 items-center rounded-full border border-border bg-background px-3.5 text-2sm transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
+        className="nodrag nopan"
       >
         {tMissing('remove')}
-      </button>
+      </Button>
     </div>
   ) : !mainImage ? (
     <div
       data-character-face="no-images"
       className="flex size-full flex-col items-center justify-center gap-2 bg-surface-fill-track px-6 text-center"
     >
-      <p className="text-2sm leading-5 text-foreground/80">{t('noImages')}</p>
+      <p className="text-2sm leading-5 text-ink-2">{t('noImages')}</p>
       <p className="text-2xs text-muted-foreground">{t('noImagesHint')}</p>
-      <button
+      <Button
         type="button"
+        variant="secondary"
+        size="sm"
         onClick={(event) => {
           event.stopPropagation()
           openInCharacterPage()
         }}
-        className="nodrag nopan mt-0.5 inline-flex h-8 items-center gap-1 rounded-full border border-border bg-background px-3.5 text-2sm transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
+        className="nodrag nopan mt-0.5"
       >
         {t('addImages')}
         <ArrowUpRight aria-hidden className="size-3.5" />
-      </button>
+      </Button>
     </div>
   ) : (
     // R2 上的任意用户媒体，与画布其它卡同一条 raw-img 约定。
@@ -383,7 +387,7 @@ export function CharacterNodeV4({ id, data, selected }: NodeProps) {
                                 onDoubleClick={(event) =>
                                   event.stopPropagation()
                                 }
-                                className="nodrag nopan group/tile relative aspect-4/5 overflow-hidden rounded-lg bg-surface-fill-track focus-visible:outline-none focus-visible:shadow-focus"
+                                className="nodrag nopan group/tile touch-target aspect-4/5 overflow-hidden rounded-lg bg-surface-fill-track focus-visible:outline-none focus-visible:shadow-focus"
                               >
                                 {/* eslint-disable-next-line @next/next/no-img-element */}
                                 <img
@@ -404,14 +408,11 @@ export function CharacterNodeV4({ id, data, selected }: NodeProps) {
                               </button>
                             ))}
                           </div>
-                          <p className="text-2xs text-muted-foreground">
-                            {usage.isLoading && tiles.length === onCardCount
-                              ? t('imagesLoading')
-                              : t('imagesHint', {
-                                  onCard: onCardCount,
-                                  made: tiles.length - onCardCount,
-                                })}
-                          </p>
+                          {usage.isLoading && tiles.length === onCardCount ? (
+                            <p className="text-2xs text-muted-foreground">
+                              {t('imagesLoading')}
+                            </p>
+                          ) : null}
                         </div>
                       ) : (
                         <div className="flex flex-col gap-3">
@@ -465,17 +466,19 @@ export function CharacterNodeV4({ id, data, selected }: NodeProps) {
                               {t('writeLines')}
                             </Button>
                           </div>
-                          <button
+                          <Button
                             type="button"
+                            variant="ghost"
+                            size="xs"
                             onClick={(event) => {
                               event.stopPropagation()
                               openInCharacterPage()
                             }}
-                            className="nodrag nopan inline-flex items-center gap-1 self-start text-2xs text-muted-foreground transition-colors duration-fast hover:text-foreground"
+                            className="nodrag nopan -ml-2 self-start"
                           >
                             {t('readOnly')}
-                            <ArrowUpRight aria-hidden className="size-3" />
-                          </button>
+                            <ArrowUpRight aria-hidden />
+                          </Button>
                         </div>
                       )}
                     </motion.div>

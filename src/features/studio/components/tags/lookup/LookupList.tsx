@@ -91,11 +91,9 @@ export function LookupRowButton({
         kind === 'character' ? row.previews[0] : null,
       )}
       className={cn(
-        'flex w-full items-center gap-3 rounded-xl p-1.5 text-left transition-colors duration-fast ease-linear focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none',
+        'flex w-full items-center gap-3 rounded-12 p-1.5 text-left transition-colors duration-fast ease-linear hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none',
         phone && 'min-h-14',
-        row.selected
-          ? 'bg-surface-fill'
-          : 'hover:tint-hover active:bg-surface-fill-hover',
+        row.selected && 'bg-row-selected',
       )}
     >
       {kind === 'character' ? (
@@ -128,7 +126,7 @@ export function LookupRowButton({
       ) : null}
       {phone && kind === 'character' ? (
         <ChevronRight
-          className="size-3.5 shrink-0 text-muted-foreground/70"
+          className="size-3.5 shrink-0 text-muted-foreground"
           aria-hidden
         />
       ) : null}
@@ -197,7 +195,7 @@ export function LookupSay({
       className="flex animate-in flex-col items-start gap-1.5 px-0.5 pt-2.5 fade-in-0 duration-base ease-linear motion-reduce:animate-none"
     >
       <b className="text-md font-semibold text-foreground">{title}</b>
-      <span className="text-2xs leading-5 text-muted-foreground">{text}</span>
+      <span className="text-2sm text-muted-foreground">{text}</span>
       {action ? (
         <Button
           type="button"
@@ -215,7 +213,7 @@ export function LookupSay({
           href={link.href}
           target="_blank"
           rel="noreferrer"
-          className="mt-0.5 inline-flex items-center gap-1 text-2xs text-foreground/80 hover:text-foreground"
+          className="mt-0.5 inline-flex items-center gap-1 rounded-sm text-2sm text-ink-2 hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
         >
           {link.label}
           <ExternalLink className="size-3" aria-hidden />

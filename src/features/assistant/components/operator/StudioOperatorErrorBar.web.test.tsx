@@ -31,7 +31,9 @@ describe('StudioOperatorErrorBar', () => {
       '助手没能完成这次请求',
     )
     expect(screen.queryByTestId('operator-error-trace')).toBeNull()
-    expect(screen.queryByTestId('operator-error-copy')).toBeNull()
+    expect(
+      screen.queryByRole('button', { name: 'error.copyDetail' }),
+    ).toBeNull()
     expect(screen.queryByTestId('operator-error-detail')).toBeNull()
   })
 
@@ -50,7 +52,9 @@ describe('StudioOperatorErrorBar', () => {
     const trace = screen.getByTestId('operator-error-trace')
     expect(trace).toHaveTextContent('a1b2c3d4')
     expect(trace.className).toContain('font-mono')
-    expect(screen.getByTestId('operator-error-copy')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'error.copyDetail' }),
+    ).toBeInTheDocument()
     expect(screen.getByTestId('operator-error-detail')).toHaveTextContent(
       "reading 'findMany'",
     )
@@ -81,7 +85,7 @@ describe('StudioOperatorErrorBar', () => {
         trace={{ traceId: 'a1b2c3d4', detail: 'table is missing' }}
       />,
     )
-    fireEvent.click(screen.getByTestId('operator-error-copy'))
+    fireEvent.click(screen.getByRole('button', { name: 'error.copyDetail' }))
 
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
     const copied = writeText.mock.calls[0]![0]
@@ -89,10 +93,6 @@ describe('StudioOperatorErrorBar', () => {
     expect(copied).toContain('a1b2c3d4')
     expect(copied).toContain('table is missing')
     // 复制之后那颗钮改口 —— 点下去要有可见反馈（`ui-defaults.md §5`）。
-    await waitFor(() =>
-      expect(screen.getByTestId('operator-error-copy')).toHaveTextContent(
-        'error.copied',
-      ),
-    )
+    expect(await screen.findByRole('button', { name: 'copied' })).toBeVisible()
   })
 })

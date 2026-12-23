@@ -41,12 +41,13 @@ export function TextTagChip({ subtype, role, onRoleChange }: TextTagChipProps) {
     <ChipPopover
       ariaLabel={t('tag.title')}
       width={TAG_POPOVER_WIDTH}
+      tooltip={t('tag.title')}
       trigger={
         <button
           type="button"
           data-text-tag-chip
           aria-label={t('tag.title')}
-          className="nodrag nopan flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
+          className="nodrag nopan touch-target flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors duration-fast hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
         >
           <Tag aria-hidden className="size-4" />
         </button>

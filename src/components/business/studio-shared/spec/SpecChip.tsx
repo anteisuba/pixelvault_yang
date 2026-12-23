@@ -158,7 +158,7 @@ function SpecSection({
           className={cn(
             compact
               ? 'text-2xs leading-4 font-normal text-muted-foreground'
-              : 'text-2xs text-muted-foreground/70',
+              : 'text-2xs text-muted-foreground',
           )}
           style={compact ? { letterSpacing: '0.02em' } : undefined}
         >
@@ -485,36 +485,34 @@ export function SpecChip({
   return (
     <ResponsivePopover open={open} onOpenChange={handleOpenChange}>
       <ResponsivePopoverTrigger asChild>
-        <motion.button
+        <button
           type="button"
           disabled={disabled}
           aria-label={ariaLabel}
           data-testid={testId}
           data-spec-chip-state={flashing ? 'flash' : open ? 'open' : 'default'}
           className={cn(
-            'nodrag nopan touch-target-y inline-flex min-w-0 items-center transition-[background-color,color,box-shadow] duration-fast ease-standard',
+            'nodrag nopan touch-target-y inline-flex min-w-0 items-center transition-[background-color,color,box-shadow,scale] duration-fast ease-standard',
             triggerVariant === 'micro' && !compact
-              ? 'h-7 gap-1.5 rounded-full px-2 text-xs'
+              ? 'h-7 gap-1.5 rounded-full px-2 text-2sm'
               : 'h-8 gap-1.5 rounded-full px-3 text-2sm',
             compact &&
-              'h-7 gap-1 border-0 bg-surface-fill px-2.5 text-2sm transition-colors duration-fast hover:bg-surface-fill-hover',
+              'h-7 gap-1 border-0 bg-surface-fill px-2.5 text-2sm hover:tint-hover active:scale-98 motion-reduce:active:scale-100',
             'focus-visible:outline-none focus-visible:shadow-focus',
             'disabled:pointer-events-none disabled:opacity-45',
             compact
               ? open
-                ? 'bg-surface-fill-track text-foreground hover:bg-surface-fill-track'
+                ? 'bg-surface-fill-track text-foreground'
                 : 'text-foreground'
               : flashing
                 ? 'bg-status-warning-surface text-status-warning'
                 : open
                   ? 'bg-fill-strong text-foreground'
                   : triggerVariant === 'micro'
-                    ? 'text-foreground/80 hover:bg-muted hover:text-foreground'
+                    ? 'text-ink-2 hover:tint-hover hover:text-foreground'
                     : 'bg-muted text-foreground hover:tint-hover',
             triggerClassName,
           )}
-          whileTap={compact && !reduceMotion ? { scale: 0.96 } : undefined}
-          transition={SPRING.press}
         >
           {!compact &&
           (ratioGlyphOverride ||
@@ -562,7 +560,7 @@ export function SpecChip({
               }
             />
           </motion.span>
-        </motion.button>
+        </button>
       </ResponsivePopoverTrigger>
       {compact ? (
         compactMounted ? (

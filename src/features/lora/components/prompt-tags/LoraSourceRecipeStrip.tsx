@@ -8,6 +8,7 @@ import { LORA_CARD_SOURCE_IMAGE_WIDTH } from '@/constants/lora'
 import { civitaiDisplayImageUrl } from '@/features/lora/core'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { MEDIA_TILE_CLASS } from '@/components/ui/media-tile'
 import { LoraSourceRecipeModal } from '@/features/lora'
 import type { CivitaiImageRecipe, CivitaiRecipeExtraLora } from '@/types'
 
@@ -81,19 +82,19 @@ export function LoraSourceRecipeStrip({
   if (recipes.length === 0) {
     if (!onRequestInference) return null
     return (
-      <div className="rounded-md border border-dashed border-border/70 p-2.5">
-        <p className="text-2xs leading-relaxed text-muted-foreground">
+      <div className="rounded-12 bg-muted p-3">
+        <p className="text-2sm leading-normal text-muted-foreground">
           {t('recipeInferHint')}
         </p>
-        <div className="mt-1.5 flex items-center gap-2">
+        <div className="mt-2 flex items-center gap-2">
           <Button
             type="button"
             variant="secondary"
-            size="xs"
+            size="sm"
             disabled={disabled || inferenceLoading}
             onClick={onRequestInference}
           >
-            <Wand2 className="size-3.5" aria-hidden />
+            <Wand2 aria-hidden />
             {inferenceLoading ? t('recipeInferring') : t('recipeInferButton')}
           </Button>
           {inferenceError ? (
@@ -107,14 +108,9 @@ export function LoraSourceRecipeStrip({
   return (
     <div>
       {band ? null : (
-        <div className="flex items-baseline justify-between gap-2">
-          <p className="text-xs font-semibold text-foreground">
-            {t('sourceImagesLabel', { count: recipes.length })}
-          </p>
-          <p className="shrink-0 text-2xs text-muted-foreground">
-            {t('sourceImagesModalHint')}
-          </p>
-        </div>
+        <h3 className="text-2sm font-semibold text-foreground">
+          {t('sourceImagesLabel', { count: recipes.length })}
+        </h3>
       )}
       <div
         className={cn(
@@ -140,10 +136,8 @@ export function LoraSourceRecipeStrip({
               data-recipe-thumb={idx}
               aria-label={previewLabel}
               className={cn(
-                'shrink-0 cursor-zoom-in overflow-hidden outline-none transition-[transform,box-shadow] duration-fast ease-standard focus-visible:shadow-focus active:scale-96',
-                band
-                  ? 'rounded-lg bg-muted ring-1 ring-inset ring-border/50 hover:ring-2 hover:ring-foreground/20'
-                  : 'rounded-xl bg-muted ring-1 ring-inset ring-foreground/8',
+                MEDIA_TILE_CLASS,
+                'touch-target shrink-0 cursor-zoom-in focus-visible:outline-none focus-visible:shadow-focus',
               )}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}

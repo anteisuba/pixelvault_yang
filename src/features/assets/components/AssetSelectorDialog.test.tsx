@@ -63,7 +63,7 @@ describe('AssetSelectorDialog', () => {
 
     const dialog = await waitFor(() => {
       const node = screen.getByRole('dialog')
-      expect(node).toHaveClass('max-h-[95svh]', 'h-[min(88svh,760px)]')
+      expect(node).toHaveClass('h-[min(88svh,760px)]')
       return node
     })
     const header = within(dialog).getByRole('banner')

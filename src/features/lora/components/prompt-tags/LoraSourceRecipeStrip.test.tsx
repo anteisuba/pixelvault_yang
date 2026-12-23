@@ -50,9 +50,9 @@ describe('LoraSourceRecipeStrip', () => {
     expect(within(dialog).getByText(SOURCE_RECIPE.prompt)).toBeInTheDocument()
 
     // Close button (Radix DialogContent close, sr-only labelled).
-    const closeButton = screen.getByText('sourceRecipeClose').closest('button')
-    expect(closeButton).not.toBeNull()
-    fireEvent.click(closeButton as HTMLButtonElement)
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'sourceRecipeClose' }),
+    )
     await waitFor(() =>
       expect(document.querySelector('[role="dialog"]')).not.toBeInTheDocument(),
     )
@@ -98,7 +98,7 @@ describe('LoraSourceRecipeStrip', () => {
 
     // G3b-seed: checking 用原图 seed locks the recipe's original seed.
     dialog = openSourceRecipeDialog()
-    fireEvent.click(within(dialog).getByRole('checkbox'))
+    fireEvent.click(within(dialog).getByRole('switch'))
     fireEvent.click(within(dialog).getByText('sourceRecipeRemake'))
     expect(onApplyRecipe).toHaveBeenLastCalledWith(recipe, {
       includeSeed: true,
@@ -196,7 +196,7 @@ describe('LoraSourceRecipeStrip', () => {
   // 取消勾选是**跟着这一张图**的：翻到下一张再翻回来要回到「全勾」，上一张的
   // 取消不该跟着走。排除集连着 index 一起存、render 期判失效实现——不是
   // useEffect 里 setState 重置（那会级联渲染，lint 也拦）。
-  it('resets the extra-LoRA checkboxes when paging to another source image', () => {
+  it('resets the extra-LoRA switches when paging to another source image', () => {
     const withExtra: CivitaiImageRecipe = {
       ...SOURCE_RECIPE,
       extraLoras: [{ name: 'eduardo-xl', weight: 0.8 }],
@@ -228,15 +228,15 @@ describe('LoraSourceRecipeStrip', () => {
     const box = () =>
       within(dialog).getByLabelText(
         'sourceRecipeExtraLoraInclude:{"name":"eduardo-xl"}',
-      ) as HTMLInputElement
+      )
 
-    expect(box().checked).toBe(true)
+    expect(box()).toBeChecked()
     fireEvent.click(box())
-    expect(box().checked).toBe(false)
+    expect(box()).not.toBeChecked()
 
     // 翻走再翻回来 → 回到全勾
     fireEvent.click(within(dialog).getByLabelText('sourceRecipeNext'))
     fireEvent.click(within(dialog).getByLabelText('sourceRecipePrev'))
-    expect(box().checked).toBe(true)
+    expect(box()).toBeChecked()
   })
 })

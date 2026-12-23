@@ -6,6 +6,12 @@ import { useTranslations } from 'next-intl'
 import { ChevronLeft, ChevronRight, Plus } from '@/components/icons'
 import type { UseStudioVideoAssetsReturn } from '@/hooks/use-studio-video-assets'
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import {
+  studioOutlineChipOpenClass,
+  studioOutlineChipSetClass,
+} from '@/components/ui/chip'
+import { Switch } from '@/components/ui/switch'
 import {
   ReferenceImageCountLine,
   ReferenceImageLibraryDialog,
@@ -53,7 +59,7 @@ interface StudioMobileAddSheetProps {
   /** 视频档那一份素材（与输入框顶上的素材排同一份）；不给 = 参考图。 */
   videoAssets?: UseStudioVideoAssetsReturn
   /**
-   * 挂了输入框里看不见的东西（选了角色 / 填了画中文字）—— 「＋」变灰底，与描边
+   * 挂了输入框里看不见的东西（选了角色 / 填了画中文字）—— 「＋」的字变正文色，与
    * chip 的 `set` 同义；挂着的图在输入框里看得见，不算。
    */
   hasHiddenSetting?: boolean
@@ -175,12 +181,12 @@ export function StudioMobileAddSheet({
             data-set={hasHiddenSetting ? '' : undefined}
             className={cn(
               // z-10：行首这颗只有 32，外扩要压过右边药丸的边（药丸自己远宽于 44，让出 2px 无妨）。
-              'touch-target z-10 grid size-8 shrink-0 place-items-center rounded-full border border-border bg-background text-foreground',
-              'transition-[background-color,border-color] duration-fast ease-standard active:bg-muted',
-              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              'disabled:pointer-events-none disabled:opacity-50',
-              hasHiddenSetting && 'border-transparent bg-muted',
-              open && 'border-foreground',
+              'touch-target z-10 grid size-8 shrink-0 place-items-center rounded-full bg-muted text-ink-2',
+              'transition-colors duration-fast ease-standard active:bg-fill-strong',
+              'focus-visible:outline-none focus-visible:shadow-focus',
+              'disabled:pointer-events-none disabled:opacity-45',
+              hasHiddenSetting && studioOutlineChipSetClass,
+              open && studioOutlineChipOpenClass,
             )}
           >
             <Plus className="size-4" aria-hidden />
@@ -197,14 +203,16 @@ export function StudioMobileAddSheet({
           {activePage ? (
             <div className="flex flex-col gap-2">
               <div className="-ml-2 flex h-11 items-center gap-1">
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon"
                   onClick={() => setPageKey(null)}
                   aria-label={t('back')}
-                  className="grid size-11 shrink-0 place-items-center rounded-xl text-foreground/75 transition-colors duration-fast ease-standard active:bg-surface-fill focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="size-11"
                 >
-                  <ChevronLeft className="size-4" aria-hidden />
-                </button>
+                  <ChevronLeft aria-hidden />
+                </Button>
                 <span className="text-md font-semibold">
                   {activePage.label}
                 </span>
@@ -258,17 +266,17 @@ function AddSheetRow({
       onClick={onClick}
       disabled={disabled}
       data-testid={testId}
-      className="flex min-h-12 w-full items-center gap-3 rounded-xl px-1.5 text-left text-sm text-foreground transition-colors duration-fast ease-standard hover:bg-surface-fill active:bg-surface-fill focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
+      className="touch-target-y flex min-h-12 w-full items-center gap-3 rounded-12 px-1.5 text-left text-2sm text-foreground transition-colors duration-fast ease-standard hover:tint-hover active:bg-muted focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45"
     >
       <span
-        className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-foreground/80"
+        className="grid size-8 shrink-0 place-items-center rounded-md bg-muted text-ink-2"
         aria-hidden
       >
         {icon}
       </span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {detail ? (
-        <span className="max-w-40 truncate text-xs tabular-nums text-muted-foreground">
+        <span className="max-w-40 truncate text-2xs tabular-nums text-muted-foreground">
           {detail}
         </span>
       ) : null}
@@ -282,10 +290,7 @@ function AddSheetRow({
   )
 }
 
-/**
- * 抽屉里的一行开关：整行就是开关（`role="switch"`），右边一颗拨子 —— 开 = 轨变
- * 近黑、拨子横移 12px（spring-slot）。
- */
+/** 抽屉里的一行开关：点整行都算（`label` 包着右边那颗 `Switch`）。 */
 function AddSheetToggleRow({
   icon,
   label,
@@ -304,17 +309,9 @@ function AddSheetToggleRow({
   testId: string
 }) {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      onClick={() => onChange(!checked)}
-      disabled={disabled}
-      data-testid={testId}
-      className="flex min-h-13 w-full items-center gap-3 rounded-xl px-1.5 py-1.5 text-left text-sm text-foreground transition-colors duration-fast ease-standard hover:bg-surface-fill active:bg-surface-fill focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
-    >
+    <label className="flex min-h-13 w-full items-center gap-3 rounded-12 px-1.5 py-1.5 text-left text-2sm text-foreground transition-colors duration-fast ease-standard hover:tint-hover active:bg-muted has-disabled:pointer-events-none has-disabled:opacity-45">
       <span
-        className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-foreground/80"
+        className="grid size-8 shrink-0 place-items-center rounded-md bg-muted text-ink-2"
         aria-hidden
       >
         {icon}
@@ -322,23 +319,17 @@ function AddSheetToggleRow({
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate">{label}</span>
         {hint ? (
-          <span className="text-xs text-muted-foreground">{hint}</span>
+          <span className="text-2xs text-muted-foreground">{hint}</span>
         ) : null}
       </span>
-      <span
-        aria-hidden
-        className={cn(
-          'relative h-5 w-8 shrink-0 rounded-full transition-colors duration-fast ease-standard',
-          checked ? 'bg-foreground' : 'bg-surface-fill-track',
-        )}
-      >
-        <span
-          className={cn(
-            'absolute top-0.5 left-0.5 size-4 rounded-full bg-background shadow-sm transition-transform duration-spring-slot ease-spring-slot',
-            checked && 'translate-x-3',
-          )}
-        />
-      </span>
-    </button>
+      <Switch
+        checked={checked}
+        onCheckedChange={onChange}
+        disabled={disabled}
+        data-testid={testId}
+        // 整行已经变淡，拨子不再淡第二次。
+        className="disabled:opacity-100"
+      />
+    </label>
   )
 }

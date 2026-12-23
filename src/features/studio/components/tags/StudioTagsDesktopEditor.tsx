@@ -5,6 +5,7 @@ import { motion, useReducedMotion } from 'motion/react'
 import { useTranslations } from 'next-intl'
 
 import { Check, ChevronDown } from '@/components/icons'
+import { Button } from '@/components/ui/button'
 import {
   StudioToolSurface,
   StudioToolSurfaceTrigger,
@@ -66,7 +67,8 @@ function readSavedTranslationStripPreference(): boolean {
  * 标签台桌面左栏编辑器（方向 1「左编右画」满高双栏，owner 2026-11-27 拍板）：
  *
  * 1. 页签行（挂 `data-bench-header` 与收起态对话头像对齐）：`整体 n · 角色 1 n ⋯ · ＋ 加角色 ▾`。
- * 2. 正向框 + 负向框**上下联排同显**，随当前页签联动（选角色 N 就同时编辑她的正负提示）；
+ * 2. 正向 + 负向**上下联排同显**，随当前页签联动（选角色 N 就同时编辑她的正负提示）；
+ *    正向直接写在白卡上、占满这一栏剩下的高，负向是底下一块浅灰（同 LoRA 台、图片台）。
  *    原生支持 `1.3::tag::` / `-2::blurry::` 数值与负权重。
  * 3. 整体负向右上就地切换 UC 预设（Heavy / Light / Human / Furry / 关）；V5 Medium
  *    自动提示固定 Heavy UC 并引导用正向 `-2::标签::` 避雷。
@@ -81,6 +83,7 @@ export function StudioTagsDesktopEditor({
   children,
 }: {
   tagModelId?: string
+  /** 正在出图：只锁预设（质量 / UC）；写的字照改 —— 改的是下一张。 */
   disabled: boolean
   /** 从自然语言台带过来的那一句「正在翻成标签…」（只挂整体页）。 */
   carry: ReactNode
@@ -252,7 +255,6 @@ export function StudioTagsDesktopEditor({
           addControl={
             characters.mode ? (
               <StudioTagAddCharacter
-                disabled={disabled}
                 full={characters.characters.length >= characters.max}
                 onAdd={({ prompt, ...extra }) => {
                   characters.add(prompt, extra)
@@ -260,7 +262,6 @@ export function StudioTagsDesktopEditor({
               />
             ) : null
           }
-          disabled={disabled}
           onSelect={(index) => characters.select(index)}
           onEnabledChange={(index, enabled) =>
             characters.update(index, { enabled })
@@ -271,7 +272,6 @@ export function StudioTagsDesktopEditor({
 
       {/* 2. 单一竖向滚动正文区（禁横向溢出，静默细滚条，悬停时浮现；内距对齐 LoRA 台左栏卡片） */}
       <div className="studio-subtle-scroll flex min-h-0 min-w-0 flex-1 flex-col gap-2.5 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pt-1 pb-1.5">
-        {/* 正向 + 负向统一双段写词卡（与 LoRA 台负向区同材质：`rounded-xl border-border/60 bg-muted/30`） */}
         <motion.div
           key={activeIndex ?? WHOLE}
           initial={
@@ -285,20 +285,20 @@ export function StudioTagsDesktopEditor({
             duration: LIQUID_TIMING.swapInS,
             ease: EASE_STANDARD,
           }}
-          className="flex min-w-0 flex-col rounded-xl border border-border/60 bg-muted/30"
+          className="flex min-w-0 shrink-0 grow flex-col gap-2.5"
         >
           {/* 正向段 */}
           <div
             data-assistant-field="prompt"
-            className="flex min-w-0 flex-col gap-1.5 px-3 pt-2.5 pb-2.5"
+            className="flex min-w-0 grow flex-col gap-1.5"
           >
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-medium text-muted-foreground/85">
+            <div className="flex items-center justify-between gap-2 text-2xs text-muted-foreground">
+              <span className="truncate">
                 {who
                   ? t('positiveSectionCharacter', { who })
                   : t('positiveSectionWhole')}
               </span>
-              <div className="flex items-center gap-1.5">
+              <div className="flex shrink-0 items-center gap-0.5">
                 {activeIndex === null &&
                 qualityPresetChip?.options &&
                 qualityPresetValue ? (
@@ -306,7 +306,6 @@ export function StudioTagsDesktopEditor({
                     options={qualityPresetChip.options}
                     value={qualityPresetValue}
                     disabled={disabled}
-                    subtle
                     triggerLabel={t('qualityPresetTrigger', {
                       preset: tAdvanced(
                         `qualityToggleOption.${qualityPresetValue}`,
@@ -333,20 +332,17 @@ export function StudioTagsDesktopEditor({
                     }
                   />
                 ) : null}
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="xs"
                   aria-pressed={showTranslations}
                   onClick={toggleTranslations}
-                  className={cn(
-                    'touch-target-y inline-flex h-5.5 items-center rounded-full px-2 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:shadow-focus',
-                    showTranslations
-                      ? 'bg-foreground text-background'
-                      : 'bg-card text-muted-foreground shadow-seg hover:text-foreground',
-                  )}
+                  className="aria-pressed:bg-fill-strong aria-pressed:text-foreground"
                 >
                   {t('translationStrip.toggle')}
-                </button>
-                <span className="font-mono tabular-nums text-muted-foreground">
+                </Button>
+                <span className="px-1 font-mono tabular-nums">
                   {positiveChips.length}
                 </span>
               </div>
@@ -356,14 +352,12 @@ export function StudioTagsDesktopEditor({
                 target="positive"
                 position="prefix"
                 variant="inline"
-                disabled={disabled}
                 onOpenBlocks={onOpenBlocks}
               />
             ) : null}
             <StudioTagTextField
               fieldRef={positiveFieldRef}
-              variant="bare"
-              panelDensity="panel"
+              variant="panel"
               showWeightControls
               enableCooccurrence
               tagMeta={showTranslations ? sharedTagMeta.items : undefined}
@@ -373,7 +367,7 @@ export function StudioTagsDesktopEditor({
               polarity="positive"
               chips={positiveChips}
               markedTags={marks}
-              disabled={disabled || characterDisabled}
+              disabled={characterDisabled}
               onChange={(next) => setChips('positive', next)}
               status={activeIndex === null ? carry : undefined}
               onLookup={lookup}
@@ -383,7 +377,6 @@ export function StudioTagsDesktopEditor({
                 target="positive"
                 position="suffix"
                 variant="inline"
-                disabled={disabled}
                 onOpenBlocks={onOpenBlocks}
               />
             ) : null}
@@ -392,7 +385,7 @@ export function StudioTagsDesktopEditor({
                 chips={positiveChips}
                 tagMeta={sharedTagMeta.items}
                 loading={sharedTagMeta.loading}
-                disabled={disabled || characterDisabled}
+                disabled={characterDisabled}
                 onSelectIndex={(index) =>
                   positiveFieldRef.current?.focusTagAt(index)
                 }
@@ -409,28 +402,26 @@ export function StudioTagsDesktopEditor({
               <StudioTagCountHint
                 activeIndex={activeIndex}
                 mobile={false}
-                disabled={disabled || characterDisabled}
+                disabled={characterDisabled}
               />
             ) : null}
           </div>
 
-          <div className="mx-3 h-px bg-border/75" aria-hidden />
-
-          {/* 负向段（同卡下半段，随当前页签联动） */}
+          {/* 负向段（随当前页签联动） */}
           {supportsCustomNegative ? (
             <div
               data-assistant-field="negativePrompt"
-              className="flex min-w-0 flex-col gap-1.5 px-3 pt-2.5 pb-2.5"
+              className="flex min-w-0 flex-col gap-1 rounded-16 bg-muted px-3 py-2"
             >
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-1.5">
-                  <span className="font-medium text-muted-foreground/85">
+              <div className="flex min-h-6 items-center justify-between gap-2 text-2xs text-muted-foreground">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate">
                     {who
                       ? t('negativeSectionCharacter', { who })
                       : t('negativeSectionWhole')}
                   </span>
                   {negativeChips.length > 0 ? (
-                    <span className="font-mono tabular-nums text-muted-foreground">
+                    <span className="font-mono tabular-nums">
                       {negativeChips.length}
                     </span>
                   ) : null}
@@ -467,14 +458,12 @@ export function StudioTagsDesktopEditor({
                   target="negative"
                   position="prefix"
                   variant="inline"
-                  disabled={disabled}
                   onOpenBlocks={onOpenBlocks}
                 />
               ) : null}
               <StudioTagTextField
                 fieldRef={negativeFieldRef}
-                variant="bare"
-                panelDensity="panel-compact"
+                variant="panel-compact"
                 showWeightControls
                 enableCooccurrence
                 tagMeta={showTranslations ? sharedTagMeta.items : undefined}
@@ -483,7 +472,7 @@ export function StudioTagsDesktopEditor({
                 placeholder={t('tabs.negativePlaceholder')}
                 polarity="negative"
                 chips={negativeChips}
-                disabled={disabled || characterDisabled}
+                disabled={characterDisabled}
                 onChange={(next) => setChips('negative', next)}
                 onLookup={lookup}
               />
@@ -492,7 +481,6 @@ export function StudioTagsDesktopEditor({
                   target="negative"
                   position="suffix"
                   variant="inline"
-                  disabled={disabled}
                   onOpenBlocks={onOpenBlocks}
                 />
               ) : null}
@@ -501,7 +489,7 @@ export function StudioTagsDesktopEditor({
                   chips={negativeChips}
                   tagMeta={sharedTagMeta.items}
                   loading={sharedTagMeta.loading}
-                  disabled={disabled || characterDisabled}
+                  disabled={characterDisabled}
                   onSelectIndex={(index) =>
                     negativeFieldRef.current?.focusTagAt(index)
                   }
@@ -519,15 +507,11 @@ export function StudioTagsDesktopEditor({
             <div
               role="status"
               data-testid="novelai-medium-negative-notice"
-              className="flex min-w-0 flex-col gap-1 px-3 py-2.5 text-2xs text-muted-foreground"
+              className="flex min-w-0 flex-col gap-1 rounded-16 bg-muted px-3 py-2 text-2xs text-muted-foreground"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-foreground">
-                  {t('tabs.negative')}
-                </span>
-                <span className="rounded-full bg-card px-2 py-0.5 font-semibold text-muted-foreground shadow-seg">
-                  {t('negativeLockedMediumBadge')}
-                </span>
+              <div className="flex min-h-6 items-center justify-between gap-2">
+                <span>{t('tabs.negative')}</span>
+                <span>{t('negativeLockedMediumBadge')}</span>
               </div>
               <p>{t('negativeLockedMediumHint')}</p>
             </div>
@@ -540,12 +524,12 @@ export function StudioTagsDesktopEditor({
             {secondaryActions}
             {characters.mode ? (
               activeIndex === null ? (
-                <StudioTagSceneTexts mobile={false} disabled={disabled} />
+                <StudioTagSceneTexts mobile={false} />
               ) : (
                 <StudioTagCharacterExtras
                   index={activeIndex}
                   mobile={false}
-                  disabled={disabled || characterDisabled}
+                  disabled={characterDisabled}
                 />
               )
             ) : null}
@@ -553,10 +537,7 @@ export function StudioTagsDesktopEditor({
         ) : null}
 
         {activeIndex !== null && onOpenBlocks ? (
-          <StudioTagActiveBlocksBar
-            disabled={disabled}
-            onOpenBlocks={onOpenBlocks}
-          />
+          <StudioTagActiveBlocksBar onOpenBlocks={onOpenBlocks} />
         ) : null}
 
         {children}
@@ -569,7 +550,6 @@ function InlinePresetSwitcher({
   options,
   value,
   disabled,
-  subtle = false,
   triggerLabel,
   shortLabel,
   menuLabel,
@@ -579,7 +559,6 @@ function InlinePresetSwitcher({
   options: readonly string[]
   value: string
   disabled: boolean
-  subtle?: boolean
   triggerLabel: string
   shortLabel: string
   menuLabel: string
@@ -595,20 +574,17 @@ function InlinePresetSwitcher({
   return (
     <StudioToolSurface open={open} onOpenChange={setOpen}>
       <StudioToolSurfaceTrigger asChild>
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="xs"
           disabled={disabled}
           aria-label={triggerLabel}
-          className={cn(
-            'touch-target-y inline-flex h-5.5 items-center gap-1 rounded-full bg-card px-2 text-[11px] font-semibold shadow-seg transition-colors hover:bg-fill-strong focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-50',
-            subtle
-              ? 'text-muted-foreground hover:text-foreground'
-              : 'text-foreground',
-          )}
+          className="data-[state=open]:bg-fill-strong data-[state=open]:text-foreground"
         >
-          <span>{shortLabel}</span>
-          <ChevronDown className="size-3 text-muted-foreground" aria-hidden />
-        </button>
+          {shortLabel}
+          <ChevronDown aria-hidden />
+        </Button>
       </StudioToolSurfaceTrigger>
       <ResponsivePopoverContent
         label={menuLabel}
@@ -636,18 +612,13 @@ function InlinePresetSwitcher({
                   setOpen(false)
                 }}
                 className={cn(
-                  'touch-target-y flex h-8 items-center justify-between gap-2 rounded-lg px-2 text-left text-2xs transition-colors hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus',
-                  selected
-                    ? 'bg-muted font-semibold text-foreground'
-                    : 'text-muted-foreground hover:text-foreground',
+                  'touch-target-y flex h-8 items-center justify-between gap-2 rounded-md px-2.5 text-left text-2sm text-foreground transition-colors duration-fast ease-standard hover:tint-hover focus-visible:shadow-focus focus-visible:outline-none coarse:h-11',
+                  selected && 'font-semibold',
                 )}
               >
                 <span className="truncate">{labelFor(option)}</span>
                 {selected ? (
-                  <Check
-                    className="size-3.5 shrink-0 text-foreground"
-                    aria-hidden
-                  />
+                  <Check className="size-3.5 shrink-0" aria-hidden />
                 ) : null}
               </button>
             )

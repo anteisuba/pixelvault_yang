@@ -1,4 +1,4 @@
-import { fireEvent, render } from '@testing-library/react'
+import { fireEvent, render, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('next-intl', () => ({
@@ -84,10 +84,12 @@ describe('ConnectToShotPopover（spec §1.13）', () => {
     const { container, onConnect } = setup({
       sourceKind: NODE_MEDIA_KIND_IDS.image,
     })
-    const row = container.querySelector('[data-connect-to-shot-row="s1"]')!
+    const row = container.querySelector<HTMLElement>(
+      '[data-connect-to-shot-row="s1"]',
+    )!
     expect(row.getAttribute('data-slot')).toBe(NODE_SLOT_IDS.firstFrame)
     fireEvent.click(
-      row.querySelector(`[data-frame-slot="${NODE_SLOT_IDS.lastFrame}"]`)!,
+      within(row).getByRole('radio', { name: NODE_SLOT_IDS.lastFrame }),
     )
     fireEvent.click(
       container.querySelector('[data-connect-to-shot-connect="s1"]')!,

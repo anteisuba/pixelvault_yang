@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useTranslations } from 'next-intl'
 
 import { ChevronLeft } from '@/components/icons'
+import { Button } from '@/components/ui/button'
 import { LibraryToolbar } from '@/components/ui/library-kit'
 import {
   useStudioLibraryPick,
@@ -152,8 +153,10 @@ function TagLibraryPhone() {
       <div className="flex h-full min-h-0 flex-col gap-3 px-3 pt-2.5 pb-4">
         {/* 和台上「查资料」的手机详情同一行：‹ · 名字 · 类型 · 收藏（⛔ 只有一个「返回」、名字丢了）。 */}
         <div className="-mx-3 -mt-2.5 flex h-12 shrink-0 items-center gap-1 border-b border-border/50 bg-background/90 px-2 backdrop-blur-md">
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon"
             aria-label={tLibrary('back')}
             onClick={() =>
               navigate({
@@ -161,19 +164,18 @@ function TagLibraryPhone() {
                 [TAG_LIBRARY_PARAM.of]: null,
               })
             }
-            className="touch-target grid size-9 shrink-0 place-items-center rounded-lg text-foreground/75 transition-colors duration-fast ease-linear active:bg-surface-fill focus-visible:outline-none focus-visible:shadow-focus"
           >
-            <ChevronLeft className="size-4.5" aria-hidden />
-          </button>
+            <ChevronLeft aria-hidden />
+          </Button>
           <h2 className="min-w-0 flex-1 truncate text-md font-semibold">
             {name}
           </h2>
           {found ? (
-            <span className="inline-flex h-5 shrink-0 items-center rounded-md bg-muted px-1.75 text-2xs font-semibold text-foreground/75">
+            <span className="inline-flex h-5 shrink-0 items-center rounded-md bg-muted px-1.75 text-2xs font-semibold text-ink-2">
               {t(kindLabelKey(of, openTag))}
             </span>
           ) : null}
-          {favorite ? <LookupFavoriteButton phone {...favorite} /> : null}
+          {favorite ? <LookupFavoriteButton {...favorite} /> : null}
         </div>
         {pickLine}
         <div className="flex min-h-0 flex-1 flex-col">

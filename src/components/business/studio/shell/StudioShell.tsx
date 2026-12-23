@@ -1017,7 +1017,7 @@ function StudioShellDivider({
       {/* 线只有 1px，手感区左右各放宽一截，悬停时浮出居中抓手胶囊。 */}
       <span
         aria-hidden
-        className="absolute inset-y-0 -left-1.5 -right-1.5 transition-colors duration-fast ease-standard group-hover:bg-border/60 group-focus-visible:bg-ring/40"
+        className="absolute inset-y-0 -left-1.5 -right-1.5 transition-colors duration-fast ease-standard group-hover:bg-border group-focus-visible:bg-ring/40"
       />
       <span
         aria-hidden

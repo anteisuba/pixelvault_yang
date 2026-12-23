@@ -81,6 +81,33 @@ export function AssetEmptyLibrary({
   )
 }
 
+/** 未登录打开素材库：说一句要登录，给登录与「先去工作台」两个出口。 */
+export function AssetSignedOut() {
+  const t = useTranslations('AssetsPage')
+  return (
+    <EmptyState
+      icon={<ImageIcon aria-hidden />}
+      title={t('signedOutTitle')}
+      description={t('signedOutDescription')}
+      action={
+        <Button asChild size="sm" className="rounded-full coarse:h-11">
+          <Link href={ROUTES.SIGN_IN}>{t('signedOutAction')}</Link>
+        </Button>
+      }
+      secondaryAction={
+        <Button
+          asChild
+          size="sm"
+          variant="ghost"
+          className="rounded-full coarse:h-11"
+        >
+          <Link href={ROUTES.STUDIO}>{t('signedOutSecondary')}</Link>
+        </Button>
+      }
+    />
+  )
+}
+
 interface AssetEmptyFolderProps {
   folderName: string
   /** 缺省 = 不给上传钮（挑选弹框：首格就是上传格）。 */
@@ -113,15 +140,10 @@ export function AssetEmptyFolder({
       >
         <FolderOpen className={compact ? 'size-5' : 'size-6'} />
       </span>
-      <h2
-        className={cn(
-          'font-medium text-foreground',
-          compact ? 'text-sm' : 'text-base',
-        )}
-      >
+      <h2 className="text-md font-semibold text-foreground">
         {t('emptyFolderTitle', { folder: folderName })}
       </h2>
-      <p className="max-w-sm text-sm text-muted-foreground">
+      <p className="max-w-sm text-2sm text-muted-foreground">
         {hint ?? t('emptyFolderHint')}
       </p>
       {onUpload ? (
@@ -155,7 +177,7 @@ export function AssetEmptySearch({
   const t = useTranslations('AssetsPage')
   return (
     <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
-      <h2 className="text-base font-medium text-foreground">
+      <h2 className="text-md font-semibold text-foreground">
         {t('emptySearchTitle')}
       </h2>
       {activeFilterLabels.length > 0 && (
@@ -163,7 +185,7 @@ export function AssetEmptySearch({
           {activeFilterLabels.map((label) => (
             <span
               key={label}
-              className="inline-flex h-6 items-center rounded-md border border-border bg-muted/40 px-2 text-2xs text-foreground"
+              className="inline-flex h-6 items-center rounded-full bg-muted px-2.5 text-2xs text-foreground"
             >
               {label}
             </span>

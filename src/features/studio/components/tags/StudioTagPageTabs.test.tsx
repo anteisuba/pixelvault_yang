@@ -17,7 +17,6 @@ function renderTabs(activeIndex: number | null) {
       characters={[{ count: 1, preview: 'aemeath' }, { count: 0 }]}
       activeIndex={activeIndex}
       addControl={null}
-      disabled={false}
       onSelect={onSelect}
       onEnabledChange={vi.fn()}
       onRemove={vi.fn()}

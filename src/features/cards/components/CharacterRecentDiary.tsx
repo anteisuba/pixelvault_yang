@@ -16,6 +16,7 @@ import type {
   CharacterRevisionEntry,
 } from '@/types/character-growth'
 import type { CharacterStickerRecord } from '@/types/character-sticker'
+import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { EmptyState } from '@/components/ui/empty-state'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
@@ -240,13 +241,13 @@ export function CharacterRecentDiary({
         icon={<Home aria-hidden />}
         title={t('loadFailed')}
         action={
-          <button
+          <Button
             type="button"
+            className="rounded-full"
             onClick={() => void data.reload()}
-            className="h-9 rounded-full bg-primary px-4 text-2sm font-semibold text-primary-foreground hover:tint-hover"
           >
             {t('retry')}
-          </button>
+          </Button>
         }
       />
     )
@@ -311,7 +312,7 @@ export function CharacterRecentDiary({
                   <article
                     key={journal.id}
                     data-testid="character-diary-journal"
-                    className="flex flex-col gap-2 rounded-2xl bg-muted/60 px-5 py-4 max-md:bg-card max-md:px-4 max-md:py-3.5 max-md:shadow-ring"
+                    className="flex flex-col gap-2 rounded-2xl bg-muted px-5 py-4 max-md:bg-card max-md:px-4 max-md:py-3.5 max-md:shadow-ring"
                   >
                     <div className="flex items-center gap-2">
                       <Clock iso={journal.createdAt} />
@@ -395,14 +396,15 @@ function DiaryAction({
   disabled?: boolean
 }) {
   return (
-    <button
+    <Button
       type="button"
+      variant="ghost"
+      size="xs"
       disabled={disabled}
       onClick={onClick}
-      className="touch-target-y h-7 shrink-0 rounded-full px-2 text-xs text-muted-foreground transition-colors duration-fast hover:text-foreground hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-45"
     >
       {children}
-    </button>
+    </Button>
   )
 }
 
@@ -424,7 +426,7 @@ function FoldRow({
           type="button"
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
-          className="touch-target-y flex min-w-0 flex-1 items-center gap-2 py-0.5 text-left text-2sm font-medium"
+          className="touch-target-y flex min-w-0 flex-1 items-center gap-2 py-0.5 text-left text-2sm font-semibold"
         >
           <span className="truncate">{summary}</span>
           <ChevronRight
@@ -510,7 +512,7 @@ function DiaryEventRow({
         })}
         actions={
           revision.revertedAt ? (
-            <span className="px-2 text-xs text-muted-foreground">
+            <span className="px-2 text-2xs text-muted-foreground">
               {t('reverted')}
             </span>
           ) : (
@@ -524,7 +526,7 @@ function DiaryEventRow({
         }
       >
         {revision.reason ? (
-          <p className="text-xs text-muted-foreground">{revision.reason}</p>
+          <p className="text-2xs text-muted-foreground">{revision.reason}</p>
         ) : null}
         <RevisionDiff revision={revision} />
       </FoldRow>

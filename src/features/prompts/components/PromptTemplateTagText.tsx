@@ -28,7 +28,7 @@ export function PromptTemplateTagText({
   return (
     <p
       className={cn(
-        'break-words font-mono text-xs leading-5',
+        'break-words font-mono text-2sm leading-5',
         negative ? 'text-muted-foreground' : 'text-foreground',
         className,
       )}

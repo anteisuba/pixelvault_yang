@@ -17,7 +17,6 @@ import { installFakeVideoDecoding } from '@/test/fake-video-element'
 import { text } from '@/test/i18n-text'
 import {
   DOCK_HOST,
-  dockAttachmentLabels,
   dockBench,
   dockDraft,
   fakeDockServer,
@@ -94,6 +93,17 @@ async function attachFile(name: string, type: string) {
   })
   await settleDock()
   await settleDock()
+}
+
+/** 输入框上方那一排附件 chip 的名字（图只放图时名字是那颗看大图键的读屏名）。 */
+function dockAttachmentLabels(): string[] {
+  return screen
+    .queryAllByTestId('operator-attachment-chip')
+    .map((chip) =>
+      chip.dataset.imageOnly
+        ? (chip.querySelector('button')?.getAttribute('aria-label') ?? '')
+        : (chip.textContent ?? ''),
+    )
 }
 
 /** 点掉所有 chip 的 ✕。 */

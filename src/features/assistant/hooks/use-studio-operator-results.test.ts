@@ -69,7 +69,8 @@ function mount(initial: StudioOperatorResultRun | undefined) {
 }
 
 function readEntries() {
-  return renderHook(() => store.useStudioOperatorState()).result
+  return renderHook(() => store.useStudioOperatorSelector((state) => state))
+    .result
 }
 
 function pendingCard() {

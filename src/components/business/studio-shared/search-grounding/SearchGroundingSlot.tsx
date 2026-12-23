@@ -3,6 +3,7 @@
 import { useTranslations } from 'next-intl'
 
 import { Globe, X } from '@/components/icons'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 interface SearchGroundingSlotProps {
@@ -57,7 +58,7 @@ export function SearchGroundingSlot({
           className={cn(
             'relative flex items-center overflow-hidden border border-dashed border-foreground/25',
             isPill
-              ? 'mb-2 inline-flex h-7 max-w-full gap-1.5 rounded-full pr-0.5 pl-2.5 text-xs'
+              ? 'mb-2 inline-flex h-7 max-w-full gap-1.5 rounded-full pr-0.5 pl-2.5 text-2sm'
               : 'mb-2.5 min-h-11 gap-2.5 rounded-xl py-1.5 pr-1.5 pl-3',
           )}
         >
@@ -88,7 +89,7 @@ export function SearchGroundingSlot({
               {onlyModelLabel ? (
                 <span
                   className={cn(
-                    'inline-flex h-5 items-center rounded-full bg-muted px-2 text-2xs font-medium whitespace-nowrap text-foreground',
+                    'inline-flex h-5 items-center rounded-full bg-muted px-2 text-2xs whitespace-nowrap text-foreground',
                     stacked ? 'self-start' : 'self-center',
                   )}
                 >
@@ -99,7 +100,7 @@ export function SearchGroundingSlot({
                 key={searching ? 'searching' : 'idle'}
                 // ⚠ 上下排时 basis 会变成高度，只在横排时给。
                 className={cn(
-                  'min-w-0 animate-in text-xs text-muted-foreground fade-in-0 duration-fast ease-standard motion-reduce:animate-none',
+                  'min-w-0 animate-in text-2xs text-muted-foreground fade-in-0 duration-fast ease-standard motion-reduce:animate-none',
                   !stacked && 'flex-1 basis-48',
                 )}
               >
@@ -113,18 +114,16 @@ export function SearchGroundingSlot({
               className="search-slot-shimmer pointer-events-none absolute inset-0"
             />
           ) : null}
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size={isPill ? 'icon-xs' : 'icon-sm'}
             onClick={onTurnOff}
             disabled={disabled}
             aria-label={t('turnOff')}
-            className={cn(
-              'grid shrink-0 place-items-center rounded-full text-muted-foreground transition-colors duration-fast ease-standard hover:bg-surface-fill hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50',
-              isPill ? 'size-6' : 'size-7',
-            )}
           >
             <X className={isPill ? 'size-3' : 'size-3.5'} aria-hidden />
-          </button>
+          </Button>
         </div>
       </div>
     </div>

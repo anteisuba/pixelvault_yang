@@ -80,7 +80,7 @@ export function AudioWaveform({
           data-played={index < playedCount ? 'true' : 'false'}
           className={cn(
             'block w-0.75 shrink-0 rounded-full',
-            index < playedCount ? 'bg-foreground' : 'bg-muted-foreground/55',
+            index < playedCount ? 'bg-foreground' : 'bg-muted-foreground',
           )}
           style={{ height: Math.round(ratio * height) }}
         />

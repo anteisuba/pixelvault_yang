@@ -23,22 +23,12 @@
  * ⚠ 生产环境**永远看不到 stack** —— 帧里根本没有那一项。
  */
 
-import { useEffect, useState } from 'react'
-import { Copy, Check } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 
-import { BlurSwap } from '@/components/ui/blur-swap'
-
+import { AlertCircle } from '@/components/icons'
+import { Button } from '@/components/ui/button'
+import { CopyButton } from '@/components/ui/copy-button'
 import type { StudioOperatorErrorTrace } from '@/types/studio-assistant-operator'
-
-/**
- * 「已复制」停留多久。
- *
- * ⚠ ⛔ 不走 `constants/motion` 的四档：那四档说的是**过渡多长**（120–500ms），
- * 而这是一段**停留** —— 人读完两个字再抬眼确认的时间。仓里另外两处复制反馈
- * （`ImageDetailModal` / `PromptAssistantPanel`）用的也是 2 秒。
- */
-const COPIED_DWELL_MS = 2000
 
 interface StudioOperatorErrorBarProps {
   /** 第一段：那句人话（调用方已经过完阶梯）。 */
@@ -58,82 +48,58 @@ export function StudioOperatorErrorBar({
   actions = [],
 }: StudioOperatorErrorBarProps) {
   const t = useTranslations('StudioOperator')
-  const [copied, setCopied] = useState(false)
-
-  /** 「已复制」自己退回去 —— ⚠ 卸载时清掉，⛔ 别在已卸载的组件上 setState。 */
-  useEffect(() => {
-    if (!copied) return
-    const timer = window.setTimeout(() => setCopied(false), COPIED_DWELL_MS)
-    return () => window.clearTimeout(timer)
-  }, [copied])
-
   return (
     <div
       data-testid="operator-error"
       data-trace-id={trace?.traceId}
-      className="flex flex-col gap-1 rounded-md border border-status-risk/40 bg-status-risk-surface px-2.5 py-1.5 text-2sm text-status-risk"
+      className="flex flex-col gap-1.5 text-2sm"
     >
-      <p>{text}</p>
+      <p className="flex items-start gap-1.5 text-status-risk">
+        <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+        <span className="min-w-0">{text}</span>
+      </p>
       {actions.length > 0 ? (
         <div className="flex flex-wrap items-center gap-1.5">
           {actions.map((action) => (
-            <button
+            <Button
               key={action.id}
               type="button"
+              variant="secondary"
+              size="sm"
               data-testid={`operator-error-action-${action.id}`}
               onClick={action.onClick}
-              className="touch-target-y flex h-8 items-center rounded-md border border-status-risk/40 px-2.5 text-2sm font-semibold text-status-risk transition-colors duration-fast ease-standard hover:bg-status-risk/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
             >
               {action.label}
-            </button>
+            </Button>
           ))}
         </div>
       ) : null}
       {trace ? (
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <div className="flex flex-wrap items-center gap-1">
           <span
             data-testid="operator-error-trace"
-            className="font-mono text-2xs tabular-nums text-status-risk/80"
+            className="font-mono text-2xs tabular-nums text-muted-foreground"
           >
             {t('error.traceLabel', { traceId: trace.traceId })}
           </span>
-          <button
-            type="button"
-            data-testid="operator-error-copy"
-            onClick={() => {
-              void navigator.clipboard
-                .writeText(
-                  [
-                    text,
-                    t('error.traceLabel', { traceId: trace.traceId }),
-                    trace.detail,
-                  ]
-                    .filter(Boolean)
-                    .join('\n'),
-                )
-                .then(() => setCopied(true))
-            }}
-            /* ⚠ 触屏命中区补到 44（`ui-defaults.md §5`）：它横向只有一颗，
-               `touch-target-y` 的「只撑高不撑宽」在这里不会压到邻居。 */
-            className="touch-target-y inline-flex h-8 items-center gap-1 rounded-md px-1.5 text-2xs text-status-risk transition-colors duration-fast ease-standard hover:bg-status-risk/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
-          >
-            {/* 复制 → 已复制（owner 2026-10-07）：图标和字一起糊着换，⛔ 硬切。 */}
-            <BlurSwap swapKey={copied ? 'copied' : 'copy'} className="gap-1">
-              {copied ? (
-                <Check className="size-3.5" aria-hidden />
-              ) : (
-                <Copy className="size-3.5" aria-hidden />
-              )}
-              {copied ? t('error.copied') : t('error.copyDetail')}
-            </BlurSwap>
-          </button>
+          <CopyButton
+            variant="ghost"
+            label={t('error.copyDetail')}
+            text={[
+              text,
+              t('error.traceLabel', { traceId: trace.traceId }),
+              trace.detail,
+            ]
+              .filter(Boolean)
+              .join('\n')}
+          />
         </div>
       ) : null}
       {/* 非生产环境那一段原始 message —— 见头注：有就画，⛔ 不自己判环境。 */}
       {trace?.detail ? (
         <p
           data-testid="operator-error-detail"
-          className="break-words font-mono text-2xs leading-relaxed text-status-risk/80"
+          className="break-words font-mono text-2xs leading-relaxed text-muted-foreground"
         >
           {trace.detail}
         </p>

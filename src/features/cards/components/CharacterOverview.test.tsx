@@ -65,7 +65,7 @@ function OverviewHost({
   cards: CharacterCardRecord[]
   extra: {
     onOpen?(id: string): void
-    onLongPress?(id: string): void
+    onMenu?(id: string): void
     query?: string
     onClearSearch?(): void
   }
@@ -87,7 +87,7 @@ function OverviewHost({
         onClearSearch={extra.onClearSearch ?? vi.fn()}
         workKey={workKey}
         onWorkKeyChange={setWorkKey}
-        {...(extra.onLongPress ? { onLongPress: extra.onLongPress } : {})}
+        {...(extra.onMenu ? { onMenu: extra.onMenu } : {})}
       />
     </>
   )
@@ -97,7 +97,7 @@ function renderOverview(
   cards: CharacterCardRecord[],
   extra: {
     onOpen?(id: string): void
-    onLongPress?(id: string): void
+    onMenu?(id: string): void
     query?: string
     onClearSearch?(): void
   } = {},
@@ -234,17 +234,17 @@ describe('CharacterOverview · 手机（iOS 稿 v16）', () => {
     expect(tile.textContent).toContain('denia')
   })
 
-  it('长按一张：交给 onLongPress，紧跟的那一下点击不打开详情；底下有一句提示', () => {
+  it('长按一张：出操作菜单，紧跟的那一下点击不打开详情', () => {
     setViewport(PHONE_WIDTH)
     vi.useFakeTimers()
     const onOpen = vi.fn()
-    const onLongPress = vi.fn()
+    const onMenu = vi.fn()
     renderOverview(
       [
         card('denia', '鸣潮', ['https://cdn.test/denia.png']),
         card('shiye', '无限大', ['https://cdn.test/shiye.png']),
       ],
-      { onOpen, onLongPress },
+      { onOpen, onMenu },
     )
     const tile = screen.getAllByTestId('roster-tile')[0]!
     fireEvent.pointerDown(tile, {
@@ -256,11 +256,23 @@ describe('CharacterOverview · 手机（iOS 稿 v16）', () => {
     act(() => {
       vi.advanceTimersByTime(600)
     })
-    expect(onLongPress).toHaveBeenCalledWith('denia')
+    expect(onMenu).toHaveBeenCalledWith('denia')
     fireEvent.click(tile)
     expect(onOpen).not.toHaveBeenCalled()
     fireEvent.click(tile)
     expect(onOpen).toHaveBeenCalledWith('denia')
-    expect(screen.getByText('长按一张卡：编辑 · 复制 · 删除')).toBeTruthy()
+  })
+
+  it('每张卡名字右边一颗 ⋯：点它出操作菜单，不打开详情', () => {
+    setViewport(PHONE_WIDTH)
+    const onOpen = vi.fn()
+    const onMenu = vi.fn()
+    renderOverview([card('denia', '鸣潮', ['https://cdn.test/denia.png'])], {
+      onOpen,
+      onMenu,
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'denia 的操作' }))
+    expect(onMenu).toHaveBeenCalledWith('denia')
+    expect(onOpen).not.toHaveBeenCalled()
   })
 })

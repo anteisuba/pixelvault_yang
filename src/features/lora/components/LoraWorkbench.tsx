@@ -8,13 +8,17 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
 import { useSearchParams } from 'next/navigation'
 import { useUser } from '@clerk/nextjs'
 import * as Toolbar from '@radix-ui/react-toolbar'
-import { motion, useTransform } from 'motion/react'
+import {
+  AnimatePresence,
+  motion,
+  useReducedMotion,
+  useTransform,
+} from 'motion/react'
 import {
   AlertCircle,
   Ban,
@@ -22,13 +26,11 @@ import {
   ChevronLeft,
   ChevronRight,
   Compass,
-  Heart,
   ImageIcon,
   Plus,
   RefreshCw,
   User,
   RotateCcw,
-  Search,
   Sparkles,
   Bot,
   Wand2,
@@ -90,6 +92,7 @@ import {
   type StudioGenerateRequest,
 } from '@/types'
 import { useActiveLoraStack } from '@/features/lora/hooks/use-active-lora-stack'
+import { DURATION, EASE_STANDARD } from '@/constants/motion'
 import { useStudioGenerationSession } from '@/contexts/studio-generation-sessions'
 import { CommunitySourceBranch } from '@/features/lora/components/library/LoraLibraryTabs'
 import { LoraBenchLibraryPanel } from '@/features/lora/components/library/LoraBenchLibraryPanel'
@@ -113,6 +116,7 @@ import {
 } from '@/features/lora/components/character-loras-context'
 import { useCharacterLoras } from '@/features/cards/hooks'
 import { LoraNegativeInertHint } from '@/features/lora/components/LoraNegativeInertHint'
+import { KeyTip } from '@/features/lora/components/KeyTip'
 import { LoraBasePill } from '@/features/lora/components/LoraBasePill'
 import { LoraMountPills } from '@/features/lora/components/LoraMountPills'
 import { LoraOftenMountedWithList } from '@/features/lora/components/LoraOftenMountedWithList'
@@ -140,17 +144,25 @@ import {
 } from '@/features/lora/components/LoraSourceBand'
 import { LoraSourceStagePanel } from '@/features/lora/components/LoraSourceStagePanel'
 import { Button } from '@/components/ui/button'
+import { DropOverlay } from '@/components/ui/drop-overlay'
 import { EmptyState } from '@/components/ui/empty-state'
+import { FavoriteBookmark } from '@/components/ui/favorite-bookmark'
 import { ImagePreviewDialog } from '@/components/business/ImagePreviewDialog'
+import { PageLoadError } from '@/components/business/PageLoadError'
 import { Input } from '@/components/ui/input'
+import {
+  LibraryGrid,
+  LibraryNoResults,
+  LibraryPillSelect,
+  LibraryTileSkeletonGrid,
+} from '@/components/ui/library-kit'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+  MEDIA_TILE_CLASS,
+  MEDIA_TILE_ROUND_CLASS,
+  MediaTileCheck,
+} from '@/components/ui/media-tile'
+import { SearchField } from '@/components/ui/search-field'
 import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
 import { ImageAttachmentPreviewStrip } from '@/components/business/ImageAttachmentPreviewStrip'
@@ -409,7 +421,7 @@ export function LoraWorkbench() {
       <div
         key={activeSection}
         className={cn(
-          'animate-in fade-in duration-200',
+          'animate-in fade-in duration-base motion-reduce:animate-none',
           activeSection === LORA_WORKBENCH_SECTIONS.COMMUNITY &&
             'flex min-h-0 flex-1 flex-col',
         )}
@@ -465,7 +477,7 @@ export function LoraWorkbench() {
           {isGenerate || isLibrary ? (
             // 库 / 收藏搬去外壳中间的库叠层了（第 9f 步 9f-2b）：这里只剩生成台；
             // 训练从 LoRA 库「自训」那一栏第一格进来（ui-spec ㊲，owner 10-25）。
-            <div className="flex min-h-0 flex-1 animate-in flex-col gap-3 fade-in duration-200">
+            <div className="flex min-h-0 flex-1 animate-in flex-col gap-3 fade-in duration-base motion-reduce:animate-none">
               <GenerateBranch
                 assistantOpen={assistantOpen}
                 onAssistantOpenChange={setAssistantOpen}
@@ -476,20 +488,22 @@ export function LoraWorkbench() {
           ) : (
             <>
               <div data-bench-header className="flex h-9 shrink-0 items-center">
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={() =>
                     setActiveSection(DEFAULT_LORA_WORKBENCH_SECTION)
                   }
-                  className="inline-flex h-8 items-center gap-1 rounded-full pr-3 pl-2 text-2sm text-foreground transition-colors duration-fast hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
+                  className="pl-2"
                 >
-                  <ChevronLeft className="size-4" aria-hidden />
+                  <ChevronLeft aria-hidden />
                   {t('trainTitle')}
-                </button>
+                </Button>
               </div>
               <div
                 key={bodyKey}
-                className="min-h-0 flex-1 animate-in overflow-y-auto fade-in duration-200"
+                className="min-h-0 flex-1 animate-in overflow-y-auto fade-in duration-base motion-reduce:animate-none"
               >
                 <TrainWizard />
               </div>
@@ -522,7 +536,7 @@ export function LoraWorkbench() {
                 ariaLabel={t('tabs.label')}
                 value={activeSection}
                 onChange={setActiveSection}
-                className="ring-1 ring-inset ring-foreground/6"
+                className="shadow-ring"
                 items={[
                   {
                     value: LORA_WORKBENCH_SECTIONS.GENERATE,
@@ -547,7 +561,7 @@ export function LoraWorkbench() {
             <div
               key={bodyKey}
               className={cn(
-                'min-h-0 flex-1 animate-in fade-in duration-200',
+                'min-h-0 flex-1 animate-in fade-in duration-base motion-reduce:animate-none',
                 isGenerate
                   ? 'flex min-h-0 flex-col overflow-hidden'
                   : activeSection === LORA_WORKBENCH_SECTIONS.COMMUNITY
@@ -733,6 +747,8 @@ function GenerateBranch({
   // 输入框里的参考图条（与图片台同一套文案）。
   const tImageChip = useTranslations('ImageChip')
   const tImageUpload = useTranslations('ImageUpload')
+  const tDrop = useTranslations('DropZone')
+  const reducedMotion = useReducedMotion()
   const stack = useActiveLoraStack()
   const { ref: toolRowRef, compact: toolRowCompact } = useStudioToolRow()
   const {
@@ -1739,19 +1755,14 @@ function GenerateBranch({
         // 「为什么没挂上」要说清——补救动作不一样：架构不兼容要换底模；Civitai 上
         // 根本没有的（多半是作者本地私有）谁也挂不了，直说，别让人以为是这边坏了。
         // 没挂上 = 红点（§7.1），⛔ 整条变色。
-        const reasons = [
-          result.notFound > 0
-            ? tExtra('recipeExtraNotOnCivitai', { count: result.notFound })
-            : null,
-          // 同名的有好几个作者：不是「没有」，是认不出——去库里按名字自己挑。
-          result.ambiguous > 0
-            ? tExtra('recipeExtraAmbiguous', { count: result.ambiguous })
-            : null,
-          result.incompatible > 0 ? tExtra('recipeExtraIncompatible') : null,
-        ].filter((reason): reason is string => reason !== null)
+        // 黑条只有一行：全是同一个原因就写那个原因，混着的写总数（逐个的原因在配方那几行）。
         toast.error(
-          tExtra('recipeExtraApplyLimited', { count: unresolved }),
-          reasons.length > 0 ? { description: reasons.join(' · ') } : undefined,
+          result.notFound === unresolved
+            ? tExtra('recipeExtraNotOnCivitai', { count: unresolved })
+            : // 同名的有好几个作者：不是「没有」，是认不出——去库里按名字自己挑。
+              result.ambiguous === unresolved
+              ? tExtra('recipeExtraAmbiguous', { count: unresolved })
+              : tExtra('recipeExtraApplyLimited', { count: unresolved }),
         )
       }
     },
@@ -2115,7 +2126,7 @@ function GenerateBranch({
    * ⚠ 底模标签用**界面上那一行**（`spine.<translationKey>` 优先）：助手在日志里
    * 说的底模名与用户在装配栏上看到的必须逐字一致，否则「它说切到 XX 了」而画面上
    * 写着另一个词。
-   * ⚠ `availableBases` 就是 `compatibleBases` —— 那正是 `LoraBaseModelModal` 里
+   * ⚠ `availableBases` 就是 `compatibleBases` —— 那正是 `LoraBasePill` 里
    * 列的那些（拍板 19：只给它界面上点得到的选项）。
    */
   const operatorBaseLabel = useCallback(
@@ -2281,22 +2292,29 @@ function GenerateBranch({
         asset.baseModelFamily,
         selectedBase.family,
       )
-    const lines = [
-      triggers ? tBrowse('arrivedTriggers', { triggers }) : null,
-      incompatible
-        ? tBrowse('arrivedIncompatible', {
-            base: operatorBaseLabel(selectedBase),
-          })
-        : null,
-    ].filter((line): line is string => line !== null)
-    toast.success(tBrowse('arrivedMounted', { name: asset.name }), {
-      ...(lines.length > 0 ? { description: lines.join(' · ') } : {}),
+    const undo = {
       duration: LORA_TOAST_DURATION_MS,
       action: {
         label: tFeedback('undo'),
         onClick: () => stack.remove(asset.id),
       },
-    })
+    }
+    if (incompatible) {
+      toast.warning(
+        tBrowse('arrivedIncompatible', {
+          name: asset.name,
+          base: operatorBaseLabel(selectedBase),
+        }),
+        undo,
+      )
+      return
+    }
+    toast.success(
+      triggers
+        ? tBrowse('arrivedTriggers', { name: asset.name, triggers })
+        : tBrowse('arrivedMounted', { name: asset.name }),
+      undo,
+    )
   }, [
     clearArrival,
     makeSameFromLibrary,
@@ -3215,7 +3233,7 @@ function GenerateBranch({
   const exactSizeStep = selectedBase?.family === 'moss-image' ? 16 : 8
   const exactSizeFields = isRunnerBase ? (
     <div className="flex flex-col gap-1.5">
-      <span className="text-2xs text-muted-foreground/70">
+      <span className="text-2xs text-muted-foreground">
         {t('generate.exactSizeLabel')}
       </span>
       <div className="flex items-center gap-2">
@@ -3261,11 +3279,11 @@ function GenerateBranch({
       <div className="flex flex-col gap-1">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1.5">
-            <span className="text-xs font-medium text-foreground">
+            <span className="text-2sm text-foreground">
               {t('generate.weightSweep.label')}
             </span>
             {effectiveWeightSweep ? (
-              <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-2xs tabular-nums text-foreground">
+              <span className="font-mono text-2xs tabular-nums text-muted-foreground">
                 0.5 · 0.8 · 1.0
               </span>
             ) : null}
@@ -3284,9 +3302,7 @@ function GenerateBranch({
         </p>
       </div>
       {exactSizeFields ? (
-        <div className="border-t border-border/50 pt-2.5">
-          {exactSizeFields}
-        </div>
+        <div className="border-t border-border pt-2.5">{exactSizeFields}</div>
       ) : null}
     </div>
   )
@@ -3340,6 +3356,7 @@ function GenerateBranch({
    * 「重试」——调的是同一个 `handleGenerateClick`（含缺 key 时路由到
    * QuickSetupDialog 的兜底），不是第二条生成链路。
    *
+   * 长相 = 全站那张出错卡（`EmptyState` tone="error"，⛔ 整块变红）。
    * ⚠ 不加 `role="alert"`：composer 里那条已经是 alert 且始终在 DOM 里，这里再
    * 挂一个等于同一条错误读屏播两遍。这块只补**可见**的动作。
    * ⚠ 额度文案只说「按已发起的任务计、失败不返还」——`readRunnerMonthlyQuota`
@@ -3351,35 +3368,32 @@ function GenerateBranch({
    */
   const mobileGenerateFailure =
     isMobile && generateError ? (
-      <div className="w-full space-y-2 rounded-lg border border-status-risk/40 bg-status-risk-surface p-3 text-left">
-        <p className="flex items-start gap-1.5 text-2xs text-destructive">
-          <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-          <span className="min-w-0">{generateError}</span>
-        </p>
-        {isRunnerBase && runnerUsage?.enabled ? (
-          <p className="text-2xs text-muted-foreground">
-            {t('generate.resultFailedQuotaNote')}
-          </p>
-        ) : null}
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          className="h-11 w-full text-2sm"
-          disabled={!canGenerate}
-          onClick={() => handleGenerateClick()}
-        >
-          <RotateCcw className="size-4" aria-hidden />
-          {t('generate.resultFailedRetry')}
-        </Button>
-      </div>
+      <EmptyState
+        tone="error"
+        icon={<AlertCircle />}
+        title={generateError}
+        description={
+          isRunnerBase && runnerUsage?.enabled
+            ? t('generate.resultFailedQuotaNote')
+            : undefined
+        }
+        action={
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={!canGenerate}
+            onClick={() => handleGenerateClick()}
+          >
+            <RotateCcw className="size-4" aria-hidden />
+            {t('generate.resultFailedRetry')}
+          </Button>
+        }
+      />
     ) : null
 
-  // 真空态：没在生成、没有结果图、也没有（移动端）失败态——三者都不是才是
-  // mock 里那种「卡内一句居中小字，没有框」的空态。生成中/失败仍要虚线框出
-  // 占位范围，判据与 `.lora-result-media--empty` 的高度封顶共用同一条。
-  const isTrueResultEmptyState =
-    !showGeneratingOverlay && !displayedResultUrl && !mobileGenerateFailure
+  // 台上还没有图、也没在出：起手屏（或手机上的失败卡）占满舞台剩余高度、上下居中，
+  // 和图片台同一副排法。⛔ 塞进结果图那个有高度上限的盒子（会贴在顶上）。
+  const isStageEmpty = !showGeneratingOverlay && !displayedResultUrl
 
   // 样例查看器（§5）：点来源图那一张，在舞台右侧原位展开，关上缩回当前那张。
   const stageRightRef = useRef<HTMLDivElement | null>(null)
@@ -3452,7 +3466,6 @@ function GenerateBranch({
       ) : null}
       {isMobile && referencesSupported && referenceStrengthConfig ? (
         <LoraReferenceImageCards
-          layout="chip"
           hideTrigger
           open={mobileReferenceOpen}
           onOpenChange={setMobileReferenceOpen}
@@ -3688,17 +3701,17 @@ function GenerateBranch({
             order-1/order-2/order-3/md:col-* / md:row-* 已随三栏 grid 一起删除
             （composer 现在靠 flex 天然钉在卡底，不需要 order 补丁）。 */}
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            <div className="lora-flow min-h-0 flex-1 space-y-5 overflow-y-auto">
+            <div className="lora-flow flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto">
               {/* 来源图带（flow 内第一块，结果之上）：未挂载时内部全是 null，
                   直接 hidden——flex 列不像 grid 会因为空格子被 gap 顶出多余间距。
                   ⚠ B 稿把桌面/移动统一成一套顺序（来源证据 → 结果），不再是
                   26ead0d3 那套「手机结果优先、桌面来源在上」的双轨——见下方结果
                   块的说明。 */}
-              <div className={cn('min-w-0', !hasLora && 'hidden')}>
+              <div className={cn('min-w-0 shrink-0', !hasLora && 'hidden')}>
                 {/* 手机端来源图与常与它同挂收进一张 Apple 纯白圆角分组卡，与暖石底拉开层次。 */}
-                <div className="space-y-2.5 rounded-2xl bg-card p-3.5 shadow-ring">
+                <div className="space-y-2.5 rounded-20 bg-card p-3.5 shadow-ring">
                   {stack.items.length > 1 && recipeGroupAsset ? (
-                    <p className="truncate text-xs font-medium text-muted-foreground">
+                    <p className="truncate text-2xs text-muted-foreground">
                       {t('generate.recipeGroupActive', {
                         name: recipeGroupAsset.name,
                       })}
@@ -3715,7 +3728,7 @@ function GenerateBranch({
                         {Array.from({ length: 4 }).map((_, idx) => (
                           <div
                             key={idx}
-                            className="h-24 w-20 shrink-0 rounded-md bg-muted/50"
+                            className="h-24 w-20 shrink-0 rounded-12 bg-muted"
                           />
                         ))}
                       </div>
@@ -3737,7 +3750,7 @@ function GenerateBranch({
                       {Array.from({ length: 4 }).map((_, idx) => (
                         <div
                           key={idx}
-                          className="h-24 w-20 shrink-0 rounded-md bg-muted/50"
+                          className="h-24 w-20 shrink-0 rounded-12 bg-muted"
                         />
                       ))}
                     </div>
@@ -3791,160 +3804,128 @@ function GenerateBranch({
               <div
                 ref={resultCardRef}
                 data-testid="lora-result-card"
-                className="min-w-0 scroll-mt-2 space-y-3"
+                className={cn(
+                  'flex min-w-0 shrink-0 scroll-mt-2 flex-col gap-3',
+                  isStageEmpty && 'grow justify-center',
+                )}
               >
                 {/* owner 反馈（2026-09-04）：删掉「结果监视」这个常驻 eyebrow 标签——
                   mock 的结果流不带任何标题行。会话历史计数（>1 张时）保留，改成
                   独占一行右对齐，不再需要标题行陪它撑一个 justify-between。 */}
                 {resultHistory.length > 1 ? (
-                  <p className="text-right text-2xs text-muted-foreground/70">
+                  <p className="text-right text-2xs text-muted-foreground">
                     {t('generate.resultHistoryCount', {
                       count: resultHistory.length,
                     })}
                   </p>
                 ) : null}
-                {/* 结果图裸浮暗面无底板——去边框/底板，仅圆角裁切；空态套虚线盒占位。
-                G3d：有结果时纵横比取自快照，full 图不裁；无快照退回方形。 */}
-                <div
-                  className={cn(
-                    // `lora-result-media`：<1024 给一条 max-height 上限（lora.css），
-                    // 否则竖版 1024×1360 在 375 宽上要 500px 高，元信息行和缩略
-                    // 历史全被推到折叠线以下。桌面无上限，行为不变。
-                    'lora-result-media relative w-full overflow-hidden rounded-xl bg-cover bg-center',
-                    // 空态**再收一档**（owner 2026-09-03 追加）：手机上结果卡排第
-                    // 一，还没出过图时这个虚线盒会把提示词输入框整个压到折叠线以
-                    // 下——用户进页面第一眼看不到能打字的地方。只收空态：生成中要
-                    // 给进度卡留位置，完成/失败态那张图是主角，都还按上面那条 480
-                    // 的上限走。判据与下面渲染分支同一条，改一处必须改两处。
-                    isTrueResultEmptyState && 'lora-result-media--empty',
-                    // 生成中且还没有任何结果图时，这个盒子的**全部**子元素都是
-                    // absolute（边上的进度线 + 读数），内容高度为 0。旧三栏
-                    // 布局里 `md:flex-1` 能从 flex 父级要到高，111bb8c8 重排成单
-                    // 卡流之后父级是普通块容器，`md:flex-1` 失效、`md:aspect-auto`
-                    // 又把比例撤了 → 桌面上整块塌成 0 高，进度卡直接看不见
-                    // （owner 2026-09-12 报「生成中状态没了」）。给这一态一个高度
-                    // 下限，结果到达后仍由图片比例接管，空态不受影响。
-                    showGeneratingOverlay &&
-                      !displayedResultUrl &&
-                      'lora-result-media--running',
-                    // CD：结果图默认竖版 1024/1360，桌面锁高时 flex-1 吃满列高
-                    // （不随列宽变高）；有出图快照时改用快照自身比例。
-                    !displayedAspect && 'aspect-[1024/1360] md:aspect-auto',
-                    'md:min-h-0 md:flex-1',
-                    // owner 反馈（2026-09-04，对照 mock）：真空态不要虚线框/底色——
-                    // mock 的空态就是卡内一句居中小字，没有任何占位盒子。虚线边界
-                    // 只留给「失败占位」；生成中那一格的边就是进度线（加载态 A，
-                    // owner 2026-09-27），⛔ 再套一圈虚线。
-                    !displayedResultUrl &&
-                      !isTrueResultEmptyState &&
-                      !showGeneratingOverlay &&
-                      'border border-dashed border-border/50 bg-muted/20',
-                  )}
-                  style={{
-                    ...(displayedAspect
-                      ? { aspectRatio: displayedAspect }
-                      : {}),
-                    ...(displayedResultUrl
-                      ? { backgroundImage: `url(${displayedResultUrl})` }
-                      : {}),
-                  }}
-                >
-                  {/* 生成中（加载态 A「边即进度」）：卡边就是进度线。无旧图走 full
-                  （百分比 + 阶段词 + 参数行）；有旧图（重生成）走 compact，旧图
-                  盖一层白纱。出图：合拢 → 停一拍 → 线淡出，白纱同一拍撤掉。与
-                  GenerationPreview 同一共享组件。 */}
-                  {showGeneratingOverlay && displayedResultUrl && (
-                    <div
-                      className={cn(
-                        'absolute inset-0 bg-background/60 transition-opacity duration-base ease-linear motion-reduce:transition-none',
-                        isCompletingGeneration &&
-                          completionReleased &&
-                          'opacity-0',
-                      )}
-                      aria-hidden
-                    />
-                  )}
-                  {showGeneratingOverlay ? (
-                    <StudioGeneratingProgress
-                      elapsedSeconds={elapsedSeconds}
-                      stageLabel={generatingStageLabel}
-                      paramsLine={
-                        displayedResultUrl ? undefined : generatingParamsLine
-                      }
-                      variant={displayedResultUrl ? 'compact' : 'full'}
-                      cornerRadiusVar="--radius-xl"
-                      isCompleting={isCompletingGeneration}
-                      onEdgeRelease={() => setCompletionReleased(true)}
-                      onCompleteAnimationDone={() =>
-                        setIsCompletingGeneration(false)
-                      }
-                    />
-                  ) : !displayedResultUrl ? (
-                    // 四态之三/四：还没有任何结果时，有失败就画失败（带重试），
-                    // 没失败才是空态。⚠ `mobileGenerateFailure` 在桌面恒 null，
-                    // 桌面永远走空态那一支，与改动前一致。owner 反馈
-                    // （2026-09-04，对照 mock）：真空态不要图标、不要两行标题——
-                    // mock 就是卡内居中一句小字。11-18 起这一句和桌面 `LoraResultStage`、
-                    // 图片 / 视频台的起手屏同一句同一副字（ui-spec §2 / §4 `head`）：
-                    // 「想画什么？」，⛔ 手机另写一句操作提示。
-                    <div className="flex size-full flex-col items-center justify-center gap-2 p-3 text-center">
-                      {mobileGenerateFailure ?? (
-                        // 起手屏共用一份（StudioStarterState）：点例子只填进提示词。
-                        <StudioStarterState
-                          className="px-0 py-0"
-                          {...starter}
-                        />
-                      )}
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setResultPreviewOpen(true)}
-                      aria-label={t('generate.resultPreviewLabel')}
-                      className="absolute inset-0 cursor-zoom-in"
-                    />
-                  )}
-                  {/* 取消：LoRA 出图是单次无批次（无 variant/compare），
-                    `activeRun` 恒为 hook 内部为这次单图请求建的 single-item
-                    批次（见 use-unified-generate 的 generateImage），jobId 在
-                    提交成功那一刻就登记进 `activeJobIdsRef`——不需要在这里
-                    额外补登记。位置/尺寸与 GenerationPreview 的取消键同款，
-                    只在生成中显示，与下面「问助手」（生成中不给）互斥不重叠。 */}
-                  {showGeneratingOverlay && stopCurrentRun ? (
-                    <button
-                      type="button"
-                      onClick={stopCurrentRun}
-                      data-testid="lora-generation-cancel"
-                      aria-label={tCancel('cancel')}
-                      className="absolute right-2 top-2 z-10 grid size-7 place-items-center rounded-full bg-background/85 text-muted-foreground backdrop-blur-sm transition-colors hover:text-foreground"
-                    >
-                      <X className="size-3.5" aria-hidden />
-                      <span className="sr-only">{tCancel('cancel')}</span>
-                    </button>
-                  ) : null}
-                  {/* 「问助手」：把**当前展示的**那张结果图挂进助手输入区并把
-                      助手展开（§3.0b 第 4 条在装配台的落点）。缩略条切哪张，
-                      这里就问哪张——URL 取 displayedResultUrl 而不是最新一张。
-                      ⚠ 必须渲染在放大按钮**之后**且 z-10：那个按钮是
-                      `absolute inset-0` 盖满整张图的，排在它前面就点不到。
-                      ⚠ 不做 hover-only：本页触屏照样渲染，纯触屏没有 hover，
-                      hover-only 等于把它从可达变成不可达（与 CompareGrid 同一
-                      判据）。生成中不给——那时展示的是上一张的残影，问的和看到
-                      的会对不上。 */}
-                  {displayedResultUrl && !showGeneratingOverlay ? (
-                    <button
-                      type="button"
-                      aria-label={tStudioV3('toolAskAssistant')}
-                      title={tStudioV3('toolAskAssistant')}
-                      onClick={() =>
-                        handleAskAssistantAboutResult(displayedResultUrl)
-                      }
-                      className="absolute right-2 top-2 z-10 flex size-7 items-center justify-center rounded-full bg-background/80 text-muted-foreground shadow-media-action backdrop-blur-sm transition-colors hover:tint-hover hover:text-primary focus-visible:bg-background focus-visible:text-primary focus-visible:outline-none focus-visible:shadow-focus"
-                    >
-                      <Bot className="size-3.5" aria-hidden />
-                    </button>
-                  ) : null}
-                </div>
+                {isStageEmpty ? (
+                  // 起手屏共用一份（StudioStarterState）：点例子只填进提示词。
+                  (mobileGenerateFailure ?? (
+                    <StudioStarterState className="px-0 py-0" {...starter} />
+                  ))
+                ) : (
+                  // `lora-result-media`：手机上给一条 max-height 上限（lora.css），否则竖版
+                  // 1024×1360 在 375 宽上要 500px 高，元信息行和缩略历史全被推到折叠线以下。
+                  // 有出图快照时用快照自身比例，没有（正在出第一张）按竖版 3:4 占位。
+                  <div
+                    className={cn(
+                      'lora-result-media relative w-full overflow-hidden rounded-12 bg-cover bg-center',
+                      !displayedAspect && 'aspect-3/4',
+                    )}
+                    style={{
+                      ...(displayedAspect
+                        ? { aspectRatio: displayedAspect }
+                        : {}),
+                      ...(displayedResultUrl
+                        ? { backgroundImage: `url(${displayedResultUrl})` }
+                        : {}),
+                    }}
+                  >
+                    {/* 生成中（加载态 A「边即进度」）：卡边就是进度线。无旧图走 full
+                    （百分比 + 阶段词 + 参数行）；有旧图（重生成）走 compact，旧图
+                    盖一层白纱。出图：合拢 → 停一拍 → 线淡出，白纱同一拍撤掉。与
+                    GenerationPreview 同一共享组件。 */}
+                    {showGeneratingOverlay && displayedResultUrl ? (
+                      <div
+                        className={cn(
+                          'absolute inset-0 bg-background/60 transition-opacity duration-base ease-standard motion-reduce:transition-none',
+                          isCompletingGeneration &&
+                            completionReleased &&
+                            'opacity-0',
+                        )}
+                        aria-hidden
+                      />
+                    ) : null}
+                    {showGeneratingOverlay ? (
+                      <StudioGeneratingProgress
+                        elapsedSeconds={elapsedSeconds}
+                        stageLabel={generatingStageLabel}
+                        paramsLine={
+                          displayedResultUrl ? undefined : generatingParamsLine
+                        }
+                        variant={displayedResultUrl ? 'compact' : 'full'}
+                        cornerRadiusVar="--radius-12"
+                        isCompleting={isCompletingGeneration}
+                        onEdgeRelease={() => setCompletionReleased(true)}
+                        onCompleteAnimationDone={() =>
+                          setIsCompletingGeneration(false)
+                        }
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setResultPreviewOpen(true)}
+                        aria-label={t('generate.resultPreviewLabel')}
+                        className="absolute inset-0 cursor-zoom-in rounded-12 focus-visible:outline-none focus-visible:shadow-focus"
+                      />
+                    )}
+                    {/* 取消：LoRA 出图是单次无批次（无 variant/compare），
+                      `activeRun` 恒为 hook 内部为这次单图请求建的 single-item
+                      批次（见 use-unified-generate 的 generateImage），jobId 在
+                      提交成功那一刻就登记进 `activeJobIdsRef`——不需要在这里
+                      额外补登记。只在生成中显示，与下面「问助手」（生成中不给）
+                      互斥不重叠。 */}
+                    {showGeneratingOverlay && stopCurrentRun ? (
+                      <button
+                        type="button"
+                        onClick={stopCurrentRun}
+                        data-testid="lora-generation-cancel"
+                        aria-label={tCancel('cancel')}
+                        className={cn(
+                          MEDIA_TILE_ROUND_CLASS,
+                          'absolute top-2 right-2 z-10',
+                        )}
+                      >
+                        <X aria-hidden />
+                      </button>
+                    ) : null}
+                    {/* 「问助手」：把**当前展示的**那张结果图挂进助手输入区并把
+                        助手展开（§3.0b 第 4 条在装配台的落点）。缩略条切哪张，
+                        这里就问哪张——URL 取 displayedResultUrl 而不是最新一张。
+                        ⚠ 必须渲染在放大按钮**之后**且 z-10：那个按钮是
+                        `absolute inset-0` 盖满整张图的，排在它前面就点不到。
+                        ⚠ 不做 hover-only：本页触屏照样渲染，纯触屏没有 hover，
+                        hover-only 等于把它从可达变成不可达（与 CompareGrid 同一
+                        判据）。生成中不给——那时展示的是上一张的残影，问的和看到
+                        的会对不上。 */}
+                    {displayedResultUrl && !showGeneratingOverlay ? (
+                      <button
+                        type="button"
+                        aria-label={tStudioV3('toolAskAssistant')}
+                        onClick={() =>
+                          handleAskAssistantAboutResult(displayedResultUrl)
+                        }
+                        className={cn(
+                          MEDIA_TILE_ROUND_CLASS,
+                          'absolute top-2 right-2 z-10',
+                        )}
+                      >
+                        <Bot aria-hidden />
+                      </button>
+                    ) : null}
+                  </div>
+                )}
 
                 {/* 出图耗时提示（owner 2026-09-12）：Runner 是自托管 GPU worker，
                     首次要先把底模加载进显存，比之后慢一个量级——不说清楚，用户
@@ -3980,7 +3961,7 @@ function GenerateBranch({
                       </p>
                     ) : null}
                     {resultAssemblyLine ? (
-                      <p className="text-2xs text-muted-foreground/70">
+                      <p className="text-2xs text-muted-foreground">
                         {resultAssemblyLine}
                       </p>
                     ) : null}
@@ -4004,7 +3985,7 @@ function GenerateBranch({
                           role="option"
                           aria-selected={isActive}
                           onClick={() => setSelectedResultId(item.id)}
-                          title={
+                          aria-label={
                             item.seed != null
                               ? t('generate.resultHistoryMeta', {
                                   scale:
@@ -4013,17 +3994,16 @@ function GenerateBranch({
                                       : '—',
                                   seed: item.seed,
                                 })
-                              : undefined
+                              : t('generate.resultShowLabel')
                           }
                           className={cn(
-                            'group relative aspect-square h-16 shrink-0 overflow-hidden rounded-lg border bg-muted/30 bg-cover bg-center transition-colors',
-                            isActive
-                              ? 'border-primary ring-1 ring-primary'
-                              : 'border-border/60 hover:border-primary/40',
+                            MEDIA_TILE_CLASS,
+                            'aspect-square h-16 shrink-0 bg-cover bg-center focus-visible:outline-none focus-visible:shadow-focus',
                           )}
                           style={{ backgroundImage: `url(${item.url})` }}
                         >
-                          <span className="absolute inset-x-0 bottom-0 truncate bg-black/55 px-1 py-0.5 text-left text-2xs leading-tight text-white/90">
+                          {isActive ? <MediaTileCheck selected /> : null}
+                          <span className="absolute inset-x-0 bottom-0 truncate bg-black/55 px-1 py-0.5 text-left font-mono text-2xs leading-tight text-white">
                             {item.scale != null
                               ? `s${item.scale.toFixed(2)}`
                               : ''}
@@ -4189,7 +4169,7 @@ function GenerateBranch({
                           }
                           placeholder={t('generate.promptPlaceholder')}
                           rows={1}
-                          className="lora-prompt-layout lora-prompt-input relative block w-full resize-none bg-transparent text-base leading-relaxed text-foreground outline-none placeholder:text-muted-foreground md:text-md md:leading-reading"
+                          className="lora-prompt-layout lora-prompt-input relative block w-full resize-none bg-transparent text-base leading-reading text-foreground outline-none placeholder:text-muted-foreground"
                         />
                         <PromptTagAutocomplete
                           textareaRef={promptTextareaRef}
@@ -4218,25 +4198,23 @@ function GenerateBranch({
                             {t('spine.triggerWords')}
                           </span>
                           {shownMissingTriggers.map((entry) => (
-                            <button
+                            <Button
                               key={entry.assetId}
                               type="button"
+                              variant="secondary"
+                              size="xs"
                               onClick={() =>
                                 handleToggleTriggerChip(entry.assetId)
                               }
                               aria-label={t('generate.triggerAdd', {
                                 word: entry.triggerWord,
                               })}
-                              title={t('generate.triggerAdd', {
-                                word: entry.triggerWord,
-                              })}
-                              className="touch-target-y inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-dashed border-foreground/25 px-2.5 text-muted-foreground transition-colors duration-fast active:bg-muted focus-visible:outline-none focus-visible:shadow-focus"
                             >
-                              <Plus className="size-3 shrink-0" aria-hidden />
+                              <Plus aria-hidden />
                               <span className="max-w-44 truncate font-mono">
                                 {entry.triggerWord}
                               </span>
-                            </button>
+                            </Button>
                           ))}
                         </div>
                       </div>
@@ -4364,9 +4342,10 @@ function GenerateBranch({
                       }
                     >
                       <div inert={!negativePromptExpanded || negativeInert}>
-                        <div className="space-y-1 rounded-xl border border-border bg-muted/20 px-3 py-2">
+                        <div className="rounded-16 bg-muted px-3 py-2">
                           <textarea
                             ref={negativePromptTextareaRef}
+                            aria-label={t('generate.negativePromptLabel')}
                             value={negativePrompt}
                             onChange={(event) =>
                               setNegativePrompt(event.target.value)
@@ -4375,7 +4354,7 @@ function GenerateBranch({
                               'generate.negativePromptPlaceholder',
                             )}
                             rows={2}
-                            className="w-full resize-none bg-transparent text-base outline-none placeholder:text-muted-foreground md:text-xs"
+                            className="w-full resize-none bg-transparent text-base outline-none placeholder:text-muted-foreground"
                           />
                           <PromptTagAutocomplete
                             textareaRef={negativePromptTextareaRef}
@@ -4628,7 +4607,7 @@ function GenerateBranch({
             />
             {templatesOpen ? (
               // 盖在结果上（结果层不卸载，收起就回到原来那一屏）。
-              <div className="absolute inset-0 z-10 flex flex-col overflow-hidden rounded-16 border border-border/80 bg-card shadow-pop">
+              <div className="absolute inset-0 z-10 flex flex-col overflow-hidden rounded-20 bg-card shadow-pop">
                 <StudioTemplatesPanel
                   dialect="tags"
                   bench="lora"
@@ -4653,15 +4632,25 @@ function GenerateBranch({
                 />
               </div>
             ) : null}
-            {libraryOverStage ? (
-              // 「+ LoRA」：原地铺满右侧舞台，左侧输入装配栏与提示词始终可见、实时反馈挂载变化。
-              <div className="absolute inset-0 z-10 flex flex-col overflow-hidden rounded-16 border border-border/80 bg-card shadow-pop animate-in fade-in-0 slide-in-from-bottom-2 duration-base ease-standard motion-reduce:animate-none">
-                {libraryPanelElement('stage')}
-              </div>
-            ) : null}
+            <AnimatePresence>
+              {libraryOverStage ? (
+                // 「+ LoRA」：原地铺满右侧舞台，左侧输入装配栏与提示词始终可见、实时反馈挂载变化。
+                <motion.div
+                  key="library-over-stage"
+                  initial={{ opacity: 0, y: reducedMotion ? 0 : 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: reducedMotion ? 0 : 8 }}
+                  transition={{ duration: DURATION.base, ease: EASE_STANDARD }}
+                  className="absolute inset-0 z-10 flex flex-col overflow-hidden rounded-20 bg-card shadow-pop"
+                >
+                  {libraryPanelElement('stage')}
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
           </section>
 
-          {/* 左侧输入装配栏（方案 A）：上方挂载栈 + 提示词 + 负面词可纵向滚动，底部参数与生成键固定贴底。 */}
+          {/* 左侧输入装配栏（方案 A）：卡片按内容收高、贴着舞台顶边（⛔ 撑满整栏 —— 只有一行占位字时
+              是一大块空白）；挂载栈 + 提示词 + 负面词长到比这一栏还高时在卡内滚，底部参数与生成键一直看得见。 */}
           <div className="relative flex min-h-0 shrink-0 flex-col @4xl/bench:order-1 @4xl/bench:w-100 @6xl/bench:w-108">
             {templateUndo ? (
               <StudioTemplateUndoToast
@@ -4701,20 +4690,24 @@ function GenerateBranch({
               }
               className={cn(
                 STUDIO_COMPOSER_CARD_CLASS,
-                '@container/composer relative flex min-h-0 flex-col gap-0 overflow-hidden p-0 @4xl/bench:mx-0 @4xl/bench:h-full @4xl/bench:max-w-none',
-                referencesSupported &&
-                  imageUpload.isDragging &&
-                  'ring-2 ring-primary/35 ring-offset-2 ring-offset-background',
+                '@container/composer relative flex min-h-0 flex-col gap-0 overflow-hidden p-0 @4xl/bench:mx-0 @4xl/bench:max-w-none',
               )}
             >
-              <div className="flex min-h-0 flex-1 flex-col gap-2.5 px-3.5 pt-3.5 pb-1 @4xl/bench:gap-3 @4xl/bench:overflow-y-auto @4xl/bench:overscroll-contain @4xl/bench:px-4 @4xl/bench:pt-4 @4xl/bench:pb-1.5">
+              {referencesSupported ? (
+                <DropOverlay
+                  active={imageUpload.isDragging}
+                  label={tDrop('toReferences')}
+                  className="rounded-20"
+                />
+              ) : null}
+              <div className="flex min-h-0 flex-1 flex-col gap-2.5 px-4.5 pt-4.5 pb-1 @4xl/bench:gap-3 @4xl/bench:overflow-y-auto @4xl/bench:overscroll-contain @4xl/bench:pb-1.5">
                 {/* 挂上的 LoRA 自动换行 + 超多挂载时纵向滚动（PC 不藏溢出）。 */}
                 <LoraMountPills
                   selectedBase={selectedBase}
                   loraScaleConfig={loraScaleConfig}
                   onAddLora={addLora}
                   onOpenDetail={openLoraDetail}
-                  className="@4xl/bench:max-h-52 @4xl/bench:overflow-y-auto @4xl/bench:overscroll-contain"
+                  className="shrink-0 @4xl/bench:max-h-52 @4xl/bench:overflow-y-auto @4xl/bench:overscroll-contain"
                 />
                 {runnerBudgetBlocked ? runnerBudgetNote : null}
                 {isMountingExtras ? (
@@ -4810,12 +4803,12 @@ function GenerateBranch({
                     ) : null}
                   </>
                 ) : null}
-                {/* 提示词：左右分栏下始终可见、吃满左栏中段剩余高度（6–10+ 行舒展编辑）；仅窄回退态开库时让位。 */}
+                {/* 提示词：左右分栏下始终可见、起步 8 行、写多了跟着长；仅窄回退态开库时让位。 */}
                 <div
                   className={cn(
-                    'relative min-w-0 @4xl/bench:flex @4xl/bench:min-h-36 @4xl/bench:flex-1 @4xl/bench:flex-col',
+                    'relative min-w-0 shrink-0',
                     promptClamped && 'lora-prompt-clamped',
-                    libraryOverStage && 'hidden @4xl/bench:flex',
+                    libraryOverStage && 'hidden @4xl/bench:block',
                   )}
                 >
                   <label htmlFor="lora-prompt" className="sr-only">
@@ -4825,7 +4818,6 @@ function GenerateBranch({
                     text={prompt}
                     phrases={triggerHighlightPhrases}
                     backdropRef={promptBackdropRef}
-                    className="text-base leading-reading md:text-md md:leading-reading"
                   />
                   <textarea
                     id="lora-prompt"
@@ -4849,7 +4841,7 @@ function GenerateBranch({
                     placeholder={t('generate.promptPlaceholder')}
                     rows={2}
                     className={cn(
-                      'lora-prompt-layout lora-prompt-slim relative block min-h-16 w-full resize-none bg-transparent text-base leading-reading text-foreground outline-none field-sizing-content placeholder:text-muted-foreground/70 md:text-md @4xl/bench:min-h-32 @4xl/bench:max-h-none @4xl/bench:flex-1 @4xl/bench:overflow-y-auto',
+                      'lora-prompt-layout lora-prompt-slim relative block min-h-16 w-full resize-none bg-transparent text-base leading-reading text-foreground outline-none field-sizing-content placeholder:text-muted-foreground md:text-md @4xl/bench:min-h-54 @4xl/bench:max-h-none',
                       composerExpanded
                         ? 'max-h-28.5 overflow-y-auto'
                         : 'max-h-16 cursor-text overflow-y-hidden',
@@ -4878,23 +4870,22 @@ function GenerateBranch({
                         {t('spine.triggerWords')}
                       </span>
                       {shownMissingTriggers.map((entry) => (
-                        <button
+                        <Button
                           key={entry.assetId}
                           type="button"
+                          variant="secondary"
+                          size="xs"
                           onClick={() => handleToggleTriggerChip(entry.assetId)}
                           aria-label={t('generate.triggerAdd', {
                             word: entry.triggerWord,
                           })}
-                          title={t('generate.triggerAdd', {
-                            word: entry.triggerWord,
-                          })}
-                          className="inline-flex h-8 min-w-0 max-w-64 items-center gap-1 rounded-full border border-dashed border-foreground/25 px-2.5 text-muted-foreground transition-colors duration-fast hover:border-foreground/50 hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
+                          className="max-w-64 min-w-0"
                         >
-                          <Plus className="size-3 shrink-0" aria-hidden />
+                          <Plus aria-hidden />
                           <span className="truncate font-mono">
                             {entry.triggerWord}
                           </span>
-                        </button>
+                        </Button>
                       ))}
                     </div>
                   </div>
@@ -4906,7 +4897,7 @@ function GenerateBranch({
                   }
                 >
                   <div inert={!(negativeShown && composerExpanded)}>
-                    <div className="flex items-start gap-2.5 rounded-xl border border-border/60 bg-muted/30 px-2.5 py-2">
+                    <div className="flex items-start gap-2.5 rounded-16 bg-muted px-3 py-2">
                       <label
                         htmlFor="lora-negative-prompt"
                         className="shrink-0 pt-0.5 text-2xs text-muted-foreground"
@@ -4924,7 +4915,7 @@ function GenerateBranch({
                           onFocus={() => setComposerExpanded(true)}
                           placeholder={t('generate.negativePromptPlaceholder')}
                           rows={1}
-                          className="block max-h-24 min-h-5 w-full resize-none bg-transparent text-base leading-5 outline-none field-sizing-content placeholder:text-muted-foreground/60 md:text-2sm @4xl/bench:max-h-36"
+                          className="block max-h-24 min-h-5 w-full resize-none bg-transparent text-base leading-5 outline-none field-sizing-content placeholder:text-muted-foreground md:text-2sm @4xl/bench:max-h-36"
                         />
                         <PromptTagAutocomplete
                           textareaRef={negativePromptTextareaRef}
@@ -4950,9 +4941,9 @@ function GenerateBranch({
                           negativePromptTextareaRef.current?.focus(),
                         )
                       }}
-                      className="flex h-6 w-full min-w-0 cursor-text items-center gap-2.5 text-left text-2sm whitespace-nowrap text-muted-foreground"
+                      className="flex h-6 w-full min-w-0 cursor-text items-center gap-2.5 rounded-sm text-left text-2sm whitespace-nowrap text-muted-foreground focus-visible:outline-none focus-visible:shadow-focus"
                     >
-                      <span className="shrink-0 font-semibold text-foreground/70">
+                      <span className="shrink-0 font-semibold text-foreground">
                         {t('generate.negativeShort')}
                       </span>
                       <span className="min-w-0 truncate">{negativePrompt}</span>
@@ -4991,8 +4982,6 @@ function GenerateBranch({
                     ) : null}
                     {referencesSupported && referenceStrengthConfig ? (
                       <LoraReferenceImageCards
-                        layout="chip"
-                        triggerVariant="micro"
                         imageUpload={imageUpload}
                         strength={referenceStrength}
                         onStrengthChange={setReferenceStrength}
@@ -5024,38 +5013,44 @@ function GenerateBranch({
                         disabled={isGenerating}
                       />
                     </Toolbar.Root>
-                    <button
-                      type="button"
-                      aria-disabled={!activeAsset || isGenerating}
-                      aria-label={
+                    <KeyTip
+                      label={
                         activeAsset
                           ? t('generate.restoreHint')
                           : t('generate.restoreNeedsLora')
                       }
-                      title={
-                        activeAsset
-                          ? t('generate.restoreHint')
-                          : t('generate.restoreNeedsLora')
-                      }
-                      onClick={() => {
-                        if (!activeAsset || isGenerating) return
-                        handleRestore()
-                      }}
-                      className={cn(
-                        'touch-target relative inline-flex size-6.5 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast ease-standard hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus',
-                        !activeAsset &&
-                          'cursor-not-allowed opacity-45 hover:bg-transparent hover:text-muted-foreground',
-                        activeAsset && isGenerating && 'opacity-45',
-                      )}
                     >
-                      <RotateCcw className="size-3.5" aria-hidden />
-                    </button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-disabled={!activeAsset || isGenerating}
+                        aria-label={
+                          activeAsset
+                            ? t('generate.restoreHint')
+                            : t('generate.restoreNeedsLora')
+                        }
+                        onClick={() => {
+                          if (!activeAsset || isGenerating) return
+                          handleRestore()
+                        }}
+                        className={cn(
+                          (!activeAsset || isGenerating) &&
+                            'cursor-not-allowed opacity-45',
+                        )}
+                      >
+                        <RotateCcw aria-hidden />
+                      </Button>
+                    </KeyTip>
                     <LoraNegativeInertHint
                       inert={negativeInert}
                       hint={t('generate.negativeInert')}
+                      label={t('generate.negativePromptLabel')}
                     >
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="icon-sm"
                         aria-pressed={negativeShown}
                         aria-disabled={negativeInert}
                         aria-controls="lora-negative-prompt"
@@ -5076,16 +5071,13 @@ function GenerateBranch({
                             negativePromptTextareaRef.current?.focus(),
                           )
                         }}
-                        title={t('generate.negativePromptLabel')}
                         className={cn(
-                          'touch-target relative inline-flex size-6.5 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast ease-linear hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus',
                           negativeShown && 'bg-fill-strong text-foreground',
-                          negativeInert &&
-                            'cursor-not-allowed opacity-45 hover:bg-transparent hover:text-muted-foreground',
+                          negativeInert && 'cursor-not-allowed opacity-45',
                         )}
                       >
-                        <Ban className="size-3.5" aria-hidden />
-                      </button>
+                        <Ban aria-hidden />
+                      </Button>
                     </LoraNegativeInertHint>
                   </div>
                   <div className="ml-auto flex min-w-0 items-center gap-0.5 text-2xs">
@@ -5111,7 +5103,7 @@ function GenerateBranch({
                       <>
                         <span
                           aria-hidden
-                          className="select-none px-0.5 text-border"
+                          className="px-0.5 text-muted-foreground select-none"
                         >
                           ·
                         </span>
@@ -5120,7 +5112,7 @@ function GenerateBranch({
                     ) : null}
                   </div>
                 </div>
-                <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-t border-border/50 bg-card px-4">
+                <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-t border-border bg-card px-4.5">
                   <div className="min-w-0 flex-1">
                     <LoraBasePill
                       variant="ghost"
@@ -5133,7 +5125,7 @@ function GenerateBranch({
                       triggerLabel={basePillTriggerLabel}
                       footer={runnerBudgetNote ?? undefined}
                       disabled={isGenerating}
-                      className="max-w-full"
+                      className="-ml-2.5 max-w-full"
                     />
                   </div>
                   <StudioGenerateButton
@@ -5146,7 +5138,7 @@ function GenerateBranch({
                     canGenerate={canGenerate}
                     disabled={!canGenerate}
                     onGenerate={handleGenerateClick}
-                    className="h-8 px-4 text-2sm font-medium"
+                    className="h-8 px-4 text-2sm font-semibold"
                   />
                 </div>
               </StudioChipLookProvider>
@@ -5179,7 +5171,7 @@ interface MyLoraBranchProps {
   isFavorited: (loraUrl: string) => boolean
 }
 
-// 推荐行最多展示几张 —— 对齐 wireframes §5 的 5 列网格。
+// 推荐行最多展示几张。
 const RECOMMEND_FAVORITE_LIMIT = 5
 
 function MyLoraBranch({
@@ -5256,8 +5248,18 @@ function MyLoraBranch({
     [discoverAssets, isFavorited],
   )
 
+  const [retrying, setRetrying] = useState(false)
+  const handleRetry = async () => {
+    setRetrying(true)
+    try {
+      await onRefresh()
+    } finally {
+      setRetrying(false)
+    }
+  }
+
   return (
-    <section className="space-y-6">
+    <section className="space-y-5">
       <MineHeader
         totalCount={totalCount}
         isLoading={isLoading}
@@ -5265,9 +5267,13 @@ function MyLoraBranch({
       />
 
       {error ? (
-        <ErrorBlock error={error} onRetry={onRefresh} />
+        <PageLoadError
+          title={t('myLorasErrorTitle')}
+          retrying={retrying}
+          onRetry={() => void handleRetry()}
+        />
       ) : isLoading ? (
-        <SkeletonGrid />
+        <LibraryTileSkeletonGrid count={8} />
       ) : totalCount === 0 ? (
         <>
           <EmptyHero onSwitchSection={onSwitchSection} />
@@ -5280,20 +5286,45 @@ function MyLoraBranch({
           ) : null}
         </>
       ) : (
-        <div className="space-y-5 animate-in fade-in slide-in-from-bottom-2 duration-500">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <MineSectionToggle
-              section={section}
-              onSectionChange={setSection}
-              trainedCount={trained.length}
-              favoritesCount={favorites.length}
+        <div className="animate-in space-y-5 fade-in duration-base ease-standard motion-reduce:animate-none">
+          <div className="flex flex-col gap-3">
+            <LiquidSegmented
+              fill
+              ariaLabel={t('mineSectionToggleLabel')}
+              value={section}
+              onChange={setSection}
+              items={[
+                {
+                  value: 'favorites',
+                  label: t('myLorasFavoritesSection'),
+                  count: favorites.length,
+                },
+                {
+                  value: 'trained',
+                  label: t('myLorasTrainedSection'),
+                  count: trained.length,
+                },
+              ]}
             />
-            <MineToolbar
-              query={query}
-              onQueryChange={setQuery}
-              sort={sort}
-              onSortChange={setSort}
-            />
+            <div className="flex items-center gap-2">
+              <SearchField
+                className="flex-1"
+                label={t('myLorasSearchPlaceholder')}
+                placeholder={t('myLorasSearchPlaceholder')}
+                value={query}
+                onChange={setQuery}
+              />
+              <LibraryPillSelect
+                label={t('myLorasSortLabel')}
+                value={sort}
+                onChange={setSort}
+                options={[
+                  { value: 'newest', label: t('myLorasSortNewest') },
+                  { value: 'oldest', label: t('myLorasSortOldest') },
+                  { value: 'nameAsc', label: t('myLorasSortNameAsc') },
+                ]}
+              />
+            </div>
           </div>
 
           {/* 用 section 当 key 强制 React 重新挂载，避免 grid 在切换时
@@ -5301,16 +5332,19 @@ function MyLoraBranch({
               section 切换时整组淡入。 */}
           <div
             key={section}
-            className="animate-in fade-in slide-in-from-top-1 duration-300"
+            className="animate-in fade-in duration-base ease-standard motion-reduce:animate-none"
           >
             {activeOriginalCount === 0 ? (
-              <EmptyHint text={t(activeSectionEmptyKey)} />
+              <p className="py-10 text-center text-2sm text-muted-foreground">
+                {t(activeSectionEmptyKey)}
+              </p>
             ) : activeAssets.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-border/60 bg-card/30 px-6 py-10 text-center text-2sm text-muted-foreground">
-                {t('myLorasSearchEmpty', { query: query.trim() })}
-              </div>
+              <LibraryNoResults
+                query={query}
+                onClearSearch={() => setQuery('')}
+              />
             ) : (
-              <AssetGrid>
+              <LibraryGrid>
                 {activeAssets.map((asset) =>
                   section === 'trained' ? (
                     <LoraAssetCard
@@ -5328,7 +5362,7 @@ function MyLoraBranch({
                     />
                   ),
                 )}
-              </AssetGrid>
+              </LibraryGrid>
             )}
           </div>
 
@@ -5352,9 +5386,8 @@ interface RecommendFavoritesRowProps {
 }
 
 /**
- * 「推荐你收藏」回填条（wireframes §5）—— 封面 + 悬浮心形图标，点击
- * 直接收藏，不是完整的 LoraAssetCard（那个卡片承载太多我的页专属操作，
- * 这里只是引流到公开库的轻量预览）。
+ * 「推荐你收藏」回填条 —— 封面 + 角上一颗书签，点击直接收藏，不是完整的
+ * LoraAssetCard（那个卡片承载太多我的页专属操作，这里只是引流到公开库的轻量预览）。
  */
 function RecommendFavoritesRow({
   assets,
@@ -5378,31 +5411,33 @@ function RecommendFavoritesRow({
   )
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2.5">
-        <span className="text-2xs text-muted-foreground">
+    <div className="space-y-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-2sm font-semibold text-foreground">
           {t('recommendFavoriteTitle')}
-        </span>
-        <span className="h-px flex-1 bg-border/60" aria-hidden />
-        <button
+        </h3>
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           onClick={() => onSwitchSection(LORA_WORKBENCH_SECTIONS.COMMUNITY)}
-          className="inline-flex shrink-0 items-center gap-0.5 text-2xs text-muted-foreground transition-colors hover:text-foreground"
         >
           {t('recommendFavoriteGoLibrary')}
-          <ArrowUpRight className="size-3" aria-hidden />
-        </button>
+          <ArrowUpRight className="size-3.5" aria-hidden />
+        </Button>
       </div>
-      <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 lg:grid-cols-5">
+      <div className="grid grid-cols-3 gap-3 sm:grid-cols-5">
         {assets.map((asset) => (
           <button
             key={asset.id}
             type="button"
             onClick={() => void handleFavorite(asset)}
             disabled={favoritingId === asset.id}
-            className="group relative aspect-[3/4] overflow-hidden rounded-xl bg-muted disabled:cursor-wait"
+            className={cn(
+              MEDIA_TILE_CLASS,
+              'aspect-3/4 focus-visible:outline-none focus-visible:shadow-focus disabled:cursor-wait',
+            )}
             aria-label={t('recommendFavoriteAction', { name: asset.name })}
-            title={asset.name}
           >
             {asset.coverImageUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -5412,114 +5447,27 @@ function RecommendFavoritesRow({
                   LORA_SAMPLE_THUMBNAIL_WIDTH,
                 )}
                 alt={asset.name}
-                className="size-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                className="size-full object-cover"
               />
             ) : (
-              <div className="flex size-full items-center justify-center bg-gradient-to-br from-muted to-muted/60 text-muted-foreground">
-                <Sparkles className="size-8 opacity-30" strokeWidth={1.25} />
-              </div>
+              <span className="grid size-full place-items-center text-muted-foreground">
+                <Sparkles className="size-5" aria-hidden />
+              </span>
             )}
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent opacity-0 transition-opacity group-hover:opacity-100" />
-            {favoritingId === asset.id ? (
-              <Spinner
-                size="sm"
-                className="absolute right-1.5 top-1.5 text-white drop-shadow"
-                aria-hidden
-              />
-            ) : (
-              <Heart
-                className="absolute right-1.5 top-1.5 size-3.5 text-white drop-shadow transition-transform group-hover:scale-110"
-                aria-hidden
-              />
-            )}
+            <span
+              aria-hidden
+              className={cn(MEDIA_TILE_ROUND_CLASS, 'absolute top-2 right-2')}
+            >
+              {favoritingId === asset.id ? (
+                <Spinner size="sm" />
+              ) : (
+                <FavoriteBookmark saved={false} />
+              )}
+            </span>
           </button>
         ))}
       </div>
     </div>
-  )
-}
-
-interface MineSectionToggleProps {
-  section: MineSection
-  onSectionChange: (next: MineSection) => void
-  trainedCount: number
-  favoritesCount: number
-}
-
-/**
- * 分段切换控件 —— 把原本两段堆叠的 section 改成单视图 + toggle。
- * pill 风格的 rounded-full segmented control，配合品牌色高亮选中态。
- * 跟顶部主 Tabs (我的/训练/LoRA 库) 在视觉上不冲突 ——
- * 主 Tabs 是 height-9 / text-xs / 灰 muted；这里是 height-10 / text-sm /
- * 选中态浮起阴影，作为「内容一级导航」的存在感。
- */
-function MineSectionToggle({
-  section,
-  onSectionChange,
-  trainedCount,
-  favoritesCount,
-}: MineSectionToggleProps) {
-  const t = useTranslations('LoraWorkbench')
-  return (
-    <div
-      role="tablist"
-      aria-label={t('mineSectionToggleLabel')}
-      className="inline-flex h-10 items-center gap-1 rounded-full bg-muted/40 p-1 max-md:h-9 max-md:w-full max-md:bg-fill-strong max-md:p-0.75 max-md:ring-1 max-md:ring-inset max-md:ring-foreground/6"
-    >
-      <SectionToggleButton
-        active={section === 'favorites'}
-        onClick={() => onSectionChange('favorites')}
-        label={t('myLorasFavoritesSection')}
-        count={favoritesCount}
-      />
-      <SectionToggleButton
-        active={section === 'trained'}
-        onClick={() => onSectionChange('trained')}
-        label={t('myLorasTrainedSection')}
-        count={trainedCount}
-      />
-    </div>
-  )
-}
-
-interface SectionToggleButtonProps {
-  active: boolean
-  onClick: () => void
-  label: string
-  count: number
-}
-
-function SectionToggleButton({
-  active,
-  onClick,
-  label,
-  count,
-}: SectionToggleButtonProps) {
-  return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={active}
-      onClick={onClick}
-      className={cn(
-        'touch-target-y group inline-flex h-8 items-center justify-center gap-2 rounded-full px-4 text-2sm transition-colors max-md:h-7.5 max-md:flex-1',
-        active
-          ? 'bg-raise font-semibold text-foreground shadow-seg'
-          : 'text-muted-foreground hover:text-foreground',
-      )}
-    >
-      {label}
-      <span
-        className={cn(
-          'inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-2xs tabular-nums transition-colors',
-          active
-            ? 'bg-primary/15 text-primary'
-            : 'bg-muted/60 text-muted-foreground group-hover:bg-muted',
-        )}
-      >
-        {count}
-      </span>
-    </button>
   )
 }
 
@@ -5532,165 +5480,27 @@ interface MineHeaderProps {
 function MineHeader({ totalCount, isLoading, onRefresh }: MineHeaderProps) {
   const t = useTranslations('LoraWorkbench')
   return (
-    <header className="flex flex-row items-start justify-between gap-3 sm:items-end">
-      <div className="min-w-0 space-y-1">
-        <div className="flex items-baseline gap-2">
-          <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">
-            {t('myLorasTitle')}
-          </h2>
-          {!isLoading && totalCount > 0 ? (
-            <span className="text-2sm tabular-nums text-muted-foreground">
-              {totalCount}
-            </span>
-          ) : null}
-        </div>
-        {/* Subtitle hidden on mobile — title is self-explanatory and we
-            want the cards above the fold. */}
-        <p className="hidden text-2sm text-muted-foreground sm:block">
-          {t('myLorasSubtitle')}
-        </p>
-      </div>
+    <header className="flex items-center justify-between gap-3">
+      <h2 className="flex min-w-0 items-baseline gap-2 text-md font-semibold">
+        {t('myLorasTitle')}
+        {!isLoading && totalCount > 0 ? (
+          <span className="font-mono text-2sm font-normal tabular-nums text-muted-foreground">
+            {totalCount}
+          </span>
+        ) : null}
+      </h2>
       <Button
         type="button"
         variant="ghost"
-        size="sm"
+        size="icon-sm"
         onClick={() => void onRefresh()}
         disabled={isLoading}
         aria-label={t('refresh')}
-        className="shrink-0"
+        title={t('refresh')}
       >
-        <RefreshCw
-          className={cn('size-3.5', isLoading && 'animate-spin')}
-          aria-hidden
-        />
-        <span className="hidden sm:inline">{t('refresh')}</span>
+        <RefreshCw aria-hidden />
       </Button>
     </header>
-  )
-}
-
-interface MineToolbarProps {
-  query: string
-  onQueryChange: (next: string) => void
-  sort: MineSort
-  onSortChange: (next: MineSort) => void
-}
-
-function MineToolbar({
-  query,
-  onQueryChange,
-  sort,
-  onSortChange,
-}: MineToolbarProps) {
-  const t = useTranslations('LoraWorkbench')
-
-  return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-      <div className="relative min-w-0 flex-1">
-        <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={query}
-          onChange={(e) => onQueryChange(e.target.value)}
-          placeholder={t('myLorasSearchPlaceholder')}
-          className="pl-9 pr-9 max-md:bg-card max-md:shadow-ring"
-        />
-        {query ? (
-          <button
-            type="button"
-            onClick={() => onQueryChange('')}
-            className="touch-target absolute right-2 top-1/2 inline-flex size-5 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:tint-hover hover:text-foreground"
-            aria-label={t('clearSearch')}
-          >
-            <X className="size-3" aria-hidden />
-          </button>
-        ) : null}
-      </div>
-      <Select value={sort} onValueChange={(v) => onSortChange(v as MineSort)}>
-        <SelectTrigger
-          size="sm"
-          className="w-full border-border/60 text-base max-md:h-9 max-md:border-0 max-md:bg-card max-md:shadow-ring sm:w-40 md:text-xs"
-          aria-label={t('myLorasSortLabel')}
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="newest">{t('myLorasSortNewest')}</SelectItem>
-          <SelectItem value="oldest">{t('myLorasSortOldest')}</SelectItem>
-          <SelectItem value="nameAsc">{t('myLorasSortNameAsc')}</SelectItem>
-        </SelectContent>
-      </Select>
-    </div>
-  )
-}
-
-interface ErrorBlockProps {
-  error: string
-  onRetry: () => Promise<void>
-}
-
-function ErrorBlock({ error, onRetry }: ErrorBlockProps) {
-  const t = useTranslations('LoraWorkbench')
-  return (
-    <div className="flex items-start gap-3 rounded-2xl border border-status-risk/30 bg-status-risk-surface p-4">
-      <AlertCircle
-        className="mt-0.5 size-4 shrink-0 text-destructive"
-        aria-hidden
-      />
-      <div className="min-w-0 flex-1 space-y-0.5">
-        <p className="text-md font-semibold text-foreground">
-          {t('myLorasErrorTitle')}
-        </p>
-        <p className="text-2xs text-muted-foreground">{error}</p>
-      </div>
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        onClick={() => void onRetry()}
-        className="shrink-0"
-      >
-        <RefreshCw className="size-3.5" aria-hidden />
-        {t('myLorasErrorRetry')}
-      </Button>
-    </div>
-  )
-}
-
-function SkeletonGrid() {
-  // 8 张 skeleton card — 模拟 trained + favorites 各 4 张的常见形态，
-  // 让用户对「内容长什么样」有视觉预期，比空 spinner 体感专业。
-  return (
-    <div className="space-y-6">
-      <div className="space-y-3">
-        <div className="h-5 w-24 rounded bg-muted" />
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <SkeletonCard key={`s-trained-${i}`} />
-          ))}
-        </div>
-      </div>
-      <div className="space-y-3">
-        <div className="h-5 w-24 rounded bg-muted" />
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <SkeletonCard key={`s-fav-${i}`} />
-          ))}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function SkeletonCard() {
-  return (
-    <div className="overflow-hidden rounded-2xl border border-border/60 bg-card">
-      <div className="aspect-square bg-muted" />
-      <div className="space-y-2 p-3">
-        <div className="h-3.5 w-3/4 rounded bg-muted" />
-        <div className="h-3 w-1/2 rounded bg-muted/70" />
-        <div className="h-7 w-full rounded bg-muted/60" />
-      </div>
-    </div>
   )
 }
 
@@ -5709,7 +5519,6 @@ function EmptyHero({ onSwitchSection }: EmptyHeroProps) {
       action={
         <Button
           type="button"
-          className="rounded-full"
           onClick={() => onSwitchSection(LORA_WORKBENCH_SECTIONS.TRAIN)}
         >
           <Sparkles className="size-4" aria-hidden />
@@ -5719,8 +5528,7 @@ function EmptyHero({ onSwitchSection }: EmptyHeroProps) {
       secondaryAction={
         <Button
           type="button"
-          variant="ghost"
-          className="rounded-full"
+          variant="secondary"
           onClick={() => onSwitchSection(LORA_WORKBENCH_SECTIONS.COMMUNITY)}
         >
           <Compass className="size-4" aria-hidden />
@@ -5728,25 +5536,5 @@ function EmptyHero({ onSwitchSection }: EmptyHeroProps) {
         </Button>
       }
     />
-  )
-}
-
-function AssetGrid({ children }: { children: ReactNode }) {
-  return (
-    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-      {children}
-    </div>
-  )
-}
-
-function EmptyHint({ text }: { text: string }) {
-  // Section 内空状态用同款 card/40 + rounded-2xl 表面（无 dashed），
-  // 让两类空状态在同一份视觉语言里：page-empty 是大号版，
-  // section-empty 是迷你版。dashed 给人「未实现 / 占位」的暗示，
-  // 这里我们要的是「这格暂时是空的，不要紧」。
-  return (
-    <div className="rounded-2xl border border-border/60 bg-card/40 px-4 py-8 text-center text-2sm text-muted-foreground">
-      {text}
-    </div>
   )
 }

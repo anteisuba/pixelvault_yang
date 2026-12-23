@@ -23,6 +23,8 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ExternalLink, Maximize2, Minimize2, X } from '@/components/icons'
+import { Button } from '@/components/ui/button'
+import { IconTooltip } from '@/components/ui/tooltip'
 import { useReducedMotion } from 'motion/react'
 import { useTranslations } from 'next-intl'
 
@@ -45,9 +47,6 @@ export function useWebVideoSiteLabel(
     ? (video.domain ?? t('web.publisherUnknown'))
     : t(`web.videoPlatform.${video.platform}`)
 }
-
-const BAR_BUTTON =
-  'grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors duration-fast ease-standard hover:bg-muted/60 hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none coarse:size-11'
 
 const noSubscription = () => () => {}
 
@@ -125,15 +124,16 @@ export function StudioOperatorWebVideoPlayer({
           className="flex aspect-video w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-border text-2xs text-muted-foreground"
         >
           <span>{t('web.videoEnlarged')}</span>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             data-testid="operator-web-video-shrink-placeholder"
             onClick={toggleEnlarged}
-            className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-2sm text-foreground transition-colors duration-fast ease-standard hover:bg-muted/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none coarse:h-11"
           >
             <Minimize2 className="size-3.5" aria-hidden />
             {t('web.videoShrink')}
-          </button>
+          </Button>
         </div>
       ) : null}
       <div
@@ -141,7 +141,7 @@ export function StudioOperatorWebVideoPlayer({
         popover="auto"
         data-testid="operator-web-video-player"
         data-enlarged={enlarged}
-        className="overflow-hidden rounded-lg border border-border bg-card operator-video-stage open:shadow-lg open:animate-in open:fade-in-0 open:zoom-in-95 duration-slow ease-standard backdrop:bg-black/70 backdrop:backdrop-blur-sm motion-reduce:animate-none"
+        className="overflow-hidden rounded-lg border border-border bg-card operator-video-stage open:shadow-pop open:animate-in open:fade-in-0 open:zoom-in-95 duration-slow ease-standard backdrop:bg-black/70 backdrop:backdrop-blur-sm motion-reduce:animate-none"
       >
         {/* 画面那一格（11-18）：最高不过 70% 视口、按比例居中，两侧浅底；Shorts 按 9:16。 */}
         <div className="bg-muted">
@@ -171,43 +171,51 @@ export function StudioOperatorWebVideoPlayer({
             {video.title}
           </p>
           {canEnlarge ? (
-            <button
-              type="button"
-              data-testid="operator-web-video-enlarge"
-              onClick={toggleEnlarged}
-              aria-pressed={enlarged}
-              aria-label={
-                enlarged ? t('web.videoShrink') : t('web.videoEnlarge')
-              }
-              title={enlarged ? t('web.videoShrink') : t('web.videoEnlarge')}
-              className={BAR_BUTTON}
+            <IconTooltip
+              label={enlarged ? t('web.videoShrink') : t('web.videoEnlarge')}
             >
-              {enlarged ? (
-                <Minimize2 className="size-3.5" aria-hidden />
-              ) : (
-                <Maximize2 className="size-3.5" aria-hidden />
-              )}
-            </button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                data-testid="operator-web-video-enlarge"
+                onClick={toggleEnlarged}
+                aria-pressed={enlarged}
+                aria-label={
+                  enlarged ? t('web.videoShrink') : t('web.videoEnlarge')
+                }
+              >
+                {enlarged ? (
+                  <Minimize2 className="size-3.5" aria-hidden />
+                ) : (
+                  <Maximize2 className="size-3.5" aria-hidden />
+                )}
+              </Button>
+            </IconTooltip>
           ) : null}
-          <a
-            href={video.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            data-testid="operator-web-video-open-source"
-            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md px-2 text-2sm text-muted-foreground transition-colors duration-fast ease-standard hover:bg-muted/60 hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none coarse:h-11"
-          >
-            <ExternalLink className="size-3.5" aria-hidden />
-            {t('web.videoOpenSource', { site: siteLabel })}
-          </a>
-          <button
-            type="button"
-            data-testid="operator-web-video-close"
-            onClick={onClose}
-            aria-label={t('web.videoClose')}
-            className={BAR_BUTTON}
-          >
-            <X className="size-3.5" aria-hidden />
-          </button>
+          <Button variant="ghost" size="sm" asChild>
+            <a
+              href={video.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="operator-web-video-open-source"
+            >
+              <ExternalLink className="size-3.5" aria-hidden />
+              {t('web.videoOpenSource', { site: siteLabel })}
+            </a>
+          </Button>
+          <IconTooltip label={t('web.videoClose')}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              data-testid="operator-web-video-close"
+              onClick={onClose}
+              aria-label={t('web.videoClose')}
+            >
+              <X className="size-3.5" aria-hidden />
+            </Button>
+          </IconTooltip>
         </div>
       </div>
     </div>

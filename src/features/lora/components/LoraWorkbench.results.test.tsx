@@ -155,6 +155,8 @@ afterEach(() => {
 })
 
 const renderBench = (pills = 1) => renderWith(<LoraWorkbench />, pills)
+const mountedNames = () =>
+  mountedPills().map((pill) => pill.querySelector('.truncate')?.textContent)
 const resultCard = () => screen.getByTestId('lora-result-card')
 const composerCard = () => screen.getByTestId('lora-composer-card')
 const resultBox = () => screen.queryByTestId('lora-result-main')
@@ -289,8 +291,10 @@ describe('LoraWorkbench 结果台 — 出过的图', () => {
       expect(
         screen
           .getAllByTestId('operator-attachment-chip')
-          // 图只放图（u-thumbnails）：名字在那张图的 title 上。
-          .map((chip) => chip.querySelector('[title]')?.getAttribute('title')),
+          // 图只放图（u-thumbnails）：名字是那颗图键的读屏名。
+          .map((chip) =>
+            chip.querySelector('button')?.getAttribute('aria-label'),
+          ),
       ).toContain('result.png')
     },
   )
@@ -410,9 +414,7 @@ describe('LoRA 模板（pages/prompts.md）', () => {
         : null
     renderWith(<LoraWorkbench />, 1)
 
-    await waitFor(() =>
-      expect(mountedPills().map((pill) => pill.title)).toEqual(['祀 (Sue)']),
-    )
+    await waitFor(() => expect(mountedNames()).toEqual(['祀 (Sue)']))
     await waitFor(() =>
       expect(promptBox()).toHaveValue('sue, 1girl, city at dusk'),
     )
@@ -456,7 +458,7 @@ describe('LoRA 模板（pages/prompts.md）', () => {
       expect(promptBox()).toHaveValue('testlora, 1girl, (rain:1.2), night'),
     )
     expect(negativeBox()).toHaveValue('lowres, bad hands')
-    expect(mountedPills().map((pill) => pill.title)).toEqual(['Test LoRA'])
+    expect(mountedNames()).toEqual(['Test LoRA'])
     expect(nav.replace).toHaveBeenCalledWith('/studio/lora?section=generate', {
       scroll: false,
     })
@@ -471,7 +473,7 @@ describe('LoRA 模板（pages/prompts.md）', () => {
         'LoraWorkbench:generate.templateLoadFailed',
       ),
     )
-    expect(mountedPills().map((pill) => pill.title)).toEqual(['Test LoRA'])
+    expect(mountedNames()).toEqual(['Test LoRA'])
     expect(promptBox()).toHaveValue('testlora')
   })
 })

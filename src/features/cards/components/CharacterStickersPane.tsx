@@ -61,9 +61,9 @@ export function CharacterStickersPane({ stickers }: { stickers: Stickers }) {
 
   return (
     <section aria-label={t('stickersTitle')} className="flex flex-col gap-3">
-      <h3 className="flex items-baseline gap-2 text-sm font-semibold">
+      <h3 className="flex items-baseline gap-2 text-md font-semibold">
         {t('stickersTitle')}
-        <span className="font-mono text-xs font-normal tabular-nums text-muted-foreground">
+        <span className="font-mono text-2xs font-normal tabular-nums text-muted-foreground">
           {rows.length} / {CHARACTER_STICKERS.perCard}
         </span>
       </h3>
@@ -71,7 +71,7 @@ export function CharacterStickersPane({ stickers }: { stickers: Stickers }) {
         <li>
           <label
             className={cn(
-              'flex aspect-square w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-12 border border-dashed border-border text-xs text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground focus-within:shadow-focus',
+              'flex aspect-square w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-12 border border-dashed border-border text-2sm text-muted-foreground transition-colors duration-fast hover:tint-hover hover:text-foreground focus-within:shadow-focus',
               uploading && 'pointer-events-none opacity-45',
             )}
           >
@@ -134,7 +134,7 @@ export function CharacterStickersPane({ stickers }: { stickers: Stickers }) {
                 </button>
               </div>
             </div>
-            <p className="mt-2 line-clamp-2 px-0.5 text-xs text-muted-foreground">
+            <p className="mt-2 line-clamp-2 px-0.5 text-2xs text-muted-foreground">
               {sticker.whenToUse}
             </p>
           </li>

@@ -45,7 +45,6 @@ describe('ImageRefRail', () => {
     const thumb = container.querySelector('[data-image-rail-item]')
     expect(thumb?.getAttribute('data-image-rail-index')).toBe('1')
     expect(thumb?.classList.contains('size-12')).toBe(true)
-    expect(thumb?.getAttribute('title')).toBe('夜景')
     expect(thumb?.getAttribute('aria-label')).toContain('夜景')
     expect((thumb?.parentElement as HTMLElement).style.transform).not.toContain(
       'scale(0.72)',

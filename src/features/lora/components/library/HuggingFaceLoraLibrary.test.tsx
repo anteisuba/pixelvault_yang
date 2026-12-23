@@ -346,6 +346,23 @@ describe('HuggingFaceLoraLibrary', () => {
     ).toBeInTheDocument()
   })
 
+  it('a failed search shows only the error card, and retry brings the cards back', async () => {
+    hf.list.mockResolvedValue({ success: false, error: 'upstream 403' })
+    renderLibrary()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'LoraWorkbench:huggingFaceLoadFailed',
+    )
+    expect(screen.queryByTestId('library-no-results')).toBeNull()
+
+    serve()
+    fireEvent.click(screen.getByRole('button', { name: 'Feedback:retry' }))
+    expect(
+      await screen.findByRole('button', { name: 'anima style' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('parses family/q/sort off the URL into the first request, including legacy family values', async () => {
     mockLibraryQuery = 'family=Illustrious&q=anime&sort=lastModified'
 

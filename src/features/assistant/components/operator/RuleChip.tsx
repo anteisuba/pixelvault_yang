@@ -4,6 +4,7 @@ import { memo } from 'react'
 import { useTranslations } from 'next-intl'
 
 import { PROJECT_RULE_SOURCE_IDS } from '@/constants/assistant-operator'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { ProjectRuleSourceId } from '@/constants/assistant-operator'
 
@@ -14,7 +15,7 @@ import type { ProjectRuleSourceId } from '@/constants/assistant-operator'
  * 来源：××」+ 「查看规则」。
  *
  * ⛔ **不用状态色**：规则不是成功也不是警告 —— 走系统行那一档
- * （`border-l-2 border-border bg-muted/40`）。§10 逐字写着这一条。
+ * （`border-l-2 border-border bg-muted`）。§10 逐字写着这一条。
  * ⚠ 原文由服务端从规则表里填（`rule_hit` 事件），⛔ 不是模型转述的那一版：
  * 这张卡的全部价值就是「这是你当时写的原话」。
  */
@@ -53,7 +54,7 @@ export const RuleChip = memo(function RuleChip({
   return (
     <div
       className={cn(
-        'flex flex-col gap-1 rounded-r-md border-l-2 border-border bg-muted/40 px-3 py-2',
+        'flex flex-col gap-1 rounded-r-md border-l-2 border-border bg-muted px-3 py-2',
         className,
       )}
     >
@@ -63,13 +64,15 @@ export const RuleChip = memo(function RuleChip({
         <span aria-hidden="true">·</span>
         <span>{sourceLabel}</span>
         {onView ? (
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="xs"
             onClick={() => onView(ruleId)}
-            className="ml-auto underline-offset-2 transition-colors hover:text-foreground hover:underline"
+            className="-mr-2 ml-auto"
           >
             {t('view')}
-          </button>
+          </Button>
         ) : null}
       </div>
     </div>

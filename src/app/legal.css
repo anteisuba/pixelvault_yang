@@ -28,7 +28,7 @@
 
 .legal-back-link {
   color: var(--home-muted);
-  transition: color 180ms ease;
+  transition: color var(--duration-fast) var(--ease-standard);
 }
 .legal-back-link:hover,
 .legal-back-link:focus-visible {
@@ -37,7 +37,7 @@
 .legal-back-link:focus-visible {
   outline: 2px solid color-mix(in oklab, var(--foreground) 45%, transparent);
   outline-offset: 3px;
-  border-radius: 4px;
+  border-radius: 6px;
 }
 
 .legal-title {

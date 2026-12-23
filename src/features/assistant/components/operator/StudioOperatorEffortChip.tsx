@@ -8,7 +8,7 @@
  * ⭐ 存在 `AssistantPersona.reasoningEffort`，理由同模型 chip：是「我习惯让它想
  * 多久」，属于人设。没存上就撤回乐观值，同模型 chip。
  * ⚠ 输入条窄于 `@assistant-bar` 时只留一个脑图标（owner 2026-10-10），档位看
- * 菜单和悬停提示 —— 320 宽的面板里两颗 chip 一共只有 70px。
+ * 菜单 —— 320 宽的面板里两颗 chip 一共只有 70px。
  */
 
 import { useCallback, useState, type ReactNode } from 'react'
@@ -31,7 +31,7 @@ export interface StudioOperatorEffortChipProps {
   onChange(next: AssistantReasoningEffort): void | boolean | Promise<boolean>
   /** 卡底多挂一格（手机把「自动生成」开关收进来，iOS 稿 v19）。 */
   footer?: ReactNode
-  /** 手机悬浮白卡输入框（Claude / Gemini 样式）：32px 圆钮，深度思考开启时微亮提示。 */
+  /** 手机悬浮白卡输入框（Claude / Gemini 样式）：32px 圆钮，选了 High 时垫一层浅灰。 */
   mobileComposer?: boolean
 }
 
@@ -67,22 +67,19 @@ export function StudioOperatorEffortChip({
           type="button"
           data-testid="operator-effort-chip"
           aria-label={`${t('label')} ${t(`levels.${selected}`)}`}
-          title={`${t('label')} ${t(`levels.${selected}`)}`}
           data-open={open || undefined}
           className={cn(
-            'touch-target flex shrink-0 items-center justify-center gap-1 whitespace-nowrap transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none',
+            'touch-target flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none',
             mobileComposer
               ? cn(
-                  'size-8 rounded-full',
-                  open
+                  'size-8',
+                  open || selected === 'high'
                     ? 'bg-muted text-foreground'
-                    : selected === 'high'
-                      ? 'bg-highlight-soft text-highlight'
-                      : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                    : 'text-muted-foreground hover:tint-hover hover:text-foreground',
                 )
               : cn(
-                  'h-8 rounded-md text-2sm hover:bg-accent hover:text-foreground @max-assistant-bar:w-8 @assistant-bar:px-1.5',
-                  open ? 'bg-accent text-foreground' : 'text-muted-foreground',
+                  'h-8 text-2sm hover:tint-hover hover:text-foreground @max-assistant-bar:w-8 @assistant-bar:px-2',
+                  open ? 'bg-muted text-foreground' : 'text-muted-foreground',
                 ),
           )}
         >
@@ -135,7 +132,7 @@ export function StudioOperatorEffortChip({
                 data-testid={`operator-effort-option-${effort}`}
                 onClick={() => void commit(effort)}
                 className={cn(
-                  'touch-target-y flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition-colors duration-fast ease-standard hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  'touch-target-y flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus',
                   isSelected && 'bg-muted',
                 )}
               >
@@ -160,7 +157,7 @@ export function StudioOperatorEffortChip({
         {footer ? (
           <div
             data-testid="operator-effort-chip-footer"
-            className="border-t border-border/60 p-1.5"
+            className="border-t border-border p-1.5"
           >
             {footer}
           </div>

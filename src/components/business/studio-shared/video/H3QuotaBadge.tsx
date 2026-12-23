@@ -48,7 +48,7 @@ export function H3QuotaBadge({
       className={cn(
         'inline-flex shrink-0 items-center font-mono tabular-nums',
         compact
-          ? 'h-7 rounded-full bg-surface-fill/70 px-2 text-2xs text-muted-foreground'
+          ? 'h-7 rounded-full bg-surface-fill px-2 text-2xs text-muted-foreground'
           : 'text-2xs text-muted-foreground',
         insufficient && 'text-destructive',
       )}

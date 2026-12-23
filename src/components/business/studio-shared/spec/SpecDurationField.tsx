@@ -60,7 +60,7 @@ export function SpecDurationField({
         className={cn(
           compact
             ? 'text-2xs font-normal text-muted-foreground'
-            : 'text-2xs text-muted-foreground/70',
+            : 'text-2xs text-muted-foreground',
         )}
         style={compact ? { letterSpacing: '0.02em' } : undefined}
       >
@@ -141,9 +141,9 @@ export function SpecDurationField({
             if (snapped !== current) onChange(snapped)
           }}
           className="h-11 md:h-3"
-          trackClassName="rounded-xs bg-border data-[orientation=horizontal]:h-3"
-          rangeClassName="top-0.5 rounded-xs bg-foreground data-[orientation=horizontal]:h-2"
-          thumbClassName="size-2.75 border-border bg-background shadow-md"
+          trackClassName="rounded-sm bg-border data-[orientation=horizontal]:h-3"
+          rangeClassName="top-0.5 rounded-sm bg-foreground data-[orientation=horizontal]:h-2"
+          thumbClassName="size-2.75 border-border bg-background"
         />
       </div>
     </div>

@@ -71,7 +71,7 @@ export function SearchGroundingSources({
         className,
       )}
     >
-      <p className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
+      <p className="flex items-baseline justify-between gap-2 text-2xs text-muted-foreground">
         <span>
           {phase === 'searching'
             ? t('reserved')
@@ -130,7 +130,7 @@ export function SearchGroundingSources({
         )
       ) : view ? (
         <div className="rounded-lg bg-muted px-3 py-2.5">
-          <p className="flex items-start gap-2 text-xs leading-4.5 text-muted-foreground">
+          <p className="flex items-start gap-2 text-2xs leading-4.5 text-muted-foreground">
             <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
             <span>{view.status === 'error' ? t('error') : t('empty')}</span>
           </p>
@@ -267,10 +267,10 @@ function SearchSourceCard({
       href={source.url}
       target="_blank"
       rel="noopener noreferrer"
-      title={t('openSource', { title: source.title })}
       style={style}
       className={cn(
-        'search-source-card flex h-15 min-w-0 items-center gap-2.5 rounded-lg border border-border bg-card pr-2.5 pl-2 transition-colors duration-fast ease-standard hover:border-foreground/35 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+        // 横排那一条会裁掉探出去的焦点圈，圈往里收 2px。
+        'search-source-card flex h-15 min-w-0 items-center gap-2.5 rounded-lg border border-border bg-card pr-2.5 pl-2 hover:tint-hover focus-visible:-outline-offset-2',
         className,
       )}
     >

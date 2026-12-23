@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl'
 
 import { probeMediaProblem, type MediaLoadProblem } from '@/lib/media-probe'
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
 
 type MediaKind = 'image' | 'video' | 'audio'
 
@@ -108,23 +109,25 @@ export function NodeMediaMissing({
     >
       {problem === 'checking' ? null : (
         <>
-          <p className="text-2sm leading-5 text-foreground/80">
+          <p className="text-2sm leading-5 text-ink-2">
             {t(`${problem}.${kind}`)}
           </p>
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="sm"
             onClick={(event) => {
               event.stopPropagation()
               if (gone) onRemove()
               else onRetry()
             }}
             onDoubleClick={(event) => event.stopPropagation()}
-            className="nodrag nopan inline-flex h-8 shrink-0 items-center rounded-full border border-border bg-background px-3.5 text-2sm text-foreground transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
+            className="nodrag nopan"
           >
             {gone
               ? t(scope === 'version' ? 'removeVersion' : 'remove')
               : t('retry')}
-          </button>
+          </Button>
         </>
       )}
     </div>

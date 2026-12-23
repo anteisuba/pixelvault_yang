@@ -72,9 +72,9 @@ export function HomeV6Stage({ text, copy, shots, locale }: HomeV6StageProps) {
             <div className="voices" data-k="voices" />
           </div>
           <div className="fadebot" data-k="fadebot" />
-          <div className="hint" data-k="hint">
-            {text.hint}
-          </div>
+        </div>
+        <div className="hint" data-k="hint">
+          {text.hint}
         </div>
         {/* 她的骨架和静态图直接进首个 HTML：首帧就在，WebGL 画好第一帧再换成会动的 */}
         <div

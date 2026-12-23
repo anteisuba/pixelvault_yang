@@ -244,6 +244,13 @@
     }
   },
   "Metadata": {
+    "assistantShare": {
+      "title": "Shared conversation",
+      "user": "Them",
+      "assistant": "Assistant",
+      "expiredTitle": "This link no longer works",
+      "expiredHint": "Ask for a new one."
+    },
     "chat": { "title": "Chat — ANTEI" },
     "loraLibrary": { "title": "LoRA models — ANTEI" },
     "tagLibrary": { "title": "Tag library — ANTEI" },

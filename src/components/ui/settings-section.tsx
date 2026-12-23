@@ -49,7 +49,7 @@ export function SettingsSection({
           {title ? (
             <h2
               id={titleId}
-              className="text-2sm font-semibold text-muted-foreground max-lg:text-xs"
+              className="text-2sm font-semibold text-muted-foreground"
             >
               {title}
             </h2>
@@ -109,7 +109,7 @@ export function SettingsRow({
     <div
       aria-disabled={disabled || undefined}
       className={cn(
-        'flex min-h-11 flex-wrap justify-between gap-x-4 gap-y-2 py-3 text-sm',
+        'flex min-h-11 flex-wrap justify-between gap-x-4 gap-y-2 py-3 text-2sm',
         align === 'start' ? 'items-start' : 'items-center',
         // 名字转灰；控件自己的 `disabled` 再淡一档（`Switch` 45%），⛔ 整行再叠一层透明度。
         disabled && 'cursor-not-allowed text-muted-foreground',
@@ -121,7 +121,7 @@ export function SettingsRow({
           {label}
         </Label>
         {description ? (
-          <span id={descriptionId} className="text-xs text-muted-foreground">
+          <span id={descriptionId} className="text-2xs text-muted-foreground">
             {description}
           </span>
         ) : null}

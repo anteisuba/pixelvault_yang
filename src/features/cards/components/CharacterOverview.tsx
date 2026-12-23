@@ -9,6 +9,8 @@ import { LIQUID_SPRING } from '@/constants/motion'
 import type { CharacterCardRecord } from '@/types'
 import { ASSISTANT_LIBRARY_SCREEN_LIMIT } from '@/types/assistant-operator'
 import type { CharacterRecentActivity } from '@/types/character-growth'
+import { MoreHorizontal } from '@/components/icons'
+import { Button } from '@/components/ui/button'
 import { LibraryNewTile, LibraryNoResults } from '@/components/ui/library-kit'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -36,7 +38,7 @@ import { screenItemProps } from '@/lib/assistant-screen-scan'
  * ⚠ 只有一位角色时**不排名次、不拼格子**：一张大图 + 一句提示（参考图是给上千位角色
  *   设计的，少量时硬排会很空）。
  * ⭐ 手机（iOS 稿 v16，owner 2026-10-16）：「用得最多」与作品书架各是一行左右滑，
- *   卡的名字写在图下面；长按一张出「编辑 / 复制 / 删除」（`onLongPress`）。
+ *   卡的名字写在图下面；名字右边一颗 ⋯（或长按这张卡）出「编辑 / 复制 / 删除」（`onMenu`）。
  */
 
 /** 排名只排前几位；其余从作品进。 */
@@ -73,8 +75,8 @@ interface CharacterOverviewProps {
   onWorkKeyChange(key: string | null): void
   /** 桌面「全部角色」第一格虚线「+ 新角色」（同提示词 / 声音的第一格）；手机不传（＋ 在胶囊里）。 */
   onNew?(): void
-  /** 触屏长按一张（手机）：调用方出「编辑 / 复制 / 删除」。 */
-  onLongPress?(id: string): void
+  /** 手机点卡上的 ⋯ 或长按这张卡：调用方出「编辑 / 复制 / 删除」。 */
+  onMenu?(id: string): void
   /** 桌面「最近」那几张卡（每位最近一件事）；手机不传。 */
   recent?: readonly CharacterRecentActivity[]
 }
@@ -161,13 +163,13 @@ export function CharacterOverview({
   workKey,
   onWorkKeyChange: setWorkKey,
   onNew,
-  onLongPress,
+  onMenu,
   recent,
 }: CharacterOverviewProps) {
   const t = useTranslations('CharacterRoster')
   const locale = useLocale()
   const isMobile = useIsMobile()
-  const longPress = useTouchLongPress<string>((id) => onLongPress?.(id))
+  const longPress = useTouchLongPress<string>((id) => onMenu?.(id))
   const { entries, groups } = useCharacterWorks(cards)
 
   const needle = query.trim().toLowerCase()
@@ -218,7 +220,7 @@ export function CharacterOverview({
   })
 
   const pressProps = (id: string) =>
-    onLongPress
+    onMenu
       ? {
           ...longPress.bind(id),
           // 安卓长按后会补一个 contextmenu：吞掉，别弹系统菜单（桌面右键照旧）。
@@ -233,8 +235,8 @@ export function CharacterOverview({
       entry={entry}
       rank={rank}
       reducedMotion={reducedMotion}
-      captionBelow
       pressProps={pressProps(entry.card.id)}
+      onMenu={onMenu}
       onOpen={(id) => {
         if (longPress.swallow()) return
         onOpen(id)
@@ -392,11 +394,7 @@ export function CharacterOverview({
           {entries.length > RANKED_COUNT ? (
             <Section
               title={t('allCharacters')}
-              hint={
-                isMobile
-                  ? t('phone.charactersCount', { count: entries.length })
-                  : t('allCharactersHint', { count: entries.length })
-              }
+              hint={t('phone.charactersCount', { count: entries.length })}
             >
               <CellGrid>
                 {[...entries]
@@ -409,11 +407,6 @@ export function CharacterOverview({
           ) : null}
         </>
       )}
-      {isMobile && onLongPress ? (
-        <p className="mt-6 text-center text-2xs text-muted-foreground">
-          {t('phone.longPressHint')}
-        </p>
-      ) : null}
     </div>
   )
 }
@@ -518,7 +511,7 @@ function WorkChip({
         cover ? 'pl-1' : 'pl-3.5 max-md:pl-3',
         active
           ? 'bg-primary font-semibold text-primary-foreground'
-          : 'bg-muted text-ink-2 hover:bg-accent',
+          : 'bg-muted text-ink-2 hover:tint-hover',
       )}
     >
       {cover ? (
@@ -537,9 +530,7 @@ function WorkChip({
         <span
           className={cn(
             'font-mono text-2xs tabular-nums',
-            active
-              ? 'text-primary-foreground/70 max-md:text-background/60'
-              : 'text-muted-foreground',
+            active ? 'text-primary-foreground' : 'text-muted-foreground',
           )}
         >
           {count}
@@ -553,15 +544,13 @@ function CharacterTile({
   entry,
   rank,
   reducedMotion,
-  captionBelow,
   pressProps,
+  onMenu,
   onOpen,
 }: {
   entry: Entry
   rank: number | null
   reducedMotion: boolean
-  /** 手机：名字与小字写在图下面（iOS 稿），排名数字在名字左边。 */
-  captionBelow: boolean
   pressProps: Pick<
     React.HTMLAttributes<HTMLButtonElement>,
     | 'onPointerDown'
@@ -570,6 +559,8 @@ function CharacterTile({
     | 'onPointerCancel'
     | 'onContextMenu'
   >
+  /** 给了就在名字右边放一颗 ⋯（手机）。 */
+  onMenu?(id: string): void
   onOpen(id: string): void
 }) {
   const t = useTranslations('CharacterRoster')
@@ -577,17 +568,19 @@ function CharacterTile({
   const cover = characterCoverUrl(card)
   const name = card.name
   const meta = t('tileMeta', { work: entry.workLabel, images: entry.images })
-  if (captionBelow) {
-    return (
-      <motion.button
+  return (
+    <motion.div
+      layout={!reducedMotion}
+      transition={LIQUID_SPRING.unfold}
+      className="relative"
+    >
+      <button
         type="button"
-        layout={!reducedMotion}
-        transition={LIQUID_SPRING.unfold}
         onClick={() => onOpen(card.id)}
         {...pressProps}
         {...screenItemProps('character', name, cover)}
         data-testid="roster-tile"
-        className="group block w-full select-none text-left transition-transform duration-fast ease-standard active:scale-96 motion-reduce:transition-none"
+        className="group touch-target-y block w-full select-none text-left transition-transform duration-fast ease-standard active:scale-98 motion-reduce:transition-none"
       >
         <span className="relative block aspect-3/4 overflow-hidden rounded-2xl bg-muted ring-1 ring-inset ring-foreground/8">
           {cover ? (
@@ -602,7 +595,7 @@ function CharacterTile({
           ) : (
             <span
               aria-hidden
-              className="flex size-full flex-col items-center justify-center bg-linear-to-b from-surface-companion to-fill-strong/70 select-none"
+              className="flex size-full flex-col items-center justify-center bg-linear-to-b from-surface-companion to-fill-strong select-none"
             >
               <span className="grid size-14 place-items-center rounded-full bg-background/85 text-xl font-semibold text-ink-2 shadow-ring">
                 {name.trim().charAt(0).toUpperCase() || '?'}
@@ -610,7 +603,7 @@ function CharacterTile({
             </span>
           )}
         </span>
-        <span className="mt-2 flex items-start gap-2">
+        <span className={cn('mt-2 flex items-start gap-2', onMenu && 'pr-7')}>
           {rank !== null ? (
             <span
               aria-hidden
@@ -626,44 +619,20 @@ function CharacterTile({
             </span>
           </span>
         </span>
-      </motion.button>
-    )
-  }
-  return (
-    <motion.button
-      type="button"
-      layout={!reducedMotion}
-      transition={LIQUID_SPRING.unfold}
-      onClick={() => onOpen(card.id)}
-      {...pressProps}
-      {...screenItemProps('character', name, cover)}
-      data-testid="roster-tile"
-      className="group relative block aspect-4/5 w-full text-left"
-    >
-      <span className="absolute inset-0 overflow-hidden rounded-2xl bg-muted">
-        {cover ? (
-          <Image
-            src={cover}
-            alt=""
-            fill
-            sizes="(min-width: 1024px) 240px, 45vw"
-            className="object-cover object-top transition-transform duration-reveal ease-standard group-hover:scale-103"
-          />
-        ) : null}
-        <span className="absolute inset-x-0 bottom-0 flex flex-col bg-linear-to-t from-foreground/60 to-transparent px-4 pb-3 pt-10 text-background">
-          <span className="truncate text-md font-semibold">{name}</span>
-          <span className="truncate text-2xs opacity-85">{meta}</span>
-        </span>
-        {rank !== null ? (
-          <span
-            aria-hidden
-            className="absolute left-3.5 top-1.5 font-mono text-4xl font-light leading-none text-background/90 tabular-nums"
-          >
-            {rank}
-          </span>
-        ) : null}
-      </span>
-    </motion.button>
+      </button>
+      {onMenu ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t('phone.actions', { name })}
+          onClick={() => onMenu(card.id)}
+          className="absolute -right-1.5 bottom-0"
+        >
+          <MoreHorizontal />
+        </Button>
+      ) : null}
+    </motion.div>
   )
 }
 
@@ -702,7 +671,7 @@ function WorkShelf({
       <button
         type="button"
         onClick={onOpen}
-        className="group flex w-34 shrink-0 snap-start flex-col items-center text-center outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="group touch-target-y flex w-34 shrink-0 snap-start flex-col items-center rounded-12 text-center focus-visible:outline-none focus-visible:shadow-focus"
       >
         <span className="relative block h-29 w-full">
           {[
@@ -716,13 +685,13 @@ function WorkShelf({
               className:
                 '-translate-x-3.5 rotate-10 scale-95 group-active:-translate-x-2 group-active:rotate-14',
             },
-            { url: front, className: '-translate-x-9 shadow-md' },
+            { url: front, className: '-translate-x-9 shadow-card' },
           ].map((layer, index) =>
             layer.url ? (
               <span
                 key={index}
                 className={cn(
-                  'absolute left-1/2 top-1.5 h-24 w-18 overflow-hidden rounded-xl border-2 border-background bg-muted shadow-sm transition-transform duration-slow ease-standard motion-reduce:transition-none',
+                  'absolute left-1/2 top-1.5 h-24 w-18 overflow-hidden rounded-xl border-2 border-background bg-muted shadow-soft transition-transform duration-slow ease-standard motion-reduce:transition-none',
                   layer.className,
                 )}
               >
@@ -750,7 +719,7 @@ function WorkShelf({
     <button
       type="button"
       onClick={onOpen}
-      className="group flex flex-col items-center gap-1 text-center"
+      className="group touch-target-y flex flex-col items-center gap-1 rounded-12 text-center focus-visible:outline-none focus-visible:shadow-focus"
     >
       <span className="relative block h-48 w-full">
         {[
@@ -770,7 +739,7 @@ function WorkShelf({
             <span
               key={index}
               className={cn(
-                'absolute left-1/2 top-2 h-40 w-30 overflow-hidden rounded-xl border-3 border-background bg-muted shadow-md transition-transform duration-slow ease-standard',
+                'absolute left-1/2 top-2 h-40 w-30 overflow-hidden rounded-xl border-3 border-background bg-muted shadow-card transition-transform duration-slow ease-standard',
                 layer.className,
               )}
             >

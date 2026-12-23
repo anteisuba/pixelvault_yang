@@ -42,6 +42,11 @@ function toSameZoneSource(
   return { source, origin: storageBase.origin }
 }
 
+/** 这个地址是不是我们自己存储上的文件（浏览器里也能问）。 */
+export function isOwnStorageUrl(url: string | null | undefined): boolean {
+  return toSameZoneSource(url) !== null
+}
+
 function buildFrameUrl(
   videoUrl: string | null | undefined,
   time: string,

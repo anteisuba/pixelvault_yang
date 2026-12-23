@@ -13,6 +13,8 @@ import {
 } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 
+import { Minus, Plus } from '@/components/icons'
+import { Button } from '@/components/ui/button'
 import { StudioTagCooccurrencePopover } from '@/features/studio/components/tags/StudioTagCooccurrencePopover'
 import { StudioTagSuggestions } from '@/features/studio/components/tags/StudioTagSuggestions'
 import { PROMPT_TAG_WEIGHT } from '@/constants/prompt-dialects'
@@ -67,19 +69,17 @@ interface StudioTagTextFieldProps {
   fieldRef?: Ref<StudioTagTextFieldHandle>
   label: string
   modelId?: string
-  /** 标题右边那行小字（负向栏用它说「NAI 叫 UC」）。 */
-  note?: string
   polarity: PromptPolarity
   chips: readonly TagChip[]
   disabled?: boolean
   onChange: (chips: TagChip[]) => void
   /**
-   * `stacked` = 标题在上 + 一个描边框（参数栏 / 手机，缺省）。
-   * `form` = 弹窗表单里（提示词页新建 / 编辑标签模板）：标题同表单别的栏、等宽字。
-   * `bare` = 只有框、没有标题：标签台桌面输入框，写的是谁由上面那排页签说，
-   * `label` 只给读屏。
+   * `composer` = 手机输入框里：标题在上，字直接写在输入框白卡上（缺省）。
+   * `form` = 弹窗表单里（提示词页新建 / 编辑标签模板）：标题同表单别的栏、浅灰底、等宽字。
+   * `panel` = 标签台桌面左栏的正向框：没有标题（`label` 只给读屏），占满这一栏剩下的高。
+   * `panel-compact` = 同一栏的负向框：13px，高度跟着字走。
    */
-  variant?: 'stacked' | 'form' | 'composer' | 'bare'
+  variant?: 'composer' | 'form' | 'panel' | 'panel-compact'
   /** 空框里的那句提示；缺省「输入标签，逗号分隔…」。 */
   placeholder?: string
   /** 底下画一道线的那几个标签（小写比较）：人数提示正在说的 `1girl` 之类。 */
@@ -88,12 +88,6 @@ interface StudioTagTextFieldProps {
   status?: ReactNode
   /** Ctrl / ⌘ + 点一个标签：去标签库看它的详情（桌面标签台）。 */
   onLookup?: (chip: TagChip) => void
-  /**
-   * 仅桌面工作台左侧列使用：
-   * - `panel` = 左栏主正向框（更高、支持更多行）
-   * - `panel-compact` = 左栏负向框（13px、更紧凑）
-   */
-  panelDensity?: 'panel' | 'panel-compact'
   /** 聚焦在某个标签上时，展示就地微调权重键（− / 当前倍率 / + / 负权），鼠标党无需背快捷键。 */
   showWeightControls?: boolean
   /** 允许 Ctrl/⌘+拖选或选区按钮查看 Danbooru 共现标签（5B-4）。 */
@@ -119,17 +113,15 @@ export function StudioTagTextField({
   fieldRef,
   label,
   modelId,
-  note,
   polarity,
   chips,
   disabled,
   onChange,
-  variant = 'stacked',
+  variant = 'composer',
   placeholder,
   markedTags,
   status,
   onLookup,
-  panelDensity,
   showWeightControls = false,
   enableCooccurrence = false,
   tagMeta,
@@ -139,6 +131,8 @@ export function StudioTagTextField({
   const tModels = useTranslations('Models')
   const boxRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
+  /** 光标所在的那个标签：补全贴着它出（正向框占满一栏，⛔ 贴着整个框的下沿）。 */
+  const currentTagRef = useRef<HTMLSpanElement | null>(null)
   const listId = useId()
   const serialized = serializeTagChips(chips)
   const [text, setText] = useState(serialized)
@@ -364,19 +358,19 @@ export function StudioTagTextField({
     if (event.key === 'Enter') event.preventDefault()
   }
 
-  const composer = variant === 'composer'
   const form = variant === 'form'
-  const bare = variant === 'bare'
+  const panel = variant === 'panel'
+  const titled = form || variant === 'composer'
 
   /** 两层共用：字号、行高、内边距、折行，差一点淡灰就对不上字。 */
   const textLayer = cn(
     'whitespace-pre-wrap break-words text-base leading-6',
     form
       ? 'font-mono md:text-2sm md:leading-5'
-      : panelDensity === 'panel-compact'
+      : variant === 'panel-compact'
         ? 'md:text-2sm md:leading-relaxed'
         : 'md:text-md md:leading-reading', // 输入框里的标签 = 提示词 15 / 1.7（ui-spec §4，owner 2026-11-11 小样 4 选 C）
-    bare || composer ? 'py-1' : 'p-2',
+    form ? 'px-3.5 py-2.5' : 'py-1',
   )
 
   // ⚠ 镜像只在有焦点、光标没拖选时画淡灰；拖选时让浏览器自己的选区色说话。
@@ -445,13 +439,11 @@ export function StudioTagTextField({
         {segment.slice(0, lead)}
         {body ? (
           <span
+            ref={isCurrent ? currentTagRef : undefined}
             className={cn(
               'rounded-sm box-decoration-clone',
-              isNegative
-                ? isCurrent
-                  ? 'bg-status-risk/20 text-status-risk'
-                  : 'bg-status-risk/10 text-status-risk'
-                : isCurrent && 'bg-fill-strong',
+              isNegative && 'text-status-risk',
+              isCurrent && 'bg-fill-strong',
               isZero && 'text-muted-foreground line-through',
               isMarked &&
                 'underline decoration-foreground decoration-2 underline-offset-4',
@@ -489,57 +481,49 @@ export function StudioTagTextField({
     )
   })
 
-  const boxHeightClass =
-    bare && panelDensity === 'panel'
-      ? 'studio-subtle-scroll max-h-44 min-h-20 overflow-x-hidden overflow-y-auto pr-1'
-      : bare && panelDensity === 'panel-compact'
-        ? 'studio-subtle-scroll max-h-28 min-h-14 overflow-x-hidden overflow-y-auto pr-1'
-        : bare
-          ? 'studio-subtle-scroll max-h-32 min-h-9 overflow-x-hidden overflow-y-auto pr-1'
-          : composer
-            ? 'studio-subtle-scroll max-h-24 min-h-8 flex-1 overflow-x-hidden overflow-y-auto pr-1'
-            : form
-              ? cn(
-                  'studio-subtle-scroll max-h-48 overflow-x-hidden overflow-y-auto rounded-xl border bg-background transition-colors duration-fast ease-standard',
-                  polarity === 'positive' ? 'min-h-28' : 'min-h-16',
-                  focused ? 'border-foreground' : 'border-border',
-                )
-              : cn(
-                  'studio-subtle-scroll max-h-48 min-h-24 overflow-x-hidden overflow-y-auto rounded-lg border bg-background transition-colors duration-fast ease-standard lg:max-h-none lg:min-h-18',
-                  focused
-                    ? 'border-primary/40 ring-2 ring-primary/10'
-                    : 'border-border',
-                )
+  const boxHeightClass = {
+    // 占满：高度从 0 起按剩下的地方长，写多了在框里滚；grid 让字那一层至少和框一样高
+    // （空白处点下去也是在写字）。
+    panel: 'grid h-0 min-h-20 grow pr-1',
+    'panel-compact': 'max-h-28 min-h-14 pr-1',
+    composer: 'max-h-24 min-h-8 flex-1 pr-1',
+    // 填字框（ui-spec §9）：浅灰底、没边、圆角 16。
+    form: cn(
+      'max-h-48 rounded-16 bg-muted transition-[background-color,box-shadow] duration-fast ease-standard',
+      polarity === 'positive' ? 'min-h-28' : 'min-h-16',
+      focused ? 'shadow-focus' : 'hover:tint-hover',
+    ),
+  }[variant]
 
   return (
-    <div className="flex flex-col gap-1.5">
-      {bare ? null : (
+    <div className={cn('flex flex-col gap-1.5', panel && 'grow')}>
+      {titled ? (
         <div className="flex items-baseline justify-between gap-2">
           <span
             className={
               form
                 ? 'text-2xs font-semibold text-muted-foreground'
-                : 'text-2sm font-semibold lg:text-2xs'
+                : 'text-2sm font-semibold'
             }
           >
             {label}
           </span>
           <span className="truncate text-2xs text-muted-foreground">
-            {note ?? t('tagCount', { count: chips.length })}
+            {t('tagCount', { count: chips.length })}
           </span>
         </div>
-      )}
+      ) : null}
       <div
         ref={boxRef}
         // ⚠ `contain-inline-size`：一整段很长的串（自然语言整句带过来）的最小内容宽度
         //   会沿 flex 链往上传，把整个工作台撑出视口（owner 2026-09-26 报）。
         className={cn(
-          'relative min-w-0 contain-inline-size',
+          'studio-subtle-scroll relative min-w-0 overflow-x-hidden overflow-y-auto contain-inline-size',
           boxHeightClass,
           disabled && 'pointer-events-none opacity-50',
         )}
       >
-        <div className="relative">
+        <div className="relative min-w-0">
           {/* 末尾垫一个零宽字：最后一行是空的时候镜像也撑得出那一行的高。 */}
           <div aria-hidden className={cn(textLayer, 'pointer-events-none')}>
             {mirror}
@@ -615,7 +599,7 @@ export function StudioTagTextField({
             // ⚠ <768 必须 ≥16px（`text-base`），否则 iOS 聚焦即放大整页。
             className={cn(
               textLayer,
-              'absolute inset-0 size-full resize-none overflow-hidden bg-transparent text-transparent caret-foreground outline-none placeholder:text-muted-foreground/60',
+              'absolute inset-0 size-full resize-none overflow-hidden bg-transparent text-transparent caret-foreground outline-none placeholder:text-muted-foreground',
             )}
           />
         </div>
@@ -630,33 +614,35 @@ export function StudioTagTextField({
           onMouseDown={(event) => event.preventDefault()}
         >
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
-            <span className="truncate font-medium text-foreground/85">
+            <span className="truncate font-semibold text-foreground">
               {activeWeightChip.text}
             </span>
             {activeLocalizedName ? (
               <span
-                className="truncate text-muted-foreground"
+                className="truncate"
                 title={activeMeta?.zhNote ?? undefined}
               >
                 · {activeLocalizedName}
               </span>
             ) : null}
             {activeMeta && activeMeta.count > 0 ? (
-              <span className="shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground/80">
+              <span className="shrink-0 font-mono tabular-nums">
                 {compactPostCount(activeMeta.count, locale)}
               </span>
             ) : activeRecognition === 'unknown' &&
               !hasCjkOrNonAscii(activeWeightChip.text) &&
               !/^year \d{4}$/i.test(activeWeightChip.text) &&
               !activeWeightChip.text.includes('|') ? (
-              <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground">
+              <span className="shrink-0 rounded-full bg-fill-strong px-1.5">
                 {t('recognition.unknownShort')}
               </span>
             ) : null}
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="icon-xs"
               aria-label={t('weightControls.decrease')}
               onClick={() => {
                 const edit = stepTagWeightAt(
@@ -666,10 +652,9 @@ export function StudioTagTextField({
                 )
                 if (edit) apply(edit)
               }}
-              className="touch-target grid size-5 place-items-center rounded-full bg-background text-foreground shadow-seg transition-colors hover:bg-fill-strong focus-visible:outline-none focus-visible:shadow-focus"
             >
-              −
-            </button>
+              <Minus aria-hidden />
+            </Button>
             <span
               className={cn(
                 'min-w-9 text-center font-mono font-semibold tabular-nums',
@@ -680,8 +665,10 @@ export function StudioTagTextField({
             >
               {Number(activeWeightChip.weight.toFixed(2))}
             </span>
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="icon-xs"
               aria-label={t('weightControls.increase')}
               onClick={() => {
                 const edit = stepTagWeightAt(
@@ -691,27 +678,22 @@ export function StudioTagTextField({
                 )
                 if (edit) apply(edit)
               }}
-              className="touch-target grid size-5 place-items-center rounded-full bg-background text-foreground shadow-seg transition-colors hover:bg-fill-strong focus-visible:outline-none focus-visible:shadow-focus"
             >
-              +
-            </button>
-            <button
+              <Plus aria-hidden />
+            </Button>
+            <Button
               type="button"
+              variant="secondary"
+              size="xs"
               onClick={() => {
                 const edit = flipTagWeightAt(text, caret.end)
                 if (edit) apply(edit)
               }}
-              className={cn(
-                'touch-target-y h-5 rounded-full px-2 text-2xs font-semibold transition-colors focus-visible:outline-none focus-visible:shadow-focus',
-                activeWeightChip.weight < 0
-                  ? 'bg-status-risk text-background'
-                  : 'bg-fill-strong text-foreground hover:bg-muted',
-              )}
             >
               {activeWeightChip.weight < 0
                 ? t('weightControls.toPositive')
                 : t('weightControls.toNegative')}
-            </button>
+            </Button>
           </div>
         </div>
       ) : enableCooccurrence &&
@@ -725,15 +707,16 @@ export function StudioTagTextField({
           <span className="truncate">
             {selectedTags.map((chip) => chip.text).join(' + ')}
           </span>
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="xs"
             onClick={() =>
               setCooccurrenceTags(selectedTags.map((chip) => chip.text))
             }
-            className="touch-target-y h-5 shrink-0 rounded-full bg-fill-strong px-2 text-2xs font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:shadow-focus"
           >
             {t('cooccurrence.trigger', { count: selectedTags.length })}
-          </button>
+          </Button>
         </div>
       ) : null}
       {novelAiModel && official.active && query ? (
@@ -780,16 +763,19 @@ export function StudioTagTextField({
         </p>
       ) : null}
       {status}
-      <StudioTagSuggestions
-        anchorRef={boxRef}
-        results={results}
-        activeIndex={activeIndex}
-        listId={listId}
-        onPick={(result) => {
-          pick(result)
-          inputRef.current?.focus()
-        }}
-      />
+      {results.length > 0 ? (
+        <StudioTagSuggestions
+          anchorRef={boxRef}
+          lineRef={currentTagRef}
+          results={results}
+          activeIndex={activeIndex}
+          listId={listId}
+          onPick={(result) => {
+            pick(result)
+            inputRef.current?.focus()
+          }}
+        />
+      ) : null}
       {enableCooccurrence && cooccurrenceTags.length > 0 ? (
         <StudioTagCooccurrencePopover
           anchorRef={boxRef}

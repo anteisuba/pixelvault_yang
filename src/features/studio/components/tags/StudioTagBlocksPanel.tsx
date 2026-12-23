@@ -6,23 +6,24 @@ import { useTranslations } from 'next-intl'
 
 import {
   ArrowUpDown,
-  Blocks,
   ChevronDown,
   ChevronUp,
   EyeOff,
   Lock,
   LockOpen,
+  Minus,
   Plus,
   Trash2,
   X,
 } from '@/components/icons'
+import { StudioStarterState } from '@/components/business/studio-shared/chrome/StudioStarterState'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
 import { Switch } from '@/components/ui/switch'
+import { IconTooltip } from '@/components/ui/tooltip'
 import { SPRING } from '@/constants/motion'
 import { PROMPT_TAG_WEIGHT } from '@/constants/prompt-dialects'
-import { useStudioGenOptional } from '@/contexts/studio-context'
 import { useTagPromptBlocks } from '@/hooks/use-tag-prompt-blocks'
 import {
   formatTagWeight,
@@ -52,13 +53,11 @@ function splitNewBlockItems(raw: string): string[] {
  * - `variant="standalone"`：独立紧凑胶囊带（用于角色页签下或独立挂载场景）。
  */
 export function StudioTagActiveBlocksBar({
-  disabled = false,
   onOpenBlocks,
   target,
   position,
   variant = 'standalone',
 }: {
-  disabled?: boolean
   onOpenBlocks: () => void
   target?: TagBlockTarget
   position?: TagBlockPosition
@@ -75,251 +74,154 @@ export function StudioTagActiveBlocksBar({
 
   if (visibleBlocks.length === 0) return null
 
-  const testId =
-    target && position
-      ? `active-tag-blocks-${target}-${position}`
-      : 'active-tag-blocks-bar'
-
-  if (variant === 'inline') {
-    return (
-      <div
-        data-testid={testId}
-        aria-label={t('activeBarLabel')}
-        className="flex min-w-0 flex-col gap-1"
-      >
-        {visibleBlocks.map((block) => {
-          const preview = previewPromptBlock(block)
-          const modeText = t(`modes.${block.mode}`)
-          const isPrefix = (block.position ?? 'suffix') === 'prefix'
-          const badgeText =
-            block.mode === 'fixed'
-              ? t(`positions.${isPrefix ? 'prefix' : 'suffix'}`)
-              : isPrefix
-                ? `${t('positionBadgePrefix')}·${modeText}`
-                : modeText
-          const showLock = block.mode !== 'fixed'
-          const hasWeight = !isDefaultTagWeight(block.weight)
-          const blockLabel = block.name || badgeText
-          return (
-            <div
-              key={block.id}
-              data-testid="active-tag-block-item"
-              className={cn(
-                'flex min-w-0 items-start gap-1.5 rounded-xl px-2.5 py-1.5 transition-colors',
-                block.locked
-                  ? 'bg-foreground text-background'
-                  : 'bg-card/90 text-foreground shadow-seg hover:bg-card',
-              )}
-            >
-              <button
-                type="button"
-                disabled={disabled}
-                onClick={onOpenBlocks}
-                className="touch-target-y flex min-w-0 flex-1 flex-col gap-0.5 text-left focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-50"
-              >
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span
-                    className={cn(
-                      'inline-flex shrink-0 items-center rounded px-1.5 py-px text-[10px] font-semibold leading-tight',
-                      block.locked
-                        ? 'bg-background/15 text-background'
-                        : isPrefix
-                          ? 'bg-foreground/10 text-foreground'
-                          : 'bg-muted text-muted-foreground',
-                    )}
-                  >
-                    {badgeText}
-                  </span>
-                  {block.name ? (
-                    <span className="truncate text-2xs font-semibold">
-                      {block.name}
-                    </span>
-                  ) : null}
-                  {hasWeight ? (
-                    <span
-                      className={cn(
-                        'shrink-0 font-mono text-[10px] tabular-nums',
-                        block.locked ? 'opacity-85' : 'text-muted-foreground',
-                      )}
-                    >
-                      {formatTagWeight(block.weight)}
-                    </span>
-                  ) : null}
-                </div>
-                {preview ? (
-                  <p
-                    className={cn(
-                      'line-clamp-2 break-words font-mono text-[11px] leading-snug',
-                      block.locked
-                        ? 'text-background/85'
-                        : 'text-muted-foreground',
-                    )}
-                  >
-                    {preview}
-                  </p>
-                ) : null}
-              </button>
-              <div className="mt-0.5 flex shrink-0 items-center gap-0.5">
-                {showLock ? (
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    aria-label={
-                      block.locked
-                        ? t('unlockBlock', { name: blockLabel })
-                        : t('lockBlock', { name: blockLabel })
-                    }
-                    title={
-                      block.locked
-                        ? t('unlockBlock', { name: blockLabel })
-                        : t('lockBlock', { name: blockLabel })
-                    }
-                    aria-pressed={block.locked}
-                    onClick={() =>
-                      updateBlock(block.id, { locked: !block.locked })
-                    }
-                    className={cn(
-                      'touch-target grid size-5 shrink-0 place-items-center rounded-md transition-colors focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-50',
-                      block.locked
-                        ? 'opacity-90 hover:bg-background/15'
-                        : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                    )}
-                  >
-                    {block.locked ? (
-                      <Lock className="size-3" aria-hidden />
-                    ) : (
-                      <LockOpen className="size-3" aria-hidden />
-                    )}
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  disabled={disabled}
-                  aria-label={t('disableBlock', { name: blockLabel })}
-                  title={t('disableBlock', { name: blockLabel })}
-                  onClick={() => updateBlock(block.id, { enabled: false })}
-                  className={cn(
-                    'touch-target grid size-5 shrink-0 place-items-center rounded-md transition-colors focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-50',
-                    block.locked
-                      ? 'opacity-80 hover:bg-background/15 hover:opacity-100'
-                      : 'text-muted-foreground/80 hover:bg-muted hover:text-foreground',
-                  )}
-                >
-                  <EyeOff className="size-3" aria-hidden />
-                </button>
-              </div>
-            </div>
-          )
-        })}
-      </div>
-    )
-  }
-
+  const compact = variant === 'standalone'
   return (
     <div
-      data-testid={testId}
+      role="group"
+      data-testid={
+        target && position
+          ? `active-tag-blocks-${target}-${position}`
+          : 'active-tag-blocks-bar'
+      }
       aria-label={t('activeBarLabel')}
-      className="flex flex-wrap items-center gap-1.5 rounded-12 border border-dashed border-border/80 bg-muted/35 px-2.5 py-1.5"
+      className={cn(
+        'flex min-w-0 gap-1.5',
+        compact ? 'flex-wrap items-center' : 'flex-col',
+      )}
     >
-      {visibleBlocks.map((block) => {
-        const preview = previewPromptBlock(block)
-        const modeText = t(`modes.${block.mode}`)
-        const isPrefix = (block.position ?? 'suffix') === 'prefix'
-        const badgeText =
-          block.mode === 'fixed'
-            ? t(`positions.${isPrefix ? 'prefix' : 'suffix'}`)
+      {visibleBlocks.map((block) => (
+        <ActiveBlockItem
+          key={block.id}
+          block={block}
+          compact={compact}
+          onOpenBlocks={onOpenBlocks}
+          onUpdate={(patch) => updateBlock(block.id, patch)}
+        />
+      ))}
+    </div>
+  )
+}
+
+/** 条上的一块：点正文展开编排，后面跟锁定与暂关。`compact` = 一行，否则名字在上、词项在下。 */
+function ActiveBlockItem({
+  block,
+  compact,
+  onOpenBlocks,
+  onUpdate,
+}: {
+  block: TagPromptBlock
+  compact: boolean
+  onOpenBlocks: () => void
+  onUpdate: (patch: Partial<Omit<TagPromptBlock, 'id'>>) => void
+}) {
+  const t = useTranslations('StudioTags.blocksPanel')
+  const preview = previewPromptBlock(block)
+  const modeText = t(`modes.${block.mode}`)
+  const isPrefix = (block.position ?? 'suffix') === 'prefix'
+  const badgeText =
+    block.mode === 'fixed'
+      ? t(`positions.${isPrefix ? 'prefix' : 'suffix'}`)
+      : isPrefix
+        ? `${t('positionBadgePrefix')}·${modeText}`
+        : modeText
+  const blockLabel = block.name || badgeText
+  const lockLabel = block.locked
+    ? t('unlockBlock', { name: blockLabel })
+    : t('lockBlock', { name: blockLabel })
+  const muteLabel = t('disableBlock', { name: blockLabel })
+  const quiet = block.locked ? 'text-background' : 'text-muted-foreground'
+  const keyClass = cn(block.locked && 'text-background hover:text-background')
+  const head = (
+    <>
+      <span
+        className={cn(
+          'inline-flex h-4 shrink-0 items-center rounded-full px-1.5 text-2xs font-semibold',
+          block.locked
+            ? 'bg-background text-foreground'
             : isPrefix
-              ? `${t('positionBadgePrefix')}·${modeText}`
-              : modeText
-        const showLock = block.mode !== 'fixed'
-        const hasWeight = !isDefaultTagWeight(block.weight)
-        const blockLabel = block.name || modeText
-        return (
-          <div
-            key={block.id}
+              ? 'bg-fill-strong text-foreground'
+              : 'bg-muted text-muted-foreground',
+        )}
+      >
+        {badgeText}
+      </span>
+      {block.name ? (
+        <span className="truncate text-2sm font-semibold">{block.name}</span>
+      ) : null}
+      {isDefaultTagWeight(block.weight) ? null : (
+        <span className={cn('shrink-0 font-mono text-2xs tabular-nums', quiet)}>
+          {formatTagWeight(block.weight)}
+        </span>
+      )}
+    </>
+  )
+  return (
+    <div
+      data-testid="active-tag-block-item"
+      className={cn(
+        'flex min-w-0 items-center gap-1.5 rounded-lg py-1 pr-1 pl-2.5 transition-colors duration-fast ease-standard',
+        compact && 'max-w-full',
+        block.locked
+          ? 'bg-foreground text-background'
+          : 'bg-card text-foreground shadow-seg hover:tint-hover',
+      )}
+    >
+      <button
+        type="button"
+        onClick={onOpenBlocks}
+        className={cn(
+          'touch-target-y relative flex min-w-0 flex-1 rounded-md text-left focus-visible:outline-none focus-visible:shadow-focus',
+          compact ? 'items-center gap-1.5' : 'flex-col gap-0.5',
+        )}
+      >
+        {compact ? (
+          head
+        ) : (
+          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+            {head}
+          </span>
+        )}
+        {preview ? (
+          <span
             className={cn(
-              'inline-flex max-w-full items-center gap-1 rounded-lg px-2 py-0.5 text-2xs transition-colors',
-              block.locked
-                ? 'bg-foreground text-background'
-                : 'bg-card text-foreground shadow-seg',
+              'min-w-0 font-mono text-2xs',
+              compact ? 'max-w-52 truncate' : 'line-clamp-2 break-words',
+              quiet,
             )}
           >
-            <button
+            {preview}
+          </span>
+        ) : null}
+      </button>
+      <span className="flex shrink-0 items-center gap-0.5">
+        {block.mode === 'fixed' ? null : (
+          <IconTooltip label={lockLabel}>
+            <Button
               type="button"
-              disabled={disabled}
-              onClick={onOpenBlocks}
-              className="touch-target-y flex min-w-0 items-center gap-1 text-left focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-50"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={lockLabel}
+              aria-pressed={block.locked}
+              onClick={() => onUpdate({ locked: !block.locked })}
+              className={keyClass}
             >
-              <span
-                className={cn(
-                  'shrink-0 rounded px-1 py-px text-[10px] font-semibold',
-                  block.locked
-                    ? 'bg-background/15 text-background'
-                    : isPrefix
-                      ? 'bg-foreground/10 text-foreground'
-                      : 'bg-muted text-muted-foreground',
-                )}
-              >
-                {badgeText}
-              </span>
-              {block.name ? (
-                <span className="shrink-0 font-semibold">{block.name}:</span>
-              ) : null}
-              <span className="max-w-52 truncate">{preview}</span>
-              {hasWeight ? (
-                <span
-                  className={cn(
-                    'shrink-0 font-mono text-[10px] tabular-nums',
-                    block.locked ? 'opacity-85' : 'text-muted-foreground',
-                  )}
-                >
-                  {formatTagWeight(block.weight)}
-                </span>
-              ) : null}
-            </button>
-            {showLock ? (
-              <button
-                type="button"
-                disabled={disabled}
-                aria-label={
-                  block.locked
-                    ? t('unlockBlock', { name: blockLabel })
-                    : t('lockBlock', { name: blockLabel })
-                }
-                aria-pressed={block.locked}
-                onClick={() => updateBlock(block.id, { locked: !block.locked })}
-                className={cn(
-                  'touch-target grid size-4 shrink-0 place-items-center rounded transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-50',
-                  block.locked
-                    ? 'opacity-90'
-                    : 'text-muted-foreground opacity-75',
-                )}
-              >
-                {block.locked ? (
-                  <Lock className="size-3" aria-hidden />
-                ) : (
-                  <LockOpen className="size-3" aria-hidden />
-                )}
-              </button>
-            ) : null}
-            <button
-              type="button"
-              disabled={disabled}
-              aria-label={t('disableBlock', { name: blockLabel })}
-              title={t('disableBlock', { name: blockLabel })}
-              onClick={() => updateBlock(block.id, { enabled: false })}
-              className={cn(
-                'touch-target grid size-4 shrink-0 place-items-center rounded transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-50',
-                block.locked
-                  ? 'opacity-80'
-                  : 'text-muted-foreground opacity-65',
-              )}
-            >
-              <EyeOff className="size-3" aria-hidden />
-            </button>
-          </div>
-        )
-      })}
+              {block.locked ? <Lock aria-hidden /> : <LockOpen aria-hidden />}
+            </Button>
+          </IconTooltip>
+        )}
+        <IconTooltip label={muteLabel}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label={muteLabel}
+            onClick={() => onUpdate({ enabled: false })}
+            className={keyClass}
+          >
+            <EyeOff aria-hidden />
+          </Button>
+        </IconTooltip>
+      </span>
     </div>
   )
 }
@@ -339,8 +241,6 @@ export function StudioTagBlocksPanel({
   const t = useTranslations('StudioTags.blocksPanel')
   const tWeight = useTranslations('StudioTags.weightControls')
   const reducedMotion = Boolean(useReducedMotion())
-  const studioGen = useStudioGenOptional()
-  const isGenerating = studioGen?.isGenerating ?? false
   const {
     blocks,
     activeBlocks,
@@ -395,30 +295,27 @@ export function StudioTagBlocksPanel({
       }}
     >
       <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-2">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <div className="flex items-center gap-2">
-            <h2
-              ref={headingRef}
-              id="studio-tag-blocks-title"
-              tabIndex={-1}
-              className="text-md font-semibold outline-none"
-            >
-              {t('title')}
-            </h2>
-            {blocks.length > 0 ? (
-              <span className="font-mono text-2xs tabular-nums text-muted-foreground">
-                {activeBlocks.length} / {blocks.length}
-              </span>
-            ) : null}
-          </div>
-          <p className="text-2xs text-muted-foreground">{t('hint')}</p>
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <h2
+            ref={headingRef}
+            id="studio-tag-blocks-title"
+            tabIndex={-1}
+            className="text-md font-semibold outline-none"
+          >
+            {t('title')}
+          </h2>
+          {blocks.length > 0 ? (
+            <span className="font-mono text-2xs tabular-nums text-muted-foreground">
+              {activeBlocks.length} / {blocks.length}
+            </span>
+          ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           <Button
             type="button"
             variant="secondary"
             size="sm"
-            disabled={isGenerating || !canAddMore}
+            disabled={!canAddMore}
             onClick={() =>
               addBlock({
                 name: t('defaultName', { index: blocks.length + 1 }),
@@ -436,57 +333,24 @@ export function StudioTagBlocksPanel({
       </div>
 
       {blocks.length === 0 ? (
-        <div className="flex flex-1 flex-col items-start justify-center gap-3 rounded-12 border border-dashed border-border bg-muted/25 p-6">
-          <div className="flex items-center gap-2 text-md font-semibold text-foreground">
-            <Blocks className="size-4 text-muted-foreground" aria-hidden />
-            <span>{t('emptyTitle')}</span>
-          </div>
-          <p className="max-w-lg text-2sm leading-relaxed text-muted-foreground">
-            {t('emptyDesc')}
-          </p>
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={isGenerating}
-              onClick={() => createStarter('artist')}
-            >
-              <Plus className="size-3.5" aria-hidden />
-              {t('starters.artistButton')}
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={isGenerating}
-              onClick={() => createStarter('outfit')}
-            >
-              <Plus className="size-3.5" aria-hidden />
-              {t('starters.outfitButton')}
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={isGenerating}
-              onClick={() => createStarter('expression')}
-            >
-              <Plus className="size-3.5" aria-hidden />
-              {t('starters.expressionButton')}
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={isGenerating}
-              onClick={() => createStarter('lighting')}
-            >
-              <Plus className="size-3.5" aria-hidden />
-              {t('starters.lightingButton')}
-            </Button>
-          </div>
-        </div>
+        <StudioStarterState
+          title={t('emptyTitle')}
+          description={t('emptyDesc')}
+          action={(['artist', 'outfit', 'expression', 'lighting'] as const).map(
+            (kind) => (
+              <Button
+                key={kind}
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => createStarter(kind)}
+              >
+                <Plus className="size-3.5" aria-hidden />
+                {t(`starters.${kind}Button`)}
+              </Button>
+            ),
+          )}
+        />
       ) : (
         <div className="@container min-h-0 flex-1 overflow-y-auto overscroll-contain pr-0.5">
           <div className="grid grid-cols-1 gap-3 @2xl:grid-cols-2">
@@ -504,7 +368,6 @@ export function StudioTagBlocksPanel({
                     block={block}
                     index={index}
                     total={blocks.length}
-                    disabled={isGenerating}
                     t={t}
                     tWeight={tWeight}
                     onUpdate={(patch) => updateBlock(block.id, patch)}
@@ -518,14 +381,14 @@ export function StudioTagBlocksPanel({
         </div>
       )}
 
-      <div className="flex shrink-0 items-center justify-between gap-2 rounded-12 bg-muted/50 px-3 py-2 text-2xs text-muted-foreground">
+      <div className="flex shrink-0 items-center justify-between gap-2 rounded-12 bg-muted px-3 py-2 text-2xs text-muted-foreground">
         <span className="truncate">
           {t('syntaxTip', {
             randomExample: '{red hair|silver hair}',
             seqExample: '{>serafuku|maid}',
           })}
         </span>
-        <span className="shrink-0 font-mono text-[11px] tabular-nums">
+        <span className="shrink-0 font-mono tabular-nums">
           {t('activeCount', { count: activeBlocks.length })}
         </span>
       </div>
@@ -537,7 +400,6 @@ function BlockEditorCard({
   block,
   index,
   total,
-  disabled,
   t,
   tWeight,
   onUpdate,
@@ -547,7 +409,6 @@ function BlockEditorCard({
   block: TagPromptBlock
   index: number
   total: number
-  disabled: boolean
   t: ReturnType<typeof useTranslations<'StudioTags.blocksPanel'>>
   tWeight: ReturnType<typeof useTranslations<'StudioTags.weightControls'>>
   onUpdate: (patch: Partial<Omit<TagPromptBlock, 'id'>>) => void
@@ -597,7 +458,7 @@ function BlockEditorCard({
     <article
       data-testid="tag-block-card"
       className={cn(
-        'flex flex-col gap-2.5 rounded-12 border border-border/80 bg-muted/45 p-3 transition-opacity',
+        'flex flex-col gap-2.5 rounded-12 bg-muted p-3 transition-opacity duration-fast ease-standard',
         !block.enabled && 'opacity-60',
       )}
     >
@@ -608,47 +469,48 @@ function BlockEditorCard({
             name: block.name || String(index + 1),
           })}
           checked={block.enabled}
-          disabled={disabled}
           onCheckedChange={(enabled) => onUpdate({ enabled })}
         />
         <Input
           type="text"
           value={block.name}
           maxLength={80}
-          disabled={disabled}
           aria-label={t('nameLabel')}
           placeholder={t('namePlaceholder')}
           onChange={(event) => onUpdate({ name: event.target.value })}
-          className="h-7 min-w-0 flex-1 bg-card px-2 text-2sm font-semibold"
+          className="h-8 min-w-0 flex-1 bg-card px-3 font-semibold"
         />
         <div className="flex shrink-0 items-center gap-0.5">
-          <button
+          <Button
             type="button"
-            disabled={disabled || index === 0}
+            variant="ghost"
+            size="icon-sm"
+            disabled={index === 0}
             aria-label={t('moveUp')}
             onClick={() => onMove(-1)}
-            className="touch-target grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30"
           >
-            <ChevronUp className="size-3.5" aria-hidden />
-          </button>
-          <button
+            <ChevronUp aria-hidden />
+          </Button>
+          <Button
             type="button"
-            disabled={disabled || index === total - 1}
+            variant="ghost"
+            size="icon-sm"
+            disabled={index === total - 1}
             aria-label={t('moveDown')}
             onClick={() => onMove(1)}
-            className="touch-target grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30"
           >
-            <ChevronDown className="size-3.5" aria-hidden />
-          </button>
-          <button
+            <ChevronDown aria-hidden />
+          </Button>
+          <Button
             type="button"
-            disabled={disabled}
+            variant="ghost"
+            size="icon-sm"
             aria-label={t('deleteBlock')}
             onClick={onRemove}
-            className="touch-target grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-status-risk/10 hover:text-status-risk disabled:opacity-40"
+            className="hover:text-status-risk"
           >
-            <Trash2 className="size-3.5" aria-hidden />
-          </button>
+            <Trash2 aria-hidden />
+          </Button>
         </div>
       </div>
 
@@ -658,7 +520,6 @@ function BlockEditorCard({
           <LiquidSegmented
             ariaLabel={t('modeLabel')}
             size="sm"
-            disabled={disabled}
             value={block.mode}
             items={[
               { value: 'fixed' as TagBlockMode, label: t('modes.fixed') },
@@ -670,9 +531,10 @@ function BlockEditorCard({
             ]}
             onChange={(mode) => onUpdate({ mode })}
           />
-          <button
+          <Button
             type="button"
-            disabled={disabled}
+            variant="secondary"
+            size="xs"
             aria-label={t('toggleTarget')}
             onClick={() =>
               onUpdate({
@@ -680,67 +542,51 @@ function BlockEditorCard({
               })
             }
             className={cn(
-              'touch-target-y inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-50',
-              block.target === 'negative'
-                ? 'bg-status-risk/15 text-status-risk'
-                : 'bg-card text-muted-foreground shadow-seg hover:text-foreground',
+              block.target === 'negative' &&
+                'bg-status-risk-surface text-status-risk hover:text-status-risk',
             )}
           >
-            <ArrowUpDown className="size-3" aria-hidden />
+            <ArrowUpDown aria-hidden />
             {t(`targets.${block.target}`)}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            disabled={disabled}
+            variant={block.position === 'prefix' ? 'default' : 'secondary'}
+            size="xs"
             aria-label={t('togglePosition')}
             onClick={() =>
               onUpdate({
                 position: block.position === 'prefix' ? 'suffix' : 'prefix',
               })
             }
-            className={cn(
-              'touch-target-y inline-flex h-6 shrink-0 items-center rounded-full px-2 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-50',
-              block.position === 'prefix'
-                ? 'bg-foreground text-background'
-                : 'bg-card text-muted-foreground shadow-seg hover:text-foreground',
-            )}
           >
             {t(`positions.${block.position ?? 'suffix'}`)}
-          </button>
+          </Button>
           {block.mode !== 'fixed' ? (
-            <button
+            <Button
               type="button"
-              disabled={disabled}
+              variant={block.locked ? 'default' : 'secondary'}
+              size="xs"
               aria-pressed={block.locked}
               onClick={() => onUpdate({ locked: !block.locked })}
-              className={cn(
-                'touch-target-y inline-flex h-6 items-center gap-1 rounded-full px-2 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-50',
-                block.locked
-                  ? 'bg-foreground text-background'
-                  : 'bg-card text-muted-foreground shadow-seg hover:text-foreground',
-              )}
             >
-              {block.locked ? (
-                <Lock className="size-3" aria-hidden />
-              ) : (
-                <LockOpen className="size-3" aria-hidden />
-              )}
+              {block.locked ? <Lock aria-hidden /> : <LockOpen aria-hidden />}
               {block.locked ? t('locked') : t('unlocked')}
-            </button>
+            </Button>
           ) : null}
         </div>
 
         <div className="flex items-center gap-1 text-2xs">
           <span className="text-muted-foreground">{t('weightLabel')}</span>
-          <button
+          <Button
             type="button"
-            disabled={disabled}
+            variant="secondary"
+            size="icon-xs"
             aria-label={tWeight('decrease')}
             onClick={() => stepWeight(-PROMPT_TAG_WEIGHT.STEP)}
-            className="touch-target grid size-5 place-items-center rounded-full bg-card text-foreground shadow-seg hover:bg-fill-strong disabled:opacity-50"
           >
-            −
-          </button>
+            <Minus aria-hidden />
+          </Button>
           <span
             className={cn(
               'min-w-9 text-center font-mono font-semibold tabular-nums',
@@ -749,28 +595,26 @@ function BlockEditorCard({
           >
             {Number(block.weight.toFixed(2))}
           </span>
-          <button
+          <Button
             type="button"
-            disabled={disabled}
+            variant="secondary"
+            size="icon-xs"
             aria-label={tWeight('increase')}
             onClick={() => stepWeight(PROMPT_TAG_WEIGHT.STEP)}
-            className="touch-target grid size-5 place-items-center rounded-full bg-card text-foreground shadow-seg hover:bg-fill-strong disabled:opacity-50"
           >
-            +
-          </button>
-          <button
+            <Plus aria-hidden />
+          </Button>
+          <Button
             type="button"
-            disabled={disabled}
+            variant="secondary"
+            size="xs"
             onClick={flipWeight}
             className={cn(
-              'touch-target-y h-5 rounded-full px-2 text-[11px] font-semibold transition-colors disabled:opacity-50',
-              isNegativeWeight
-                ? 'bg-status-risk text-background'
-                : 'bg-fill-strong text-foreground hover:bg-muted',
+              isNegativeWeight && 'text-status-risk hover:text-status-risk',
             )}
           >
             {isNegativeWeight ? tWeight('toPositive') : tWeight('toNegative')}
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -782,7 +626,7 @@ function BlockEditorCard({
             <div
               key={`${itemIdx}:${item}`}
               className={cn(
-                'inline-flex max-w-full items-center gap-1 rounded-lg px-2 py-1 text-2xs transition-colors',
+                'inline-flex max-w-full items-center gap-0.5 rounded-lg py-0.5 pr-0.5 pl-2.5 text-2sm transition-colors duration-fast ease-standard',
                 isCurrent
                   ? 'bg-foreground font-semibold text-background'
                   : 'bg-card text-foreground shadow-seg',
@@ -790,17 +634,17 @@ function BlockEditorCard({
             >
               <button
                 type="button"
-                disabled={disabled}
                 onClick={() => {
                   if (block.mode !== 'fixed') onUpdate({ cursor: itemIdx })
                 }}
-                className="touch-target-y max-w-52 truncate text-left focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-50"
+                className="touch-target-y relative max-w-52 truncate rounded-md text-left focus-visible:outline-none focus-visible:shadow-focus"
               >
                 {item}
               </button>
-              <button
+              <Button
                 type="button"
-                disabled={disabled}
+                variant="ghost"
+                size="icon-xs"
                 aria-label={t('removeItem', { item })}
                 onClick={() =>
                   onUpdate({
@@ -808,12 +652,11 @@ function BlockEditorCard({
                   })
                 }
                 className={cn(
-                  'touch-target grid size-4 shrink-0 place-items-center rounded transition-opacity hover:opacity-100',
-                  isCurrent ? 'opacity-80' : 'text-muted-foreground opacity-60',
+                  isCurrent && 'text-background hover:text-background',
                 )}
               >
-                <X className="size-3" aria-hidden />
-              </button>
+                <X aria-hidden />
+              </Button>
             </div>
           )
         })}
@@ -824,20 +667,18 @@ function BlockEditorCard({
         <Input
           type="text"
           value={draftItem}
-          disabled={disabled}
           aria-label={t('addItemInput')}
           placeholder={t('addItemPlaceholder')}
           onChange={(event) => setDraftItem(event.target.value)}
           onKeyDown={handleDraftKeyDown}
-          className="h-7 flex-1 bg-card px-2 text-2xs"
+          className="h-8 flex-1 bg-card px-3"
         />
         <Button
           type="button"
           variant="secondary"
           size="sm"
-          disabled={disabled || !draftItem.trim()}
+          disabled={!draftItem.trim()}
           onClick={() => appendItems(draftItem)}
-          className="h-7 px-2.5 text-2xs"
         >
           {t('addItemButton')}
         </Button>

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
 import { useTranslations } from 'next-intl'
 
 import { ArrowUpRight, Check, Eye, Plus, Sparkles } from '@/components/icons'
@@ -22,6 +23,7 @@ import {
   ASSISTANT_MENTION_KIND_IDS,
   ASSISTANT_MENTION_SCOPE_IDS,
 } from '@/constants/assistant-mention'
+import { DURATION } from '@/constants/motion'
 import { useLoraBenchHandoff } from '@/contexts/studio-library-pick'
 import { clampLabel } from '@/lib/assistant-mention'
 import { cn } from '@/lib/utils'
@@ -30,6 +32,12 @@ import type { AssistantMention } from '@/types/assistant-mention'
 
 import { useLoraPickSelection } from './lora-pick-selection'
 import { LoraSampleVideo } from './LoraSampleVideo'
+
+const BADGE_FADE = {
+  initial: { opacity: 0 },
+  animate: { opacity: 1, transition: { duration: DURATION.base } },
+  exit: { opacity: 0, transition: { duration: DURATION.fast } },
+} as const
 
 interface LoraLibraryTileProps {
   name: string
@@ -148,7 +156,7 @@ export function LoraLibraryTile({
         style={coverStyle}
         className={cn(
           MEDIA_TILE_CLASS,
-          'aspect-3/4 ring-offset-2 ring-offset-background transition-[box-shadow] duration-base ease-linear motion-reduce:transition-none',
+          'aspect-3/4 ring-offset-2 ring-offset-background transition-[box-shadow] duration-base ease-standard motion-reduce:transition-none',
           agentPick ? 'ring-2 ring-foreground' : 'ring-0 ring-transparent',
         )}
       >
@@ -185,27 +193,34 @@ export function LoraLibraryTile({
           <LoraSampleVideo src={coverVideoUrl} active={coverVideoActive} />
         ) : null}
         <MediaTileShade />
-        {agentPick ? (
-          <span className="pointer-events-none absolute left-2 top-2 z-20 inline-flex h-5.5 animate-in items-center gap-1 rounded-full bg-black/85 pl-1 pr-2 text-2xs font-semibold text-white fade-in duration-base motion-reduce:animate-none">
-            <Sparkles className="size-3" aria-hidden />
-            {t('agentPick')}
-          </span>
-        ) : null}
+        <AnimatePresence initial={false}>
+          {agentPick ? (
+            <motion.span
+              key="agent-pick"
+              {...BADGE_FADE}
+              className="pointer-events-none absolute left-2 top-2 z-20 inline-flex h-5 items-center gap-1 rounded-full bg-black/85 pl-1 pr-2 text-2xs font-semibold text-white"
+            >
+              <Sparkles className="size-3" aria-hidden />
+              {t('agentPick')}
+            </motion.span>
+          ) : null}
+        </AnimatePresence>
         {pickable ? (
           <MediaTileCheck selected={picked} tone="highlight" />
         ) : null}
         {mounted && picking ? (
-          <span className="pointer-events-none absolute right-2 top-2 z-20 inline-flex h-5.5 items-center rounded-full bg-media-chip px-2 text-2xs font-medium text-on-media-chip">
+          <span className="pointer-events-none absolute right-2 top-2 z-20 inline-flex h-5 items-center rounded-full bg-media-chip px-2 text-2xs font-semibold text-on-media-chip">
             {tPicker('mounted')}
           </span>
         ) : mounted ? (
           onUnmount && !handoff ? (
-            <button
+            <motion.button
               type="button"
+              initial={BADGE_FADE.initial}
+              animate={BADGE_FADE.animate}
               onClick={onUnmount}
               aria-label={tBench('quickUnmount', { name })}
-              title={tBench('unmount')}
-              className="touch-target-y absolute right-2 top-2 z-20 inline-flex h-6 animate-in items-center gap-0.5 rounded-full bg-media-chip px-2 text-2xs font-semibold text-status-applied shadow-ring fade-in duration-base transition-colors hover:bg-background focus-visible:outline-none focus-visible:shadow-focus"
+              className="touch-target-y absolute right-2 top-2 z-20 inline-flex h-7 items-center gap-1 rounded-full bg-media-chip px-2.5 text-2xs font-semibold text-status-applied shadow-ring transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
             >
               <span
                 role="img"
@@ -215,15 +230,17 @@ export function LoraLibraryTile({
                 <Check className="size-3" aria-hidden />
               </span>
               {tBench('mounted')}
-            </button>
+            </motion.button>
           ) : (
-            <span
+            <motion.span
               role="img"
+              initial={BADGE_FADE.initial}
+              animate={BADGE_FADE.animate}
               aria-label={t('mounted')}
-              className="pointer-events-none absolute right-2 top-2 z-20 grid size-5.5 animate-in place-items-center rounded-full bg-media-chip text-status-applied fade-in duration-base"
+              className="pointer-events-none absolute right-2 top-2 z-20 grid size-5 place-items-center rounded-full bg-media-chip text-status-applied"
             >
               <Check className="size-3" aria-hidden />
-            </span>
+            </motion.span>
           )
         ) : !picking && onMount && !mountChooses ? (
           <button
@@ -231,11 +248,10 @@ export function LoraLibraryTile({
             disabled={mounting}
             onClick={() => onMount()}
             aria-label={tBench('quickMount', { name })}
-            title={handoff ? t('useOnBench') : tBench('mount')}
-            className="touch-target-y absolute right-2 top-2 z-20 inline-flex h-6 items-center gap-0.5 rounded-full bg-foreground/90 px-2 text-2xs font-semibold text-background opacity-0 shadow-ring transition-opacity duration-fast hover:bg-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:shadow-focus group-hover/tile:opacity-100 coarse:opacity-100 disabled:opacity-50"
+            className="touch-target-y absolute right-2 top-2 z-20 inline-flex h-7 items-center gap-1 rounded-full bg-black/55 px-2.5 text-2xs font-semibold text-white opacity-0 transition-opacity duration-fast ease-standard focus-visible:opacity-100 focus-visible:outline-none focus-visible:shadow-focus group-hover/tile:opacity-100 coarse:opacity-100 disabled:opacity-45"
           >
             <Plus className="size-3" aria-hidden />
-            {tBench('mount')}
+            {handoff ? t('useOnBench') : tBench('mount')}
           </button>
         ) : null}
         <MediaTileActions

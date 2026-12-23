@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { API_ENDPOINTS } from '@/constants/config'
 import { AI_MODELS } from '@/constants/models'
 import { AI_ADAPTER_TYPES } from '@/constants/providers'
+import { getVideoModelParameterOptions } from '@/constants/video-model-send-plan'
+import { WORKFLOW_IDS } from '@/constants/workflows'
 import {
   appendOperatorPendingResult,
   claimOperatorThreadScope,
@@ -38,8 +40,10 @@ import { useStudioGenerateAction } from './use-studio-generate-action'
  * （`studioGenerateAPI`，断言它收到的请求）与 key 名单那条接口。
  */
 
+/** key 名单按账号缓存在模块里：要换一份名单的用例换一个账号。 */
+const auth = vi.hoisted(() => ({ userId: 'user-a' }))
 vi.mock('@clerk/nextjs', () => ({
-  useAuth: () => ({ isLoaded: true, isSignedIn: true, userId: 'user-a' }),
+  useAuth: () => ({ isLoaded: true, isSignedIn: true, userId: auth.userId }),
 }))
 // 默认型号自动补位只在 `/studio/image` 上开火 —— 这里要「没选模型」那一档，换个路由。
 vi.mock('next/navigation', () => ({
@@ -162,6 +166,7 @@ async function generate(view: Bench) {
 const state = (view: Bench) => view.result.current.studio.state
 
 beforeEach(() => {
+  auth.userId = 'user-a'
   window.localStorage.clear()
   resetModelPickerGate()
   studioGenerateAPI.mockClear()
@@ -225,6 +230,27 @@ describe('useStudioGenerateAction', () => {
       text('StudioPromptArea.blocked.modelRequired'),
     )
   })
+
+  /** 选择器按台分开记（`memoryScope`），生成键叫的必须是这一台那颗。 */
+  it.each([
+    ['图片台', 'image', 'natural'],
+    ['标签台', 'image-tags', 'tags'],
+  ] as const)(
+    '%s没选型号时点生成：打开选择器，⛔ 不发生成',
+    async (_bench, scope, dialect) => {
+      const opened = vi.fn()
+      subscribeModelPickerOpen(modelPickerGateKey(scope), opened)
+      const view = await bench((dispatch) => {
+        dispatch({ type: 'SET_PROMPT_DIALECT', payload: dialect })
+        dispatch({ type: 'SET_PROMPT', payload: 'a cat' })
+      })
+
+      await generate(view)
+
+      expect(opened).toHaveBeenCalledTimes(1)
+      expect(requests()).toHaveLength(0)
+    },
+  )
 
   it('blocks with promptRequired when the prompt is empty', async () => {
     const view = await bench((dispatch) => pick(dispatch, SAVED('k-flare')))
@@ -418,7 +444,7 @@ describe('useStudioGenerateAction', () => {
     // 只跑主模型：一枪、只发它。
     expect(requests().map((request) => request.modelId)).toEqual([FLARE])
 
-    act(() => view.action().handleRemoveRunModel(SAVED('k-flare')))
+    act(() => view.action().handleToggleRunModel(view.action().runModels[0]!))
     expect(state(view).selectedOptionId).toBeNull()
     expect(view.action().runModels).toEqual([])
   })
@@ -448,6 +474,71 @@ describe('useStudioGenerateAction', () => {
   })
 })
 
+/** 视频台不以空模型起手：key 名单回来之后，选上第一条今天能跑的。 */
+describe('useStudioGenerateAction — 视频台的默认模型', () => {
+  const openVideo = (dispatch: Bench['dispatch']) =>
+    dispatch({
+      type: 'SET_SELECTED_WORKFLOW_ID',
+      payload: WORKFLOW_IDS.CINEMATIC_SHORT_VIDEO,
+    })
+
+  /** 换一个只配了 MiniMax 的账号。 */
+  function signInWithMinimaxKey() {
+    auth.userId = 'user-minimax'
+    fakeStudioServer().on('GET', API_ENDPOINTS.API_KEYS, () =>
+      Response.json({
+        success: true,
+        data: [
+          apiKeyRecord({
+            id: 'k-minimax',
+            modelId: AI_MODELS.MINIMAX_H3,
+            adapterType: AI_ADAPTER_TYPES.MINIMAX,
+          }),
+        ],
+      }),
+    )
+  }
+
+  it('选上配了 key 的那一条，⛔ 不算用户亲手选的', async () => {
+    signInWithMinimaxKey()
+    const view = await bench(openVideo)
+    await settle()
+
+    expect(state(view).selectedOptionId).not.toBeNull()
+    expect(view.action().selectedModel?.modelId).toBe(AI_MODELS.MINIMAX_H3)
+    expect(state(view).modelSelectionTouched).toBeFalsy()
+  })
+
+  it('规格一起收窄到它支持的档位', async () => {
+    signInWithMinimaxKey()
+    const view = await bench((dispatch) => {
+      dispatch({ type: 'SET_VIDEO_DURATION', payload: 99 })
+      openVideo(dispatch)
+    })
+    await settle()
+
+    const { durations } = getVideoModelParameterOptions(
+      AI_MODELS.MINIMAX_H3,
+      AI_ADAPTER_TYPES.MINIMAX,
+    )
+    expect(durations).toContain(state(view).videoDuration)
+  })
+
+  it('一条都跑不了就留空：点生成打开选择器', async () => {
+    const opened = vi.fn()
+    subscribeModelPickerOpen(modelPickerGateKey('video'), opened)
+    const view = await bench((dispatch) => {
+      openVideo(dispatch)
+      dispatch({ type: 'SET_PROMPT', payload: 'a cat walks' })
+    })
+    await settle()
+
+    expect(state(view).selectedOptionId).toBeNull()
+    await generate(view)
+    expect(opened).toHaveBeenCalledTimes(1)
+  })
+})
+
 /**
  * D2 Q1（owner 2026-09-17）：没有「自动」渠道 —— 多渠道型号没点过渠道就发不出去。
  * 桌面参数栏与移动端 composer 共用这一份判据（见本文件头注）。
@@ -464,7 +555,7 @@ describe('useStudioGenerateAction — 未选渠道闸门', () => {
     expect(view.action().blockedReason?.message).toBe(
       text('ModelPicker.pickChannel'),
     )
-    expect(view.action().blockedReason?.action).toBe('pickChannel')
+    expect(view.action().blockedReason?.action).toBe('openModelPicker')
   })
 
   it('点这颗被挡住的按钮 → 打开选择器，⛔ 不发生成', async () => {

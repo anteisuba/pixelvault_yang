@@ -41,6 +41,7 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover'
 import { getChipZoomMotion } from '@/components/business/studio-shared/primitives/tool-surface'
+import { IconTooltip } from '../IconTooltip'
 import { flashEditClips } from './edit-desk-flash'
 import { PickHeader, PickList, PickRow } from './EditDeskPickRow'
 
@@ -48,12 +49,15 @@ export function EditDeskSeamPopover({
   desk,
   from,
   to,
+  tooltip,
   children,
 }: {
   readonly desk: EditDesk
   /** 接缝前一段（转场记在它身上）。 */
   readonly from: EditTimelineRow
   readonly to: EditTimelineRow
+  /** 接缝标记的悬停标签。 */
+  readonly tooltip: string
   /** 触发键（接缝标记）。 */
   readonly children: ReactNode
 }) {
@@ -80,7 +84,9 @@ export function EditDeskSeamPopover({
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>{children}</PopoverTrigger>
+      <IconTooltip label={tooltip}>
+        <PopoverTrigger asChild>{children}</PopoverTrigger>
+      </IconTooltip>
       <PopoverContent
         side="top"
         align="center"
@@ -130,7 +136,7 @@ export function EditDeskSeamPopover({
                     EDIT_PICK_CLOSE_DELAY_MS,
                   )
                 }}
-                className="flex h-8 w-full items-center rounded-lg px-2 text-left text-2sm text-muted-foreground transition-colors duration-fast hover:text-foreground hover:outline hover:outline-1 hover:outline-border"
+                className="touch-target-y flex h-8 w-full items-center rounded-md px-2 text-left text-2sm text-muted-foreground transition-colors duration-fast hover:tint-hover hover:text-foreground focus-visible:shadow-focus focus-visible:outline-none"
               >
                 {t('seam.hardCut')}
               </button>
@@ -143,8 +149,8 @@ export function EditDeskSeamPopover({
 }
 
 /**
- * 时长那一行（「专属」A1）：名字在左、分段条在右；说明只在鼠标停在名字上时出现（黑底小字，
- * 由糊变清）。不在三档里的旧值（助手 / MCP 写的）就近亮一档。
+ * 时长那一行（「专属」A1）：名字在左、分段条在右。不在三档里的旧值（助手 / MCP 写的）
+ * 就近亮一档。
  */
 function DurationRow({
   value,
@@ -159,17 +165,7 @@ function DurationRow({
   )
   return (
     <div className="flex h-10 items-center justify-between gap-2.5 px-2">
-      <span className="group/hint relative text-2xs text-foreground">
-        <span className="cursor-help underline decoration-transparent decoration-dotted underline-offset-4 transition-colors duration-fast group-hover/hint:decoration-muted-foreground">
-          {t('duration')}
-        </span>
-        <span
-          role="tooltip"
-          className="pointer-events-none absolute bottom-full left-0 z-10 mb-1.5 w-52 translate-y-1 rounded-lg bg-foreground px-2.5 py-1.5 text-2xs leading-relaxed text-background opacity-0 blur-xs transition duration-fast group-hover/hint:translate-y-0 group-hover/hint:opacity-100 group-hover/hint:blur-none"
-        >
-          {t('durationHint')}
-        </span>
-      </span>
+      <span className="text-2sm text-foreground">{t('duration')}</span>
       <LiquidSegmented
         ariaLabel={t('duration')}
         semantics="radio"

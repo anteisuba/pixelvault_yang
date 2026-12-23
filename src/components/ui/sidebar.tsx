@@ -228,7 +228,7 @@ function Sidebar({
           data-sidebar="sidebar"
           data-slot="sidebar"
           data-mobile="true"
-          className="w-(--sidebar-width) border-sidebar-border/70 bg-sidebar p-0 text-sidebar-foreground shadow-2xl [&>button]:hidden"
+          className="w-(--sidebar-width) border-sidebar-border/70 bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden"
           style={
             {
               width: SIDEBAR_WIDTH_MOBILE,
@@ -294,7 +294,7 @@ function Sidebar({
           data-slot="sidebar-inner"
           // 轨自己不上底色 —— 壳底（wrapper 的 bg-sidebar）直接透上来，
           // 视觉上轨是「坐在灰底上」而不是「另一张面」。
-          className="flex h-full w-full flex-col group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:border group-data-[variant=floating]:border-sidebar-border group-data-[variant=floating]:bg-sidebar group-data-[variant=floating]:shadow-sm"
+          className="flex h-full w-full flex-col group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:border group-data-[variant=floating]:border-sidebar-border group-data-[variant=floating]:bg-sidebar group-data-[variant=floating]:shadow-soft"
         >
           {children}
         </div>
@@ -365,7 +365,7 @@ function SidebarInset({ className, ...props }: React.ComponentProps<'main'>) {
         // 浮岛主卡：只做左缘浮起，上右下贴边。四面留边会让任何用 `100svh`
         // 的子页面（gallery 等）溢出，那是页面的高度契约，不该被壳的材质牵动。
         'lg:rounded-l-shell-card lg:border-l lg:border-sidebar-border lg:shadow-shell-card',
-        'lg:peer-data-[variant=inset]:m-2 lg:peer-data-[variant=inset]:ml-0 lg:peer-data-[variant=inset]:rounded-xl lg:peer-data-[variant=inset]:shadow-sm lg:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2',
+        'lg:peer-data-[variant=inset]:m-2 lg:peer-data-[variant=inset]:ml-0 lg:peer-data-[variant=inset]:rounded-xl lg:peer-data-[variant=inset]:shadow-ring lg:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2',
         className,
       )}
       {...props}
@@ -429,7 +429,7 @@ function SidebarContent({ className, ...props }: React.ComponentProps<'div'>) {
       data-slot="sidebar-content"
       data-sidebar="content"
       className={cn(
-        'flex min-h-0 flex-1 flex-col gap-2 overflow-auto [scrollbar-width:none] group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:overflow-x-hidden group-data-[collapsible=icon]:overflow-y-auto [&::-webkit-scrollbar]:hidden',
+        'flex min-h-0 flex-1 flex-col gap-2 overflow-auto scrollbar-none group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:overflow-x-hidden group-data-[collapsible=icon]:overflow-y-auto',
         className,
       )}
       {...props}
@@ -463,7 +463,7 @@ function SidebarGroupLabel({
       data-slot="sidebar-group-label"
       data-sidebar="group-label"
       className={cn(
-        'flex h-8 shrink-0 items-center overflow-hidden rounded-md px-2 text-xs font-medium whitespace-nowrap text-sidebar-foreground/70 ring-sidebar-ring outline-hidden transition-[opacity,filter] duration-base ease-standard focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0',
+        'flex h-8 shrink-0 items-center overflow-hidden rounded-md px-2 text-2xs whitespace-nowrap text-sidebar-subtle outline-hidden transition-[opacity,filter] duration-base ease-standard focus-visible:shadow-focus [&>svg]:size-4 [&>svg]:shrink-0',
         /**
          * 收起态：标题**原地糊掉**（owner 2026-10-08 侧栏原型 v1），⛔ 不用
          * `-mt-8` 瞬间收走（图标会一帧跳上去）。那一行收成细线由消费方
@@ -512,7 +512,7 @@ function SidebarGroupContent({
     <div
       data-slot="sidebar-group-content"
       data-sidebar="group-content"
-      className={cn('w-full text-sm', className)}
+      className={cn('w-full text-2sm', className)}
       {...props}
     />
   )
@@ -558,18 +558,18 @@ function SidebarMenuItem({ className, ...props }: React.ComponentProps<'li'>) {
  * `[&>span]:hidden`：那会让图标在收展第一帧就跳到新位置，标签也来不及糊。
  */
 const sidebarMenuButtonVariants = cva(
-  'peer/menu-button relative flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left text-sm ring-sidebar-ring outline-hidden transition-[color,background-color,height,padding] duration-fast ease-standard group-has-data-[sidebar=menu-action]/menu-item:pr-8 hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent-strong disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-semibold data-[active=true]:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>span:last-child]:transition-[opacity,filter] [&>span:last-child]:duration-base [&>span:last-child]:ease-standard group-data-[collapsible=icon]:[&>span:last-child]:pointer-events-none group-data-[collapsible=icon]:[&>span:last-child]:shrink-0 group-data-[collapsible=icon]:[&>span:last-child]:text-clip group-data-[collapsible=icon]:[&>span:last-child]:opacity-0 group-data-[collapsible=icon]:[&>span:last-child]:blur-xs [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:transition-transform [&>svg]:duration-fast [&>svg]:ease-standard hover:[&>svg]:scale-105',
+  'peer/menu-button relative flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left text-2sm outline-hidden transition-[color,background-color,height,padding] duration-fast ease-standard group-has-data-[sidebar=menu-action]/menu-item:pr-8 hover:text-sidebar-accent-foreground focus-visible:shadow-focus active:bg-sidebar-accent-strong disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-semibold data-[active=true]:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>span:last-child]:transition-[opacity,filter] [&>span:last-child]:duration-base [&>span:last-child]:ease-standard group-data-[collapsible=icon]:[&>span:last-child]:pointer-events-none group-data-[collapsible=icon]:[&>span:last-child]:shrink-0 group-data-[collapsible=icon]:[&>span:last-child]:text-clip group-data-[collapsible=icon]:[&>span:last-child]:opacity-0 group-data-[collapsible=icon]:[&>span:last-child]:blur-xs [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:transition-transform [&>svg]:duration-fast [&>svg]:ease-standard hover:[&>svg]:scale-105',
   {
     variants: {
       variant: {
         default: '',
         outline:
-          'bg-background shadow-[0_0_0_1px_hsl(var(--sidebar-border))] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:shadow-[0_0_0_1px_hsl(var(--sidebar-accent))]',
+          'bg-background shadow-ring hover:tint-hover hover:text-sidebar-accent-foreground',
       },
       size: {
-        default: 'h-9 text-sm',
-        sm: 'h-7 text-xs',
-        lg: 'h-12 text-sm group-data-[collapsible=icon]:p-0!',
+        default: 'h-9',
+        sm: 'h-7',
+        lg: 'h-12 group-data-[collapsible=icon]:p-0!',
       },
     },
     defaultVariants: {
@@ -603,7 +603,7 @@ function SidebarMenuButton({
       data-active={isActive}
       className={cn(
         sidebarMenuButtonVariants({ variant, size }),
-        isMobile && size === 'default' && 'h-11 rounded-lg px-2.5 text-sm',
+        isMobile && size === 'default' && 'h-11 rounded-lg px-2.5',
         className,
       )}
       {...props}
@@ -729,7 +729,7 @@ function SidebarMenuBadge({
       data-slot="sidebar-menu-badge"
       data-sidebar="menu-badge"
       className={cn(
-        'pointer-events-none absolute right-1 flex h-5 min-w-5 items-center justify-center rounded-md px-1 text-xs font-medium text-sidebar-foreground tabular-nums select-none',
+        'pointer-events-none absolute right-1 flex h-5 min-w-5 items-center justify-center rounded-md px-1 text-2xs text-sidebar-foreground tabular-nums select-none',
         'peer-hover/menu-button:text-sidebar-accent-foreground peer-data-[active=true]/menu-button:text-sidebar-accent-foreground',
         'peer-data-[size=sm]/menu-button:top-1',
         'peer-data-[size=default]/menu-button:top-1.5',
@@ -831,8 +831,7 @@ function SidebarMenuSubButton({
       className={cn(
         'flex h-7 min-w-0 -translate-x-px items-center gap-2 overflow-hidden rounded-md px-2 text-sidebar-foreground ring-sidebar-ring outline-hidden hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-sidebar-accent-foreground',
         'data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground',
-        size === 'sm' && 'text-xs',
-        size === 'md' && 'text-sm',
+        size === 'sm' ? 'text-2xs' : 'text-2sm',
         'group-data-[collapsible=icon]:hidden',
         className,
       )}

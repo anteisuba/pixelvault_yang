@@ -1,17 +1,23 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
 import type { useImageUpload } from '@/hooks/use-image-upload'
 
 import { LoraReferenceImageCards } from './LoraReferenceImageCards'
 
-// 卡片里组的素材库选择器、图片来源弹层都是真的（关着不发请求）；这里看卡片自己的
-// 空 / 有图两种样子，以及它不依赖 Studio 上下文也能挂上。
+// 弹层、素材库选择器都是真的，只把「最近素材」那一次取数换掉。
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: string) => `ImageChip:${key}`,
 }))
 vi.mock('@/i18n/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
+}))
+vi.mock('@/lib/api-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api-client')>()),
+  fetchGalleryImages: vi.fn().mockResolvedValue({
+    success: true,
+    data: { generations: [] },
+  }),
 }))
 
 const STRENGTH = { min: 0.01, max: 0.99, step: 0.01, default: 0.7 }
@@ -47,8 +53,7 @@ function makeImageUpload(
   } as unknown as ReturnType<typeof useImageUpload>
 }
 
-// jsdom lacks ResizeObserver, which the ParamSlider (Radix Slider) touches on
-// mount when a reference is attached (filled state).
+// jsdom 没有 ResizeObserver，强度滑杆（Radix Slider）挂上时要用。
 beforeAll(() => {
   vi.stubGlobal(
     'ResizeObserver',
@@ -60,48 +65,37 @@ beforeAll(() => {
   )
 })
 
-describe('LoraReferenceImageCards (G3c)', () => {
-  it('empty state: only a low add-reference entry, no big cards or strength', () => {
-    render(
-      <LoraReferenceImageCards
-        imageUpload={makeImageUpload([])}
-        strength={0.7}
-        onStrengthChange={vi.fn()}
-        strengthConfig={STRENGTH}
-      />,
-    )
+async function openPicker(referenceImages: string[]) {
+  render(
+    <LoraReferenceImageCards
+      imageUpload={makeImageUpload(referenceImages)}
+      strength={0.7}
+      onStrengthChange={vi.fn()}
+      strengthConfig={STRENGTH}
+    />,
+  )
+  fireEvent.click(
+    screen.getByRole('button', { name: 'ImageChip:referenceLabel' }),
+  )
+  await screen.findByText('ImageChip:recentAssetsEmpty')
+}
+
+describe('LoraReferenceImageCards', () => {
+  it('没挂参考图：弹层里只有加图的路子，不给无效的强度', async () => {
+    await openPicker([])
 
     expect(
-      // 空态入口文案改为「添加参考图 · 上传 / 粘贴 / 素材库」（CD 装配栏点明三条来路）。
-      screen.getByRole('button', { name: 'ImageChip:addReferenceLong' }),
+      screen.getByRole('button', { name: 'ImageChip:openLibrary' }),
     ).toBeInTheDocument()
-    // No filled card preview → no strength slider label reserved.
     expect(
       screen.queryByText('ImageChip:referenceStrength'),
     ).not.toBeInTheDocument()
   })
 
-  it('filled state: renders a preview card, remove + add cards, and the strength slider', () => {
-    render(
-      <LoraReferenceImageCards
-        imageUpload={makeImageUpload(['https://example.com/a.png'])}
-        strength={0.7}
-        onStrengthChange={vi.fn()}
-        strengthConfig={STRENGTH}
-      />,
-    )
+  it('挂了参考图：弹层里多一条参考强度', async () => {
+    await openPicker(['https://example.com/a.png'])
 
-    expect(
-      screen.getByRole('button', { name: 'ImageChip:previewReferenceImage' }),
-    ).toBeInTheDocument()
-    expect(
-      screen.getByRole('button', { name: 'ImageChip:removeReferenceImage' }),
-    ).toBeInTheDocument()
-    // Same-size ＋ add card at the end of the row.
-    expect(
-      screen.getByRole('button', { name: 'ImageChip:add' }),
-    ).toBeInTheDocument()
-    // Strength slider shows once there is a usable reference.
     expect(screen.getByText('ImageChip:referenceStrength')).toBeInTheDocument()
+    expect(screen.getByText('0.70')).toBeInTheDocument()
   })
 })

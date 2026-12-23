@@ -2,25 +2,29 @@
 
 import { useTranslations } from 'next-intl'
 
+import { ROUTES } from '@/constants/routes'
 import { Lock } from '@/components/icons'
+import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/empty-state'
+import { Link } from '@/i18n/navigation'
 
 /** 主人把主页收起来了：只说「不公开」，⛔ 不露名字和头像。 */
 export function PrivateProfileView() {
   const t = useTranslations('CreatorProfile')
+  const tGallery = useTranslations('ImageDetail')
 
   return (
-    <div className="min-h-svh bg-background">
-      <div className="max-w-content mx-auto flex flex-col items-center gap-3 px-4 py-24 text-center sm:px-6">
-        <div className="flex size-14 items-center justify-center rounded-full bg-muted/60">
-          <Lock className="size-6 text-muted-foreground" />
-        </div>
-        <h1 className="font-heading text-xl font-semibold text-foreground">
-          {t('privateProfile')}
-        </h1>
-        <p className="max-w-xs text-2sm text-muted-foreground">
-          {t('privateProfileHint')}
-        </p>
-      </div>
+    <div className="mx-auto flex min-h-page max-w-content flex-col items-center bg-background px-4 pt-12 pb-20">
+      <EmptyState
+        icon={<Lock />}
+        title={t('privateProfile')}
+        description={t('privateProfileHint')}
+        action={
+          <Button asChild size="sm">
+            <Link href={ROUTES.GALLERY}>{tGallery('backToGallery')}</Link>
+          </Button>
+        }
+      />
     </div>
   )
 }

@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'motion/react'
 
 import { Check } from '@/components/icons'
 import { DURATION_MS } from '@/constants/motion'
+import { Button } from '@/components/ui/button'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
 import { cn } from '@/lib/utils'
 import {
@@ -215,7 +216,7 @@ export function TagPane({
         {addBar ? (
           <div className="flex shrink-0 flex-col gap-2.5 border-t border-border/60 pt-2.5">
             <div className="-my-1 flex items-center gap-2.5 overflow-x-auto py-1">
-              <span className="shrink-0 text-2xs font-semibold text-foreground/80">
+              <span className="shrink-0 text-2sm font-semibold text-foreground">
                 {texts.addTo}
               </span>
               {where}
@@ -239,29 +240,25 @@ export function TagPane({
       {about ? <LookupAbout text={about} /> : null}
 
       {/* 图二方案 B：中栏 2×2 满高样图墙 + 右栏独立特征选词与操作面板 */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 @2xl:grid-cols-[minmax(0,1.35fr)_minmax(248px,0.95fr)]">
-        <div className="flex min-h-0 min-w-0 flex-col">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 @2xl:grid-cols-5">
+        <div className="flex min-h-0 min-w-0 flex-col @2xl:col-span-3">
           <LookupShots shots={shots} />
         </div>
 
-        <aside className="flex min-h-0 min-w-0 flex-col gap-2.5 rounded-16 bg-surface-companion p-3 ring-1 ring-inset ring-border/60">
+        <aside className="flex min-h-0 min-w-0 flex-col gap-2.5 rounded-16 bg-muted p-3 @2xl:col-span-2">
           <div className="flex shrink-0 items-center justify-between gap-2">
-            <span className="truncate text-2xs font-semibold text-foreground/85">
+            <span className="truncate text-2sm font-semibold text-foreground">
               {texts.tagsTitle}
             </span>
             {consensusAction ? (
-              <button
+              <Button
                 type="button"
+                variant={consensusAction.active ? 'default' : 'secondary'}
+                size="xs"
                 onClick={consensusAction.onClick}
-                className={cn(
-                  'touch-target-y shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:shadow-focus',
-                  consensusAction.active
-                    ? 'bg-foreground text-background'
-                    : 'bg-card text-foreground/80 shadow-seg hover:text-foreground',
-                )}
               >
                 {consensusAction.label}
-              </button>
+              </Button>
             ) : null}
           </div>
 
@@ -275,15 +272,14 @@ export function TagPane({
                 return (
                   <div
                     key={tag.name}
-                    title={tag.count ?? undefined}
-                    className="flex min-w-0 items-center justify-between gap-2 rounded-lg bg-card px-2.5 py-1.5 text-2xs ring-1 ring-inset ring-border/60"
+                    className="flex h-8 min-w-0 shrink-0 items-center justify-between gap-2 rounded-lg bg-card px-2.5 text-2sm"
                   >
                     <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
-                      <span className="truncate font-medium text-foreground">
+                      <span className="truncate text-foreground">
                         {display}
                       </span>
                       {tag.localName ? (
-                        <span className="truncate text-[11px] text-muted-foreground">
+                        <span className="truncate text-2xs text-muted-foreground">
                           {tag.localName}
                         </span>
                       ) : null}
@@ -301,13 +297,12 @@ export function TagPane({
                   key={tag.name}
                   type="button"
                   aria-pressed={on}
-                  title={tag.count ?? undefined}
                   onClick={() => onToggle(tag.name)}
                   className={cn(
-                    'touch-target-y flex min-w-0 items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-2xs transition-colors duration-fast focus-visible:outline-none focus-visible:shadow-focus',
+                    'touch-target-y relative flex h-8 min-w-0 shrink-0 items-center justify-between gap-2 rounded-lg px-2.5 text-left text-2sm transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus',
                     on
                       ? 'bg-foreground text-background'
-                      : 'bg-card text-foreground ring-1 ring-inset ring-border/65 hover:bg-muted/70',
+                      : 'bg-card text-foreground',
                   )}
                 >
                   <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
@@ -319,8 +314,8 @@ export function TagPane({
                     {!tag.main && tag.localName ? (
                       <span
                         className={cn(
-                          'truncate text-[11px]',
-                          on ? 'text-background/70' : 'text-muted-foreground',
+                          'truncate text-2xs',
+                          !on && 'text-muted-foreground',
                         )}
                       >
                         {tag.localName}
@@ -345,7 +340,7 @@ export function TagPane({
           {addBar ? (
             <div className="flex shrink-0 flex-col gap-2 border-t border-border/70 pt-2.5">
               <div className="flex min-w-0 items-center justify-between gap-2">
-                <span className="shrink-0 text-2xs font-semibold text-foreground/80">
+                <span className="shrink-0 text-2sm font-semibold text-foreground">
                   {texts.addTo}
                 </span>
                 <div className="scrollbar-none -my-1 min-w-0 overflow-x-auto py-1">
@@ -380,15 +375,15 @@ function CooccurrenceMeter({
         <span
           className={cn(
             'block h-full rounded-full',
-            inverted ? 'bg-background/85' : 'bg-foreground/55',
+            inverted ? 'bg-background' : 'bg-muted-foreground',
           )}
           style={{ width: `${Math.min(100, Math.max(4, pct))}%` }}
         />
       </span>
       <span
         className={cn(
-          'w-7 text-right font-mono text-[10.5px] tabular-nums',
-          inverted ? 'text-background/75' : 'text-muted-foreground',
+          'w-7 text-right font-mono text-2xs tabular-nums',
+          !inverted && 'text-muted-foreground',
         )}
       >
         {pct}%
@@ -469,7 +464,7 @@ export function StylePane({
         {add ? (
           <div className="flex shrink-0 flex-col gap-2.5 border-t border-border/60 pt-2.5">
             <div className="flex items-center gap-2.5">
-              <span className="shrink-0 text-2xs font-semibold text-foreground/80">
+              <span className="shrink-0 text-2sm font-semibold text-foreground">
                 {texts.addTo}
               </span>
               {where}
@@ -493,17 +488,17 @@ export function StylePane({
       />
       {about ? <LookupAbout text={about} /> : null}
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 @2xl:grid-cols-[minmax(0,1.35fr)_minmax(248px,0.95fr)]">
-        <div className="flex min-h-0 min-w-0 flex-col">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 @2xl:grid-cols-5">
+        <div className="flex min-h-0 min-w-0 flex-col @2xl:col-span-3">
           <LookupShots shots={shots} />
         </div>
 
-        <aside className="flex min-h-0 min-w-0 flex-col gap-2.5 rounded-16 bg-surface-companion p-3 ring-1 ring-inset ring-border/60">
+        <aside className="flex min-h-0 min-w-0 flex-col gap-2.5 rounded-16 bg-muted p-3 @2xl:col-span-2">
           <div className="flex shrink-0 flex-col gap-0.5">
-            <span className="text-2xs font-semibold text-foreground/85">
+            <span className="text-2sm font-semibold text-foreground">
               {texts.refsTitle}
             </span>
-            <span className="text-[11px] text-muted-foreground">
+            <span className="text-2xs text-muted-foreground">
               {texts.refsHint}
             </span>
           </div>
@@ -512,15 +507,12 @@ export function StylePane({
             {refs.map((ref) => (
               <div
                 key={ref.text}
-                title={ref.count}
-                className="flex min-w-0 items-center justify-between gap-2 rounded-lg bg-card px-2.5 py-1.5 text-2xs ring-1 ring-inset ring-border/60"
+                className="flex h-8 min-w-0 shrink-0 items-center justify-between gap-2 rounded-lg bg-card px-2.5 text-2sm"
               >
                 <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
-                  <span className="truncate font-medium text-foreground">
-                    {ref.text}
-                  </span>
+                  <span className="truncate text-foreground">{ref.text}</span>
                   {ref.localName ? (
-                    <span className="truncate text-[11px] text-muted-foreground">
+                    <span className="truncate text-2xs text-muted-foreground">
                       {ref.localName}
                     </span>
                   ) : null}
@@ -536,7 +528,7 @@ export function StylePane({
           {add ? (
             <div className="flex shrink-0 flex-col gap-2 border-t border-border/70 pt-2.5">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="shrink-0 text-2xs font-semibold text-foreground/80">
+                <span className="shrink-0 text-2sm font-semibold text-foreground">
                   {texts.addTo}
                 </span>
                 {where}

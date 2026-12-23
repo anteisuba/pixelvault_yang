@@ -159,8 +159,8 @@ export function VoiceAvatarButton({
         onToggle()
       }}
       className={cn(
-        'group/avatar nodrag nopan relative shrink-0 rounded-full transition-transform duration-fast ease-standard active:scale-96',
-        'focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40',
+        'group/avatar nodrag nopan touch-target relative shrink-0 rounded-full transition-transform duration-fast ease-standard active:scale-98',
+        'focus-visible:shadow-focus focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40',
       )}
       {...buttonProps}
     >

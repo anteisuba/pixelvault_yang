@@ -78,7 +78,7 @@ export function AssetSelectorDialog({
         // 桌面 = 挑选框（ui-spec ㉔）：正中 1000 × 680、圆角 24、`float` + `pop`；手机照旧抽屉。
         className={
           isMobile
-            ? 'h-[min(88svh,760px)] !max-w-none !gap-0 overflow-hidden !border-0 !bg-transparent !p-0 !shadow-2xl'
+            ? 'h-[min(88svh,760px)] !max-w-none !gap-0 overflow-hidden !border-0 !bg-transparent !p-0 !shadow-pop'
             : LIBRARY_PICKER_DIALOG_CLASS
         }
         mobileBodyClassName="px-0 pt-0"

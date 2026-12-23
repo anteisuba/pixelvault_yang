@@ -15,25 +15,30 @@ import {
 } from '@/constants/studio'
 import type { StudioModelOption } from '@/types/model-option'
 import { useStudioForm } from '@/contexts/studio-context'
+import { isFreeModelOption } from '@/hooks/use-split-model-options'
 
 /**
- * `/studio/image` 的默认模型（owner 2026-09-03 拍板）。
+ * `/studio/image` 的默认模型（owner 2026-09-03 拍板；第 3 条 2026-12-24 加）。
  *
  * 规则，按顺序：
  * 1. localStorage 里「上次使用的模型」（`STUDIO_LAST_IMAGE_MODEL_STORAGE_KEY`），
  *    且该 optionId 在当前可用路由里仍然存在；
  * 2. 否则取**已配置 API key** 的图片路由里单价最低的一条；
- * 3. 都不成立 → 保持空态。缺 key 不禁用 UI，生成时由既有的
+ * 3. 一把 key 都没有 → 名单里第一个免费模型（平台自己跑的，不用填 key），
+ *    新来的人不配 key 也能直接出第一张；
+ * 4. 都不成立 → 保持空态。缺 key 不禁用 UI，生成时由既有的
  *    `QuickSetupDialog` 路由接手（Hard Rule 8，此处不重复实现）。
  *
  * ⚠ 只作用于图片档。视频/音频的默认值一个字都不改。
  */
 
-/** 选型只需要三个事实——刻意不吃整个 `StudioModelOption`，好让它可以被穷举测试。 */
+/** 选型只需要四个事实——刻意不吃整个 `StudioModelOption`，好让它可以被穷举测试。 */
 export interface DefaultImageModelCandidate {
   optionId: string
   /** 这条路由今天能不能跑（自己的 key 行，或 provider 级已有 key）。 */
   keyConfigured: boolean
+  /** 不用填 key 就能跑，且已经确定她自己的 key 轮不上。 */
+  free: boolean
   /** USD/张。undefined = 单价表里没有可信数据（`MODEL_UNIT_PRICES` 宁可留空）。 */
   unitPriceUsd?: number
 }
@@ -41,11 +46,14 @@ export interface DefaultImageModelCandidate {
 /**
  * 「已配置 API key」的判据与模型选择器行内那枚指示灯同源：显式 key 行
  * (`sourceType === 'saved'`)，或 provider 级覆盖 (`providerKeyId`，见
- * `withProviderKeyCoverage`)。平台免费额度不算——owner 的规则写的是「provider
- * 已配置 API key」。
+ * `withProviderKeyCoverage`)。
+ *
+ * ⚠ key 名单没回来之前免费那档不算数：选中一次就不再改，抢跑会让配了 key 的人
+ * 也落到免费模型上。
  */
 export function toDefaultImageModelCandidates(
   options: readonly StudioModelOption[],
+  keysLoaded: boolean,
 ): DefaultImageModelCandidate[] {
   return options.map((option) => {
     const price = getModelUnitPriceByStringId(option.modelId)
@@ -53,6 +61,7 @@ export function toDefaultImageModelCandidates(
       optionId: option.optionId,
       keyConfigured:
         option.sourceType === 'saved' || Boolean(option.providerKeyId),
+      free: keysLoaded && isFreeModelOption(option),
       unitPriceUsd: price?.unit === 'image' ? price.amount : undefined,
     }
   })
@@ -88,7 +97,11 @@ export function pickDefaultImageModelOptionId(
     if (price < bestPrice) best = candidate
   }
 
-  return best?.optionId ?? null
+  return (
+    best?.optionId ??
+    candidates.find((candidate) => candidate.free)?.optionId ??
+    null
+  )
 }
 
 /** 「上次用的模型」按台分开记（D10 ②）。 */
@@ -149,6 +162,7 @@ export function isImageStudioPathname(pathname: string | null): boolean {
  */
 export function useDefaultImageModel(
   modelOptions: readonly StudioModelOption[],
+  keysLoaded: boolean,
 ): void {
   const { state, dispatch } = useStudioForm()
   const pathname = usePathname()
@@ -168,7 +182,7 @@ export function useDefaultImageModel(
     if (!active) return
     if (dialectOptions.length === 0) return
 
-    const candidates = toDefaultImageModelCandidates(dialectOptions)
+    const candidates = toDefaultImageModelCandidates(dialectOptions, keysLoaded)
     /**
      * 选中的那条属不属于这一台。⚠ **跨台的陈旧选择永远不是用户的意图**
      * （在自然语言台选的 GPT 跟着走进标签台），所以它是唯一一个越过
@@ -202,6 +216,7 @@ export function useDefaultImageModel(
     active,
     dispatch,
     dialectOptions,
+    keysLoaded,
     modelSelectionTouched,
     promptDialect,
     selectedOptionId,

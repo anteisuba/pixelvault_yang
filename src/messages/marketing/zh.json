@@ -244,6 +244,13 @@
     }
   },
   "Metadata": {
+    "assistantShare": {
+      "title": "分享的对话",
+      "user": "对方",
+      "assistant": "助手",
+      "expiredTitle": "这个链接失效了",
+      "expiredHint": "请对方重新发一个。"
+    },
     "chat": { "title": "对话 — ANTEI" },
     "loraLibrary": { "title": "LoRA 模型 — ANTEI" },
     "tagLibrary": { "title": "标签词库 — ANTEI" },

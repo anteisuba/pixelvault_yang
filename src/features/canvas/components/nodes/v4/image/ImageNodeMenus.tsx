@@ -58,6 +58,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuShortcut,
 } from '@/components/ui/dropdown-menu'
+import { Switch } from '@/components/ui/switch'
 import type { ReadyCanvasImageEditCapabilityId } from '@/types/canvas-image-edit'
 
 import { useBrokenThumbs } from '../chrome/NodeMediaMissing'
@@ -134,12 +135,7 @@ export function ImageStoryboardMenuItems({
             onSelect={() => onPick(templateId)}
           >
             <Icon aria-hidden className="size-4" />
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span>{t(`${templateId}.name`)}</span>
-              <span className="text-2xs text-muted-foreground">
-                {t(`${templateId}.hint`)}
-              </span>
-            </span>
+            <span className="min-w-0 flex-1">{t(`${templateId}.name`)}</span>
             {value === templateId ? (
               <Check aria-hidden className="size-4" />
             ) : null}
@@ -402,7 +398,7 @@ export function ImageAddMenuItems({
       >
         <Upload aria-hidden className="size-4" />
         {t('add.upload')}
-        <DropdownMenuShortcut className="font-mono text-2xs tracking-normal text-muted-foreground/75">
+        <DropdownMenuShortcut className="font-mono text-2xs tracking-normal text-muted-foreground">
           ⌘U
         </DropdownMenuShortcut>
       </DropdownMenuItem>
@@ -446,7 +442,7 @@ export function ImageAddMenuItems({
                     }
                     onPickCanvas(candidate.id)
                   }}
-                  className={`relative size-12 shrink-0 overflow-hidden rounded-lg border border-border bg-surface-fill p-0 text-muted-foreground focus:bg-surface-fill ${candidate.blockedReason && !candidate.attached ? 'cursor-not-allowed opacity-40' : 'cursor-pointer hover:ring-2 hover:ring-foreground focus:ring-2 focus:ring-foreground'}`}
+                  className={`relative size-12 shrink-0 overflow-hidden rounded-lg border border-border bg-surface-fill p-0 text-muted-foreground focus:bg-surface-fill ${candidate.blockedReason && !candidate.attached ? 'cursor-not-allowed opacity-45' : 'cursor-pointer focus:shadow-focus'}`}
                 >
                   {thumbs.usable(candidate.thumbnailUrl) ? (
                     <Image
@@ -470,7 +466,7 @@ export function ImageAddMenuItems({
               ))}
             </div>
           ) : (
-            <div className="px-2.5 pb-2 text-2xs text-muted-foreground/75">
+            <div className="px-2.5 pb-2 text-2sm text-muted-foreground">
               {tNode('addCanvasEmpty')}
             </div>
           )}
@@ -517,14 +513,13 @@ export function ImageSearchGroundingMenuItem({
           {tSearch('hintCard')}
         </small>
       </span>
-      <span
+      {/* 只是画出开关的样子：整行才是 `menuitemcheckbox`。 */}
+      <Switch
         aria-hidden
-        className={`relative h-5 w-8 shrink-0 rounded-full transition-colors duration-fast ease-standard ${checked ? 'bg-foreground' : 'bg-surface-fill-track'}`}
-      >
-        <span
-          className={`absolute top-0.5 left-0.5 size-4 rounded-full bg-knob shadow-seg transition-transform duration-spring-slot ease-spring-slot ${checked ? 'translate-x-3' : ''}`}
-        />
-      </span>
+        tabIndex={-1}
+        checked={checked}
+        className="pointer-events-none"
+      />
     </DropdownMenuItem>
   )
 }

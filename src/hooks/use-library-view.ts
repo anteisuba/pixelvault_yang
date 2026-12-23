@@ -68,6 +68,7 @@ export function setLibraryViewCategory(
 const SCREEN_KIND_OF: Partial<
   Record<AssistantLibraryView['library'], AssistantLibraryViewScreen['kind']>
 > = {
+  tutorials: 'prompt',
   assets: 'picture',
   cards: 'character',
   prompts: 'prompt',

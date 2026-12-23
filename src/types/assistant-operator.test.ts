@@ -317,6 +317,14 @@ const STEP_FIXTURES: Record<
       resolution: null,
     },
   },
+  [ASSISTANT_OPERATOR_TOOL_IDS.setVideoLoras]: {
+    payload: {
+      items: [
+        { url: 'https://cdn.test/a.safetensors', pass: 'pass2', scale: 0.55 },
+      ],
+    },
+    inverse: { items: [] },
+  },
   [ASSISTANT_OPERATOR_TOOL_IDS.setCount]: {
     payload: { count: 2 },
     inverse: { count: 1 },

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline';img-src 'self' file:;media-src 'self' file:;base-uri 'none'">
+<title>ANTEI · 作品与提示词</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1540px;color:#f6f5f1;background:#141515;padding:26px 4vw;font:15px/1.6 system-ui,'Microsoft YaHei',sans-serif}h1,h2,p{margin:0}h1{font-size:clamp(23px,3vw,34px);letter-spacing:-1px}h2{font-size:19px;line-height:1.42;text-wrap:balance;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}header,.line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between}small,#by,#feedback{font-size:13px;color:#b5b6b4}a{color:#aedbc8}select,input,button,textarea{border:1px solid #424746;background:#242626;border-radius:10px;color:inherit;font:inherit;padding:8px 12px;max-width:100%}button,select{cursor:pointer}button:hover,button[aria-current=true]{border-color:#ade8cf}button:disabled{opacity:.42;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #ade8cf}#copy{color:#10261d;background:#b6e4cf;font-weight:650}nav{margin:18px 0}nav input{flex:1;min-width:12rem}#stage{display:grid;grid-template-columns:1.45fr 1fr;gap:22px;margin:18px 0}#stage[hidden]{display:none}#frame{background:#090a0a;border-radius:16px;display:grid;place-items:center;overflow:hidden;height:clamp(440px,58vh,750px)}video,#frame img{height:100%;width:100%;min-width:0;min-height:0;object-fit:contain}article{min-width:0;display:flex;flex-direction:column;gap:12px}textarea{flex:1;font:15px/1.8 system-ui;padding:16px;min-height:200px;resize:vertical;background:#1c1e1e}#credit{color:#c1ecd7}#grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:13px;margin-top:20px}#grid button{padding:4px;overflow:hidden;text-align:left;background:none;border-color:transparent}#grid button[aria-current=true]{border-color:#b6e4cf}#grid img,#grid video{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:7px;background:#262929;height:auto}#grid span{display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;margin:6px;font-weight:550;font-size:13px}footer{margin-top:24px;padding-bottom:24px}#paging{justify-content:space-between}#brand{font:700 12px system-ui;letter-spacing:3px;color:#b6e4cf;margin-bottom:4px}
+@media(max-width:900px){#stage{grid-template-columns:1fr}#frame{height:clamp(245px,44vh,460px)}#grid{grid-template-columns:repeat(3,minmax(0,1fr))}textarea{min-height:240px}}@media(max-width:500px){#grid{grid-template-columns:repeat(2,minmax(0,1fr))}body{padding-top:18px}#model{width:100%}nav input{width:100%}}
+</style></head><body>
+<header><div><div id="brand">ANTEI　/　本机案例库</div><h1>作品与提示词</h1></div><!--STYLE_LINK--><small id="total"></small></header>
+<nav class="line"><select id="model" aria-label="模型"><option value="">全部模型</option></select><select id="kind" aria-label="媒体"><option value="">全部作品</option><option value="video">视频</option><option value="image">图片与预览</option><option value="fight">打斗候选</option></select><select id="topic" aria-label="主题"><option value="">全部主题</option><option value="2d">2D 动画</option><option value="3d">3D 动画</option><option value="toon">三渲二</option><option value="views">三视图</option><option value="style">画风写法</option></select><select id="evidence" aria-label="提示来源"><option value="">全部文本</option><option value="prompt">提示文本</option><option value="rewrite">按片重写</option><option value="tags">公开标签</option></select><input id="search" type="search" placeholder="搜索画面、提示词或作者" aria-label="搜索"></nav>
+<section id="stage"><div id="frame"></div><article><span id="credit"></span><h2 id="title"></h2><div id="by"></div><details hidden id="practice"><summary>跟做练习 · 改成自己的</summary><select aria-label="跟做练习" id="method"></select><div id="steps"></div><textarea readonly aria-label="练习示例" id="sample"></textarea><small>原创练习，未实跑。以下编辑框保留作品原文。</small></details><textarea id="draft" aria-label="提示词副本" spellcheck="false"></textarea><div class="line"><button id="copy">复制提示词</button><button id="save">另存文本</button><button id="reset">还原</button><span id="feedback" aria-live="polite"></span></div></article></section>
+<div class="line" id="paging"><span id="position" aria-live="polite"></span><div class="line"><button id="prev">上一件</button><button id="next">下一件</button><button id="page">下一页</button></div></div>
+<div id="grid"></div><footer><small>主题按标题和提示文本筛选，可能有误。收录同一条资料里的作品和文字，未逐条复现。整理稿可能与原词有出入，标签不含完整权重。视频封面只用于预览。改写保留在本页，关闭前可另存。</small></footer>
+<style>
+<!--NAI_STYLE-->
+#practice{border:1px solid #464a49;padding:10px;border-radius:10px}
+#practice summary{cursor:pointer}
+#practice select,#practice textarea{width:100%;margin:8px 0}
+#steps p{margin-top:8px}
+</style>
+<script><!--NAI_CODE--></script>
+<script type="application/json" id="data"><!--PAIRS--></script><script>
+const nai=document.createElement('div')
+document.getElementById('stage').before(nai)
+const labels=<!--NAI_LABELS-->,samples=<!--NAI_SAMPLES-->
+let startingMode='actual'
+const $=id=>document.getElementById(id),items=JSON.parse($('data').textContent),drafts=new Map(),size=12
+let rows=[],index=0,current,timer
+const count=items.filter(x=>x.kind==='video').length
+$('total').textContent=count+' 段视频　/　'+(items.length-count)+' 张图片及预览'
+const families=<!--LATEST-->
+const practices=<!--PRACTICE-->
+const method=$('method')
+function practice(r){
+ const group=groups.get(r.model)
+ const lessons=practices[group]||[]
+ $('practice').hidden=!lessons.length
+ if(method.dataset.group===group)return
+ method.dataset.group=group
+ method.replaceChildren(...lessons.map((v,i)=>new Option(v.title,String(i))))
+ method.onchange=()=>{
+  const v=lessons[method.value]
+  if(!v)return
+  $('steps').replaceChildren(...[v.input,v.step,v.fix].map(line=>{const p=document.createElement('p');p.textContent=line;return p}))
+  $('sample').value=v.prompt
+ }
+ method.onchange()
+}
+const groups=new Map()
+for(const {label,models} of families){
+ const n=items.filter(r=>models.includes(r.model)).length
+ if(!n)continue
+ for(const id of models)groups.set(id,models[0])
+ $('model').add(new Option(label+' · '+n,models[0]))
+}
+function media(r,small){
+ const video=r.kind==='video'&&!(small&&r.poster)
+ const el=document.createElement(video?'video':'img')
+ if(video){el.controls=!small;el.playsInline=true;el.preload='metadata';if(r.poster)el.poster=r.poster}
+ else{el.alt=r.title;if(small)el.loading='lazy'}
+ el.src=small&&r.poster||r.file
+ if(!small)el.onerror=()=>{$('feedback').textContent='浏览器无法显示，请打开原文件'}
+ return el
+}
+function link(s,url){const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noreferrer';a.textContent=s;return a}
+function show(i){
+ index=i;current=rows[i]
+ const tags=current?.model.startsWith('nai-diffusion-')
+ $('stage').hidden=!current||tags;$('grid').replaceChildren();$('frame').replaceChildren()
+ nai.hidden=!tags
+ if(tags||nai.hasChildNodes())TagDesk.show(nai,tags?current:null,labels,samples,startingMode)
+ startingMode='actual'
+ $('prev').disabled=!i;$('next').disabled=i>=rows.length-1
+ const start=i-i%size
+ $('page').disabled=start+size>=rows.length
+ $('position').textContent=current?'第 '+(i+1)+' 件　/　共 '+rows.length+' 件':'没有匹配的配对作品，试试其他关键词'
+ if(!current)return
+ const r=current;if(!tags)$('frame').append(media(r,false));$('title').textContent=r.title
+ practice(r)
+ $('credit').textContent=r.model+'　·　'+({video:'视频',preview:'结果预览图',image:'图片'})[r.kind]+'　·　'+({prompt:'提示文本',rewrite:'按片重写',tags:'公开标签'})[r.evidence]
+ $('by').replaceChildren(r.author+'　',link('本机文件',r.file))
+ if(/^https:\/\//.test(r.source))$('by').append('　',link('来源 ↗',r.source))
+ $('draft').value=drafts.get(r.id)??r.prompt;$('feedback').textContent=''
+ rows.slice(start,start+size).forEach((caseRow,j)=>{
+ const b=document.createElement('button'),name=document.createElement('span')
+ b.setAttribute('aria-current',String(start+j===i));name.textContent=caseRow.title
+ b.append(media(caseRow,true),name);b.onclick=()=>{show(start+j);$('stage').scrollIntoView({block:'start'})};$('grid').append(b)
+ })
+}
+function filter(){
+ const m=$('model').value,k=$('kind').value,t=$('evidence').value,q=$('search').value.trim().toLowerCase()
+ const topic=$('topic').value
+ rows=items.filter(r=>(!m||m===groups.get(r.model))&&(!topic||r.topics.includes(topic))&&(!t||t===r.evidence)&&(!k||k==='fight'&&r.action&&r.kind==='video'||k==='image'&&r.kind!=='video'||r.kind===k)&&(!q||[r.title,r.author,r.prompt,r.model].join(' ').toLowerCase().includes(q)))
+ show(0)
+}
+$('draft').oninput=()=>{drafts.set(current.id,$('draft').value);$('feedback').textContent='已改写'}
+$('reset').onclick=()=>{drafts.delete(current.id);$('draft').value=current.prompt;$('feedback').textContent=''}
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('draft').value);$('feedback').textContent='已复制'}catch{$('draft').select();$('feedback').textContent='已选中，请复制'}}
+$('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([$('draft').value],{type:'text/plain;charset=utf-8'}));a.download=current.model+'-'+current.id+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+$('prev').onclick=()=>show(index-1);$('next').onclick=()=>show(index+1);$('page').onclick=()=>show(index-index%size+size)
+$('search').oninput=()=>{clearTimeout(timer);timer=setTimeout(filter,180)}
+for(const k of ['model','kind','evidence','topic'])$(k).onchange=filter
+const jump=new URLSearchParams(location.hash.slice(1))
+const anchor=items.find(r=>r.id===jump.get('case'))
+if(anchor)$('model').value=groups.get(anchor.model)
+else if(jump.has('model'))$('model').value=jump.get('model')
+if(jump.has('topic'))$('topic').value=jump.get('topic')
+if(['trio','paint'].includes(jump.get('mode')))startingMode=jump.get('mode')
+filter()
+if(anchor&&rows.indexOf(anchor)>0)show(rows.indexOf(anchor))
+if(jump.has('lesson')&&current){
+ const lessons=practices[groups.get(current.model)]||[]
+ const i=lessons.findIndex(v=>v.key===jump.get('lesson'))
+ if(i>=0){method.value=String(i);method.onchange();$('practice').open=true}
+}
+</script></body></html>

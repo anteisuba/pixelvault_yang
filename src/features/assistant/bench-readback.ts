@@ -1,3 +1,4 @@
+import { describeVideoLoras } from '@/lib/video-lora'
 import {
   ASSISTANT_OPERATOR_STEP_STATUS_IDS,
   ASSISTANT_OPERATOR_TOOL_IDS as TOOL,
@@ -46,6 +47,7 @@ const READBACK_TOOLS = [
   TOOL.setPrompt,
   TOOL.setNegative,
   TOOL.setSpecs,
+  TOOL.setVideoLoras,
   TOOL.setVideoSpecs,
   TOOL.setCount,
   TOOL.setPreciseReferences,
@@ -236,6 +238,26 @@ function checksOf(
           landed: specs?.quality === request.payload.quality,
         })
       return checks
+    }
+    case TOOL.setVideoLoras: {
+      const items = snapshot.videoLoras
+      const wanted = request.payload.items
+      return [
+        {
+          name: 'H3 LoRAs',
+          requested: describeVideoLoras(wanted) || 'none',
+          actual: items ? describeVideoLoras(items) || 'none' : NOT_SET,
+          landed:
+            !!items &&
+            items.length === wanted.length &&
+            wanted.every(
+              (item, i) =>
+                item.url === items[i]?.url &&
+                (item.pass ?? 'both') === (items[i]?.pass ?? 'both') &&
+                (item.scale ?? 1) === (items[i]?.scale ?? 1),
+            ),
+        },
+      ]
     }
     case TOOL.setVideoSpecs: {
       const specs = snapshot.videoSpecs
@@ -473,7 +495,13 @@ export function readBackBench(input: {
   )
   const lines: string[] = []
   let mismatched = 0
+  // 每步写整份挂载，浏览器最终只能读到最后一步的结果。
+  const lastLoraEdit = input.requested.findLast(
+    (request) => request.tool === TOOL.setVideoLoras,
+  )
   for (const request of input.requested) {
+    if (request.tool === TOOL.setVideoLoras && request !== lastLoraEdit)
+      continue
     const refusalList = refusals.get(request.tool) ?? []
     // 网图挂参考：落没落只认浏览器标的那一步（快照认不出是哪一张），先认领再判。
     const fetchFailure =

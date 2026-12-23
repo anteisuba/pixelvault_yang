@@ -20,7 +20,11 @@ import { toast } from 'sonner'
 import type { z } from 'zod'
 
 import type { AspectRatio } from '@/constants/config'
-import { getModelById, supportsSearchGrounding } from '@/constants/models'
+import {
+  AI_MODELS,
+  getModelById,
+  supportsSearchGrounding,
+} from '@/constants/models'
 import { audioModelAcceptsReferenceAudio } from '@/constants/models/audio'
 import { TTS_REFERENCE_TEXT_MAX_CHARS } from '@/constants/audio-options'
 import {
@@ -42,7 +46,14 @@ import {
 import { resolveVideoSendModelId } from '@/constants/video-node-modes'
 import { videoEffectiveParams } from '@/features/canvas/components/nodes/v4/video/video-node-model'
 import type { VideoResolution } from '@/constants/video-options'
+import type { VideoLora } from '@/types/video-lora'
+import { videoLoraInputs } from '@/lib/video-lora'
 import { useNodeMediaGeneration } from '@/features/canvas/hooks/use-node-media-generation'
+import { useVideoReferenceSlots } from '@/features/canvas/hooks/use-video-reference-slots'
+import {
+  findH3ContinuationSource,
+  isH3ContinuationActive,
+} from '@/lib/node-h3-continuation'
 import {
   addNodeSearchGroundingResult,
   clearNodeSearchGrounding,
@@ -113,8 +124,12 @@ export interface V4GenerationPlan {
   readonly resolution?: VideoResolution
   readonly duration?: number | 'auto'
   readonly generateAudio?: boolean
+  readonly h3ContinueParentGenerationId?: string
+  /** 新卡建好后才过期。发送时按锁定的版本取帧，null 表示找不到原版。 */
+  readonly h3TailFrame?: { url: string; name: string } | null
+  readonly klingPromptMode?: 'director' | 'precision'
   /** Optional LoRAs attached on LoRA-capable video nodes (e.g. MiniMax H3 Runner). */
-  readonly loras?: readonly { readonly url: string; readonly scale?: number }[]
+  readonly loras?: readonly VideoLora[]
   /** 图片画质档 —— 走 `advancedParams.quality`（服务端 `AdvancedParamsSchema`）。 */
   readonly quality?: string
   /** 图片分辨率档 —— 同上，走 `advancedParams.resolution`。 */
@@ -450,8 +465,16 @@ export function planV4Generation(
     const duration = parseDuration(sendParams.duration)
     const resolution = sendParams.resolution as VideoResolution | undefined
     const aspectRatio = sendParams.aspectRatio as AspectRatio | undefined
+    const pin = data.params?.h3Continuation
+    const continuation =
+      pin && isH3ContinuationActive(pin)
+        ? { h3ContinueParentGenerationId: pin.generationId }
+        : pin && !payload.firstFrameUrl
+          ? { h3TailFrame: findH3ContinuationSource(graph.nodes, pin) }
+          : {}
     return {
       ...base,
+      ...continuation,
       // ⭐ **端点按推出来的模式选**（spec §5「不设模式页签」）：挂了参考项就走
       // 该型号的参考变体（`SEEDANCE_*_REFERENCE`），只有首 / 尾帧就走关键帧那条。
       // 解析不到（这个型号在这条渠道上没有参考变体）时**保留原选择**，⛔ 不回退
@@ -476,14 +499,15 @@ export function planV4Generation(
       ...(sendParams.generateAudio === undefined
         ? {}
         : { generateAudio: sendParams.generateAudio }),
+      ...(sendModelId === AI_MODELS.KLING_45_PREVIEW &&
+      data.params?.klingPromptMode
+        ? { klingPromptMode: data.params.klingPromptMode }
+        : {}),
       ...(getModelById(sendModelId)?.supportsLora &&
       data.params?.loras &&
       data.params.loras.length > 0
         ? {
-            loras: data.params.loras.map((lora) => ({
-              url: lora.url,
-              ...(typeof lora.scale === 'number' ? { scale: lora.scale } : {}),
-            })),
+            loras: videoLoraInputs(data.params.loras),
           }
         : {}),
       referenceImages: payload.imageUrls,
@@ -751,7 +775,10 @@ export function preflightV4Plan(
   const characterNames = extras.map((entry) => entry.name)
   const withCharacters =
     characterImages > 0 ? { characterImages, characterNames } : {}
-  const images = (plan.referenceImages?.length ?? 0) + characterImages
+  const images =
+    (plan.referenceImages?.length ?? 0) +
+    characterImages +
+    (plan.h3TailFrame ? 1 : 0)
   const videos = plan.videoUrls?.length ?? 0
   const audio = plan.audioUrls?.length ?? 0
 
@@ -845,6 +872,7 @@ async function resolvePreflightClips(
 /** v3 那个钩子的 v4 外壳：多一个「按槽装配」的入口，其余原样透传。 */
 export function useNodeMediaGenerationV4() {
   const inner = useNodeMediaGeneration()
+  const { captureLastFrame } = useVideoReferenceSlots()
   // 角色库：认正文里的 @她（画布用角色 ④ 第 2 片）。卡片、快捷键、助手三条入口都走这里。
   const { cards: characterCards } = useCharacterLibrary()
   const t = useTranslations('StudioNode.v4')
@@ -910,6 +938,7 @@ export function useNodeMediaGenerationV4() {
         readonly prompt?: string
         /** Optional parent Pass 1 H3 generation ID for one-click Pass 2 1080p refine. */
         readonly h3RefineParentGenerationId?: string
+        readonly klingDraftGenerationId?: string
         /**
          * 每一枪的 job 建好时叫一次。`shot.total > 1` = 并行的一批：落卡用
          * `pendingJobPatch(shot, jobId)`，⛔ 写单字段 `mediaJobId`（几单互相盖掉）。
@@ -950,22 +979,49 @@ export function useNodeMediaGenerationV4() {
       // 空卡（没写、没接、没挂）：⛔ 不进失败态、⛔ 不出「服务商返回」—— 真机 11-18
       // 空镜头卡 ⌘↵ 被标成失败，卡面写「服务商返回：noPlan」。
       // 覆写正文为空串时与 `planV4Generation` 同一口径：退回卡上存的那份。
-      const empty = findV4EmptyContent(
-        nodeId,
-        graph,
-        options.prompt || undefined,
-      )
+      // 官方升清只接受已完成的草稿，后续编辑的正文、连线和角色都不参与本次请求。
+      const finishingKling = !!options.klingDraftGenerationId
+      const empty =
+        !finishingKling &&
+        findV4EmptyContent(nodeId, graph, options.prompt || undefined)
       if (empty) return block([empty])
-      const plan = planV4Generation(nodeId, graph, {
-        ...(options.prompt ? { prompt: options.prompt } : {}),
-        characterCards,
-      })
-      if (!plan) return { success: false as const, error: 'noPlan' }
+      const assembled: V4GenerationPlan | null = finishingKling
+        ? {
+            kind: 'video',
+            modelId: AI_MODELS.KLING_45_PREVIEW,
+            prompt: options.prompt ?? '',
+            resolution: '1080p',
+            issues: [],
+          }
+        : planV4Generation(nodeId, graph, {
+            ...(options.prompt ? { prompt: options.prompt } : {}),
+            characterCards,
+          })
+      if (!assembled) return { success: false as const, error: 'noPlan' }
+      // 升清操作的父版是本卡的草稿，即使该草稿本身也是续拍所得。
+      const plan = options.h3RefineParentGenerationId
+        ? {
+            ...assembled,
+            h3TailFrame: undefined,
+            h3ContinueParentGenerationId: undefined,
+          }
+        : assembled
       const blockers = preflightV4Plan(
         plan,
         await resolvePreflightClips(plan, graph.nodes),
       )
       if (blockers.length > 0) return block(blockers)
+      let referenceImages = plan.referenceImages
+      if (plan.h3TailFrame !== undefined) {
+        const source = plan.h3TailFrame
+        const tail = source && (await captureLastFrame(source.url, source.name))
+        if (!tail?.ok) {
+          toast.warning(t('video.h3MissingTail'))
+          return { success: false as const, error: 'blocked' }
+        }
+        toast.info(t('video.h3Fallback'))
+        referenceImages = [tail.url, ...(referenceImages ?? [])]
+      }
       // 画布没有能挂 LoRA 的模型：正文里的 `<lora:…>` 服务端发之前会拿掉，先照实说一句。
       if (plan.kind === 'image') {
         const loraNames = listPromptLoraNames(plan.prompt)
@@ -1053,6 +1109,12 @@ export function useNodeMediaGenerationV4() {
             ...(plan.generateAudio === undefined
               ? {}
               : { generateAudio: plan.generateAudio }),
+            ...(options.klingDraftGenerationId
+              ? { klingDraftGenerationId: options.klingDraftGenerationId }
+              : {}),
+            ...(plan.klingPromptMode
+              ? { klingPromptMode: plan.klingPromptMode }
+              : {}),
             ...(plan.loras?.length
               ? { loras: plan.loras.map((l) => ({ ...l })) }
               : {}),
@@ -1061,7 +1123,12 @@ export function useNodeMediaGenerationV4() {
                   h3RefineParentGenerationId:
                     options.h3RefineParentGenerationId,
                 }
-              : {}),
+              : plan.h3ContinueParentGenerationId
+                ? {
+                    h3ContinueParentGenerationId:
+                      plan.h3ContinueParentGenerationId,
+                  }
+                : {}),
             ...(plan.voiceId ? { voiceId: plan.voiceId } : {}),
             ...(plan.referenceAudioUrl && plan.referenceText
               ? {
@@ -1071,8 +1138,8 @@ export function useNodeMediaGenerationV4() {
               : {}),
             ...(plan.speed === undefined ? {} : { speed: plan.speed }),
             ...(plan.volume === undefined ? {} : { volume: plan.volume }),
-            ...(plan.referenceImages?.length
-              ? { referenceImages: [...plan.referenceImages] }
+            ...(referenceImages?.length
+              ? { referenceImages: [...referenceImages] }
               : {}),
             ...(plan.audioUrls?.length
               ? { audioUrls: [...plan.audioUrls] }
@@ -1139,7 +1206,7 @@ export function useNodeMediaGenerationV4() {
       // 有一张成了就交回成的那张：调用方的 `.then` 只用它判「这一次算不算失败」。
       return results.find((result) => result.success) ?? results.at(-1)!
     },
-    [inner, characterCards, describeBlocker, t],
+    [inner, characterCards, describeBlocker, captureLastFrame, t],
   )
 
   return { ...inner, generateNode, planV4Generation }

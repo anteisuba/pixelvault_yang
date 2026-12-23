@@ -105,6 +105,142 @@ describe('translateH3PromptTokens', () => {
 })
 
 describe('buildRunnerH3RequestBody', () => {
+  it('stages both previous latents for continuation and uses the new clip length', () => {
+    const parsed = parseWorkerRunContext(
+      makeH3Context({
+        duration: 3,
+        h3Runner: {
+          ...makeH3Context().providerInput.h3Runner!,
+          parentPass1LatentUrl: 'https://r2.test/get/p1',
+          parentPass2LatentUrl: 'https://r2.test/get/p2',
+        },
+      }),
+    )
+    if (parsed?.outputType !== 'VIDEO') throw new Error('Invalid H3 context')
+    expect(buildRunnerH3RequestBody(parsed).input).toMatchObject({
+      input_files_to_fetch: [
+        {
+          filename: 'parent_pass1_latent.safetensors',
+          url: 'https://r2.test/get/p1',
+        },
+        {
+          filename: 'parent_pass2_latent.safetensors',
+          url: 'https://r2.test/get/p2',
+        },
+      ],
+      h3_spec: {
+        mode: 'two_pass',
+        seconds: 3,
+        parent_pass1_latent_file: 'parent_pass1_latent.safetensors',
+        parent_pass2_latent_file: 'parent_pass2_latent.safetensors',
+      },
+    })
+  })
+
+  it('does not silently render an unconnected second pass when a parent file is missing', () => {
+    expect(() =>
+      buildRunnerH3RequestBody(
+        makeH3Context({
+          h3Runner: {
+            ...makeH3Context().providerInput.h3Runner!,
+            parentPass1LatentUrl: 'https://r2.test/get/p1',
+          },
+        }),
+      ),
+    ).toThrow(/parentPass2LatentUrl/)
+  })
+
+  it('keeps the original draft expiry and key when a refine uploads only pass 2', async () => {
+    const pass1ExpiresAt = new Date(Date.now() + 60_000).toISOString()
+    const parsed = parseWorkerRunContext(
+      makeH3Context({
+        h3Runner: {
+          ...makeH3Context().providerInput.h3Runner!,
+          mode: 'pass2_refine',
+          pass1ExpiresAt,
+          pass1LatentKey: 'runner-h3-latents/u1/parent/pass1.safetensors',
+          parentPass1LatentUrl: 'https://r2.test/get/p1',
+        },
+      }),
+    )
+    if (parsed?.outputType !== 'VIDEO') throw new Error('Invalid H3 context')
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      Response.json({
+        status: 'COMPLETED',
+        output: {
+          artifacts: {
+            video: { uploaded: true },
+            pass2_latent: { uploaded: true },
+          },
+        },
+      }),
+    )
+    const result = await pollRunnerH3VideoJob(
+      {
+        requestId: 'refine',
+        statusUrl: '/status/refine',
+        responseUrl: '/status/refine',
+      },
+      '',
+      parsed,
+      makeEnv(),
+    )
+    expect(result.providerMetadata?.h3Latents).toMatchObject({
+      mode: 'pass2_refine',
+      pass1Key: 'runner-h3-latents/u1/parent/pass1.safetensors',
+      pass2Key: 'runner-h3-latents/u1/job-h3-1/pass2.safetensors',
+      expiresAt: pass1ExpiresAt,
+    })
+  })
+
+  it.each(['pass1', 'two_pass', 'pass2_refine'] as const)(
+    'selects the same paired draft and refine sizes for %s',
+    (mode) => {
+      const ctx = makeH3Context({
+        resolution: mode === 'pass1' ? '480p' : undefined,
+        h3Runner: {
+          ...makeH3Context().providerInput.h3Runner!,
+          mode,
+          parentPass1LatentUrl:
+            mode === 'pass2_refine' ? 'https://r2.test/get/p1' : undefined,
+        },
+      })
+      expect(buildRunnerH3RequestBody(ctx).input.h3_spec).toMatchObject({
+        mode,
+        resolution: '1080p',
+      })
+    },
+  )
+
+  it('preserves separate pass scopes and provider hashes across the worker boundary', () => {
+    const lora = {
+      filename: 'look.safetensors',
+      url: 'https://huggingface.co/example/h3/resolve/main/look.safetensors',
+      source: 'huggingface' as const,
+      sha256: 'b'.repeat(64),
+    }
+    const parsed = parseWorkerRunContext(
+      makeH3Context({
+        h3Runner: {
+          ...makeH3Context().providerInput.h3Runner!,
+          loras: [
+            { ...lora, strength: 0.8, pass: 'pass1' },
+            { ...lora, strength: 0.3, pass: 'pass2' },
+          ],
+        },
+      }),
+    )
+    if (parsed?.outputType !== 'VIDEO') throw new Error('Invalid H3 context')
+    const { input } = buildRunnerH3RequestBody(parsed)
+    expect(input.loras_to_fetch).toEqual([lora])
+    expect(input.h3_spec).toMatchObject({
+      loras: [
+        { filename: lora.filename, strength: 0.8, pass: 'pass1' },
+        { filename: lora.filename, strength: 0.3, pass: 'pass2' },
+      ],
+    })
+  })
+
   it('builds two_pass with first+last frame guides and LoRAs', () => {
     const ctx = makeH3Context({
       referenceImages: ['https://cdn.test/a.png', 'https://cdn.test/b.jpg'],
@@ -147,6 +283,70 @@ describe('buildRunnerH3RequestBody', () => {
     ])
   })
 
+  it('keeps voice slots separate from both continuation latents and directs each turn', () => {
+    const a = 'https://cdn.test/ashley.OGG?signature=hidden'
+    const b = 'https://cdn.test/worker.wav'
+    const ctx = makeH3Context({
+      modelId: 'minimax-h3-prism-runner-reference',
+      prompt:
+        '厄什栗看向桌下。\n女工（画外）：谢谢\n停顿一下。\n厄什栗（画内）：还有几个人没出来？',
+      audioUrls: [a, b],
+      audioBindings: [
+        { url: a, characterName: '厄什栗' },
+        { url: b, characterName: '女工' },
+      ],
+      h3Runner: {
+        ...makeH3Context().providerInput.h3Runner!,
+        parentPass1LatentUrl: 'https://r2.test/one',
+        parentPass2LatentUrl: 'https://r2.test/two',
+      },
+    })
+    const parsed = parseWorkerRunContext(ctx) as WorkerVideoRunContext
+    const { input } = buildRunnerH3RequestBody(parsed)
+    const spec = input.h3_spec as Record<string, unknown>
+    expect(spec.ref_audio_files).toEqual(['ref_audio_1.ogg', 'ref_audio_2.wav'])
+    expect(input.input_files_to_fetch).toEqual([
+      expect.objectContaining({ url: 'https://r2.test/one' }),
+      expect.objectContaining({ url: 'https://r2.test/two' }),
+      { filename: 'ref_audio_1.ogg', url: a },
+      { filename: 'ref_audio_2.wav', url: b },
+    ])
+    expect(spec.prompt).toContain(
+      '女工（音色 <Audio 2>）仅在画外说话，不入镜。画面中所有人保持闭口',
+    )
+    expect(spec.prompt).toContain(
+      '台词：谢谢\n停顿一下。\n第2句，只有画内的厄什栗（音色 <Audio 1>）开口',
+    )
+    expect(spec.prompt).not.toContain('signature')
+    expect(String(spec.prompt).match(/还有几个人没出来？/g)).toHaveLength(1)
+  })
+
+  it('supports unlabelled audio tokens, leaves native tags alone and skips muted samples', () => {
+    const ctx = makeH3Context({
+      modelId: 'minimax-h3-official-runner-reference',
+      prompt: 'Audio 1 @Audio2 @音频3 <Audio 1>',
+      audioUrls: [
+        'https://cdn.test/a.mp3',
+        'https://cdn.test/b.flac',
+        'https://cdn.test/c',
+      ],
+    })
+    expect(buildRunnerH3RequestBody(ctx).input.h3_spec).toMatchObject({
+      prompt: '<Audio 1> <Audio 2> <Audio 3> <Audio 1>',
+      ref_audio_files: [
+        'ref_audio_1.mp3',
+        'ref_audio_2.flac',
+        'ref_audio_3.wav',
+      ],
+    })
+    ctx.providerInput.audioUrls!.push('https://cdn.test/d.wav')
+    expect(() => buildRunnerH3RequestBody(ctx)).toThrow(/three audio/)
+    ctx.providerInput.generateAudio = false
+    const { input } = buildRunnerH3RequestBody(ctx)
+    expect(input.h3_spec).not.toHaveProperty('ref_audio_files')
+    expect(JSON.stringify(input)).not.toContain('cdn.test/a.mp3')
+  })
+
   it('builds Ref2VA request on *-reference model with translated <Picture N> tokens', () => {
     const ctx = makeH3Context({
       prompt: 'Animate @Image1 dancing with @图2',
@@ -158,16 +358,20 @@ describe('buildRunnerH3RequestBody', () => {
       ],
       h3Runner: {
         ...makeH3Context().providerInput.h3Runner!,
+        referenceRegions: [[384, 96, 2208, 3456], null],
         mode: 'pass1',
         checkpointId: 'official_ref2va',
       },
     })
-    const body = buildRunnerH3RequestBody(ctx)
+    const body = buildRunnerH3RequestBody(
+      parseWorkerRunContext(ctx) as WorkerVideoRunContext,
+    )
     const input = body.input as Record<string, unknown>
     const spec = input.h3_spec as Record<string, unknown>
     expect(spec.mode).toBe('pass1')
     expect(spec.prompt).toBe('Animate <Picture 1> dancing with <Picture 2>')
     expect(spec.ref_image_files).toEqual(['ref_1.webp', 'ref_2.png'])
+    expect(spec.ref_image_regions).toEqual([[384, 96, 2208, 3456], null])
     expect(spec.ref_image_size).toBe('max')
     const uploads = input.output_uploads as Record<string, unknown>
     expect(uploads.pass1_latent).toBeDefined()
@@ -262,10 +466,10 @@ describe('parseWorkerRunContext + submit/poll/cancel + zero-memory R2 head uploa
               metadata: {
                 seed: 777,
                 frames: 124,
-                pass1_width: 768,
-                pass1_height: 448,
-                pass2_width: 1344,
-                pass2_height: 768,
+                pass1Width: 768,
+                pass1Height: 448,
+                pass2Width: 1344,
+                pass2Height: 768,
               },
             },
           }),
@@ -298,6 +502,13 @@ describe('parseWorkerRunContext + submit/poll/cancel + zero-memory R2 head uploa
     }
     expect(meta.directUploaded).toBe(true)
     expect(meta.h3Latents.mode).toBe('pass1')
+    expect(meta.h3Latents).toMatchObject({
+      pass1Width: 768,
+      pass1Height: 448,
+      pass2Width: 1344,
+      pass2Height: 768,
+      frames: 124,
+    })
     expect(meta.h3Latents.pass1Key).toBe(
       'runner-h3-latents/u1/job-h3-1/pass1.safetensors',
     )

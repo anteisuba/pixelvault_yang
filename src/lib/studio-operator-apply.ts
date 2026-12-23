@@ -21,6 +21,7 @@
  *    这里是第二道，两道都指向同一张表）。
  */
 
+import { describeVideoLoras } from '@/lib/video-lora'
 import {
   ASSISTANT_LIBRARY_WRITE_KIND_IDS,
   ASSISTANT_OPERATOR_APPEND_SEPARATOR,
@@ -496,6 +497,7 @@ export function getOperatorStepField(
       return STUDIO_OPERATOR_FIELD_IDS.references
     // 挂 / 摘 / 调权重共用一格 —— 它们回答的是同一个问题「这次由哪几把 LoRA
     // 说了算」（理由见 `STUDIO_OPERATOR_FIELD_IDS.loras` 的头注）。
+    case ASSISTANT_OPERATOR_TOOL_IDS.setVideoLoras:
     case ASSISTANT_OPERATOR_TOOL_IDS.mountLora:
     case ASSISTANT_OPERATOR_TOOL_IDS.unmountLora:
     case ASSISTANT_OPERATOR_TOOL_IDS.setLoraWeight:
@@ -523,6 +525,8 @@ export function describeOperatorInverse(
       return [step.inverse.aspectRatio, step.inverse.resolution]
         .filter(Boolean)
         .join(' · ')
+    case ASSISTANT_OPERATOR_TOOL_IDS.setVideoLoras:
+      return describeVideoLoras(step.inverse.items)
     case ASSISTANT_OPERATOR_TOOL_IDS.setVideoSpecs:
       return [
         step.inverse.durationSeconds === null
@@ -838,6 +842,17 @@ export function applyOperatorStep(
       return STUDIO_OPERATOR_FIELD_IDS.specs
     }
 
+    case ASSISTANT_OPERATOR_TOOL_IDS.setVideoLoras: {
+      const items = step.payload.items
+      ctx.dispatch({
+        type: 'SET_ADVANCED_PARAMS',
+        payload: {
+          ...ctx.getState().advancedParams,
+          loras: items.length ? items : undefined,
+        },
+      })
+      return STUDIO_OPERATOR_FIELD_IDS.loras
+    }
     case ASSISTANT_OPERATOR_TOOL_IDS.setCount: {
       if (!isImageBatchCount(step.payload.count)) return null
       ctx.dispatch({
@@ -1235,6 +1250,17 @@ export function revertOperatorStep(
       return true
     }
 
+    case ASSISTANT_OPERATOR_TOOL_IDS.setVideoLoras: {
+      const items = step.inverse.items
+      ctx.dispatch({
+        type: 'SET_ADVANCED_PARAMS',
+        payload: {
+          ...ctx.getState().advancedParams,
+          loras: items.length ? items : undefined,
+        },
+      })
+      return true
+    }
     case ASSISTANT_OPERATOR_TOOL_IDS.setCount:
       if (isImageBatchCount(step.inverse.count)) {
         ctx.dispatch({

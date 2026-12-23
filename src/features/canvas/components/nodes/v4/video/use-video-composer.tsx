@@ -15,19 +15,23 @@
  * `use-video-rail-binding`（手机列表卡只要它，⛔ 不为一屏几十张卡各算一遍模型表）。
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { toast } from 'sonner'
 import type { ReactNode } from 'react'
 
 import { PROGRESS_TICK_MS } from '@/constants/generation-progress'
-import { getModelById, isH3RunnerModel } from '@/constants/models'
+import { AI_MODELS, getModelById, isH3RunnerModel } from '@/constants/models'
 import { NODE_ASSISTANT_OP_V4_IDS } from '@/constants/node-assistant-ops'
 import { NODE_SLOT_IDS } from '@/constants/node-slots'
 import { NODE_MEDIA_KIND_IDS } from '@/constants/node-types'
 import { H3QuotaBadge } from '@/components/business/studio-shared/video/H3QuotaBadge'
+import { KlingModeChip } from '@/components/business/studio-shared/video/KlingModeChip'
 import { VideoLoraChip } from '@/components/business/studio-shared/video/VideoLoraChip'
+import { canFinishKlingDraft } from '@/lib/kling-draft'
 import { isH3Pass1Refinable } from '@/lib/h3-latents'
+import { isH3ContinuationActive } from '@/lib/node-h3-continuation'
+import { H3ContinuationRow } from './H3ContinuationRow'
 import {
   resolveNodeVideoSendModelId,
   useNodeMediaGenerationV4,
@@ -116,6 +120,7 @@ export interface VideoSubmitOptions {
   readonly keyVerified?: boolean
   /** Pass 2 1080p refine parent generation ID (lands as a new version on the same card). */
   readonly h3RefineParentGenerationId?: string
+  readonly klingDraftGenerationId?: string
 }
 
 export interface VideoComposer extends Omit<
@@ -138,12 +143,14 @@ export interface VideoComposer extends Omit<
   readonly canvasCandidates: readonly VideoSlotCandidate[]
 
   readonly paramsChip: ReactNode
-  readonly loraChip: ReactNode
+  readonly modelControls: ReactNode
   readonly modelChip: ReactNode
+  readonly continuationRow: ReactNode
   /** True when the active video version is a Pass 1 H3 draft eligible for 1080p refine. */
   readonly canRefineH3: boolean
-  /** Trigger one-click Pass 2 1080p refine landing as a new version on this card. */
-  refineH3(): Promise<VideoSubmitOutcome> | null
+  readonly canFinishKling: boolean
+  /** Finish an H3 or Kling draft as a new 1080p version on this card. */
+  finishVideo(): Promise<VideoSubmitOutcome> | null
   /**
    * 提示词栏 chip 与发送钮之间那颗声音开关（D2 ④ 定案点 6）。⚠ 这条端点发不出
    * `generateAudio` 时是 `null` —— 宿主照原样传给 `trailing`，那一格连同两条竖线
@@ -188,6 +195,17 @@ export function useVideoComposer({
   const tModels = useTranslations('Models')
   const canvas = useNodeV4Canvas()
   const generation = useNodeMediaGenerationV4()
+  const pin = videoData.params?.h3Continuation
+  const locked = isH3ContinuationActive(pin)
+  const [, refreshExpiry] = useReducer((n: number) => n + 1, 0)
+  useEffect(() => {
+    if (!pin || !locked) return
+    const timer = setTimeout(
+      refreshExpiry,
+      Math.max(0, Date.parse(pin.expiresAt) - Date.now()) + 1,
+    )
+    return () => clearTimeout(timer)
+  }, [pin, locked])
 
   /* ── 画布上的 `@` 候选与胶囊（桌面卡 / 手机抽屉 / 剪辑台重拍栏同一份）──────── */
   const tokens = useMemo(
@@ -533,9 +551,10 @@ export function useVideoComposer({
   const submitPrompt = (
     options: VideoSubmitOptions = {},
   ): Promise<VideoSubmitOutcome> | null => {
-    const promptText = options.h3RefineParentGenerationId
-      ? draft.trim() || currentPrompt.trim()
-      : draft
+    const finishing = Boolean(
+      options.h3RefineParentGenerationId || options.klingDraftGenerationId,
+    )
+    const promptText = finishing ? draft.trim() || currentPrompt.trim() : draft
     if (promptText.trim().length === 0 || generating) return null
     if (keyGate.missingKey && !options.keyVerified) {
       keyGate.openKeySetup()
@@ -543,7 +562,7 @@ export function useVideoComposer({
     }
     const sendModel = options.model ?? effectiveModel
     if (
-      !options.h3RefineParentGenerationId &&
+      !finishing &&
       options.asNewCard &&
       shouldRetakeAsNewCard(
         canvas.readGraph().nodes.find((item) => item.id === id),
@@ -554,14 +573,14 @@ export function useVideoComposer({
       setDraft(currentPrompt)
       return null
     }
-    if (!options.h3RefineParentGenerationId && draft !== currentPrompt) {
+    if (!finishing && draft !== currentPrompt) {
       canvas.onSetPrompt(id, draft)
     }
     // 默认模型 / 默认档到这一刻才落库：用户按了生成，它就是**用户的**选择了。
     if (sendModel && (options.model || !videoData.model))
       canvas.onSetModel(id, sendModel)
     if (
-      !options.h3RefineParentGenerationId &&
+      !finishing &&
       (!videoData.params ||
         videoData.params.duration !== effectiveParams.duration ||
         videoData.params.resolution !== effectiveParams.resolution ||
@@ -581,7 +600,7 @@ export function useVideoComposer({
             data: {
               ...item.data,
               ...(sendModel ? { model: sendModel } : {}),
-              params: options.h3RefineParentGenerationId
+              params: finishing
                 ? { ...effectiveParams, resolution: '1080p' }
                 : effectiveParams,
             },
@@ -598,6 +617,9 @@ export function useVideoComposer({
         { nodes, edges: graph.edges, shotlist: graph.shotlist },
         {
           prompt: promptText,
+          ...(options.klingDraftGenerationId
+            ? { klingDraftGenerationId: options.klingDraftGenerationId }
+            : {}),
           ...(options.h3RefineParentGenerationId
             ? {
                 h3RefineParentGenerationId: options.h3RefineParentGenerationId,
@@ -638,6 +660,9 @@ export function useVideoComposer({
               mediaJobId: undefined,
               ...(result.thumbnailUrl
                 ? { videoThumbnailUrl: result.thumbnailUrl }
+                : {}),
+              ...(result.generation.klingDraftExpiresAt
+                ? { klingDraftExpiresAt: result.generation.klingDraftExpiresAt }
                 : {}),
               ...(result.generation.h3Latents
                 ? { h3Latents: result.generation.h3Latents }
@@ -731,6 +756,7 @@ export function useVideoComposer({
     <VideoFrameChip
       key="frame"
       params={effectiveParams}
+      locked={locked}
       // 档位表跟**这一枪真走的端点**（参考变体与关键帧端点的档不一样）。
       modelId={sendModelId}
       readoutGroups={railReadoutGroups}
@@ -758,11 +784,20 @@ export function useVideoComposer({
 
   const isH3Video = isH3RunnerModel(sendModelId ?? '')
   const supportsLora = getModelById(sendModelId ?? '')?.supportsLora === true
-  const loraChip =
-    supportsLora || isH3Video ? (
+  const modelControls =
+    sendModelId === AI_MODELS.KLING_45_PREVIEW ? (
+      <KlingModeChip
+        key="kling-mode"
+        compact
+        mode={videoData.params?.klingPromptMode}
+        disabled={generating}
+        onChange={(klingPromptMode) => setParams({ klingPromptMode })}
+      />
+    ) : supportsLora || isH3Video ? (
       <span key="lora" className="inline-flex items-center gap-1">
         {supportsLora ? (
           <VideoLoraChip
+            draft={effectiveParams.resolution === '480p'}
             compact
             popoverSide="top"
             loras={videoData.params?.loras ?? []}
@@ -786,7 +821,16 @@ export function useVideoComposer({
     videoData.generationId && isH3Pass1Refinable(videoData.h3Latents),
   )
 
-  const refineH3 = (): Promise<VideoSubmitOutcome> | null => {
+  const canFinishKling =
+    !!videoData.generationId &&
+    sendModelId === AI_MODELS.KLING_45_PREVIEW &&
+    canFinishKlingDraft(videoData.klingDraftExpiresAt)
+  const finishVideo = (): Promise<VideoSubmitOutcome> | null => {
+    if (canFinishKling && videoData.generationId)
+      return submitPrompt({
+        asNewCard: false,
+        klingDraftGenerationId: videoData.generationId,
+      })
     if (!canRefineH3 || !videoData.generationId) return null
     return submitPrompt({
       asNewCard: false,
@@ -800,7 +844,7 @@ export function useVideoComposer({
       nodeId={id}
       kind={NODE_MEDIA_KIND_IDS.video}
       value={effectiveModel?.optionId ?? null}
-      disabled={generating}
+      disabled={generating || locked}
       triggerEmptyLabel={tVideo('model.title')}
     />
   )
@@ -820,10 +864,19 @@ export function useVideoComposer({
     railCandidatesOf: rail.candidatesOf,
     canvasCandidates,
     paramsChip,
-    loraChip,
+    modelControls,
     modelChip,
+    continuationRow: pin ? (
+      <H3ContinuationRow
+        id={id}
+        pin={pin}
+        locked={locked}
+        disabled={generating}
+      />
+    ) : null,
     canRefineH3,
-    refineH3,
+    canFinishKling,
+    finishVideo,
     audioToggle,
     mentionOptions,
     characterMentions: characterMentions.mentions,

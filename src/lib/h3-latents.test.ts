@@ -38,6 +38,17 @@ describe('h3-latents helpers', () => {
     expect(isH3Pass1Refinable(latents)).toBe(true)
   })
 
+  it('does not offer refinement without the original frame count', () => {
+    expect(
+      isH3Pass1Refinable({
+        mode: 'pass1',
+        checkpointId: 'prism_uncensored',
+        pass1Key: 'runner-h3-latents/u1/j1/pass1.safetensors',
+        expiresAt: future,
+      }),
+    ).toBe(false)
+  })
+
   it('rejects expired, pass2_refine, two_pass, or missing-key latents from refine', () => {
     expect(
       isH3Pass1Refinable(
@@ -45,6 +56,7 @@ describe('h3-latents helpers', () => {
           mode: 'pass1',
           checkpointId: 'prism_uncensored',
           pass1Key: 'k1',
+          frames: 124,
           expiresAt: past,
         }),
       ),
@@ -56,6 +68,7 @@ describe('h3-latents helpers', () => {
           checkpointId: 'prism_uncensored',
           pass1Key: 'k1',
           pass2Key: 'k2',
+          frames: 124,
           expiresAt: future,
         }),
       ),
@@ -66,6 +79,7 @@ describe('h3-latents helpers', () => {
           mode: 'pass2_refine',
           checkpointId: 'prism_uncensored',
           pass2Key: 'k2',
+          frames: 124,
           expiresAt: future,
         }),
       ),
@@ -75,6 +89,7 @@ describe('h3-latents helpers', () => {
         parseH3LatentsMetadata({
           mode: 'pass1',
           checkpointId: 'prism_uncensored',
+          frames: 124,
           expiresAt: future,
         }),
       ),
@@ -93,6 +108,7 @@ describe('h3-latents helpers', () => {
     const p1Latents = {
       mode: 'pass1' as const,
       checkpointId: 'prism_uncensored',
+      frames: 124,
       pass1Key: 'runner-h3-latents/u1/j1/pass1.safetensors',
       expiresAt: future,
     }

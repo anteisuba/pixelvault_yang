@@ -9,10 +9,50 @@ import {
   type NodeV4Inverse,
 } from '@/lib/node-assistant-op-apply-v4'
 import { slotVersionId } from '@/lib/node-slot-binding'
-import type { NodeAssistantOpV4 } from '@/types/node-assistant-ops'
+import {
+  NodeAssistantOpV4Schema,
+  type NodeAssistantOpV4,
+} from '@/types/node-assistant-ops'
 import type { NodeV4, NodeWorkflowStateV4 } from '@/types/node-workflow'
 
 const NOW = '2026-09-07T00:00:00.000Z'
+
+it('H3 续拍锁定画幅时可分轮调权，画布撤销还原整份挂载和来源', () => {
+  const node = shotNode('shot_2', 2)
+  if (node.data.kind !== 'video') throw new Error('Expected video')
+  const item = {
+    name: 'Rain',
+    url: 'https://cdn.test/rain.safetensors',
+    scale: 0.7,
+  }
+  node.data.params = {
+    aspectRatio: '16:9',
+    resolution: '1080p',
+    h3Continuation: {
+      sourceNodeId: 'shot_1',
+      generationId: 'gen_1',
+      expiresAt: '2099-01-01T00:00:00.000Z',
+    },
+    loras: [item],
+  }
+  const state: NodeWorkflowStateV4 = { version: 4, nodes: [node], edges: [] }
+  const context = makeContext()
+  const loras = [
+    { ...item, pass: 'pass1' },
+    { ...item, pass: 'pass2', scale: 0.45 },
+  ]
+  const op = NodeAssistantOpV4Schema.parse({
+    op: 'set_params',
+    target: node.id,
+    params: { loras },
+  })
+  const result = applyNodeAssistantOpV4(state, op, context)
+  if (!result.ok || !result.inverse) throw new Error('Expected inverse')
+  expect(result.state.nodes[0]?.data).toMatchObject({
+    params: { ...node.data.params, loras },
+  })
+  expect(applyInverseV4(result.state, result.inverse, context)).toEqual(state)
+})
 
 it('撤销参数补丁恢复整份旧参数，移除这一步新加的画质字段', () => {
   const node = imageNode('portrait')

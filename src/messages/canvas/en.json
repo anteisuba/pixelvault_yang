@@ -1510,6 +1510,7 @@
         "toolbar": {
           "label": "Video actions",
           "continue": "Continue shot",
+          "finishKling": "Finish at 1080p (separate charge)",
           "refine": "Refine 1080p",
           "trim": "Trim",
           "extract": "Extract frame",
@@ -1560,6 +1561,12 @@
         "promptPlaceholder": "Describe this shot…",
         "promptLabel": "Shot prompt",
         "tailFrameName": "{name} last frame",
+        "h3Locked": "Latent continuation · Model, aspect ratio and resolution locked",
+        "h3UseTail": "Use last frame instead",
+        "h3Fallback": "Latents expired or incomplete. The previous shot’s last frame will be used.",
+        "h3MissingTail": "Can’t read the original version’s last frame. Check the previous shot or set the first frame manually.",
+        "h3Unlink": "Unlink previous shot",
+        "h3Unavailable": "The H3 model used for the previous shot is unavailable for this account.",
         "mode": {
           "omniReference": "Omni reference",
           "firstLastFrame": "First & last frame",

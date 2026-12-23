@@ -1,7 +1,9 @@
+import { directH3Dialogue } from '../../../../../src/lib/h3-dialogue'
 import {
   H3_LATENT_TTL_MS,
   isH3Mode,
   type H3LatentsMetadata,
+  type H3ReferenceRegions,
   type H3Mode,
 } from '../../../../../src/lib/h3-latents'
 import type {
@@ -43,6 +45,7 @@ export interface WorkerH3LoraInput {
 
 export interface WorkerH3RunnerInput {
   mode: H3Mode
+  referenceRegions?: H3ReferenceRegions
   checkpointId?: string
   outputUploads: {
     video: WorkerH3UploadTarget
@@ -54,6 +57,8 @@ export interface WorkerH3RunnerInput {
   pass1LatentKey?: string
   pass2LatentKey?: string
   parentPass1LatentUrl?: string
+  parentPass2LatentUrl?: string
+  pass1ExpiresAt?: string
   frames?: number
   pass1Width?: number
   pass1Height?: number
@@ -71,6 +76,8 @@ export function translateH3PromptTokens(prompt: string): string {
   return prompt
     .replace(/@(?:Image|image|图|画像)\s*([1-9]\d*)\b/g, '<Picture $1>')
     .replace(/(?<![<@\w])Image\s+([1-9]\d*)\b/g, '<Picture $1>')
+    .replace(/@(?:Audio|音频|音声)\s*([1-9]\d*)\b/gi, '<Audio $1>')
+    .replace(/(?<![<@\w])Audio\s+([1-9]\d*)\b/g, '<Audio $1>')
 }
 
 function inferImageExtFromUrl(url: string): string {
@@ -133,18 +140,42 @@ export function buildRunnerH3RequestBody(context: WorkerVideoRunContext): {
   const mode = resolveH3Mode(context)
   const checkpointId = resolveCheckpointId(context)
   const referenceMode = isReferenceModelId(providerInput.modelId)
-  const prompt = translateH3PromptTokens(providerInput.prompt)
+  const withSound =
+    mode !== 'pass2_refine' && providerInput.generateAudio !== false
+  const audio =
+    withSound && referenceMode
+      ? providerInput.audioBindings?.length
+        ? providerInput.audioBindings
+        : (providerInput.audioUrls ?? []).map((url) => ({
+            url,
+            characterName: undefined,
+          }))
+      : []
+  if (audio.length > 3) {
+    throw new WorkerProviderError({
+      message: 'H3 accepts up to three audio references.',
+      provider: context.providerId,
+      phase: 'provider_submit',
+    })
+  }
+  const text = translateH3PromptTokens(providerInput.prompt)
+  const prompt = withSound ? directH3Dialogue(text, audio) : text
 
   const inputFilesToFetch: Array<{ filename: string; url: string }> = []
   const refImageFiles: string[] = []
   let firstFrameFile: string | undefined
   let lastFrameFile: string | undefined
   let parentPass1LatentFile: string | undefined
+  let parentPass2LatentFile: string | undefined
 
-  if (mode === 'pass2_refine') {
+  if (
+    mode === 'pass2_refine' ||
+    h3.parentPass1LatentUrl ||
+    h3.parentPass2LatentUrl
+  ) {
     if (!h3.parentPass1LatentUrl) {
       throw new WorkerProviderError({
-        message: 'Pass 2 refine requires parentPass1LatentUrl.',
+        message: 'H3 parent input requires parentPass1LatentUrl.',
         provider: context.providerId,
         phase: 'provider_submit',
       })
@@ -154,7 +185,22 @@ export function buildRunnerH3RequestBody(context: WorkerVideoRunContext): {
       filename: parentPass1LatentFile,
       url: h3.parentPass1LatentUrl,
     })
-  } else {
+    if (mode === 'two_pass') {
+      if (!h3.parentPass2LatentUrl) {
+        throw new WorkerProviderError({
+          message: 'Two-pass continuation requires parentPass2LatentUrl.',
+          provider: context.providerId,
+          phase: 'provider_submit',
+        })
+      }
+      parentPass2LatentFile = 'parent_pass2_latent.safetensors'
+      inputFilesToFetch.push({
+        filename: parentPass2LatentFile,
+        url: h3.parentPass2LatentUrl,
+      })
+    }
+  }
+  if (mode !== 'pass2_refine') {
     const allRefs: string[] =
       providerInput.referenceImages && providerInput.referenceImages.length > 0
         ? providerInput.referenceImages
@@ -178,15 +224,27 @@ export function buildRunnerH3RequestBody(context: WorkerVideoRunContext): {
     }
   }
 
+  const refAudioFiles = audio.map(({ url }, i) => {
+    // LoadAudio probes the container. Keep known suffixes, including signed OGG URLs.
+    const ext = new URL(url).pathname.match(
+      /\.(wav|mp3|ogg|opus|m4a|flac|aac|webm)$/i,
+    )
+    const filename = `ref_audio_${i + 1}.${ext?.[1].toLowerCase() ?? 'wav'}`
+    inputFilesToFetch.push({ filename, url })
+    return filename
+  })
   const lorasToFetch: Array<Record<string, unknown>> = []
   const h3SpecLoras: Array<Record<string, unknown>> = []
   for (const lora of h3.loras ?? []) {
-    lorasToFetch.push({
-      filename: lora.filename,
-      url: lora.url,
-      source: lora.source,
-      ...(lora.sha256 ? { sha256: lora.sha256 } : {}),
-    })
+    // A single weight file can have a different strength in each pass.
+    if (!lorasToFetch.some((file) => file.filename === lora.filename)) {
+      lorasToFetch.push({
+        filename: lora.filename,
+        url: lora.url,
+        source: lora.source,
+        ...(lora.sha256 ? { sha256: lora.sha256 } : {}),
+      })
+    }
     h3SpecLoras.push({
       filename: lora.filename,
       strength: lora.strength,
@@ -216,6 +274,9 @@ export function buildRunnerH3RequestBody(context: WorkerVideoRunContext): {
     prompt,
     checkpoint_id: checkpointId,
     mode,
+    // Modal's resolution selects a *pair* of latent sizes. A 480p draft
+    // stops at pass 1 of the same pair used for a direct 1080p render.
+    resolution: '1080p',
     aspect_ratio: providerInput.aspectRatio,
     seconds,
     generate_audio: providerInput.generateAudio ?? true,
@@ -228,10 +289,17 @@ export function buildRunnerH3RequestBody(context: WorkerVideoRunContext): {
     ...(refImageFiles.length > 0
       ? { ref_image_files: refImageFiles, ref_image_size: 'max' }
       : {}),
+    ...(refAudioFiles.length ? { ref_audio_files: refAudioFiles } : {}),
+    ...(refImageFiles.length && h3.referenceRegions
+      ? { ref_image_regions: h3.referenceRegions }
+      : {}),
     ...(firstFrameFile ? { first_frame_file: firstFrameFile } : {}),
     ...(lastFrameFile ? { last_frame_file: lastFrameFile } : {}),
     ...(parentPass1LatentFile
       ? { parent_pass1_latent_file: parentPass1LatentFile }
+      : {}),
+    ...(parentPass2LatentFile
+      ? { parent_pass2_latent_file: parentPass2LatentFile }
       : {}),
     ...(h3SpecLoras.length > 0 ? { loras: h3SpecLoras } : {}),
   }
@@ -402,26 +470,30 @@ export async function pollRunnerH3VideoJob(
       : null
 
   const pass1Width =
-    (specMeta ? readPositiveNumberField(specMeta, 'pass1_width') : null) ??
+    (specMeta ? readPositiveNumberField(specMeta, 'pass1Width') : null) ??
     h3?.pass1Width
   const pass1Height =
-    (specMeta ? readPositiveNumberField(specMeta, 'pass1_height') : null) ??
+    (specMeta ? readPositiveNumberField(specMeta, 'pass1Height') : null) ??
     h3?.pass1Height
   const pass2Width =
-    (specMeta ? readPositiveNumberField(specMeta, 'pass2_width') : null) ??
+    (specMeta ? readPositiveNumberField(specMeta, 'pass2Width') : null) ??
     h3?.pass2Width
   const pass2Height =
-    (specMeta ? readPositiveNumberField(specMeta, 'pass2_height') : null) ??
+    (specMeta ? readPositiveNumberField(specMeta, 'pass2Height') : null) ??
     h3?.pass2Height
   const frames =
     (specMeta ? readPositiveNumberField(specMeta, 'frames') : null) ??
     h3?.frames
 
+  // A refine reuses the original draft in R2. Its expiry cannot be reset
+  // when the new pass 2 artifact is written.
+  const reusedPass1 = mode === 'pass2_refine' && h3?.pass1ExpiresAt
   const h3Latents: H3LatentsMetadata = {
     mode,
     checkpointId,
-    expiresAt: new Date(Date.now() + H3_LATENT_TTL_MS).toISOString(),
-    ...(pass1Artifact?.uploaded === true && h3?.pass1LatentKey
+    expiresAt:
+      reusedPass1 || new Date(Date.now() + H3_LATENT_TTL_MS).toISOString(),
+    ...((reusedPass1 || pass1Artifact?.uploaded === true) && h3?.pass1LatentKey
       ? { pass1Key: h3.pass1LatentKey }
       : {}),
     ...(pass2Artifact?.uploaded === true && h3?.pass2LatentKey

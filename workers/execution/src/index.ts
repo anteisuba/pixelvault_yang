@@ -3,6 +3,7 @@ export {
   isImageResolutionTier,
   tieredOpenAISize,
 } from '../../../src/lib/image-output-size'
+import { isH3ReferenceRegions } from '../../../src/lib/h3-latents'
 import {
   createSignedRequestHeaders,
   hexToBytes,
@@ -338,6 +339,8 @@ export interface WorkerVideoRunContext extends WorkerRunContextBase {
     outputStorageKey?: string
     /** Self-hosted MiniMax H3 Modal Runner inputs (presigned R2 PUTs, latents, LoRAs). */
     h3Runner?: WorkerH3RunnerInput
+    klingDraftId?: string
+    klingPromptMode?: 'director' | 'precision'
     width: number
     height: number
   }
@@ -588,6 +591,9 @@ function parseH3RunnerInput(value: unknown): WorkerH3RunnerInput | undefined {
 
   return {
     mode: modeRaw,
+    ...(isH3ReferenceRegions(value.referenceRegions)
+      ? { referenceRegions: value.referenceRegions }
+      : {}),
     checkpointId: readStringField(value, 'checkpointId') ?? undefined,
     outputUploads: {
       video,
@@ -600,6 +606,9 @@ function parseH3RunnerInput(value: unknown): WorkerH3RunnerInput | undefined {
     pass2LatentKey: readStringField(value, 'pass2LatentKey') ?? undefined,
     parentPass1LatentUrl:
       readStringField(value, 'parentPass1LatentUrl') ?? undefined,
+    parentPass2LatentUrl:
+      readStringField(value, 'parentPass2LatentUrl') ?? undefined,
+    pass1ExpiresAt: readStringField(value, 'pass1ExpiresAt') ?? undefined,
     frames: readPositiveNumberField(value, 'frames') ?? undefined,
     pass1Width: readPositiveNumberField(value, 'pass1Width') ?? undefined,
     pass1Height: readPositiveNumberField(value, 'pass1Height') ?? undefined,

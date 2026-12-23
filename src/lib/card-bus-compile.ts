@@ -29,6 +29,8 @@ import type {
 
 export interface CardBusCharacter {
   cardId: string
+  /** Only requested for H3 video with native sound. Never pass provider voice IDs. */
+  voiceSampleUrl?: string
   /** 卡内容版本：进生成快照，指认出图用的是哪一版卡。 */
   version: number
   handle: string

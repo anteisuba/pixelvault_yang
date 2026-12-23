@@ -9,6 +9,8 @@ from dataclasses import dataclass
 COMFYUI_H3_COMMIT = "cab5f4e13b83c58482cd514afb22ca925e117638"  # v0.46.3
 XIMIAO_TOOLBOX_REPO = "https://github.com/AraneaQwQ/ComfyUI-ximiao-H3-Toolbox.git"
 XIMIAO_TOOLBOX_COMMIT = "fa0db970dbab529170dc9128012ceaeed0ca38a1"
+REFMOD_REPO = "https://github.com/Luisacaotica/ComfyUI-MiniMaxH3Mod.git"
+REFMOD_COMMIT = "54f93eb6569fe35c9303e9bceb1c8b66c5722bbf"  # v0.2.6+ main
 
 H3_FPS = 24.0
 H3_FRAME_GRID_BASE = 5
@@ -105,6 +107,46 @@ H3_CORE_ASSETS: tuple[H3Asset, ...] = (
         sha256="043e5a48e161610ef6c3ea974645220354d06fa618abca15f76d084812eb55c2",
         size_bytes=687_000_000,
     ),
+    H3Asset(
+        id="lora_character_swap_v1_5",
+        target_dir="loras",
+        filename="h3_character_swap_v1.5.safetensors",
+        repo="akatz-ai/MiniMax-H3-Character-Swap-LoRA",
+        revision="96ea3407b230b6f7df71c58c70e31df96bd7e533",
+        repo_path="h3_character_swap_v1.5.safetensors",
+        sha256="8f2c3c3eba161df8d0c6099598b4730f641f5ce01e04cd16d2427cff8a35218f",
+        size_bytes=155_110_792,
+    ),
+    H3Asset(
+        id="unet_ph3_image_int8",
+        target_dir="diffusion_models",
+        filename="p-h3-image_int8_convrot.safetensors",
+        repo="PrunaAI/P-Image-OSS-Comfy",
+        revision="177745a635feb2f0adf3db3693297cb63fea3dda",
+        repo_path="diffusion_models/p-h3-image_int8_convrot.safetensors",
+        sha256="b156fd4fe9d169e58cb2b07f9594ec740ff8f0e052d62b009e6dd034de5865e7",
+        size_bytes=21_213_068_840,
+    ),
+    H3Asset(
+        id="clip_ph3_image_bf16",
+        target_dir="text_encoders",
+        filename="p-h3-image_text_encoder_bf16.safetensors",
+        repo="PrunaAI/P-Image-OSS-Comfy",
+        revision="177745a635feb2f0adf3db3693297cb63fea3dda",
+        repo_path="text_encoders/p-h3-image_text_encoder_bf16.safetensors",
+        sha256="ae0c83cb35207dcc0a81361768094a5d1e3f92d1a95b8ff75a0328dfefbbc3d8",
+        size_bytes=9_138_027_824,
+    ),
+    H3Asset(
+        id="vae_ph3_image_bf16",
+        target_dir="vae",
+        filename="p-h3-image_vae_bf16.safetensors",
+        repo="PrunaAI/P-Image-OSS-Comfy",
+        revision="177745a635feb2f0adf3db3693297cb63fea3dda",
+        repo_path="vae/p-h3-image_vae_bf16.safetensors",
+        sha256="a1f2a7a98d0f2d1e761656fc5701dd43d7cf46d1bbdaa5d866a3e961e97487d7",
+        size_bytes=5_559_036_680,
+    ),
 )
 
 H3_ASSETS_BY_ID: dict[str, H3Asset] = {asset.id: asset for asset in H3_CORE_ASSETS}
@@ -114,6 +156,26 @@ DEFAULT_VIDEO_VAE_FILENAME = H3_ASSETS_BY_ID["vae_video_fp16"].filename
 DEFAULT_AUDIO_VAE_FILENAME = H3_ASSETS_BY_ID["vae_audio_fp32"].filename
 DEFAULT_TURBO_LORA_FILENAME = H3_ASSETS_BY_ID["lora_turbo_v4"].filename
 DEFAULT_UPSCALER_3D_FILENAME = H3_ASSETS_BY_ID["upscaler_3d_fp16"].filename
+DEFAULT_CHARACTER_SWAP_LORA_FILENAME = H3_ASSETS_BY_ID["lora_character_swap_v1_5"].filename
+DEFAULT_PH3_UNET_FILENAME = H3_ASSETS_BY_ID["unet_ph3_image_int8"].filename
+DEFAULT_PH3_CLIP_FILENAME = H3_ASSETS_BY_ID["clip_ph3_image_bf16"].filename
+DEFAULT_PH3_VAE_FILENAME = H3_ASSETS_BY_ID["vae_ph3_image_bf16"].filename
+
+# Official 8-step CFG-free sigma grid from PrunaAI/P-Image-OSS-Comfy workflows/p-image-oss_edit.json
+PH3_DEFAULT_SIGMAS = (
+    "1.0, 0.984753, 0.967905, 0.951688, 0.925372, 0.881923, 0.810083, 0.528718, 0.0"
+)
+
+# Official 4 MP edit presets (all multiples of 32) from PrunaAI/P-Image-OSS-Comfy
+PH3_ASPECT_PRESETS_4MP: dict[str, tuple[int, int]] = {
+    "1:1": (2048, 2048),
+    "4:3": (2368, 1760),
+    "3:4": (1760, 2368),
+    "3:2": (2496, 1664),
+    "2:3": (1664, 2496),
+    "16:9": (2720, 1536),
+    "9:16": (1536, 2720),
+}
 
 
 @dataclass(frozen=True)
@@ -137,7 +199,9 @@ class H3CheckpointRecipe:
     sampler_name: str = "euler"
     shift_video: float = 12.0
     shift_audio: float = 3.0
-    sparse_tau: float = 1.2
+    sparse_tau: float = 1.0
+    sparse_end_percent: float = 0.9
+    attention_backend: str | None = "comfy kitchen attention"
 
 
 H3_CHECKPOINT_RECIPES: dict[str, H3CheckpointRecipe] = {
@@ -151,7 +215,9 @@ H3_CHECKPOINT_RECIPES: dict[str, H3CheckpointRecipe] = {
         extra_steps=1,
         shift_video=12.0,
         shift_audio=3.0,
-        sparse_tau=1.2,
+        sparse_tau=1.0,
+        sparse_end_percent=0.9,
+        attention_backend="comfy kitchen attention",
     ),
     "official_ref2va": H3CheckpointRecipe(
         id="official_ref2va",
@@ -163,18 +229,30 @@ H3_CHECKPOINT_RECIPES: dict[str, H3CheckpointRecipe] = {
         extra_steps=1,
         shift_video=12.0,
         shift_audio=3.0,
-        sparse_tau=1.2,
+        sparse_tau=1.0,
+        sparse_end_percent=0.9,
+        attention_backend="comfy kitchen attention",
     ),
 }
 
-# Paired Pass 1 (fast/draft) and Pass 2 (1080p-class refine) resolutions, all
-# multiples of 32 and matched to MiniMax H3's native aspect grid (1344x768 for 16:9).
+# Paired Pass 1 (fast/draft) and Pass 2 (refine) resolutions, all multiples of 32.
+# "standard" (~1.0 MP Pass 2) matches H3's fast 768p-class tier;
+# "1080p" (~2.0 MP Pass 2, true 2.0x 3D latent upscale) matches Amiaomiao's
+# full-quality BV1Qs1TzMEPA showcase tier (1088x1920 vertical / 1728x960 landscape).
 H3_ASPECT_PRESETS: dict[str, tuple[tuple[int, int], tuple[int, int]]] = {
     "16:9": ((768, 448), (1344, 768)),
     "9:16": ((448, 768), (768, 1344)),
     "1:1": ((576, 576), (1024, 1024)),
     "4:3": ((672, 512), (1152, 864)),
     "3:4": ((512, 672), (864, 1152)),
+}
+
+H3_ASPECT_PRESETS_1080P: dict[str, tuple[tuple[int, int], tuple[int, int]]] = {
+    "16:9": ((864, 480), (1728, 960)),
+    "9:16": ((544, 960), (1088, 1920)),
+    "1:1": ((704, 704), (1408, 1408)),
+    "4:3": ((800, 608), (1600, 1216)),
+    "3:4": ((608, 800), (1216, 1600)),
 }
 
 
@@ -195,12 +273,14 @@ def snap_h3_frames(seconds: float) -> int:
 def resolve_h3_dimensions(
     aspect_ratio: str = "16:9",
     *,
+    resolution: str = "standard",
     pass1_width: int | None = None,
     pass1_height: int | None = None,
     pass2_width: int | None = None,
     pass2_height: int | None = None,
 ) -> tuple[tuple[int, int], tuple[int, int]]:
-    preset_p1, preset_p2 = H3_ASPECT_PRESETS.get(aspect_ratio, H3_ASPECT_PRESETS["16:9"])
+    table = H3_ASPECT_PRESETS_1080P if resolution == "1080p" else H3_ASPECT_PRESETS
+    preset_p1, preset_p2 = table.get(aspect_ratio, table["16:9"])
     p1 = (
         snap_h3_dim(pass1_width) if pass1_width else preset_p1[0],
         snap_h3_dim(pass1_height) if pass1_height else preset_p1[1],

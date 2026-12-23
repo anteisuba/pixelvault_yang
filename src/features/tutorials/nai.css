@@ -1,0 +1,195 @@
+.nai-board {
+  --ink: #17191c;
+  --line: #e2e4e6;
+  color-scheme: light;
+  color: var(--ink);
+  background: #f6f6f5;
+  padding: clamp(12px, 2vw, 26px);
+  border-radius: 18px;
+  font:
+    14px/1.6 system-ui,
+    sans-serif;
+  container-type: inline-size;
+}
+.nai-board * {
+  box-sizing: border-box;
+}
+.nai-layout {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: clamp(16px, 2.5cqw, 34px);
+}
+.nai-board .nai-sheet {
+  padding: 18px;
+  background: white;
+  box-shadow: 0 1px 4px #0000000b;
+  border: 1px solid #0000000a;
+  border-radius: 15px;
+  min-width: 0;
+}
+.nai-line,
+.nai-tabs {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.nai-line {
+  justify-content: space-between;
+}
+.nai-line strong {
+  font-size: 16px;
+}
+.nai-board small,
+.nai-board label {
+  font-size: 12px;
+  color: #5d6471;
+}
+.nai-board label,
+.nai-board small {
+  display: block;
+}
+.nai-board label,
+.nai-board details,
+.nai-sheet > small {
+  margin-top: 13px;
+}
+.nai-board textarea,
+.nai-board pre,
+.nai-board code {
+  font:
+    13px/1.6 ui-monospace,
+    Consolas,
+    monospace;
+  color: #17191c;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: block;
+}
+.nai-board textarea,
+.nai-board pre {
+  width: 100%;
+  background: #f6f6f5;
+  min-height: 62px;
+  resize: vertical;
+  margin: 4px 0 0;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  padding: 9px 10px;
+}
+.nai-board pre {
+  max-height: 60vh;
+  overflow: auto;
+}
+.nai-board textarea[data-active='true'] {
+  border-color: #777d86;
+}
+.nai-board button {
+  font:
+    500 13px/1.4 system-ui,
+    sans-serif;
+  padding: 8px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: #131417;
+  cursor: pointer;
+}
+.nai-board button:hover {
+  border-color: #686d76;
+}
+@media (pointer: coarse) {
+  .nai-board button.touch-target-y {
+    min-height: 44px;
+  }
+  .nai-board .nai-art button.touch-target::after {
+    content: '';
+    position: absolute;
+    inset: -10px;
+  }
+}
+.nai-board button[aria-pressed='true'],
+.nai-board .nai-primary {
+  color: white;
+  background: #101113;
+  border-color: #101113;
+}
+.nai-board :focus-visible {
+  outline: 2px solid #477cb5;
+  outline-offset: 2px;
+}
+.nai-tabs {
+  margin: 13px 0;
+}
+.nai-board > .nai-tabs {
+  margin-top: 0;
+}
+.nai-board .nai-sheet > .nai-line:not(:first-child) {
+  margin-top: 14px;
+}
+.nai-board summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+.nai-board h2 {
+  display: block;
+  margin: 6px 0 14px;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.nai-board p {
+  margin: 9px 0;
+}
+.nai-board a {
+  color: #305673;
+  text-decoration: underline;
+}
+.nai-board .nai-art {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  margin: auto;
+}
+.nai-board .nai-art img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: 56vh;
+  border-radius: 14px;
+}
+.nai-board .nai-art button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 28px;
+  height: 28px;
+  border: 2px solid white;
+  padding: 0;
+  box-shadow: 0 1px 7px #0004;
+  font-size: 12px;
+}
+.nai-code {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.nai-code code {
+  max-height: 160px;
+  overflow: auto;
+}
+@container (max-width:720px) {
+  .nai-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .nai-study {
+    grid-row: 1;
+  }
+  .nai-board .nai-sheet {
+    padding: 14px;
+  }
+  .nai-board textarea {
+    font-size: 16px;
+  }
+}

@@ -143,6 +143,7 @@ function VideoSheetBody({ node }: { readonly node: NodeV4 }) {
             </div>
           ) : null
         }
+        slotRow={composer.continuationRow}
         value={composer.draft}
         onValueChange={composer.setDraft}
         onSubmit={composer.submitPrompt}
@@ -153,7 +154,11 @@ function VideoSheetBody({ node }: { readonly node: NodeV4 }) {
         className="w-full"
         mentionOptions={composer.mentionOptions}
         renderValue={composer.renderPromptValue}
-        chips={[composer.paramsChip, composer.modelChip]}
+        chips={[
+          composer.paramsChip,
+          composer.modelControls,
+          composer.modelChip,
+        ].filter(Boolean)}
       />
       {composer.overlays}
     </div>

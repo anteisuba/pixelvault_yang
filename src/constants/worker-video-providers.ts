@@ -17,6 +17,7 @@ export const WORKER_VIDEO_PROVIDER_IDS = [
   'volcengine',
   // BytePlus ModelArk = 同一套 Ark API 的国际站。
   'byteplus',
+  'kling',
   // Sand AI (MAGI-2) 官方直连 Ark 兼容端点；独立驱动，禁发 watermark、10s 轮询。
   'sand_ai',
   // Self-hosted MiniMax H3 Modal H200 Runner (`pixelvault-h3-runner`).

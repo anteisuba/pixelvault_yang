@@ -197,6 +197,12 @@ export const SHELL_NAV_SECTIONS: readonly ShellNavSection[] = [
  */
 const STUDIO_LIBRARY_ONLY_ITEMS: readonly ShellNavItem[] = [
   {
+    id: 'tutorials',
+    href: `${ROUTES.LIBRARY}/tutorials`,
+    icon: SwatchBook,
+    labelKey: 'Navbar.links.tutorials',
+  },
+  {
     id: 'lora',
     href: `${ROUTES.LIBRARY}/lora`,
     icon: Layers,

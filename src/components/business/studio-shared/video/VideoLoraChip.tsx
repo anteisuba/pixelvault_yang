@@ -1,6 +1,13 @@
 'use client'
 
-import { useCallback, useMemo, useState } from 'react'
+import { useState } from 'react'
+import { toast } from 'sonner'
+import { editVideoLoras, videoLoraName } from '@/lib/video-lora'
+import {
+  H3LoraPassSchema,
+  MAX_VIDEO_LORAS,
+  type VideoLoraMount,
+} from '@/types/video-lora'
 import { Layers, Plus, X } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 
@@ -26,20 +33,10 @@ import {
 } from '@/components/business/studio-shared/primitives/tool-surface'
 import { cn } from '@/lib/utils'
 
-export const MAX_VIDEO_LORAS = 4
-const DEFAULT_VIDEO_LORA_SCALE = 1.0
-
-export interface VideoLoraItem {
-  readonly url: string
-  readonly scale?: number
-  readonly name?: string
-}
-
 interface VideoLoraChipProps {
-  readonly loras: readonly VideoLoraItem[]
-  readonly onChange: (
-    next: Array<{ url: string; scale: number; name?: string }>,
-  ) => void
+  readonly loras: readonly VideoLoraMount[]
+  readonly onChange: (next: VideoLoraMount[]) => void
+  readonly draft?: boolean
   readonly disabled?: boolean
   /** Compact chip appearance for Canvas NodePromptBar. */
   readonly compact?: boolean
@@ -47,31 +44,13 @@ interface VideoLoraChipProps {
   readonly popoverSide?: 'top' | 'bottom'
 }
 
-function displayNameOf(item: VideoLoraItem): string {
-  if (item.name?.trim()) return item.name.trim()
-  try {
-    const pathname = new URL(item.url).pathname
-    const last = pathname.split('/').pop() ?? ''
-    const decoded = decodeURIComponent(last).replace(/\.safetensors$/i, '')
-    if (decoded) return decoded
-  } catch {
-    // Fallback to raw url stem
-  }
-  return item.url.slice(0, 32)
-}
-
-/**
- * Lightweight video LoRA chip (Slice 1 — global LoRAs for LoRA-capable video
- * models like self-hosted MiniMax H3 Runner). Renders an outline pill or
- * compact Canvas chip that opens a small strength-slider popover and bridges
- * into the existing `LoraPickerDialog` (defaulting to all LoRAs, no forced
- * base-model lock).
- */
+/** 工作台和画布共用一份分轮挂载栈。 */
 export function VideoLoraChip({
   loras,
   onChange,
   disabled = false,
   compact = false,
+  draft = false,
   popoverAlign = 'start',
   popoverSide = 'top',
 }: VideoLoraChipProps) {
@@ -84,59 +63,63 @@ export function VideoLoraChip({
     sideOffset: 8,
   })
 
-  const normalized = useMemo(
-    () =>
-      loras.map((item) => ({
-        url: item.url,
-        scale:
-          typeof item.scale === 'number' && Number.isFinite(item.scale)
-            ? item.scale
-            : DEFAULT_VIDEO_LORA_SCALE,
-        ...(item.name ? { name: item.name } : {}),
-      })),
-    [loras],
-  )
-
-  const handleScaleChange = useCallback(
-    (index: number, scale: number) => {
-      const clamped = Math.max(0, Math.min(2, Math.round(scale * 20) / 20))
-      onChange(
-        normalized.map((item, idx) =>
-          idx === index ? { ...item, scale: clamped } : item,
-        ),
+  const [replacing, setReplacing] = useState<VideoLoraMount | null>(null)
+  const apply = (result: ReturnType<typeof editVideoLoras>) => {
+    if (disabled) return false
+    if (!result.ok) {
+      toast.error(
+        result.reason === 'limit'
+          ? t('limitHint', { max: MAX_VIDEO_LORAS })
+          : t(result.reason),
       )
-    },
-    [normalized, onChange],
-  )
-
-  const handleRemove = useCallback(
-    (index: number) => {
-      onChange(normalized.filter((_, idx) => idx !== index))
-    },
-    [normalized, onChange],
-  )
-
-  const handleConfirmPicked = useCallback(
-    async (assets: LoraAssetRecord[]): Promise<boolean> => {
-      const seen = new Set(normalized.map((item) => item.url))
-      const merged = [...normalized]
-      for (const asset of assets) {
-        if (!asset.loraUrl || seen.has(asset.loraUrl)) continue
-        if (merged.length >= MAX_VIDEO_LORAS) break
-        seen.add(asset.loraUrl)
-        merged.push({
-          url: asset.loraUrl,
-          scale: DEFAULT_VIDEO_LORA_SCALE,
-          name: asset.name,
-        })
-      }
-      onChange(merged)
-      return true
-    },
-    [normalized, onChange],
-  )
-
-  const count = normalized.length
+      return false
+    }
+    onChange(result.items)
+    return true
+  }
+  const pick = (item: VideoLoraMount | null) => {
+    setReplacing(item)
+    setOpen(false)
+    setPickerOpen(true)
+  }
+  const handleConfirmPicked = async (
+    assets: LoraAssetRecord[],
+  ): Promise<boolean> => {
+    if (replacing && assets.length !== 1) {
+      toast.error(t('pickOne'))
+      return false
+    }
+    let items = [...loras]
+    for (const asset of assets) {
+      if (!asset.loraUrl) return false
+      const chosen = { url: asset.loraUrl, name: asset.name }
+      const prior = items.find((item) => item.url === asset.loraUrl)
+      const result = replacing
+        ? editVideoLoras(items, {
+            action: 'replace',
+            index: items.findIndex(
+              (item) =>
+                item.url === replacing.url &&
+                (item.pass ?? 'both') === (replacing.pass ?? 'both'),
+            ),
+            asset: chosen,
+          })
+        : editVideoLoras(items, {
+            action: 'add',
+            asset: chosen,
+            pass:
+              prior?.pass === 'pass1'
+                ? 'pass2'
+                : prior?.pass === 'pass2'
+                  ? 'pass1'
+                  : 'both',
+          })
+      if (!result.ok) return apply(result)
+      items = result.items
+    }
+    return apply({ ok: true, items })
+  }
+  const count = loras.length
   const canAddMore = count < MAX_VIDEO_LORAS
 
   return (
@@ -203,38 +186,89 @@ export function VideoLoraChip({
                 {t('empty', { max: MAX_VIDEO_LORAS })}
               </p>
             ) : (
-              <div className="flex flex-col gap-2">
-                {normalized.map((item, index) => (
+              <div className="flex max-h-[50dvh] flex-col gap-2 overflow-y-auto">
+                {loras.map((item, index) => (
                   <div
                     key={`${item.url}-${index}`}
                     className="flex flex-col gap-1.5 rounded-lg border border-border/60 bg-background/60 px-2.5 py-2"
                   >
                     <div className="flex items-center gap-1.5">
                       <span className="min-w-0 flex-1 truncate text-2xs text-foreground">
-                        {displayNameOf(item)}
+                        {videoLoraName(item)}
                       </span>
                       <span className="shrink-0 font-mono text-2xs tabular-nums text-muted-foreground">
-                        {item.scale.toFixed(2)}
+                        {(item.scale ?? 1).toFixed(2)}
                       </span>
                       <Button
                         type="button"
                         variant="ghost"
+                        size="xs"
+                        className="px-1"
+                        disabled={disabled}
+                        onClick={() => pick(item)}
+                      >
+                        {t('replace')}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
                         size="icon-xs"
-                        onClick={() => handleRemove(index)}
+                        disabled={disabled}
+                        onClick={() =>
+                          apply(
+                            editVideoLoras(loras, { action: 'remove', index }),
+                          )
+                        }
                         aria-label={t('remove')}
                         className="size-5"
                       >
                         <X />
                       </Button>
                     </div>
+                    <div
+                      role="group"
+                      aria-label={t('scope', { name: videoLoraName(item) })}
+                      className="flex rounded-full bg-surface-fill p-0.5"
+                    >
+                      {H3LoraPassSchema.options.map((pass) => (
+                        <Button
+                          key={pass}
+                          type="button"
+                          size="xs"
+                          variant="ghost"
+                          disabled={disabled}
+                          aria-pressed={(item.pass ?? 'both') === pass}
+                          className="flex-1 px-1 aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-soft"
+                          onClick={() =>
+                            apply(
+                              editVideoLoras(loras, {
+                                action: 'scope',
+                                index,
+                                pass,
+                              }),
+                            )
+                          }
+                        >
+                          {t(pass)}
+                        </Button>
+                      ))}
+                    </div>
                     <Slider
                       min={0}
                       max={2}
                       step={0.05}
-                      value={[item.scale]}
+                      value={[item.scale ?? 1]}
+                      disabled={disabled}
                       aria-label={t('strength')}
                       onValueChange={([next]) => {
-                        if (next !== undefined) handleScaleChange(index, next)
+                        if (next === undefined) return
+                        apply(
+                          editVideoLoras(loras, {
+                            action: 'weight',
+                            index,
+                            weight: next,
+                          }),
+                        )
                       }}
                     />
                   </div>
@@ -242,15 +276,15 @@ export function VideoLoraChip({
               </div>
             )}
 
+            {draft && loras.some((item) => item.pass === 'pass2') ? (
+              <p className="text-2xs text-muted-foreground">{t('draftHint')}</p>
+            ) : null}
             <Button
               type="button"
               variant="secondary"
               size="sm"
-              disabled={!canAddMore}
-              onClick={() => {
-                setOpen(false)
-                setPickerOpen(true)
-              }}
+              disabled={disabled || !canAddMore}
+              onClick={() => pick(null)}
               className="w-full"
             >
               <Plus className="size-3.5" aria-hidden />

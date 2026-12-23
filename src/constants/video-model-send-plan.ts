@@ -432,15 +432,14 @@ export function getVideoModelSendContract(
       referenceMode: referenceMode
         ? 'multimodal-reference'
         : 'text-or-first-frame',
-      // Slice 1: up to 9 reference images via MiniMaxH3ReferenceToVideo (video/audio
-      // reference slots arrive in Slice 2). Base face supports T2V or first+last frame.
+      // MiniMaxH3ReferenceToVideo has independent image and standalone audio slots.
       slots: referenceMode
         ? {
             images: 9,
             videos: 0,
-            audio: 0,
-            total: 9,
-            audioRequiresVisual: true,
+            audio: 3,
+            total: 12,
+            audioRequiresVisual: false,
           }
         : FIRST_LAST_FRAME_SLOTS,
       parameters: {
@@ -512,6 +511,26 @@ export function getVideoModelSendContract(
       positionalImageTokens: true,
       imageAspectRatioLock: null,
       keyframeSlots: 1,
+    }
+  }
+
+  if (normalized === AI_MODELS.KLING_45_PREVIEW) {
+    return {
+      family: 'kling',
+      referenceMode: 'text-or-first-frame',
+      slots: FIRST_LAST_FRAME_SLOTS,
+      parameters: {
+        duration: true,
+        aspectRatio: true,
+        resolution: true,
+        negativePrompt: false,
+        generateAudio: false,
+        seed: false,
+      },
+      execution: executionStatus(adapterType),
+      positionalImageTokens: false,
+      imageAspectRatioLock: 'adaptive',
+      keyframeSlots: 2,
     }
   }
 

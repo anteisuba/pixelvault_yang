@@ -15,6 +15,7 @@ import { BUILTIN_SKILL_FILES } from '@/features/assistant/skills/builtin.generat
  */
 
 export const ASSISTANT_SKILL_NAMES = {
+  tutorials: '创作教程',
   tagPrompts: '标签模型写提示词',
   artistStyleMix: '画师串调配与场景构图',
   danbooruTags: '查角色 Danbooru 标签',

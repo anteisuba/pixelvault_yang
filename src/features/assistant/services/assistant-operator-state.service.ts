@@ -1,4 +1,5 @@
 import 'server-only'
+import { describeVideoLoras } from '@/lib/video-lora'
 
 import type {
   AssistantOperatorSnapshotCapability,
@@ -502,6 +503,10 @@ export function renderState(
     // ⭐ 视频档（P4-A）。⚠ **一格一格地说「有没有档位」** —— 三个参数逐型号有无，
     //    印一个空表等于邀请模型去填一个这台机器上不存在的参数。
     const specs = request.snapshot.videoSpecs
+    if (state.videoLoras)
+      lines.push(
+        '- H3 LoRAs: ' + (describeVideoLoras(state.videoLoras) || 'none'),
+      )
     if (!hasUsableVideoSpecOptions(request.snapshot)) {
       lines.push(
         state.hasModelControl && !state.modelId

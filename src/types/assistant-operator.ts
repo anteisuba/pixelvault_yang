@@ -19,6 +19,8 @@
  */
 
 import { z } from 'zod'
+import { VideoLoraChangeSchema, VideoLoraStackSchema } from '@/types/video-lora'
+import { TutorialReferenceSchema } from '@/features/tutorials/core'
 import { EvidenceExcerptKindSchema } from '@/types/research'
 import {
   AssistantWorkspaceKeySchema,
@@ -415,7 +417,7 @@ export const AssistantOperatorSnapshotVideoSpecsSchema = z.object({
   resolution: ParamValueSchema.nullable(),
   durationOptions: z
     .array(z.number().int().positive())
-    .max(LIMITS.maxSpecOptions),
+    .max(LIMITS.maxVideoDurationOptions),
   aspectRatioOptions: z.array(ParamValueSchema).max(LIMITS.maxSpecOptions),
   resolutionOptions: z.array(ParamValueSchema).max(LIMITS.maxSpecOptions),
   /**
@@ -1144,6 +1146,7 @@ export const AssistantOperatorSnapshotSchema = z.object({
   specs: AssistantOperatorSnapshotSpecsSchema.optional(),
   /** ⚠ 视频档的规格。与 `specs` **互斥** —— 两个都在就是构造快照的人写错了。 */
   videoSpecs: AssistantOperatorSnapshotVideoSpecsSchema.optional(),
+  videoLoras: VideoLoraStackSchema.optional(),
   count: AssistantOperatorSnapshotCountSchema.optional(),
   /**
    * ⚠ 缺席 = 这个工作台没有专属 chip 行（视频 / LoRA / 画布今天都是这一档，
@@ -2206,6 +2209,8 @@ export const AssistantLibraryShowSchema = z.object({
 export type AssistantLibraryShow = z.infer<typeof AssistantLibraryShowSchema>
 
 export const AssistantOperatorRequestSchema = z.object({
+  /** Browser-selected public example text only. No file handles, paths or media. */
+  tutorialReferences: z.array(TutorialReferenceSchema).max(3).optional(),
   workspaceKey: AssistantWorkspaceKeySchema,
   stepBudget: z.number().int().min(1).max(LIMITS.maxCanvasSteps).optional(),
   referenceProfiles: ReferenceProfilesSchema.optional(),
@@ -3243,6 +3248,7 @@ export const ASSISTANT_OPERATOR_TOOL_ARGS_SCHEMAS: Record<
    * ⚠ 「至少给一个」与「给的那个必须在档位表里」都留在规划器
    * （本文件头注 ②：schema 拒 = 整轮读不出来，规划器拒 = 助手读得到理由）。
    */
+  [ASSISTANT_OPERATOR_TOOL_IDS.setVideoLoras]: VideoLoraChangeSchema,
   [ASSISTANT_OPERATOR_TOOL_IDS.setVideoSpecs]: z.object({
     durationSeconds: z.number().optional(),
     aspectRatio: ParamValueSchema.optional(),
@@ -4433,6 +4439,11 @@ export const AssistantOperatorAppliedStepSchema = z.discriminatedUnion('tool', [
    * ⛔ 不会撤出「5s 配 1080p 配 21:9」这种从没有过的组合。
    * 「这一步只改了时长」这件事看载荷与逆操作的差就知道，不必靠字段缺席来表达。
    */
+  mutatingStep(
+    ASSISTANT_OPERATOR_TOOL_IDS.setVideoLoras,
+    z.object({ items: VideoLoraStackSchema }),
+    z.object({ items: VideoLoraStackSchema }),
+  ),
   mutatingStep(
     ASSISTANT_OPERATOR_TOOL_IDS.setVideoSpecs,
     z.object({

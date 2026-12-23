@@ -17,6 +17,7 @@ import { openAiAdapter } from '@/services/providers/openai.adapter'
 import { pixAiAdapter } from '@/services/providers/pixai.adapter'
 import { replicateAdapter } from '@/services/providers/replicate.adapter'
 import { runnerAdapter } from '@/services/providers/runner.adapter'
+import { klingAdapter } from '@/services/providers/kling.adapter'
 import { sandAiAdapter } from '@/services/providers/sand-ai.adapter'
 import {
   byteplusAdapter,
@@ -41,6 +42,7 @@ const PROVIDER_ADAPTERS: Partial<Record<AI_ADAPTER_TYPES, ProviderAdapter>> = {
   // key slot (see minimax.adapter.ts).
   [AI_ADAPTER_TYPES.MINIMAX]: minimaxAdapter,
   [AI_ADAPTER_TYPES.MINIMAX_CN]: minimaxCnAdapter,
+  [AI_ADAPTER_TYPES.KLING]: klingAdapter,
   [AI_ADAPTER_TYPES.SAND_AI]: sandAiAdapter,
   [AI_ADAPTER_TYPES.RUNNER]: runnerAdapter,
   // HYPER3D_RODIN intentionally absent — dispatched to Cloudflare Worker

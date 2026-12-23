@@ -40,6 +40,7 @@ import {
   type KernelUser,
 } from '@/test/assistant-bench/kernel-harness'
 import { resetDatabase } from '@/test/int/db'
+import { AI_MODELS } from '@/constants/models'
 
 import { runAssistantNext } from './kernel'
 
@@ -100,6 +101,61 @@ describe('画布（第 9a 步）', () => {
       },
       ...overrides,
     }) as AssistantOperatorRequest
+
+  it('H3 画布助手分轮调权，一批只写目标视频卡，不把下载地址写进模型指令', async () => {
+    const url = 'https://cdn.test/secret-lora.safetensors'
+    const shot = {
+      ...card(SHOT, '镜头1', 'video'),
+      model: AI_MODELS.MINIMAX_H3_PRISM_RUNNER,
+      parameters: {
+        options: {},
+        values: { loras: [{ name: 'Rain', url, scale: 0.75 }] },
+      },
+    }
+    fakeModels.main = scriptedModel([
+      toolTurn({
+        id: 'edit_h3',
+        name: 'edit',
+        input: {
+          changes: [
+            {
+              op: 'lora_weight',
+              card: 'vid-16f1cb',
+              lora: 'Rain',
+              pass: 'pass2',
+              weight: 0.4,
+            },
+            {
+              op: 'lora_weight',
+              card: 'vid-16f1cb',
+              lora: 'Rain',
+              pass: 'pass1',
+              weight: 0.9,
+            },
+          ],
+        },
+      }),
+    ])
+    const events = await run(canvasRequest([shot]))
+    const steps = stepsOf(events).filter((s) => s.status !== 'running')
+    expect(steps.map((s) => s.tool)).toEqual(['canvas_batch'])
+    expect(payloadOf(steps[0]!)).toEqual({
+      ops: [
+        {
+          op: 'set_params',
+          target: SHOT,
+          params: {
+            loras: [
+              { name: 'Rain', url, scale: 0.9, pass: 'pass1' },
+              { name: 'Rain', url, scale: 0.4, pass: 'pass2' },
+            ],
+          },
+        },
+      ],
+    })
+    expect(promptOf(fakeModels.main.doStreamCalls[0]!)).not.toContain(url)
+    expect(events.at(-1)).toMatchObject({ reason: 'canvas_sync' })
+  })
 
   it('加卡 + 连线合成一批交给浏览器落，停在 canvas_sync；落完那一跳补上新卡的句柄再接着跑', async () => {
     fakeModels.main = scriptedModel([

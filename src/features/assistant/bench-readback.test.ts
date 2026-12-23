@@ -55,6 +55,32 @@ const count = (value: number): BenchReadbackRequest =>
   }) as BenchReadbackRequest
 
 describe('改完读回：实际值只认落下之后的快照（11-18）', () => {
+  it('H3 连续调权只核对最终挂载，核对轮次且不展示地址', () => {
+    const item = {
+      url: 'https://cdn.test/rain.safetensors',
+      name: 'Rain',
+      pass: 'pass2' as const,
+    }
+    const requested = [0.75, 0.45].map(
+      (scale): BenchReadbackRequest => ({
+        tool: 'set_video_loras',
+        title: 'Rain',
+        payload: { items: [{ ...item, scale }] },
+      }),
+    )
+    const read = (pass: 'pass1' | 'pass2') =>
+      readBackBench({
+        requested,
+        snapshot: {
+          ...snapshot(),
+          videoLoras: [{ ...item, pass, scale: 0.45 }],
+        },
+        priorSteps: [],
+      })
+    expect(read('pass2').mismatched).toBe(0)
+    expect(read('pass1').mismatched).toBe(1)
+    expect(read('pass1').text).not.toContain(item.url)
+  })
   it('成功：比例按请求落下，写「as requested」，没有对不上的', () => {
     const read = readBackBench({
       requested: [specs('16:9')],

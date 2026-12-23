@@ -14,6 +14,7 @@ import {
 } from '@/constants/assistant-operator'
 import {
   ASSISTANT_V3_CARDS_EDIT_OP_IDS,
+  ASSISTANT_V3_EDIT_OP_IDS,
   ASSISTANT_V3_CARDS_PROFILE_PARTS,
   ASSISTANT_V3_CLIP_LIMITS,
   ASSISTANT_V3_FACE_IDS,
@@ -108,6 +109,14 @@ import {
   type CanvasBatch,
 } from '@/features/assistant/canvas'
 import { isLibraryChange, runLibraryChange } from '@/features/assistant/library'
+import { isH3RunnerModel } from '@/constants/models'
+import { NODE_ASSISTANT_OP_V4_IDS } from '@/constants/node-assistant-ops'
+import {
+  VideoLoraChangeSchema,
+  type VideoLoraChange,
+  type VideoLoraMount,
+} from '@/types/video-lora'
+import { changeVideoLoras } from './services/assistant-video-lora.service'
 import { readTaggerFor } from '@/features/assistant/tagger'
 import {
   imageBenchPriceLine,
@@ -199,6 +208,10 @@ const OPS_BY_FACE: Record<BenchFace, readonly AssistantNextEditOp[]> = {
     OP.importUrl,
     OP.addAudio,
     OP.sound,
+    OP.addLora,
+    OP.replaceLora,
+    OP.loraWeight,
+    OP.removeLora,
     OP.applyRecipe,
   ],
   [ASSISTANT_V3_FACE_IDS.lora]: [
@@ -380,6 +393,7 @@ function currentSnapshot(context: V3Context): AssistantOperatorSnapshot {
   return {
     ...snapshot,
     prompt: state.prompt,
+    ...(state.videoLoras ? { videoLoras: state.videoLoras } : {}),
     ...(snapshot.negativePrompt === undefined
       ? {}
       : { negativePrompt: state.negativePrompt ?? '' }),
@@ -980,6 +994,55 @@ function loraNameOf(raw: string): string {
   return handle?.kind === 'lora' ? handle.name : raw.trim()
 }
 
+function videoLoraChange(change: EditChange) {
+  const action =
+    change.op === OP.addLora
+      ? 'add'
+      : change.op === OP.replaceLora
+        ? 'replace'
+        : change.op === OP.loraWeight
+          ? 'weight'
+          : change.op === OP.removeLora
+            ? 'remove'
+            : null
+  if (!action) return null
+  return VideoLoraChangeSchema.safeParse({
+    action,
+    name: loraNameOf(change.lora ?? ''),
+    replacement: change.replacement
+      ? loraNameOf(change.replacement)
+      : undefined,
+    pass: change.pass ?? undefined,
+    weight: change.weight ?? undefined,
+  })
+}
+
+function loraStepTitle(context: V3Context, change: VideoLoraChange) {
+  const { action, name, replacement, pass, weight } = change
+  const titles = TITLE_TEXT[context.language]
+  const labels = {
+    chinese: { both: '全程', pass1: '一采', pass2: '二采' },
+    japanese: { both: '両方', pass1: '1回目', pass2: '2回目' },
+    english: { both: 'Both', pass1: 'Pass 1', pass2: 'Pass 2' },
+  }[context.language]
+  const verb = {
+    add: titles.mountLora,
+    replace: titles.edit,
+    remove: titles.unmount,
+    weight: titles.weight,
+  }[action]
+  const subject = action === 'replace' ? name + ' → ' + replacement : name
+  return [
+    'H3 LoRA',
+    verb,
+    subject,
+    pass && labels[pass],
+    weight !== undefined && action !== 'remove' ? '×' + weight : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
 /**
  * add_lora：按名字在 LoRA 库页上搜（与「找 LoRA」同一条检索，⛔ 不出过程行、不翻库页），挑名字
  * 对得上的那一把（没有就挑第一把），交给旧执行器的 `mount_lora`（新内核才开，见 `run.nextKernel`）。
@@ -1203,6 +1266,29 @@ async function* applyChange(
   given: EditChange,
   partner?: EditChange,
 ): AsyncGenerator<AssistantOperatorEvent, BenchResult> {
+  const video = videoLoraChange(given)
+  if (video && context.face === ASSISTANT_V3_FACE_IDS.video) {
+    if (!video.success)
+      return {
+        output: 'Specify the LoRA name and a weight from 0 to 2.',
+        error: true,
+      }
+    return outcomeOf(
+      yield* runOldTool(
+        context,
+        ASSISTANT_OPERATOR_TOOL_IDS.setVideoLoras,
+        loraStepTitle(context, video.data),
+        video.data,
+      ),
+    )
+  }
+  if (video && (given.pass || given.op === OP.replaceLora)) {
+    return {
+      output:
+        'Per-pass LoRA edits require a self-hosted H3 video or canvas card.',
+      error: true,
+    }
+  }
   if (given.op === OP.addLora) {
     if (context.face !== ASSISTANT_V3_FACE_IDS.lora)
       return {
@@ -1413,6 +1499,8 @@ async function* runCanvasEdit(
   const lines: string[] = []
   const ops: Parameters<typeof translateCanvasPieces>[1][number][] = []
   const writes: Parameters<typeof translateCanvasPieces>[2][number][] = []
+  const mounts = new Map<string, { card: string; items: VideoLoraMount[] }>()
+  const run = context.prepared.run
   let failed = 0
   let total = 0
   for (const [index, change] of changes.entries()) {
@@ -1429,6 +1517,41 @@ async function* runCanvasEdit(
         return { output: lines.join('\n'), error: false, stop: true }
       continue
     }
+    const video = videoLoraChange(change)
+    if (video) {
+      const card = change.card
+      const id = card && context.handles.idOf(card)
+      const node = context.nodes.find((candidate) => candidate.id === id)
+      if (
+        !card ||
+        !id ||
+        node?.kind !== 'video' ||
+        !isH3RunnerModel(node.model) ||
+        !node.parameters
+      )
+        return {
+          output:
+            'Choose an existing self-hosted H3 video card by its handle. No board changes applied.',
+          error: true,
+        }
+      if (!video.success)
+        return {
+          output: 'Specify the LoRA name and a weight from 0 to 2.',
+          error: true,
+        }
+      const result = await changeVideoLoras(
+        run.userId,
+        mounts.get(id)?.items ??
+          run.canvasVideoLoras?.get(id)?.at(-1) ??
+          node.parameters.values.loras ??
+          [],
+        video.data,
+      )
+      if (!result.ok) return { output: result.error, error: true }
+      mounts.set(id, { card, items: result.items })
+      lines.push(label + ' — ' + loraStepTitle(context, video.data))
+      continue
+    }
     const piece = toCanvasPiece(context, change)
     if (piece.kind === 'error') {
       failed += 1
@@ -1439,7 +1562,7 @@ async function* runCanvasEdit(
     else writes.push(piece.entry)
     lines.push(`${label} — sent to the board (see BOARD below).`)
   }
-  if (ops.length === 0 && writes.length === 0)
+  if (ops.length === 0 && writes.length === 0 && mounts.size === 0)
     return { output: lines.join('\n'), error: total > 0 && failed === total }
   const translated = translateCanvasPieces(context, ops, writes)
   if (!translated.ok) {
@@ -1456,7 +1579,37 @@ async function* runCanvasEdit(
     )
     return { output: lines.join('\n'), error: true }
   }
-  return { output: lines.join('\n'), error: false, canvas: translated.batch }
+  const batch = translated.batch
+  for (const [target, { card, items }] of mounts) {
+    // 只让服务端解析出的挂载进入图操作。接力记录只存卡句柄，不把下载地址交给模型。
+    run.canvasVideoLoras ??= new Map()
+    run.canvasVideoLoras.set(target, [
+      ...(run.canvasVideoLoras.get(target) ?? []),
+      items,
+    ])
+    batch.ops.push({
+      op: NODE_ASSISTANT_OP_V4_IDS.setParams,
+      target,
+      params: { loras: items },
+    })
+    batch.input.ops.push({
+      op: ASSISTANT_V3_EDIT_OP_IDS.set,
+      card,
+      name: null,
+      model: null,
+      params: null,
+    })
+  }
+  return {
+    output: lines.join('\n'),
+    error: false,
+    canvas: {
+      ...batch,
+      title: [batch.title, mounts.size ? 'H3 LoRA' : '']
+        .filter(Boolean)
+        .join(' · '),
+    },
+  }
 }
 
 /** 查到 / 打开的图记进本轮的准入名单：之后 `add_reference 图_N` 才挂得上（旧执行器只认名单里的）。 */

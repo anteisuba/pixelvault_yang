@@ -282,7 +282,7 @@ export function getStudioVideoTokenFormat(
         ? {
             image: (n) => `<Picture ${n}>`,
             video: (n) => `Video ${n}`,
-            audio: (n) => `Audio ${n}`,
+            audio: (n) => `<Audio ${n}>`,
             prefixed: false,
           }
         : {

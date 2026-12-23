@@ -111,6 +111,7 @@ describe('SettingsIndexView（手机一级列表）', () => {
       '/u/me',
       '/library/prompts',
       // 「库」那一组：底栏放不下，手机从这里进（同电脑左栏「库」）。
+      '/library/tutorials',
       '/library/lora',
       '/library/tavern',
       '/library/tags',

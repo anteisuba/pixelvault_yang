@@ -1,4 +1,10 @@
 import 'server-only'
+import { readKlingDraft } from '@/lib/kling-draft'
+import {
+  resolveKlingDraft,
+  validateKlingInput,
+  klingFrameRatio,
+} from './kling-video.service'
 
 import {
   EXECUTION_INTERNAL,
@@ -6,11 +12,13 @@ import {
   EXECUTION_WORKFLOW_IDS,
 } from '@/constants/execution'
 import { WORKER_VIDEO_PROVIDER_IDS } from '@/constants/worker-video-providers'
+import { VIDEO_ASPECT_RATIOS } from '@/constants/video-options'
 import {
   AI_MODELS,
   getExecutionModelId,
   getModelById,
   isH3RunnerModel,
+  isH3RunnerReferenceModel,
 } from '@/constants/models'
 import { AI_ADAPTER_TYPES, getProviderLabel } from '@/constants/providers'
 import type {
@@ -25,15 +33,22 @@ import {
   createPresignedR2PutUrl,
   fetchAsBuffer,
   generateStorageKey,
+  isOwnedStorageUrl,
   r2ObjectExists,
   uploadToR2,
 } from '@/services/storage/r2'
+import {
+  REFERENCE_AUDIO_MAX_BYTES,
+  uploadReferenceAudio,
+  validateReferenceAudio,
+} from '@/services/audio-reference.service'
 import {
   findCivitaiLorasWithDownloadDisabled,
   getCivitaiTokenByInternalUserId,
 } from '@/features/lora/server'
 import { prepareRunnerLoras } from '@/services/runner/civitai-lora-to-r2.service'
 import {
+  H3_FPS,
   H3_LATENT_R2_PREFIX,
   isH3Pass1Refinable,
   readH3LatentsFromSnapshot,
@@ -109,7 +124,7 @@ function canSubmitVideoViaExecutionWorker(route: {
   )
 }
 
-function normalizeH3RefineModelId(modelId: string): string {
+function h3BaseModelId(modelId: string): string {
   if (modelId === AI_MODELS.MINIMAX_H3_PRISM_RUNNER_REFERENCE) {
     return AI_MODELS.MINIMAX_H3_PRISM_RUNNER
   }
@@ -119,28 +134,62 @@ function normalizeH3RefineModelId(modelId: string): string {
   return modelId
 }
 
-interface ResolvedH3RefineParent {
-  readonly parentGenerationId: string
+interface ResolvedH3Parent {
+  readonly action: 'refine' | 'continue'
   readonly latents: H3LatentsMetadata
   readonly pass1Key: string
+  readonly pass2Key?: string
   readonly modelId: string
+  readonly aspectRatio: GenerateVideoRequest['aspectRatio']
+  readonly resolution: '480p' | '1080p'
 }
 
-async function resolveH3RefineParent(
+function isOwnedH3Latent(
+  key: string | undefined,
   userId: string,
-  parentGenerationId: string,
-  requestedModelId: string,
-): Promise<ResolvedH3RefineParent> {
+  pass: 'pass1' | 'pass2',
+): key is string {
+  if (!key) return false
+  const [prefix, owner, jobId, filename, extra] = key.split('/')
+  return (
+    prefix === H3_LATENT_R2_PREFIX &&
+    owner === userId &&
+    /^[\w-]+$/.test(jobId) &&
+    filename === `${pass}.safetensors` &&
+    extra === undefined
+  )
+}
+
+async function resolveH3Parent(
+  userId: string,
+  input: GenerateVideoRequest,
+): Promise<ResolvedH3Parent | null> {
+  const { h3RefineParentGenerationId, h3ContinueParentGenerationId } = input
+  const parentGenerationId =
+    h3RefineParentGenerationId ?? h3ContinueParentGenerationId
+  if (!parentGenerationId) return null
+  if (h3RefineParentGenerationId && h3ContinueParentGenerationId) {
+    throw new GenerateImageServiceError(
+      'VALIDATION_ERROR',
+      'Choose either refinement or continuation',
+      400,
+    )
+  }
+  const action = h3RefineParentGenerationId ? 'refine' : 'continue'
   const parent = await db.generation.findUnique({
-    where: { id: parentGenerationId },
+    where: {
+      id: parentGenerationId,
+      userId,
+      outputType: 'VIDEO',
+      status: 'COMPLETED',
+    },
     select: {
-      id: true,
-      userId: true,
       model: true,
+      recipe: true,
       snapshot: true,
     },
   })
-  if (!parent || parent.userId !== userId) {
+  if (!parent || !isH3RunnerModel(parent.model)) {
     throw new GenerateImageServiceError(
       'NOT_FOUND',
       'Parent generation not found',
@@ -148,29 +197,70 @@ async function resolveH3RefineParent(
     )
   }
   const latents = readH3LatentsFromSnapshot(parent.snapshot)
-  if (!latents || !isH3Pass1Refinable(latents) || !latents.pass1Key) {
+  const needsPass2 = action === 'continue' && latents?.mode !== 'pass1'
+  const pass2Key = needsPass2 ? latents?.pass2Key : undefined
+  const recipe = parent.recipe
+  const storedRatio =
+    recipe && typeof recipe === 'object' && !Array.isArray(recipe)
+      ? VIDEO_ASPECT_RATIOS.find((ratio) => ratio === recipe.aspectRatio)
+      : undefined
+  if (
+    !latents ||
+    latents.checkpointId !== getExecutionModelId(parent.model) ||
+    !(Date.parse(latents.expiresAt) > Date.now()) ||
+    !isOwnedH3Latent(latents.pass1Key, userId, 'pass1') ||
+    (needsPass2 && !isOwnedH3Latent(pass2Key, userId, 'pass2')) ||
+    (action === 'refine' && !isH3Pass1Refinable(latents)) ||
+    (action === 'continue' &&
+      (!storedRatio ||
+        !latents.pass1Width ||
+        !latents.pass1Height ||
+        !latents.pass2Width ||
+        !latents.pass2Height))
+  ) {
     throw new GenerateImageServiceError(
       'VALIDATION_ERROR',
-      'This clip cannot be refined because its Pass 1 latent is missing or expired.',
+      'The parent clip has missing, invalid or expired H3 latents.',
       410,
     )
   }
-  const exists = await r2ObjectExists(latents.pass1Key)
-  if (!exists) {
+  const resolution = action === 'refine' || needsPass2 ? '1080p' : '480p'
+  if (
+    action === 'continue' &&
+    (h3BaseModelId(input.modelId) !== h3BaseModelId(parent.model) ||
+      (input.resolution && input.resolution !== resolution))
+  ) {
     throw new GenerateImageServiceError(
       'VALIDATION_ERROR',
-      'Pass 1 latent expired and is no longer available in storage.',
+      'H3 continuation requires the original model and resolution.',
+      400,
+    )
+  }
+  const exists = await Promise.all([
+    r2ObjectExists(latents.pass1Key),
+    ...(pass2Key ? [r2ObjectExists(pass2Key)] : []),
+  ])
+  if (!exists.every(Boolean)) {
+    throw new GenerateImageServiceError(
+      'VALIDATION_ERROR',
+      'The parent clip is missing a required H3 latent in storage.',
       410,
     )
   }
-  const effectiveModelId = normalizeH3RefineModelId(
-    isH3RunnerModel(parent.model) ? parent.model : requestedModelId,
-  )
   return {
-    parentGenerationId: parent.id,
+    action,
     latents,
     pass1Key: latents.pass1Key,
-    modelId: effectiveModelId,
+    pass2Key,
+    modelId:
+      action === 'continue' &&
+      (input.referenceImage ||
+        input.referenceImages?.length ||
+        input.audioUrls?.length)
+        ? input.modelId
+        : h3BaseModelId(parent.model),
+    aspectRatio: storedRatio ?? input.aspectRatio,
+    resolution,
   }
 }
 
@@ -196,12 +286,29 @@ export async function submitVideoGenerationForUserId(
     userId,
     request.characterCardIds ?? [],
   )
-  // 卡片总线的视频出口：@ 了角色的镜头，把她勾的图追加进参考图（按端点封顶）。
-  const input = await withCharacterVideoReferences(userId, {
+  const owned: GenerateVideoRequest = {
     ...request,
     characterCardIds:
       characterCardIds.length > 0 ? characterCardIds : undefined,
-  })
+  }
+  // 卡片总线的视频出口：@ 了角色的镜头，把她勾的图追加进参考图（按端点封顶）。
+  const klingDraft = await resolveKlingDraft(userId, owned)
+  const input: GenerateVideoRequest & { h3CastPrompt?: string } =
+    klingDraft?.input ?? (await withCharacterVideoReferences(userId, owned))
+  validateKlingInput(input)
+  if (
+    input.h3ReferenceRegions &&
+    (!isH3RunnerReferenceModel(input.modelId) ||
+      input.h3RefineParentGenerationId ||
+      input.h3ReferenceRegions.length !==
+        (input.referenceImages?.length || (input.referenceImage ? 1 : 0)))
+  ) {
+    throw new GenerateImageServiceError(
+      'VALIDATION_ERROR',
+      'Supply one H3 crop or null per reference picture.',
+      400,
+    )
+  }
   // 参考图 / 首帧只吃静态位图：SVG（GPT Image 的矢量输出）与 GIF 动图（只看一帧）
   // 在这里拦成 400，文案分开（SVG 先转 PNG，GIF 先取首帧）。放在角色卡追加之后，
   // 卡里挑的图一起查。
@@ -220,20 +327,22 @@ export async function submitVideoGenerationForUserId(
       400,
     )
   }
-  const h3RefineParent = input.h3RefineParentGenerationId
-    ? await resolveH3RefineParent(
-        userId,
-        input.h3RefineParentGenerationId,
-        input.modelId,
-      )
-    : null
-  const effectiveInput: GenerateVideoRequest = h3RefineParent
+  const h3Parent = await resolveH3Parent(userId, input)
+  const effectiveInput: GenerateVideoRequest = h3Parent
     ? {
         ...input,
-        modelId: h3RefineParent.modelId,
-        resolution: '1080p',
-        referenceImage: undefined,
-        referenceImages: undefined,
+        modelId: h3Parent.modelId,
+        aspectRatio: h3Parent.aspectRatio,
+        resolution: h3Parent.resolution,
+        // A refine keeps the parent's frame count in the recipe, dispatch
+        // and quota. A continuation uses the newly requested duration.
+        ...(h3Parent.action === 'refine' && h3Parent.latents.frames
+          ? {
+              duration: Math.round(h3Parent.latents.frames / H3_FPS),
+              referenceImage: undefined,
+              referenceImages: undefined,
+            }
+          : {}),
       }
     : input
 
@@ -271,6 +380,19 @@ export async function submitVideoGenerationForUserId(
       })
 
       const resolvedRoute = await resolveGenerationRoute(userId, effectiveInput)
+      if (
+        effectiveInput.modelId === AI_MODELS.KLING_45_PREVIEW &&
+        (resolvedRoute.adapterType !== AI_ADAPTER_TYPES.KLING ||
+          !resolvedRoute.resolvedApiKeyId ||
+          (klingDraft &&
+            resolvedRoute.resolvedApiKeyId !== effectiveInput.apiKeyId))
+      ) {
+        throw new GenerateImageServiceError(
+          'MISSING_API_KEY',
+          'Kling video requires a saved Kling API key.',
+          400,
+        )
+      }
       const resolvedProvider = getProviderLabel(resolvedRoute.providerConfig)
 
       return {
@@ -293,6 +415,8 @@ export async function submitVideoGenerationForUserId(
     return submitFalVideoWorkerRun({
       jobId,
       input: effectiveInput,
+      h3CastPrompt:
+        h3Parent?.action === 'refine' ? undefined : input.h3CastPrompt,
       userId,
       adapterType: executionRoute.adapterType,
       provider,
@@ -306,7 +430,8 @@ export async function submitVideoGenerationForUserId(
       isPlatformFunded: !executionRoute.resolvedApiKeyId,
       modelConfig,
       externalModelId: executionRoute.externalModelId,
-      h3RefineParent,
+      h3Parent,
+      klingDraft,
       providerBaseUrl:
         executionRoute.providerConfig.baseUrl ||
         modelConfig.providerConfig.baseUrl,
@@ -321,9 +446,49 @@ export async function submitVideoGenerationForUserId(
   )
 }
 
+/** External previews may redirect or expire. The GPU only downloads our stored audio. */
+async function prepareH3Voices(userId: string, input: GenerateVideoRequest) {
+  if (!input.audioBindings?.length) return input
+  const audioBindings = await Promise.all(
+    input.audioBindings.map(async (binding) => {
+      if (isOwnedStorageUrl(binding.url)) return binding
+      const { buffer, mimeType } = await fetchAsBuffer(binding.url, {
+        maxBytes: REFERENCE_AUDIO_MAX_BYTES,
+        signal: AbortSignal.timeout(30_000),
+      }).catch(() => {
+        throw new GenerateImageServiceError(
+          'VALIDATION_ERROR',
+          'Could not read the H3 voice sample.',
+          400,
+        )
+      })
+      const type = mimeType.split(';')[0].trim().toLowerCase()
+      const error = validateReferenceAudio(buffer, type)
+      if (error)
+        throw new GenerateImageServiceError(
+          'VALIDATION_ERROR',
+          error.message,
+          400,
+        )
+      const stored = await uploadReferenceAudio({
+        userId,
+        fileBuffer: buffer,
+        mimeType: type,
+      })
+      return { ...binding, url: stored.url }
+    }),
+  )
+  return {
+    ...input,
+    audioBindings,
+    audioUrls: audioBindings.map(({ url }) => url),
+  }
+}
+
 async function submitFalVideoWorkerRun(params: {
   jobId?: string
   input: GenerateVideoRequest
+  h3CastPrompt?: string
   userId: string
   adapterType: string
   provider: string
@@ -334,13 +499,13 @@ async function submitFalVideoWorkerRun(params: {
   isPlatformFunded: boolean
   modelConfig: NonNullable<ResolvedGenerationRoute['modelConfig']>
   externalModelId?: string
-  h3RefineParent: ResolvedH3RefineParent | null
+  klingDraft?: Awaited<ReturnType<typeof resolveKlingDraft>>
+  h3Parent: ResolvedH3Parent | null
   providerBaseUrl: string
   timer: GenerationStageTimer
 }): Promise<VideoSubmitResponseData> {
   const {
     jobId,
-    input,
     userId,
     adapterType,
     provider,
@@ -351,12 +516,13 @@ async function submitFalVideoWorkerRun(params: {
     isPlatformFunded,
     modelConfig,
     externalModelId,
-    h3RefineParent,
+    h3Parent,
     providerBaseUrl,
     timer,
   } = params
 
   const isRunner = adapterType === AI_ADAPTER_TYPES.RUNNER
+  let input = params.input
   if (!isRunner && !apiKeyId && !useSystemKey) {
     throw new GenerateImageServiceError(
       'MISSING_API_KEY',
@@ -365,19 +531,15 @@ async function submitFalVideoWorkerRun(params: {
     )
   }
 
-  // Compute H3 mode & weighted compute units up front (using the parent clip's
-  // real frame count on Pass 2 refine so callers cannot spoof shorter duration).
+  // The effective input already reflects the parent for a refine.
   const h3Mode: H3Mode | null = isRunner
     ? resolveH3QuotaMode({
         resolution: input.resolution,
-        isRefine: Boolean(h3RefineParent),
+        isRefine: h3Parent?.action === 'refine',
       })
     : null
-  const effectiveH3Duration = h3RefineParent?.latents.frames
-    ? Math.round(h3RefineParent.latents.frames / 24)
-    : input.duration
   const h3QuotaUnits = h3Mode
-    ? computeH3QuotaUnits({ mode: h3Mode, duration: effectiveH3Duration })
+    ? computeH3QuotaUnits({ mode: h3Mode, duration: input.duration })
     : 1
 
   // Fast-fail quota & concurrency guardrails before uploading reference images
@@ -388,10 +550,20 @@ async function submitFalVideoWorkerRun(params: {
   }
   await assertVideoGenerationLimitNotExceeded(userId)
 
-  // Loud-fail Civitai Creator Controls before creating a job row.
-  const loraUrls = isRunner ? (input.loras ?? []).map((lora) => lora.url) : []
-  if (loraUrls.length > 0) {
-    const blocked = await findCivitaiLorasWithDownloadDisabled(loraUrls)
+  // A draft and its refine can share one stack. Only resolve weights for
+  // the pass being run, before checking download permissions or signing URLs.
+  const h3Loras = h3Mode
+    ? (input.loras ?? []).filter(
+        (lora) =>
+          lora.scale !== 0 &&
+          !(h3Mode === 'pass1' && lora.pass === 'pass2') &&
+          !(h3Mode === 'pass2_refine' && lora.pass === 'pass1'),
+      )
+    : []
+  if (h3Loras.length > 0) {
+    const blocked = await findCivitaiLorasWithDownloadDisabled(
+      h3Loras.map((lora) => lora.url),
+    )
     if (blocked.length > 0) {
       const names = blocked
         .map((policy) => policy.name ?? `#${policy.modelVersionId}`)
@@ -404,6 +576,7 @@ async function submitFalVideoWorkerRun(params: {
     }
   }
 
+  if (h3Mode) input = await prepareH3Voices(userId, input)
   // Multi-reference models (Veo 3.1) supply `referenceImages`; for everything
   // else we just upload the singular `referenceImage`. Parallel uploads keep
   // multi-image latency under the slowest single image, not their sum.
@@ -413,7 +586,7 @@ async function submitFalVideoWorkerRun(params: {
       : input.referenceImage
         ? [input.referenceImage]
         : []
-  let firstFrameAspectRatio: string | undefined
+  let firstFrameAspectRatio: string | undefined = params.klingDraft?.ratio
   const uploadedRefUrls: string[] =
     sourceRefs.length > 0
       ? await timer.measure(GENERATION_STAGE.REFERENCE_UPLOAD, () =>
@@ -422,6 +595,27 @@ async function submitFalVideoWorkerRun(params: {
               const refKey = generateStorageKey('IMAGE', userId)
               const { buffer: refBuffer, mimeType: refMimeType } =
                 await fetchAsBuffer(ref)
+              if (adapterType === AI_ADAPTER_TYPES.KLING) {
+                const ratio = klingFrameRatio(refBuffer)
+                if (index === 0) firstFrameAspectRatio = ratio
+              }
+              const region = input.h3ReferenceRegions?.[index]
+              if (region) {
+                const header = readImageHeader(refBuffer)
+                const size = header && orientedSize(header)
+                const [x, y, width, height] = region
+                if (
+                  !size ||
+                  x + width > size.width ||
+                  y + height > size.height
+                ) {
+                  throw new GenerateImageServiceError(
+                    'VALIDATION_ERROR',
+                    'H3 crop exceeds the reference picture bounds.',
+                    400,
+                  )
+                }
+              }
               if (
                 index === 0 &&
                 modelConfig.id === AI_MODELS.MINIMAX_H3_MAX_TURBO
@@ -476,9 +670,15 @@ async function submitFalVideoWorkerRun(params: {
       resolution: input.resolution,
       seed: input.seed,
       generateAudio: input.generateAudio,
+      klingPromptMode: input.klingPromptMode,
       referenceImages: uploadedRefUrls,
       videoUrls: input.videoUrls,
       audioUrls: input.audioUrls,
+      audioBindings: isH3RunnerModel(routeModelId)
+        ? input.audioBindings
+        : undefined,
+      h3ReferenceRegions: input.h3ReferenceRegions,
+      loras: h3Loras,
       characterCardIds: input.characterCardIds,
     }),
   }
@@ -526,6 +726,7 @@ async function submitFalVideoWorkerRun(params: {
         pass1PutUrl,
         pass2PutUrl,
         parentPass1LatentUrl,
+        parentPass2LatentUrl,
         preparedLoras,
       ] = await Promise.all([
         createPresignedR2PutUrl({
@@ -554,25 +755,27 @@ async function submitFalVideoWorkerRun(params: {
               expiresInSeconds: 3600,
             })
           : Promise.resolve(undefined),
-        h3RefineParent
+        h3Parent
           ? createPresignedR2GetUrl({
-              key: h3RefineParent.pass1Key,
+              key: h3Parent.pass1Key,
               expiresInSeconds: 3600,
             })
           : Promise.resolve(undefined),
-        input.loras && input.loras.length > 0
+        h3Parent?.pass2Key
+          ? createPresignedR2GetUrl({
+              key: h3Parent.pass2Key,
+              expiresInSeconds: 3600,
+            })
+          : Promise.resolve(undefined),
+        h3Loras.length > 0
           ? (async () => {
               const userCivitaiToken = await getCivitaiTokenByInternalUserId(
                 userId,
               ).catch(() => null)
               try {
-                return await prepareRunnerLoras(
-                  input.loras!,
-                  userCivitaiToken,
-                  {
-                    requesterUserId: userId,
-                  },
-                )
+                return await prepareRunnerLoras(h3Loras, userCivitaiToken, {
+                  requesterUserId: userId,
+                })
               } catch (error) {
                 const runnerCode =
                   error instanceof Error && 'code' in error
@@ -597,9 +800,10 @@ async function submitFalVideoWorkerRun(params: {
       ])
 
       h3Runner = {
+        referenceRegions: input.h3ReferenceRegions,
         mode: h3Mode,
         checkpointId:
-          h3RefineParent?.latents.checkpointId ??
+          h3Parent?.latents.checkpointId ??
           externalModelId ??
           getExecutionModelId(routeModelId),
         outputUploads: {
@@ -634,29 +838,31 @@ async function submitFalVideoWorkerRun(params: {
         ...(pass1LatentKey ? { pass1LatentKey } : {}),
         ...(pass2LatentKey ? { pass2LatentKey } : {}),
         ...(parentPass1LatentUrl ? { parentPass1LatentUrl } : {}),
-        ...(h3RefineParent?.latents.frames
-          ? { frames: h3RefineParent.latents.frames }
+        ...(parentPass2LatentUrl ? { parentPass2LatentUrl } : {}),
+        ...(h3Parent?.action === 'refine'
+          ? {
+              pass1LatentKey: h3Parent.pass1Key,
+              pass1ExpiresAt: h3Parent.latents.expiresAt,
+              frames: h3Parent.latents.frames,
+            }
           : {}),
-        ...(h3RefineParent?.latents.pass1Width
-          ? { pass1Width: h3RefineParent.latents.pass1Width }
-          : {}),
-        ...(h3RefineParent?.latents.pass1Height
-          ? { pass1Height: h3RefineParent.latents.pass1Height }
-          : {}),
-        ...(h3RefineParent?.latents.pass2Width
-          ? { pass2Width: h3RefineParent.latents.pass2Width }
-          : {}),
-        ...(h3RefineParent?.latents.pass2Height
-          ? { pass2Height: h3RefineParent.latents.pass2Height }
+        ...(h3Parent
+          ? {
+              pass1Width: h3Parent.latents.pass1Width,
+              pass1Height: h3Parent.latents.pass1Height,
+              pass2Width: h3Parent.latents.pass2Width,
+              pass2Height: h3Parent.latents.pass2Height,
+            }
           : {}),
         ...(preparedLoras.length > 0
           ? {
-              loras: preparedLoras.map((lora) => ({
+              loras: preparedLoras.map((lora, index) => ({
                 filename: lora.filename,
                 url: lora.downloadUrl,
-                source: 'r2' as const,
+                source: lora.source ?? 'r2',
+                ...(lora.sha256 ? { sha256: lora.sha256 } : {}),
                 strength: lora.scale,
-                pass: 'both' as const,
+                pass: h3Loras[index].pass ?? 'both',
               })),
             }
           : {}),
@@ -688,7 +894,9 @@ async function submitFalVideoWorkerRun(params: {
           ? EXECUTION_WORKER.SAND_AI_POLL_INTERVAL_MS
           : EXECUTION_WORKER.DEFAULT_POLL_INTERVAL_MS,
       providerInput: {
-        prompt: input.prompt,
+        prompt: params.h3CastPrompt
+          ? `${params.h3CastPrompt}\n${input.prompt}`
+          : input.prompt,
         modelId: routeModelId,
         externalModelId: externalModelId ?? getExecutionModelId(routeModelId),
         aspectRatio: input.aspectRatio,
@@ -717,6 +925,10 @@ async function submitFalVideoWorkerRun(params: {
         providerBaseUrl,
         outputStorageKey,
         ...(h3Runner ? { h3Runner } : {}),
+        ...(params.klingDraft ? { klingDraftId: params.klingDraft.id } : {}),
+        ...(input.klingPromptMode
+          ? { klingPromptMode: input.klingPromptMode }
+          : {}),
         width,
         height,
       },
@@ -905,6 +1117,7 @@ function mapGenerationToRecord(gen: {
   seed?: bigint | string | number | null
   snapshot?: unknown
 }): GenerationRecord {
+  const klingDraft = readKlingDraft(gen.snapshot)
   const h3Latents = readH3LatentsFromSnapshot(gen.snapshot)
   return {
     id: gen.id,
@@ -933,6 +1146,7 @@ function mapGenerationToRecord(gen: {
     // serialization in the video status API (seed ≤ 2^31, Number is exact).
     // Without this, JSON.stringify throws "Do not know how to serialize a BigInt".
     seed: gen.seed != null ? Number(gen.seed) : null,
+    ...(klingDraft ? { klingDraftExpiresAt: klingDraft.expiresAt } : {}),
     ...(h3Latents ? { h3Latents } : {}),
   }
 }

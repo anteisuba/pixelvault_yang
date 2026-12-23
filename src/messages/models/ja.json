@@ -318,19 +318,19 @@
     },
     "minimaxH3PrismRunner": {
       "label": "MiniMax H3 PRISM",
-      "description": "動きと構図の自由度が高く、ステレオ音声と LoRA に対応。480p の下書きから 1080p に仕上げられます。"
+      "description": "動きと構図の自由度が高く、ステレオ音声と LoRA に対応。480p の下書きから 1080p に仕上げられます。@キャラ名 でその声を使えます。"
     },
     "minimaxH3PrismRunnerReference": {
       "label": "MiniMax H3 PRISM（参照）",
-      "description": "参照画像は最大 9 枚。自然な動きでキャラクターの細部を保ち、ステレオ音声と H3 LoRA に対応。"
+      "description": "参照画像は最大 9 枚、音声サンプルは 3 件まで。自然な動きでキャラクターの細部を保ち、H3 LoRA に対応。"
     },
     "minimaxH3OfficialRunner": {
       "label": "MiniMax H3 Ref2VA",
-      "description": "画風と光を忠実に再現し、ステレオ音声と LoRA に対応。480p の下書きから 1080p に仕上げられます。"
+      "description": "画風と光を忠実に再現し、ステレオ音声と LoRA に対応。480p の下書きから 1080p に仕上げられます。@キャラ名 でその声を使えます。"
     },
     "minimaxH3OfficialRunnerReference": {
       "label": "MiniMax H3 Ref2VA（参照）",
-      "description": "参照画像は最大 9 枚。元絵の筆致と構図を保ち、H3 LoRA に対応。"
+      "description": "参照画像は最大 9 枚、音声サンプルは 3 件まで。元絵の筆致と構図を保ち、H3 LoRA に対応。"
     },
     "minimaxH3": {
       "label": "MiniMax H3",
@@ -347,6 +347,10 @@
     "minimaxH3ReferenceCn": {
       "label": "MiniMax H3（参照・中国）",
       "description": "参照から動画生成、中国サイト経由 — アカウントと API キーはグローバル版と別。"
+    },
+    "kling45Preview": {
+      "label": "Kling 4.5 Preview",
+      "description": "公式 API・3〜45 秒、音声付き。開始フレームと終了フレームに対応。480p の下書きから 1080p を生成できます。"
     },
     "magi2": {
       "label": "MAGI-2",

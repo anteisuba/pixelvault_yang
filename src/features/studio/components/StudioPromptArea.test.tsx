@@ -1,7 +1,15 @@
 import { useLayoutEffect, type ReactNode } from 'react'
 import { act, fireEvent, screen } from '@testing-library/react'
 import { toast } from 'sonner'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest'
 
 import { API_ENDPOINTS } from '@/constants/config'
 import { AI_MODELS } from '@/constants/models'
@@ -25,6 +33,7 @@ import { renderWithApp } from '@/test/app-harness'
 import { stubBrowserLayout } from '@/test/browser-stubs'
 import { text } from '@/test/i18n-text'
 import {
+  characterCardFixture,
   fakeStudioServer,
   settle,
   StudioProviders,
@@ -33,6 +42,9 @@ import {
 import { DESKTOP_WIDTH, setViewportWidth } from '@/test/viewport'
 
 import { StudioPromptArea } from './StudioPromptArea'
+
+vi.hoisted(() => vi.stubEnv('NEXT_PUBLIC_FF_COMFY_RUNNER', 'true'))
+afterAll(() => vi.unstubAllEnvs())
 
 /**
  * 桌面提示词区，全程真的：真工作台、真 `useStudioGenerateAction`（闸门 / 原因 / 请求组装）、
@@ -467,6 +479,113 @@ describe('视频台', () => {
 })
 
 describe('视频提交载荷', () => {
+  it('可灵 4.5 官方工作台手动打开精准模式，旧的静音和负面设置不外发', async () => {
+    await renderArranged({
+      workflow: WORKFLOW_IDS.CINEMATIC_SHORT_VIDEO,
+      model: AI_MODELS.KLING_45_PREVIEW,
+      prompt: 'pan',
+      generateAudio: false,
+      advancedParams: { negativePrompt: 'stale' },
+    })
+    const toggle = screen.getByTestId('kling-mode')
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(toggle)
+    await settle()
+    fireEvent.click(
+      screen.getByRole('button', { name: new RegExp('^' + GENERATE + ' · ') }),
+    )
+    await settle()
+    await settle()
+    expect(videoBodies).toHaveLength(1)
+    expect(videoBodies[0]).toMatchObject({
+      modelId: AI_MODELS.KLING_45_PREVIEW,
+      klingPromptMode: 'precision',
+    })
+    expect(videoBodies[0]).not.toHaveProperty('generateAudio')
+    expect(videoBodies[0]).not.toHaveProperty('negativePrompt')
+  })
+
+  it('自建 H3 可在工作台把全程挂载改到二采并调整权重', async () => {
+    const url = 'https://cdn.test/rain.safetensors'
+    const { studio } = await renderArranged({
+      workflow: WORKFLOW_IDS.CINEMATIC_SHORT_VIDEO,
+      model: AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER,
+      advancedParams: { loras: [{ url, name: 'Rain', scale: 0.7 }] },
+    })
+    fireEvent.click(screen.getByTestId('video-lora-chip'))
+    await settle()
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: text('StudioSpecChip.videoLora.pass2'),
+      }),
+    )
+    fireEvent.keyDown(
+      screen.getByRole('slider', {
+        name: text('StudioSpecChip.videoLora.strength'),
+      }),
+      { key: 'ArrowLeft' },
+    )
+    expect(studio.current.state.advancedParams.loras).toEqual([
+      { url, name: 'Rain', scale: 0.65, pass: 'pass2' },
+    ])
+  })
+
+  it('自建 H3 逐句保留画内外标记，只发本镜明确引用的角色及手动覆盖音频', async () => {
+    server.on('GET', API_ENDPOINTS.CHARACTER_CARDS, () =>
+      Response.json({
+        success: true,
+        data: [
+          characterCardFixture({
+            id: 'a',
+            name: '厄什栗',
+            voiceCardId: 'voice-a',
+          }),
+          characterCardFixture({
+            id: 'b',
+            name: '女工',
+            voiceCardId: 'voice-b',
+          }),
+          characterCardFixture({ id: 'c', name: '路人' }),
+        ],
+      }),
+    )
+    const url = 'https://cdn.example.com/voice.ogg'
+    const body = await submitVideo(
+      {
+        workflow: WORKFLOW_IDS.CINEMATIC_SHORT_VIDEO,
+        model: AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER,
+        prompt: '@女工（画外）：谢谢\n@厄什栗（画内）：还有几个人没出来？',
+        advancedParams: {
+          loras: [
+            {
+              name: 'Rain',
+              url: 'https://cdn.test/rain.safetensors',
+              pass: 'pass1',
+              scale: 0.75,
+            },
+          ],
+        },
+        audioRefs: [
+          { id: 'one', url, fileName: 'voice.ogg', ownerName: '女工' },
+        ],
+      },
+      AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER_REFERENCE,
+    )
+    expect(body).toMatchObject({
+      prompt: '女工（画外）：谢谢\n厄什栗（画内）：还有几个人没出来？',
+      characterCardIds: ['b', 'a'],
+      loras: [
+        {
+          url: 'https://cdn.test/rain.safetensors',
+          pass: 'pass1',
+          scale: 0.75,
+        },
+      ],
+      audioUrls: [url],
+      audioBindings: [{ url, characterName: '女工' }],
+    })
+  })
+
   async function submitVideo(
     setup: Setup,
     sentModel = setup.model ?? AI_MODELS.SEEDANCE_25_VOLCENGINE,

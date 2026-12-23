@@ -43,6 +43,7 @@ export interface VideoFrameChipProps {
   onAspectRatioChange(next: string): void
   onResolutionChange(next: string): void
   readonly disabled?: boolean
+  readonly locked?: boolean
 }
 
 export function VideoFrameChip({
@@ -54,6 +55,7 @@ export function VideoFrameChip({
   onAspectRatioChange,
   onResolutionChange,
   disabled = false,
+  locked = false,
 }: VideoFrameChipProps) {
   const t = useTranslations('StudioNode.v4.video')
   const tSpec = useTranslations('StudioSpecChip')
@@ -69,7 +71,19 @@ export function VideoFrameChip({
 
   return (
     <SpecChip
-      model={specModel}
+      model={
+        locked
+          ? {
+              ...specModel,
+              ratios: specModel.ratios.filter(
+                (tier) => tier.value === params?.aspectRatio,
+              ),
+              resolutions: specModel.resolutions.filter(
+                (tier) => tier.value === params?.resolution,
+              ),
+            }
+          : specModel
+      }
       // 没模型时 chip 写「选模型」（画板），⛔ 不写一个空的「画面」。
       ariaLabel={modelId ? t('frame.title') : t('frame.pickModel')}
       resolutionLabel={tSpec('videoResolutionLabel')}

@@ -46,6 +46,7 @@ export interface OutputVersionInput {
   readonly mediaWidth?: number | undefined
   readonly mediaHeight?: number | undefined
   readonly imageSource?: 'generated' | 'existing' | undefined
+  readonly klingDraftExpiresAt?: string | undefined
   readonly h3Latents?: H3LatentsMetadata | undefined
   readonly prompt?: string | undefined
   readonly model?: NodeV4OutputVersion['model']
@@ -64,6 +65,9 @@ function factsOf(input: OutputVersionInput): NodeV4OutputVersion['meta'] {
       ? {}
       : { mediaHeight: input.mediaHeight }),
     ...(input.imageSource ? { imageSource: input.imageSource } : {}),
+    ...(input.klingDraftExpiresAt
+      ? { klingDraftExpiresAt: input.klingDraftExpiresAt }
+      : {}),
     ...(input.h3Latents ? { h3Latents: input.h3Latents } : {}),
   }
   return Object.keys(meta).length > 0 ? meta : undefined
@@ -83,11 +87,13 @@ export function readOutputVersions(
   const versions = data.outputs?.versions
   if (versions && versions.length > 0) return versions
   if (!data.url) return []
+  const meta = factsOf(data)
   return [
     {
       id: `${NODE_V4_OUTPUT_VERSION.idPrefix}legacy`,
       url: data.url,
       createdAt: data.createdAt,
+      ...(meta ? { meta } : {}),
       ...(data.generationId ? { generationId: data.generationId } : {}),
       ...(data.prompt ? { prompt: data.prompt } : {}),
       ...(data.model ? { model: data.model } : {}),
@@ -124,6 +130,7 @@ function mirrorVersion<T extends NodeV4MediaData>(
   delete next.mediaWidth
   delete next.mediaHeight
   delete next.imageSource
+  delete next.klingDraftExpiresAt
   delete next.h3Latents
   Object.assign(next, version.meta ?? {})
   return next as T
@@ -267,12 +274,11 @@ export function applyMediaPatchOutputs<T extends NodeV4MediaData>(
   // 摊平之后 `data.url` 已经是新的那一版，去重会把它当成「这一版早就有了」，
   // 于是走切换分支 —— 而切换会把这一版还没记进 meta 的尺寸全清掉。
   if (patch.url?.trim()) {
-    // ⚠ 摊平时**不带 url**：带上的话去重会把它当成「这一版早就有了」而走切换
-    // 分支，而切换会把这一版还没记进 meta 的尺寸全清掉。url 由
-    // `appendOutputVersion` 从新版本镜像回来。
-    const rest = { ...patch }
-    delete (rest as { url?: string }).url
-    return appendOutputVersion({ ...data, ...rest } as T, patch, options)
+    // 先从原卡读旧版本，再镜像新产物。提前摊平 generationId 或 h3Latents 会让
+    // 尚未建版本表的第一镜指向刚生成的作品。只有任务标识直接写到卡上。
+    const base =
+      'mediaJobId' in patch ? { ...data, mediaJobId: patch.mediaJobId } : data
+    return appendOutputVersion(base, patch, options)
   }
 
   const merged = { ...data, ...patch } as T

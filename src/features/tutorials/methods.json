@@ -1,0 +1,19 @@
+{
+  "kling-4-5-preview": ["keypose", "anime", "fight", "frames", "toon"],
+  "seedance-2-5": ["keypose", "orbit", "anime", "volume", "toon", "matchCut"],
+  "seedance-2-0": ["keypose", "orbit", "anime", "volume", "toon", "matchCut"],
+  "nai-diffusion-v5-full": ["inkTags", "paletteTags", "tags"],
+  "nai-diffusion-v4-5-full": ["inkTags", "paletteTags", "tags"],
+  "gpt-image-2-6": [
+    "turnaround",
+    "styleRecipe",
+    "repairView",
+    "faceGrid",
+    "riso",
+    "cutPaper",
+    "blueprint",
+    "sprite",
+    "ceramic",
+    "storyboard"
+  ]
+}

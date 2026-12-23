@@ -40,6 +40,7 @@ import {
   NODE_SCRIPT_PROJECTION_MODE_IDS,
   NODE_SCRIPT_SHOT_STATE_IDS,
 } from '@/constants/node-script'
+import { isH3ContinuationActive } from '@/lib/node-h3-continuation'
 import {
   planScriptProjection,
   readScriptShotRef,
@@ -1327,6 +1328,13 @@ export function applyNodeAssistantOpV4(
       if (node.data.kind === NODE_MEDIA_KIND_IDS.text) {
         return { ok: false, reason: 'notAGeneratedNode' }
       }
+      if (
+        node.data.kind === NODE_MEDIA_KIND_IDS.video &&
+        isH3ContinuationActive(node.data.params?.h3Continuation) &&
+        op.modelId !== node.data.model?.modelId
+      ) {
+        return { ok: false, reason: 'h3ContinuationLocked' }
+      }
       const model: NodeV4Model | undefined = context.resolveModel?.(op.modelId)
       if (!model) return { ok: false, reason: 'modelNotResolvable' }
       return {
@@ -1348,6 +1356,15 @@ export function applyNodeAssistantOpV4(
         return { ok: false, reason: 'notAGeneratedNode' }
       }
       const previous = node.data.params
+      if (
+        isH3ContinuationActive(previous?.h3Continuation) &&
+        (('aspectRatio' in op.params &&
+          op.params.aspectRatio !== previous?.aspectRatio) ||
+          ('resolution' in op.params &&
+            op.params.resolution !== previous?.resolution))
+      ) {
+        return { ok: false, reason: 'h3ContinuationLocked' }
+      }
       // `/` 模板的 `none` = 清掉：⛔ 把这个值落进卡（卡上的值域只有三种模板）。
       const { promptTemplate, ...rest } = op.params
       const merged: Record<string, unknown> = { ...previous, ...rest }

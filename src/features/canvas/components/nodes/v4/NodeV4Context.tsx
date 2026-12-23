@@ -41,6 +41,7 @@ export interface NodeV4MediaPatch {
   readonly mediaWidth?: number
   readonly mediaHeight?: number
   readonly imageSource?: 'generated' | 'existing'
+  readonly klingDraftExpiresAt?: string | undefined
   readonly h3Latents?: H3LatentsMetadata | undefined
   /**
    * 在飞 job id。⚠ 显式的 `undefined` 就是「清掉它」—— 所以 `setMedia` 用的是
@@ -169,6 +170,8 @@ export interface NodeV4CanvasContextValue {
    */
   onApplyBatch(
     ops: readonly NodeAssistantOpV4[],
+    /** 与新建节点同序的媒体，随整批撤销/重做。 */
+    media?: readonly NodeV4MediaPatch[],
   ): NodeV4BatchOutcome | Promise<NodeV4BatchOutcome>
   /**
    * 按流向整理（`tidyByFlow`，§7 摆放 A）。⚠ 不是 op —— 它只动坐标、不动图的语义；

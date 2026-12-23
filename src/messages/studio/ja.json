@@ -687,6 +687,7 @@
     "remixFailed": "この画像のレシピを取得できませんでした。もう一度リミックスしてください",
     "remixModelUnavailable": "元の {model} は使えなくなったため、現在のモデルのままにします",
     "toolEdit": "AIで編集",
+    "toolFinishKling": "1080p に仕上げる（別料金）",
     "toolRefineH3": "1080p 精細化",
     "toolAskAssistant": "アシスタントに聞く",
     "toolSaveRecipe": "レシピとして保存",
@@ -998,11 +999,26 @@
     "aspectRatioLabel": "アスペクト比",
     "imageResolutionLabel": "サイズ / 解像度",
     "videoResolutionLabel": "解像度",
+    "klingMode": {
+      "director": "監督モード",
+      "precision": "精密モード・法人",
+      "hint": "監督と精密を切り替えます。精密モードには Kling の法人向け利用許可が必要です。"
+    },
     "h3Resolution": {
       "draft": "480p ドラフト",
       "refine": "1080p 精細"
     },
     "videoLora": {
+      "both": "両方",
+      "pass1": "1回目のみ",
+      "pass2": "2回目のみ",
+      "replace": "置換",
+      "scope": "{name} の適用範囲",
+      "duplicate": "同じ LoRA は各パスに1回だけ追加できます",
+      "missing": "設定が変更されました。再度選択してください",
+      "weight": "重みは 0〜2 の範囲で指定してください",
+      "pickOne": "置換する LoRA を1つ選択してください",
+      "draftHint": "下書きは1回目のみ実行します。2回目の LoRA は仕上げ時に適用されます。",
       "label": "LoRA",
       "title": "動画 LoRA",
       "empty": "最大 {max} 個まで LoRA を装着できます",

@@ -30,6 +30,7 @@ export async function loadCardBusCharacters(
    * 挑的图（`picks` 的槽 id）在这套造型的参考槽里认。
    */
   lookIds?: Readonly<Record<string, string>>,
+  includeVoice = false,
 ): Promise<CardBusCharacter[]> {
   const ids = [...new Set(cardIds)]
   if (ids.length === 0) return []
@@ -40,6 +41,14 @@ export async function loadCardBusCharacters(
       version: true,
       handle: true,
       name: true,
+      voiceCard: includeVoice && {
+        select: {
+          userId: true,
+          isDeleted: true,
+          referenceAudioUrl: true,
+          sampleAudioUrl: true,
+        },
+      },
       extensions: true,
       looks: {
         select: {
@@ -87,20 +96,25 @@ export async function loadCardBusCharacters(
     const cardSlots = readReferenceSlots(look?.referenceSlots)
     const chosen = pickedSlots(picks?.[id], cardSlots, generationUrls)
     const slots = chosen.length ? chosen : cardSlots
-    return [
-      toCardBusCharacter({
-        id: row.id,
-        version: row.version,
-        handle: row.handle ?? deriveCardHandleBase(row.name),
-        name: row.name,
-        lookId: look?.id ?? null,
-        description: look?.description ?? null,
-        tags: look?.tags ?? [],
-        extensions: row.extensions,
-        slots,
-        ...(chosen.length ? { keepOrder: true } : {}),
-      }),
-    ]
+    const voice = row.voiceCard
+    const voiceSampleUrl =
+      includeVoice && voice?.userId === userId && !voice.isDeleted
+        ? voice.referenceAudioUrl?.trim() || voice.sampleAudioUrl?.trim()
+        : undefined
+    const character = toCardBusCharacter({
+      id: row.id,
+      version: row.version,
+      handle: row.handle ?? deriveCardHandleBase(row.name),
+      name: row.name,
+      lookId: look?.id ?? null,
+      description: look?.description ?? null,
+      tags: look?.tags ?? [],
+      extensions: row.extensions,
+      slots,
+      ...(chosen.length ? { keepOrder: true } : {}),
+    })
+    if (voiceSampleUrl) character.voiceSampleUrl = voiceSampleUrl
+    return [character]
   })
 }
 

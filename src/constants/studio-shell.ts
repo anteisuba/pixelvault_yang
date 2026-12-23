@@ -174,6 +174,7 @@ export const STUDIO_SHELL_RECENT_LIMIT = 30
  * 各在左栏有一颗，点开整页，顶上只写名字。
  */
 export const STUDIO_LIBRARY_CATEGORY_IDS = [
+  'tutorials',
   'lora',
   'tavern',
   'tags',
@@ -201,8 +202,9 @@ export const STUDIO_SHELL_RAIL = {
   historyRecentLimit: 12,
 } as const
 
-/** 库顶上那一排、左栏「库」那一组：LoRA 模型 · 酒馆 · 标签 · 音色。 */
+/** 库顶栏、左栏与手机「我的」共用的顺序。 */
 export const STUDIO_LIBRARY_TAB_IDS = [
+  'tutorials',
   'lora',
   'tavern',
   'tags',

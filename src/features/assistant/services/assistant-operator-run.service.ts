@@ -128,6 +128,7 @@ export interface OperatorWorkingState {
   videoDurationSeconds: number | null
   videoAspectRatio: string | null
   videoResolution: string | null
+  videoLoras?: AssistantOperatorSnapshot['videoLoras']
   hasVideoSpecsControl: boolean
   /**
    * 带图时上游钉死的比例（第二期）。`null` = 这条线路不钉。
@@ -253,6 +254,7 @@ export function toWorkingState(
     videoDurationSeconds: snapshot.videoSpecs?.durationSeconds ?? null,
     videoAspectRatio: snapshot.videoSpecs?.aspectRatio ?? null,
     videoResolution: snapshot.videoSpecs?.resolution ?? null,
+    videoLoras: snapshot.videoLoras,
     hasVideoSpecsControl: snapshot.videoSpecs !== undefined,
     videoAspectRatioLock: snapshot.videoSpecs?.aspectRatioLock ?? null,
     hasFrameSlotControl: snapshot.frameReferences !== undefined,
@@ -325,6 +327,10 @@ export interface OperatorRun {
    * 缺席 = 旧内核 / v3，行为不变。第 8 步删旧内核时随执行器一起搬走。
    */
   nextKernel?: boolean
+  canvasVideoLoras?: Map<
+    string,
+    NonNullable<AssistantOperatorSnapshot['videoLoras']>[]
+  >
   /**
    * 这一轮有一条 set_negative 因为视频模型**没有负面栏**被退回、改写进了正文
    * （owner 09-24 视频画板 W6）。下一次 set_prompt 随步带上 `negativeFolded`，

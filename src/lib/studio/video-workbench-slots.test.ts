@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
+
+vi.hoisted(() => vi.stubEnv('NEXT_PUBLIC_FF_COMFY_RUNNER', 'true'))
+afterAll(() => vi.unstubAllEnvs())
 
 import { AI_MODELS } from '@/constants/models'
 import { AI_ADAPTER_TYPES } from '@/constants/providers'
@@ -23,6 +26,31 @@ import {
 const EMPTY = { first: null, last: null, references: [], videos: [], audios: 0 }
 
 describe('getStudioVideoCapacity', () => {
+  it.each([
+    [
+      AI_MODELS.MINIMAX_H3_PRISM_RUNNER,
+      AI_MODELS.MINIMAX_H3_PRISM_RUNNER_REFERENCE,
+    ],
+    [
+      AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER,
+      AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER_REFERENCE,
+    ],
+  ])('H3 %s 单挂声音也切到参考端点，三段音频不占九个图位', (base, ref) => {
+    const adapter = AI_ADAPTER_TYPES.RUNNER
+    expect(getStudioVideoCapacity(base, adapter)).toMatchObject({
+      references: 9,
+      audios: 3,
+      videos: 0,
+    })
+    expect(
+      planStudioVideoSend(base, adapter, { ...EMPTY, audios: 1 }),
+    ).toMatchObject({
+      modelId: ref,
+      audioCount: 1,
+    })
+    expect(getStudioVideoTokenFormat(base, adapter).audio(2)).toBe('<Audio 2>')
+  })
+
   it('Seedance 2.5（火山）：首 + 尾帧，且参考图 / 视频 / 音频都收', () => {
     const capacity = getStudioVideoCapacity(
       AI_MODELS.SEEDANCE_25_VOLCENGINE,

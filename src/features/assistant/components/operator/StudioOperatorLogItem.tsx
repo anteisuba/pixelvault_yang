@@ -166,6 +166,7 @@ export const OPERATOR_TOOL_ICONS: Record<AssistantOperatorTool, LucideIcon> = {
   /** 摆一张搭配卡（§12）—— 一叠一起换的东西。 */
   [ASSISTANT_OPERATOR_TOOL_IDS.planLoraSetup]: Layers,
   [ASSISTANT_OPERATOR_TOOL_IDS.showLoraPicks]: Search,
+  [ASSISTANT_OPERATOR_TOOL_IDS.setVideoLoras]: Blocks,
   [ASSISTANT_OPERATOR_TOOL_IDS.mountLora]: Blocks,
   [ASSISTANT_OPERATOR_TOOL_IDS.unmountLora]: Unplug,
   [ASSISTANT_OPERATOR_TOOL_IDS.setLoraWeight]: SlidersHorizontal,

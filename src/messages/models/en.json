@@ -316,6 +316,22 @@
       "label": "H3 Max Turbo",
       "description": "Fast MiniMax H3 variant by fal. Native audio, first and last frames, 5–15 seconds. 480p/768p; 1080p refined from 768p."
     },
+    "minimaxH3PrismRunner": {
+      "label": "MiniMax H3 PRISM (Runner)",
+      "description": "Self-hosted H200 Runner (PRISM Uncensored) — free pose/framing, crisp lighting, stereo audio, LoRAs, and 480p draft → 1080p refine."
+    },
+    "minimaxH3PrismRunnerReference": {
+      "label": "MiniMax H3 PRISM (Reference, Runner)",
+      "description": "Self-hosted H200 Ref2VA (PRISM Uncensored) — up to 9 reference images, dynamic motion, stereo audio, and H3 LoRAs."
+    },
+    "minimaxH3OfficialRunner": {
+      "label": "MiniMax H3 Ref2VA (Runner)",
+      "description": "Self-hosted H200 Runner (Official Ref2VA int8) — faithful lighting & style, stereo audio, LoRAs, and 480p draft → 1080p refine."
+    },
+    "minimaxH3OfficialRunnerReference": {
+      "label": "MiniMax H3 Ref2VA (Reference, Runner)",
+      "description": "Self-hosted H200 Ref2VA (Official int8) — up to 9 reference images with ultra-faithful art & framing lock and H3 LoRAs."
+    },
     "minimaxH3": {
       "label": "MiniMax H3",
       "description": "MiniMax direct — 2K, native stereo audio, 4-15s. #1 in video editing on Artificial Analysis."

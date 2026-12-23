@@ -17,6 +17,7 @@
 
 import { useTranslations } from 'next-intl'
 
+import { isH3RunnerModel } from '@/constants/models'
 import {
   asVideoResolution,
   buildVideoSpecChipModel,
@@ -72,6 +73,14 @@ export function VideoFrameChip({
       // 没模型时 chip 写「选模型」（画板），⛔ 不写一个空的「画面」。
       ariaLabel={modelId ? t('frame.title') : t('frame.pickModel')}
       resolutionLabel={tSpec('videoResolutionLabel')}
+      {...(isH3RunnerModel(modelId)
+        ? {
+            resolutionLabels: {
+              '480p': tSpec('h3Resolution.draft'),
+              '1080p': tSpec('h3Resolution.refine'),
+            },
+          }
+        : {})}
       aspectRatio={params?.aspectRatio ?? null}
       onAspectRatioChange={onAspectRatioChange}
       resolution={params?.resolution ?? null}

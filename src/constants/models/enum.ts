@@ -204,6 +204,16 @@ export enum AI_MODELS {
   MINIMAX_H3_REFERENCE_CN = 'minimax-h3-reference-cn',
   MINIMAX_H3_MAX_TURBO = 'minimax-h3-max-turbo',
   /**
+   * Self-hosted MiniMax H3 via dedicated Modal H200 Runner (`pixelvault-h3-runner`).
+   * Dual checkpoints: PRISM Uncensored (default primary, free pose/framing) and
+   * Official Ref2VA (strict reference art/framing lock). Base = T2V / first+last
+   * frame; `_REFERENCE` = 1–9 reference images via `MiniMaxH3ReferenceToVideo`.
+   */
+  MINIMAX_H3_PRISM_RUNNER = 'minimax-h3-prism-runner',
+  MINIMAX_H3_PRISM_RUNNER_REFERENCE = 'minimax-h3-prism-runner-reference',
+  MINIMAX_H3_OFFICIAL_RUNNER = 'minimax-h3-official-runner',
+  MINIMAX_H3_OFFICIAL_RUNNER_REFERENCE = 'minimax-h3-official-runner-reference',
+  /**
    * Sand AI MAGI-2 official direct BYOK via Ark-compatible API.
    * Base = T2V / first-frame / first+last-frame; `_REFERENCE` = multimodal
    * reference (up to 10 images / 5 videos / 5 audio clips, 20 total). Both hit

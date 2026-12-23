@@ -1509,6 +1509,7 @@
         "toolbar": {
           "label": "视频操作",
           "continue": "续拍",
+          "refine": "精修",
           "trim": "裁剪",
           "extract": "抽帧",
           "more": "更多",

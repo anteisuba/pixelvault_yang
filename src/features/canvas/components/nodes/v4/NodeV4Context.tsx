@@ -15,6 +15,7 @@ import type { AudioClipSourceKind } from '@/constants/audio-options'
 import type { NodeSlotId } from '@/constants/node-slots'
 import type { NodeWorkflowMediaKind } from '@/constants/node-types'
 import { NODE_ASSISTANT_OP_V4_IDS } from '@/constants/node-assistant-ops'
+import type { H3LatentsMetadata } from '@/lib/h3-latents'
 import type { NodeAssistantOpV4 } from '@/types/node-assistant-ops'
 import type {
   NodeGenerationFailure,
@@ -40,6 +41,7 @@ export interface NodeV4MediaPatch {
   readonly mediaWidth?: number
   readonly mediaHeight?: number
   readonly imageSource?: 'generated' | 'existing'
+  readonly h3Latents?: H3LatentsMetadata | undefined
   /**
    * 在飞 job id。⚠ 显式的 `undefined` 就是「清掉它」—— 所以 `setMedia` 用的是
    * 展开合并（`{...data, ...patch}`），⛔ 不能改成「过滤掉 undefined」的合并，

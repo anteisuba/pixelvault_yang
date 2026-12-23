@@ -479,6 +479,40 @@ export const MODEL_UNIT_PRICES: Partial<Record<AI_MODELS, ModelUnitPrice>> = {
       'fal.ai/models/minimax/h3-max-turbo/text-to-video 与 image-to-video：9月30日促销结束后 480p $0.025/s、768p $0.04/s、1080p $0.08/s；基准为默认768p',
     verifiedAt: '2026-10-01',
   },
+  // Self-hosted MiniMax H3 on Modal H200 ($4.54/h = $0.00126/s):
+  // Measured live on warm container (2026-12-03):
+  //   - 480p Pass 1 draft (~10s GPU / 5s clip ≈ $0.02 → $0.004/s)
+  //   - 1080p Two-pass refine (~57s GPU / 5s clip ≈ $0.072 → $0.015/s)
+  [AI_MODELS.MINIMAX_H3_PRISM_RUNNER]: {
+    amount: 0.015,
+    unit: 'second',
+    resolutionAmounts: { '480p': 0.004, '1080p': 0.015 },
+    source:
+      'Self-hosted Modal H200 ($4.54/h) live benchmark: 480p Pass 1 draft ~$0.004/s (~$0.02/5s), 1080p Two-pass refine ~$0.015/s (~$0.075/5s)',
+    verifiedAt: '2026-12-03',
+  },
+  [AI_MODELS.MINIMAX_H3_PRISM_RUNNER_REFERENCE]: {
+    amount: 0.015,
+    unit: 'second',
+    resolutionAmounts: { '480p': 0.004, '1080p': 0.015 },
+    source: '同 MINIMAX_H3_PRISM_RUNNER（Modal H200 自建）',
+    verifiedAt: '2026-12-03',
+  },
+  [AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER]: {
+    amount: 0.015,
+    unit: 'second',
+    resolutionAmounts: { '480p': 0.004, '1080p': 0.015 },
+    source:
+      'Self-hosted Modal H200 ($4.54/h) live benchmark: 480p Pass 1 draft ~$0.004/s, 1080p Two-pass refine ~$0.015/s',
+    verifiedAt: '2026-12-03',
+  },
+  [AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER_REFERENCE]: {
+    amount: 0.015,
+    unit: 'second',
+    resolutionAmounts: { '480p': 0.004, '1080p': 0.015 },
+    source: '同 MINIMAX_H3_OFFICIAL_RUNNER（Modal H200 自建）',
+    verifiedAt: '2026-12-03',
+  },
 
   // Sand AI MAGI-2 — fixed 1080p, $0.08/s regardless of generate_audio toggle.
   // ⚠ `resolutionAmounts` is required because non-720p models fall back to

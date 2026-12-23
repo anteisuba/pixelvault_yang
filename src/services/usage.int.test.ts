@@ -287,13 +287,18 @@ describe('Runner 额度快照（真库）', () => {
       adapterType: AI_ADAPTER_TYPES.RUNNER,
       createdAt: new Date(Date.UTC(2020, 0, 1)),
     })
-    expect(await getRunnerUsage(me.id)).toEqual({
+    expect(await getRunnerUsage(me.id)).toMatchObject({
       enabled: true,
       used: 10,
       limit: RUNNER_MONTHLY_LIMIT.PER_USER_LIMIT,
       remaining: RUNNER_MONTHLY_LIMIT.PER_USER_LIMIT - 10,
       exempt: false,
       platformEnabled: true,
+      video: {
+        enabled: true,
+        used: 0,
+        exempt: false,
+      },
     })
     await expect(
       assertRunnerMonthlyLimitNotExceeded(me.id),

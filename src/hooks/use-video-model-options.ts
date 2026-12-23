@@ -2,7 +2,11 @@
 
 import { useMemo } from 'react'
 
-import { getAvailableVideoModels, VIDEO_KIND } from '@/constants/models'
+import {
+  getAvailableVideoModels,
+  isH3RunnerModel,
+  VIDEO_KIND,
+} from '@/constants/models'
 import type { StudioModelOption } from '@/types/model-option'
 import { useApiKeysContext } from '@/contexts/api-keys-context'
 import {
@@ -27,11 +31,16 @@ export interface UseVideoModelOptionsReturn {
 export function useVideoModelOptions(
   selectedOptionId: string,
 ): UseVideoModelOptionsReturn {
-  const { keys, healthMap } = useApiKeysContext()
+  const { keys, healthMap, isAdmin, h3PublicEnabled } = useApiKeysContext()
 
   const videoModels = useMemo(
-    () => getAvailableVideoModels(VIDEO_KIND.GENERATE),
-    [],
+    () =>
+      getAvailableVideoModels(VIDEO_KIND.GENERATE).filter(
+        (model) =>
+          (!model.adminOnly || isAdmin) &&
+          (!isH3RunnerModel(model.id) || h3PublicEnabled || isAdmin),
+      ),
+    [h3PublicEnabled, isAdmin],
   )
 
   const modelOptions = useMemo<StudioModelOption[]>(() => {

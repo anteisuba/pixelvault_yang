@@ -121,6 +121,9 @@ export function SettingsUsageSection() {
           )}
 
           {showRunner ? <RunnerQuota runner={runner} /> : null}
+          {runner?.video?.enabled ? (
+            <H3VideoQuota video={runner.video} />
+          ) : null}
         </>
       )}
     </section>
@@ -185,6 +188,64 @@ function RunnerQuota({ runner }: { runner: RunnerUsageResult }) {
         {runner.exempt
           ? t('usage.runnerExplainExempt', { date })
           : t('usage.runnerExplain', { limit: runner.limit, date })}
+      </p>
+    </div>
+  )
+}
+
+/** MiniMax H3 视频 Runner 独立算力格额度卡片（与生图 Runner 隔离）。 */
+function H3VideoQuota({
+  video,
+}: {
+  video: NonNullable<RunnerUsageResult['video']>
+}) {
+  const t = useTranslations('Settings')
+  const format = useFormatter()
+  const date = format.dateTime(startOfNextMonthUTC(), {
+    month: '2-digit',
+    day: '2-digit',
+  })
+
+  const ratio =
+    !video.exempt && video.limit > 0
+      ? Math.min(100, Math.round((video.used / video.limit) * 100))
+      : null
+
+  return (
+    <div
+      data-testid="settings-h3-video-quota"
+      className="mt-4 rounded-16 border border-border/70 bg-card p-4 shadow-ring"
+    >
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 className="text-sm font-semibold">{t('usage.h3VideoTitle')}</h3>
+        <span className="font-mono text-sm tabular-nums">
+          {video.exempt
+            ? t('usage.h3VideoQuotaExempt', { used: video.used })
+            : t('usage.h3VideoQuota', {
+                used: video.used,
+                limit: video.limit,
+              })}
+        </span>
+      </div>
+      {ratio !== null ? (
+        <div
+          aria-hidden
+          className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-muted"
+        >
+          <div
+            className="h-full rounded-full bg-foreground transition-[width] duration-slow ease-standard"
+            style={{ width: `${ratio}%` }}
+          />
+        </div>
+      ) : null}
+      <p className="mt-2 text-xs text-muted-foreground">
+        {video.exempt
+          ? t('usage.h3VideoExplainExempt', {
+              siteMonthlyRemaining: video.siteMonthlyRemaining,
+              siteDailyRemaining: video.siteDailyRemaining,
+              date,
+            })
+          : t('usage.h3VideoExplain', { limit: video.limit, date })}
       </p>
     </div>
   )

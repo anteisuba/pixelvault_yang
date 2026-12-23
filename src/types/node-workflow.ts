@@ -1,6 +1,7 @@
 import type { Edge, Node } from '@xyflow/react'
 import { z } from 'zod'
 
+import { H3_MODES } from '@/lib/h3-latents'
 import { AI_ADAPTER_TYPES, type ProviderConfig } from '@/constants/providers'
 import {
   NODE_STUDIO_CANVAS_APPEARANCE_FITS,
@@ -930,6 +931,24 @@ const NodeV4MediaFactsShape = {
    * `NodeWorkflowImageOutputSourceSchema`（`existing` / `generated`）。
    */
   imageSource: NodeWorkflowImageOutputSourceSchema.optional().catch(undefined),
+  /** MiniMax H3 Runner latent metadata (per-version; enables Pass 2 1080p refine). */
+  h3Latents: z
+    .object({
+      mode: z.enum(H3_MODES),
+      checkpointId: z.string().trim().min(1),
+      pass1Key: z.string().trim().min(1).optional(),
+      pass2Key: z.string().trim().min(1).optional(),
+      width: z.number().positive().optional(),
+      height: z.number().positive().optional(),
+      pass1Width: z.number().positive().optional(),
+      pass1Height: z.number().positive().optional(),
+      pass2Width: z.number().positive().optional(),
+      pass2Height: z.number().positive().optional(),
+      frames: z.number().positive().optional(),
+      expiresAt: z.string().trim().min(1),
+    })
+    .optional()
+    .catch(undefined),
 }
 
 /**
@@ -998,6 +1017,18 @@ const NodeV4GenerationParamsShape = z.object({
     .catch(undefined),
   /** 是否允许正文 `@角色卡` 造型图在 NovelAI 型号下注入精确参考（默认关，防静默烧 Anlas）。 */
   novelAiCardPreciseRef: z.boolean().optional().catch(undefined),
+  /** LoRAs attached to LoRA-capable video nodes (e.g. MiniMax H3 Runner). */
+  loras: z
+    .array(
+      z.object({
+        url: z.string().trim().min(1).max(2000),
+        scale: z.number().min(0).max(2).optional(),
+        name: z.string().trim().min(1).max(200).optional(),
+      }),
+    )
+    .max(4)
+    .optional()
+    .catch(undefined),
 })
 
 /**

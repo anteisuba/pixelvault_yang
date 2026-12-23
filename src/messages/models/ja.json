@@ -316,6 +316,22 @@
       "label": "H3 Max Turbo",
       "description": "fal による高速な MiniMax H3 派生モデル。音声・最初と最後のフレーム、5〜15秒に対応。480p/768p、1080pは768pから高精細化。"
     },
+    "minimaxH3PrismRunner": {
+      "label": "MiniMax H3 PRISM（Runner）",
+      "description": "自前 H200 Runner（PRISM Uncensored）— 動き・構図の自由度が高く、ステレオ音声・LoRA・480p ドラフト→1080p 精細化に対応。"
+    },
+    "minimaxH3PrismRunnerReference": {
+      "label": "MiniMax H3 PRISM（参照・Runner）",
+      "description": "自前 H200 参照動画生成（PRISM）— 最大 9 枚の参照画像、自然な動きとキャラ保持、ステレオ音声・H3 LoRA に対応。"
+    },
+    "minimaxH3OfficialRunner": {
+      "label": "MiniMax H3 Ref2VA（Runner）",
+      "description": "自前 H200 Runner（公式 Ref2VA 原版）— 画風と光影を忠実に再現、ステレオ音声・LoRA・480p ドラフト→1080p 精細化に対応。"
+    },
+    "minimaxH3OfficialRunnerReference": {
+      "label": "MiniMax H3 Ref2VA（参照・Runner）",
+      "description": "自前 H200 参照動画生成（公式 Ref2VA）— 最大 9 枚の参照画像で画風と構図を高忠実に固定、H3 LoRA に対応。"
+    },
     "minimaxH3": {
       "label": "MiniMax H3",
       "description": "MiniMax 直接接続 — 2K、ネイティブステレオ音声、4〜15 秒。Artificial Analysis の動画編集で 1 位。"

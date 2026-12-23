@@ -2,12 +2,16 @@ import 'server-only'
 
 import {
   API_USAGE,
+  getH3VideoQuotaConfig,
+  getVideoGenerationLimitConfig,
   PLATFORM_GENERATION_GUARD,
   RUNAWAY_GENERATION_GUARD,
   RUNNER_MONTHLY_LIMIT,
+  type H3VideoQuotaConfig,
+  type VideoGenerationLimitConfig,
 } from '@/constants/config'
 import { AI_ADAPTER_TYPES } from '@/constants/providers'
-import { isAdmin } from '@/lib/admin'
+import { getH3ExemptClerkIds, isAdmin, isH3QuotaExempt } from '@/lib/admin'
 import { db } from '@/lib/db'
 import { ApiRequestError } from '@/lib/errors'
 import { Prisma } from '@/lib/generated/prisma/client'
@@ -15,6 +19,7 @@ import type {
   ApiUsageLedger,
   GenerationJob,
   GenerationJobStatus,
+  OutputType,
 } from '@/lib/generated/prisma/client'
 import type { RunnerUsageResult } from '@/types'
 import type { MonthlyUsageSummary } from '@/types/usage'
@@ -31,6 +36,10 @@ export interface CreateGenerationJobInput {
   adapterType: string
   provider: string
   modelId: string
+  /** Output modality (defaults to 'IMAGE'). Isolates video vs image quota buckets. */
+  outputType?: OutputType
+  /** Immutable cost-weight units locked at submit time (defaults to 1). */
+  quotaUnits?: number
   prompt?: string
   externalRequestId?: string
   /**
@@ -187,13 +196,128 @@ function startOfMonthUTC(): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
 }
 
+function startOfDayUTC(): Date {
+  const now = new Date()
+  return new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+  )
+}
+
+function normalizeQuotaUnits(units?: number): number {
+  if (typeof units !== 'number' || !Number.isFinite(units)) return 1
+  return Math.max(1, Math.trunc(units))
+}
+
+// ─── MiniMax H3 video Runner quota & concurrency errors ────────
+
+export class H3PublicDisabledError extends ApiRequestError {
+  readonly code = 'FORBIDDEN' as const
+
+  constructor() {
+    super(
+      'FORBIDDEN',
+      403,
+      'errors.provider.modelUnavailable',
+      'MiniMax H3 video Runner is currently restricted to administrators.',
+    )
+    this.name = 'H3PublicDisabledError'
+  }
+}
+
+export type H3VideoQuotaScope = 'user' | 'site_daily' | 'site_monthly'
+
+export class H3VideoQuotaExceededError extends ApiRequestError {
+  readonly scope: H3VideoQuotaScope
+  readonly limit: number
+  readonly used: number
+  readonly requestedUnits: number
+
+  constructor(
+    scope: H3VideoQuotaScope,
+    limit: number,
+    used: number,
+    requestedUnits: number,
+  ) {
+    const code =
+      scope === 'user'
+        ? 'H3_VIDEO_USER_QUOTA_EXCEEDED'
+        : scope === 'site_daily'
+          ? 'H3_VIDEO_SITE_DAILY_EXCEEDED'
+          : 'H3_VIDEO_SITE_MONTHLY_EXCEEDED'
+    const i18nKey =
+      scope === 'user'
+        ? 'errors.provider.h3VideoUserQuotaExceeded'
+        : scope === 'site_daily'
+          ? 'errors.provider.h3VideoSiteDailyExceeded'
+          : 'errors.provider.h3VideoSiteMonthlyExceeded'
+    const message =
+      scope === 'user'
+        ? `Monthly H3 video quota exceeded (${used}/${limit} units used, needs ${requestedUnits}). Try 480p draft or wait until next month.`
+        : scope === 'site_daily'
+          ? `Site-wide daily H3 video pool (${limit} units) is full for today. Try again tomorrow or use a BYOK video model.`
+          : `Site-wide monthly H3 video pool (${limit} units) is used up. Try again next month or use a BYOK video model.`
+    super(code, 429, i18nKey, message)
+    this.name = 'H3VideoQuotaExceededError'
+    this.scope = scope
+    this.limit = limit
+    this.used = used
+    this.requestedUnits = requestedUnits
+  }
+}
+
+export class H3VideoConcurrencyLimitExceededError extends ApiRequestError {
+  readonly scope: 'user' | 'site'
+  readonly limit: number
+
+  constructor(scope: 'user' | 'site', limit: number) {
+    const code =
+      scope === 'user' ? 'H3_VIDEO_CONCURRENCY_EXCEEDED' : 'H3_VIDEO_QUEUE_BUSY'
+    const i18nKey =
+      scope === 'user'
+        ? 'errors.provider.h3VideoConcurrencyExceeded'
+        : 'errors.provider.h3VideoQueueBusy'
+    const message =
+      scope === 'user'
+        ? `You already have ${limit} active H3 video generation running. Wait for it to finish before starting another.`
+        : `H3 video queue is currently busy (${limit} active jobs). Please retry in a minute.`
+    super(code, 429, i18nKey, message)
+    this.name = 'H3VideoConcurrencyLimitExceededError'
+    this.scope = scope
+    this.limit = limit
+  }
+}
+
+export class VideoGenerationLimitExceededError extends ApiRequestError {
+  readonly scope: 'daily' | 'monthly'
+  readonly limit: number
+
+  constructor(scope: 'daily' | 'monthly', limit: number) {
+    const code =
+      scope === 'daily'
+        ? 'VIDEO_DAILY_LIMIT_EXCEEDED'
+        : 'VIDEO_MONTHLY_LIMIT_EXCEEDED'
+    const i18nKey =
+      scope === 'daily'
+        ? 'errors.provider.videoDailyLimitExceeded'
+        : 'errors.provider.videoMonthlyLimitExceeded'
+    const message =
+      scope === 'daily'
+        ? `You have reached the daily video generation limit (${limit}/day). Try again tomorrow.`
+        : `You have reached the monthly video generation limit (${limit}/month). Try again next month.`
+    super(code, 429, i18nKey, message)
+    this.name = 'VideoGenerationLimitExceededError'
+    this.scope = scope
+    this.limit = limit
+  }
+}
+
 interface RunnerMonthlyQuota {
   siteUsed: number
   userUsed: number
   exempt: boolean
 }
 
-/** RUNNER jobs created since the start of the current UTC month, site-wide and for one user. */
+/** Image RUNNER jobs created since the start of the current UTC month (excludes H3 video). */
 async function readRunnerMonthlyQuota(
   userId: string,
   client: RunnerQuotaClient,
@@ -203,20 +327,253 @@ async function readRunnerMonthlyQuota(
     where: { id: userId },
     select: { clerkId: true },
   })
+  const imageRunnerWhere = {
+    adapterType: AI_ADAPTER_TYPES.RUNNER,
+    outputType: { not: 'VIDEO' as const },
+    createdAt: { gte: monthStart },
+  }
   const siteUsed = await client.generationJob.count({
-    where: {
-      adapterType: AI_ADAPTER_TYPES.RUNNER,
-      createdAt: { gte: monthStart },
-    },
+    where: imageRunnerWhere,
   })
   const userUsed = await client.generationJob.count({
     where: {
       userId,
-      adapterType: AI_ADAPTER_TYPES.RUNNER,
-      createdAt: { gte: monthStart },
+      ...imageRunnerWhere,
     },
   })
   return { siteUsed, userUsed, exempt: user ? isAdmin(user.clerkId) : false }
+}
+
+interface H3VideoQuotaSnapshot {
+  userMonthlyUsed: number
+  siteMonthlyUsed: number
+  siteDailyUsed: number
+  userActiveJobs: number
+  siteActiveJobs: number
+  exempt: boolean
+}
+
+async function readH3VideoQuota(
+  userId: string,
+  client: RunnerQuotaClient,
+): Promise<H3VideoQuotaSnapshot> {
+  const monthStart = startOfMonthUTC()
+  const dayStart = startOfDayUTC()
+  const activeSince = new Date(
+    Date.now() - PLATFORM_GENERATION_GUARD.ACTIVE_JOB_MAX_AGE_MS,
+  )
+  const user = await client.user.findUnique({
+    where: { id: userId },
+    select: { clerkId: true },
+  })
+  const exempt = user ? isH3QuotaExempt(user.clerkId) : false
+  const exemptClerkIds = getH3ExemptClerkIds()
+  const h3UserBaseWhere: Prisma.GenerationJobWhereInput = {
+    adapterType: AI_ADAPTER_TYPES.RUNNER,
+    outputType: 'VIDEO',
+    userId,
+  }
+  const h3SiteBaseWhere: Prisma.GenerationJobWhereInput =
+    exemptClerkIds.length > 0
+      ? {
+          adapterType: AI_ADAPTER_TYPES.RUNNER,
+          outputType: 'VIDEO',
+          user: { clerkId: { notIn: exemptClerkIds } },
+        }
+      : {
+          adapterType: AI_ADAPTER_TYPES.RUNNER,
+          outputType: 'VIDEO',
+        }
+
+  const [
+    userMonthlyAgg,
+    siteMonthlyAgg,
+    siteDailyAgg,
+    userActiveJobs,
+    siteActiveJobs,
+  ] = await Promise.all([
+    client.generationJob.aggregate({
+      where: {
+        ...h3UserBaseWhere,
+        createdAt: { gte: monthStart },
+      },
+      _sum: { quotaUnits: true },
+    }),
+    client.generationJob.aggregate({
+      where: {
+        ...h3SiteBaseWhere,
+        createdAt: { gte: monthStart },
+      },
+      _sum: { quotaUnits: true },
+    }),
+    client.generationJob.aggregate({
+      where: {
+        ...h3SiteBaseWhere,
+        createdAt: { gte: dayStart },
+      },
+      _sum: { quotaUnits: true },
+    }),
+    client.generationJob.count({
+      where: {
+        ...h3UserBaseWhere,
+        status: { in: [...PLATFORM_GENERATION_GUARD.ACTIVE_JOB_STATUSES] },
+        createdAt: { gte: activeSince },
+      },
+    }),
+    client.generationJob.count({
+      where: {
+        ...h3SiteBaseWhere,
+        status: { in: [...PLATFORM_GENERATION_GUARD.ACTIVE_JOB_STATUSES] },
+        createdAt: { gte: activeSince },
+      },
+    }),
+  ])
+
+  return {
+    userMonthlyUsed: userMonthlyAgg._sum.quotaUnits ?? 0,
+    siteMonthlyUsed: siteMonthlyAgg._sum.quotaUnits ?? 0,
+    siteDailyUsed: siteDailyAgg._sum.quotaUnits ?? 0,
+    userActiveJobs,
+    siteActiveJobs,
+    exempt,
+  }
+}
+
+function assertH3VideoQuotaLeft(
+  quota: H3VideoQuotaSnapshot,
+  requestedUnits: number,
+  config: H3VideoQuotaConfig,
+): void {
+  if (quota.exempt) return
+  if (!config.publicEnabled) {
+    throw new H3PublicDisabledError()
+  }
+  if (quota.userActiveJobs >= config.perUserMaxActiveJobs) {
+    throw new H3VideoConcurrencyLimitExceededError(
+      'user',
+      config.perUserMaxActiveJobs,
+    )
+  }
+  if (quota.siteActiveJobs >= config.siteMaxActiveJobs) {
+    throw new H3VideoConcurrencyLimitExceededError(
+      'site',
+      config.siteMaxActiveJobs,
+    )
+  }
+  if (quota.userMonthlyUsed + requestedUnits > config.perUserMonthlyUnits) {
+    throw new H3VideoQuotaExceededError(
+      'user',
+      config.perUserMonthlyUnits,
+      quota.userMonthlyUsed,
+      requestedUnits,
+    )
+  }
+  if (quota.siteDailyUsed + requestedUnits > config.siteDailyUnits) {
+    throw new H3VideoQuotaExceededError(
+      'site_daily',
+      config.siteDailyUnits,
+      quota.siteDailyUsed,
+      requestedUnits,
+    )
+  }
+  if (quota.siteMonthlyUsed + requestedUnits > config.siteMonthlyUnits) {
+    throw new H3VideoQuotaExceededError(
+      'site_monthly',
+      config.siteMonthlyUnits,
+      quota.siteMonthlyUsed,
+      requestedUnits,
+    )
+  }
+}
+
+/**
+ * Pre-flight H3 video quota & concurrency check before uploading reference
+ * images or presigning R2 uploads. `createGenerationJob` re-checks atomically
+ * under a transaction advisory lock.
+ */
+export async function assertH3VideoQuotaNotExceeded(
+  userId: string,
+  requestedUnits: number,
+): Promise<void> {
+  const config = getH3VideoQuotaConfig()
+  if (!config.enabled) return
+  assertPlatformGenerationEnabled()
+  assertH3VideoQuotaLeft(
+    await readH3VideoQuota(userId, db),
+    normalizeQuotaUnits(requestedUnits),
+    config,
+  )
+}
+
+interface VideoGenerationUsageSnapshot {
+  dayUsed: number
+  monthUsed: number
+  exempt: boolean
+}
+
+async function readVideoGenerationUsage(
+  userId: string,
+  client: RunnerQuotaClient,
+): Promise<VideoGenerationUsageSnapshot> {
+  const user = await client.user.findUnique({
+    where: { id: userId },
+    select: { clerkId: true },
+  })
+  const exempt = user ? isAdmin(user.clerkId) : false
+  if (exempt) {
+    return { dayUsed: 0, monthUsed: 0, exempt: true }
+  }
+  const dayStart = startOfDayUTC()
+  const monthStart = startOfMonthUTC()
+  const [dayUsed, monthUsed] = await Promise.all([
+    client.generationJob.count({
+      where: {
+        userId,
+        outputType: 'VIDEO',
+        createdAt: { gte: dayStart },
+      },
+    }),
+    client.generationJob.count({
+      where: {
+        userId,
+        outputType: 'VIDEO',
+        createdAt: { gte: monthStart },
+      },
+    }),
+  ])
+  return { dayUsed, monthUsed, exempt: false }
+}
+
+function assertVideoGenerationLimitsLeft(
+  usage: VideoGenerationUsageSnapshot,
+  config: VideoGenerationLimitConfig,
+): void {
+  if (usage.exempt) return
+  if (usage.dayUsed >= config.perUserDailyJobs) {
+    throw new VideoGenerationLimitExceededError(
+      'daily',
+      config.perUserDailyJobs,
+    )
+  }
+  if (usage.monthUsed >= config.perUserMonthlyJobs) {
+    throw new VideoGenerationLimitExceededError(
+      'monthly',
+      config.perUserMonthlyJobs,
+    )
+  }
+}
+
+/**
+ * Pre-flight daily/monthly anti-abuse cap across ALL AI video models (incl.
+ * BYOK, protecting R2 storage & Worker dispatch). Admins are exempt.
+ */
+export async function assertVideoGenerationLimitNotExceeded(
+  userId: string,
+): Promise<void> {
+  assertVideoGenerationLimitsLeft(
+    await readVideoGenerationUsage(userId, db),
+    getVideoGenerationLimitConfig(),
+  )
 }
 
 function assertRunnerQuotaLeft(quota: RunnerMonthlyQuota): void {
@@ -266,6 +623,7 @@ export async function getRunnerUsage(
   userId: string,
 ): Promise<RunnerUsageResult> {
   const platformEnabled = isPlatformGenerationEnabled()
+  const h3Config = getH3VideoQuotaConfig()
   if (!RUNNER_MONTHLY_LIMIT.ENABLED) {
     return {
       enabled: false,
@@ -274,13 +632,57 @@ export async function getRunnerUsage(
       remaining: 0,
       exempt: false,
       platformEnabled,
+      video: {
+        enabled: false,
+        publicEnabled: h3Config.publicEnabled,
+        used: 0,
+        limit: 0,
+        remaining: 0,
+        siteDailyRemaining: 0,
+        siteMonthlyRemaining: 0,
+        exempt: false,
+      },
     }
   }
-  const { siteUsed, userUsed, exempt } = await readRunnerMonthlyQuota(
-    userId,
-    db,
-  )
+  const [{ siteUsed, userUsed, exempt }, h3Quota] = await Promise.all([
+    readRunnerMonthlyQuota(userId, db),
+    readH3VideoQuota(userId, db),
+  ])
   const siteRemaining = Math.max(0, RUNNER_MONTHLY_LIMIT.SITE_LIMIT - siteUsed)
+  const h3SiteDailyRemaining = Math.max(
+    0,
+    h3Config.siteDailyUnits - h3Quota.siteDailyUsed,
+  )
+  const h3SiteMonthlyRemaining = Math.max(
+    0,
+    h3Config.siteMonthlyUnits - h3Quota.siteMonthlyUsed,
+  )
+  const video: NonNullable<RunnerUsageResult['video']> = h3Quota.exempt
+    ? {
+        enabled: true,
+        publicEnabled: h3Config.publicEnabled,
+        used: h3Quota.userMonthlyUsed,
+        limit: h3Config.siteMonthlyUnits,
+        remaining: h3SiteMonthlyRemaining,
+        siteDailyRemaining: h3SiteDailyRemaining,
+        siteMonthlyRemaining: h3SiteMonthlyRemaining,
+        exempt: true,
+      }
+    : {
+        enabled: true,
+        publicEnabled: h3Config.publicEnabled,
+        used: h3Quota.userMonthlyUsed,
+        limit: h3Config.perUserMonthlyUnits,
+        remaining: Math.min(
+          Math.max(0, h3Config.perUserMonthlyUnits - h3Quota.userMonthlyUsed),
+          h3SiteDailyRemaining,
+          h3SiteMonthlyRemaining,
+        ),
+        siteDailyRemaining: h3SiteDailyRemaining,
+        siteMonthlyRemaining: h3SiteMonthlyRemaining,
+        exempt: false,
+      }
+
   if (exempt) {
     return {
       enabled: true,
@@ -289,6 +691,7 @@ export async function getRunnerUsage(
       remaining: siteRemaining,
       exempt: true,
       platformEnabled,
+      video,
     }
   }
   return {
@@ -301,6 +704,7 @@ export async function getRunnerUsage(
     ),
     exempt: false,
     platformEnabled,
+    video,
   }
 }
 
@@ -394,13 +798,20 @@ async function createGenerationJobWithinLimits(
   input: CreateGenerationJobInput,
   client: GenerationJobCreateClient,
 ): Promise<GenerationJob> {
+  const outputType: OutputType = input.outputType ?? 'IMAGE'
+  const quotaUnits = normalizeQuotaUnits(input.quotaUnits)
+  const isH3Video =
+    input.adapterType === AI_ADAPTER_TYPES.RUNNER && outputType === 'VIDEO'
+
   // 失控优先拦：在成本闸（RUNNER 月度额度 / 并发上限）之前跑，不分平台掏钱还是
   // BYOK、不分 adapter，全路径都过。见 RUNAWAY_GENERATION_GUARD 常量处的说明。
   await assertRunawayGenerationRateNotExceeded(input.userId, client)
 
+  // Gate 1: Image Runner monthly cap (isolated from H3 video Runner).
   if (
     RUNNER_MONTHLY_LIMIT.ENABLED &&
-    input.adapterType === AI_ADAPTER_TYPES.RUNNER
+    input.adapterType === AI_ADAPTER_TYPES.RUNNER &&
+    !isH3Video
   ) {
     assertPlatformGenerationEnabled()
     const monthStart = startOfMonthUTC()
@@ -412,10 +823,40 @@ async function createGenerationJobWithinLimits(
     assertRunnerQuotaLeft(await readRunnerMonthlyQuota(input.userId, client))
   }
 
-  // 并发闸只管平台掏钱的那条路（platform key / 免费额度）。调用方自带 key 时
-  // 平台不出钱，这道闸不该拦——见 CreateGenerationJobInput.isPlatformFunded。
-  // 漏传按 true 处理（默认值定义在该字段上），即「宁可多挡一道也别放行」。
-  if (input.isPlatformFunded ?? true) {
+  // Gate 2: MiniMax H3 video Runner independent compute-unit & concurrency cap.
+  if (isH3Video) {
+    const h3Config = getH3VideoQuotaConfig()
+    if (h3Config.enabled) {
+      assertPlatformGenerationEnabled()
+      const monthKey = startOfMonthUTC().toISOString().slice(0, 7)
+      const lockKey = `h3-video-quota:${monthKey}`
+
+      await client.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`
+
+      assertH3VideoQuotaLeft(
+        await readH3VideoQuota(input.userId, client),
+        quotaUnits,
+        h3Config,
+      )
+    }
+  }
+
+  // Gate 3: All AI video generation daily/monthly anti-abuse cap (incl. BYOK,
+  // protecting R2 storage & Worker dispatch). Admins are exempt.
+  if (outputType === 'VIDEO') {
+    const videoLockKey = `video-generation-limit:${input.userId}`
+    await client.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${videoLockKey}, 0))`
+
+    assertVideoGenerationLimitsLeft(
+      await readVideoGenerationUsage(input.userId, client),
+      getVideoGenerationLimitConfig(),
+    )
+  }
+
+  // Gate 4: 并发闸只管平台掏钱的那条路（platform key / 免费额度）。H3 视频由 Gate 2
+  // 的更严 1/人 + 3/全站并发闸独立管控，不再叠判 4 并发。调用方自带 key 时平台不出钱，
+  // 这道闸不该拦——见 CreateGenerationJobInput.isPlatformFunded。
+  if ((input.isPlatformFunded ?? true) && !isH3Video) {
     const activeLockKey = `active-generation-jobs:${input.userId}`
     await client.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${activeLockKey}, 0))`
 
@@ -439,11 +880,14 @@ async function createGenerationJobWithinLimits(
     }
   }
 
-  return createGenerationJobRecord(input, client)
+  return createGenerationJobRecord({ ...input, outputType, quotaUnits }, client)
 }
 
 function createGenerationJobRecord(
-  input: CreateGenerationJobInput,
+  input: CreateGenerationJobInput & {
+    outputType: OutputType
+    quotaUnits: number
+  },
   client: Pick<typeof db, 'generationJob'>,
 ): Promise<GenerationJob> {
   return client.generationJob.create({
@@ -452,6 +896,8 @@ function createGenerationJobRecord(
       adapterType: input.adapterType,
       provider: input.provider,
       modelId: input.modelId,
+      outputType: input.outputType,
+      quotaUnits: input.quotaUnits,
       status: 'RUNNING',
       prompt: input.prompt,
       externalRequestId: input.externalRequestId,

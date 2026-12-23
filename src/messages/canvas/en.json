@@ -1509,6 +1509,7 @@
         "toolbar": {
           "label": "Video actions",
           "continue": "Continue shot",
+          "refine": "Refine 1080p",
           "trim": "Trim",
           "extract": "Extract frame",
           "more": "More",

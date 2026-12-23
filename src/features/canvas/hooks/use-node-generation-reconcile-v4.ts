@@ -131,6 +131,7 @@ export function useNodeGenerationReconcileV4({
           ...(generation.thumbnailUrl
             ? { videoThumbnailUrl: generation.thumbnailUrl }
             : {}),
+          ...(generation.h3Latents ? { h3Latents: generation.h3Latents } : {}),
         })
         if (lastInFlight) setRunStateRef.current(node.id, NODE_STATUS_IDS.done)
         return

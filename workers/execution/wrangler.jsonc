@@ -17,6 +17,9 @@
     // 鉴权用 wrangler secret `RUNNER_MODAL_TOKEN`（值 = Modal Secret
     // `pixelvault-runner-token`）。见 docs/references/domains/runner.md。
     "RUNNER_MODAL_URL": "https://xiuruisu--pixelvault-runner-api.modal.run",
+    // Self-hosted MiniMax H3 Modal H200 Runner (`workers/runner-modal/h3_app.py`).
+    // Shares `RUNNER_MODAL_TOKEN` secret with `RUNNER_MODAL_URL`.
+    "RUNNER_H3_MODAL_URL": "https://xiuruisu--pixelvault-h3-runner-api.us-east.modal.run",
   },
   // Cloudflare Images（2026-11-03）：出图后的缩略图 / 预览图 / 视频海报在这里做，
   // 不再在网站函数里用 sharp。见 src/lib/image-derivatives.ts。

@@ -276,6 +276,24 @@ class WaitForWorkflowModelsTest(unittest.TestCase):
             )
         self.assertEqual(self.slept, [])
 
+    def test_collects_latent_upscale_model_loader_for_h3(self):
+        workflow = {
+            "1": {
+                "class_type": "LatentUpscaleModelLoader",
+                "inputs": {"model_name": "minimax_h3_latent_upscaler_3d_conv_v1_fp16.safetensors"},
+            }
+        }
+        self.assertEqual(
+            collect_model_requirements(workflow),
+            [
+                (
+                    "LatentUpscaleModelLoader",
+                    "model_name",
+                    "minimax_h3_latent_upscaler_3d_conv_v1_fp16.safetensors",
+                )
+            ],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

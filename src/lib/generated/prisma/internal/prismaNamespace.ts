@@ -3920,6 +3920,8 @@ export const GenerationJobScalarFieldEnum = {
   adapterType: 'adapterType',
   provider: 'provider',
   modelId: 'modelId',
+  outputType: 'outputType',
+  quotaUnits: 'quotaUnits',
   status: 'status',
   requestCount: 'requestCount',
   prompt: 'prompt',

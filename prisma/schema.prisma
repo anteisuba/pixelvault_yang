@@ -573,6 +573,12 @@ model GenerationJob {
   adapterType       String
   provider          String
   modelId           String
+  /// Output modality of this job (IMAGE / VIDEO / AUDIO / MODEL_3D). Isolates
+  /// image Runner, H3 video Runner, and BYOK video quota buckets cleanly.
+  outputType        OutputType          @default(IMAGE)
+  /// Immutable cost-weight units locked at submit time (e.g. H3 480p = 1,
+  /// Pass 2 refine = 2, 1080p two-pass = 3; 7–10s doubled). Non-H3 jobs = 1.
+  quotaUnits        Int                 @default(1)
   status            GenerationJobStatus @default(QUEUED)
   requestCount      Int                 @default(0)
   prompt            String?             @db.Text
@@ -600,6 +606,8 @@ model GenerationJob {
   @@index([status, createdAt(sort: Desc)])
   @@index([slotKey, status])
   @@index([conversationId, createdAt(sort: Desc)])
+  @@index([adapterType, outputType, createdAt])
+  @@index([userId, outputType, createdAt])
 }
 
 model ExecutionOutbox {

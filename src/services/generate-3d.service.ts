@@ -691,6 +691,7 @@ async function submitWorker3DGeneration({
     adapterType: executionRoute.adapterType,
     provider,
     modelId: executionRoute.modelId,
+    outputType: 'MODEL_3D',
     // resolvedApiKeyId 非空 = 调用方自带 key(BYOK)，平台没掏钱。
     isPlatformFunded: !executionRoute.resolvedApiKeyId,
     conversationId: input.conversationId,

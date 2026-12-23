@@ -333,6 +333,16 @@ export function useStudioGenerateAction() {
             })),
           }
         : {}),
+      ...(getModelById(sendModelId)?.supportsLora &&
+      state.advancedParams.loras &&
+      state.advancedParams.loras.length > 0
+        ? {
+            loras: state.advancedParams.loras.map((lora) => ({
+              url: lora.url,
+              ...(typeof lora.scale === 'number' ? { scale: lora.scale } : {}),
+            })),
+          }
+        : {}),
     }
   }, [
     selectedModel,
@@ -342,6 +352,7 @@ export function useStudioGenerateAction() {
     state.videoDuration,
     state.videoResolution,
     state.advancedParams.negativePrompt,
+    state.advancedParams.loras,
     state.videoAudioRefs,
     state.videoGenerateAudio,
     composePrompt,

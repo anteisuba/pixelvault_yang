@@ -337,6 +337,29 @@ export const VIDEO_MODEL_CAPABILITIES: Partial<
     supportedResolutions: ['480p', '768p', '1080p'],
     supportedAspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4'],
   },
+  // Self-hosted MiniMax H3 (Modal H200 Runner): 480p = single-pass fast draft
+  // (~10s), 1080p = two-pass 3D-upscaled refine (~53s). Frame count snaps to
+  // 17k+5 on the runner (`catalog.py`), covering 3s / 5s / 7s / 10s cleanly.
+  [AI_MODELS.MINIMAX_H3_PRISM_RUNNER]: {
+    supportedDurations: [3, 5, 7, 10],
+    supportedResolutions: ['480p', '1080p'],
+    supportedAspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4'],
+  },
+  [AI_MODELS.MINIMAX_H3_PRISM_RUNNER_REFERENCE]: {
+    supportedDurations: [3, 5, 7, 10],
+    supportedResolutions: ['480p', '1080p'],
+    supportedAspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4'],
+  },
+  [AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER]: {
+    supportedDurations: [3, 5, 7, 10],
+    supportedResolutions: ['480p', '1080p'],
+    supportedAspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4'],
+  },
+  [AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER_REFERENCE]: {
+    supportedDurations: [3, 5, 7, 10],
+    supportedResolutions: ['480p', '1080p'],
+    supportedAspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4'],
+  },
   // Sand AI MAGI-2 — fixed 1080p, integer 4–30s (same range as Seedance 2.5).
   // Also accepts 21:9 upstream; the five ratios below are ANTEI's intersection.
   [AI_MODELS.MAGI_2]: {

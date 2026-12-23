@@ -17,6 +17,7 @@
 
 import { NODE_V4_OUTPUT_VERSION } from '@/constants/node-studio'
 import { NODE_MEDIA_KIND_IDS } from '@/constants/node-types'
+import type { H3LatentsMetadata } from '@/lib/h3-latents'
 import type {
   NodeV4Data,
   NodeV4TextData,
@@ -45,6 +46,7 @@ export interface OutputVersionInput {
   readonly mediaWidth?: number | undefined
   readonly mediaHeight?: number | undefined
   readonly imageSource?: 'generated' | 'existing' | undefined
+  readonly h3Latents?: H3LatentsMetadata | undefined
   readonly prompt?: string | undefined
   readonly model?: NodeV4OutputVersion['model']
   /** 这一版从哪来（S5c）——只有「不是本卡生成」的路会带。 */
@@ -62,6 +64,7 @@ function factsOf(input: OutputVersionInput): NodeV4OutputVersion['meta'] {
       ? {}
       : { mediaHeight: input.mediaHeight }),
     ...(input.imageSource ? { imageSource: input.imageSource } : {}),
+    ...(input.h3Latents ? { h3Latents: input.h3Latents } : {}),
   }
   return Object.keys(meta).length > 0 ? meta : undefined
 }
@@ -121,6 +124,7 @@ function mirrorVersion<T extends NodeV4MediaData>(
   delete next.mediaWidth
   delete next.mediaHeight
   delete next.imageSource
+  delete next.h3Latents
   Object.assign(next, version.meta ?? {})
   return next as T
 }

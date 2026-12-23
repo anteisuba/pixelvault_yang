@@ -42,6 +42,7 @@ const LOCAL_LORA_BASE_MODEL_OPTIONS = [
   { value: 'Z-Image', labelKey: 'zImage' },
   { value: 'Krea 2', labelKey: 'krea2' },
   { value: 'MOSS Image', labelKey: 'mossImage' },
+  { value: 'MiniMax H3', labelKey: 'minimaxH3' },
   { value: 'Qwen', labelKey: 'qwen' },
   { value: 'Flux.1 D', labelKey: 'flux' },
   { value: 'SD 1.5', labelKey: 'sd15' },

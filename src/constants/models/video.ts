@@ -1,9 +1,16 @@
+import { FEATURE_FLAGS } from '@/constants/feature-flags'
 import {
   AI_ADAPTER_TYPES,
   getDefaultProviderConfig,
 } from '@/constants/providers'
 import { AI_MODELS } from '@/constants/models/enum'
 import type { ModelOption } from '@/constants/models/types'
+
+/**
+ * Modal H3 Runner cold-start + two-pass 1080p render budget (15 min).
+ * Matches `EXECUTION_WORKER.RUNNER_VIDEO_TIMEOUT_MS` and `h3_app.py` timeout=900.
+ */
+const RUNNER_H3_VIDEO_TIMEOUT_MS = 900_000
 
 /**
  * 视频条目的用途，与图片侧的 `imageKind` 同形（见 `models/image.ts`）。
@@ -593,6 +600,78 @@ export const VIDEO_MODEL_OPTIONS: ModelOption[] = [
     qualityTier: 'standard',
     maxPromptChars: 50_000,
     videoDefaults: { resolution: '768p' },
+  },
+  // ─── Self-hosted MiniMax H3 (Modal H200 Runner · weighted quota) ────
+  // Two checkpoints × two faces (keyframe/T2V vs 1–9 Ref2VA). Resolution maps
+  // cleanly onto the two-pass workflow: 480p = Pass 1 fast draft (~10s, 1 CU),
+  // 1080p = Two-pass 3D-upscaled refine (~53s, 3 CU). Gated for non-admins by
+  // `H3_PUBLIC_ENABLED` + H3 compute-unit & concurrency caps (Plan B). See
+  // docs/design/minimax-h3-modal-runner.md.
+  {
+    id: AI_MODELS.MINIMAX_H3_PRISM_RUNNER,
+    cost: 4,
+    adapterType: AI_ADAPTER_TYPES.RUNNER,
+    providerConfig: getDefaultProviderConfig(AI_ADAPTER_TYPES.RUNNER),
+    externalModelId: 'prism_uncensored',
+    outputType: 'VIDEO',
+    available: FEATURE_FLAGS.comfyRunner,
+    supportsLora: true,
+    timeoutMs: RUNNER_H3_VIDEO_TIMEOUT_MS,
+    qualityTier: 'premium',
+    videoDefaults: {
+      generateAudio: true,
+      resolution: '1080p',
+    },
+  },
+  {
+    id: AI_MODELS.MINIMAX_H3_PRISM_RUNNER_REFERENCE,
+    cost: 4,
+    adapterType: AI_ADAPTER_TYPES.RUNNER,
+    providerConfig: getDefaultProviderConfig(AI_ADAPTER_TYPES.RUNNER),
+    externalModelId: 'prism_uncensored',
+    outputType: 'VIDEO',
+    available: FEATURE_FLAGS.comfyRunner,
+    supportsLora: true,
+    requiresReferenceImage: true,
+    timeoutMs: RUNNER_H3_VIDEO_TIMEOUT_MS,
+    qualityTier: 'premium',
+    videoDefaults: {
+      generateAudio: true,
+      resolution: '1080p',
+    },
+  },
+  {
+    id: AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER,
+    cost: 4,
+    adapterType: AI_ADAPTER_TYPES.RUNNER,
+    providerConfig: getDefaultProviderConfig(AI_ADAPTER_TYPES.RUNNER),
+    externalModelId: 'official_ref2va',
+    outputType: 'VIDEO',
+    available: FEATURE_FLAGS.comfyRunner,
+    supportsLora: true,
+    timeoutMs: RUNNER_H3_VIDEO_TIMEOUT_MS,
+    qualityTier: 'premium',
+    videoDefaults: {
+      generateAudio: true,
+      resolution: '1080p',
+    },
+  },
+  {
+    id: AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER_REFERENCE,
+    cost: 4,
+    adapterType: AI_ADAPTER_TYPES.RUNNER,
+    providerConfig: getDefaultProviderConfig(AI_ADAPTER_TYPES.RUNNER),
+    externalModelId: 'official_ref2va',
+    outputType: 'VIDEO',
+    available: FEATURE_FLAGS.comfyRunner,
+    supportsLora: true,
+    requiresReferenceImage: true,
+    timeoutMs: RUNNER_H3_VIDEO_TIMEOUT_MS,
+    qualityTier: 'premium',
+    videoDefaults: {
+      generateAudio: true,
+      resolution: '1080p',
+    },
   },
   // Sand AI MAGI-2 — official direct BYOK via Ark-compatible endpoint
   // (`https://api.sand.ai/compatible/ark/api/v3`). Fixed 1080p, 4-30s,

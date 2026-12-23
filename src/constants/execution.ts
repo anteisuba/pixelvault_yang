@@ -140,6 +140,13 @@ export const EXECUTION_WORKER = {
   SAND_AI_MAX_ATTEMPTS: 90,
   SAND_AI_TIMEOUT_MS: 900_000,
   /**
+   * Self-hosted MiniMax H3 Modal H200 Runner (`pixelvault-h3-runner`).
+   * Polling every 5s × 180 attempts = 15-minute window (covers cold start + two-pass 10s render).
+   */
+  RUNNER_VIDEO_POLL_INTERVAL_MS: 5_000,
+  RUNNER_VIDEO_MAX_ATTEMPTS: 180,
+  RUNNER_VIDEO_TIMEOUT_MS: 900_000,
+  /**
    * Worker 回执只等 `workflow.create`（CPU 1–4ms），但 Cloudflare 那一步偶尔要 4–10s+。
    * 10-23 线上实测：10s 超时把还没建成的请求掐掉，两次都没建出实例。放到 25s，两次最多 ~50s，
    * 仍在调用方路由的 maxDuration（≥60s）之内。

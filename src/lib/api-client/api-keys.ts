@@ -25,7 +25,14 @@ export async function listApiKeys(): Promise<ApiKeysResponse> {
         ...(await getErrorPayload(response)),
       }
     }
-    return await response.json()
+    const body = (await response.json()) as ApiKeysResponse
+    const isAdmin = response.headers?.get('X-ANTEI-Admin') === '1'
+    const h3PublicEnabled = response.headers?.get('X-ANTEI-H3-Public') !== '0'
+    return {
+      ...body,
+      ...(isAdmin ? { isAdmin: true } : {}),
+      ...(!h3PublicEnabled ? { h3PublicEnabled: false } : {}),
+    }
   } catch (error) {
     return { success: false, ...getThrownErrorFields(error) }
   }

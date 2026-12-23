@@ -142,6 +142,59 @@ describe('QuickSetupDialog', () => {
       expect(onSubmit).not.toHaveBeenCalled()
     })
 
+    it('验到一半按取消：key 照存照验，⛔ 接着做原来那件事', async () => {
+      const verifyPath = `${API_ENDPOINTS.API_KEYS}/:id/verify`
+      let answer = () => {}
+      server.on(
+        'POST',
+        verifyPath,
+        (_request, { params }) =>
+          new Promise<Response>((resolve) => {
+            answer = () =>
+              void params.then(({ id }) =>
+                resolve(ok({ id, status: 'available' })),
+              )
+          }),
+      )
+      const onVerified = vi.fn()
+      renderWithStudio(
+        <QuickSetupDialog
+          open
+          onOpenChange={vi.fn()}
+          modelId="fal-ai/flux-2-pro"
+          modelLabel="fal.ai"
+          adapterType={AI_ADAPTER_TYPES.FAL}
+          optionId="workspace:fal-ai/flux-2-pro"
+          onVerified={onVerified}
+        />,
+      )
+      const verifyCalls = () =>
+        server.requests.filter((r) => r.path.endsWith('/verify')).length
+      const listCalls = () =>
+        server.requests.filter(
+          (r) => r.method === 'GET' && r.path === API_ENDPOINTS.API_KEYS,
+        ).length
+
+      type('test-key-value-123')
+      submit()
+      await waitFor(() => expect(verifyCalls()).toBe(1))
+      fireEvent.click(screen.getByRole('button', { name: M('Common.cancel') }))
+      const listedBefore = listCalls()
+      answer()
+      // 取消的那一次验完，照样刷新 key 名单。
+      await waitFor(() => expect(listCalls()).toBeGreaterThan(listedBefore))
+
+      // 再验一次、这次等到底：接着做的只有这一次。
+      server.on('POST', verifyPath, (_request, { params }) =>
+        params.then(({ id }) => ok({ id, status: 'available' })),
+      )
+      type('test-key-value-123')
+      submit()
+      await waitFor(() => expect(verifyCalls()).toBe(2))
+      await waitFor(() => expect(onVerified).toHaveBeenCalled())
+      expect(onVerified).toHaveBeenCalledTimes(1)
+    })
+
     it.each([
       ['HTTP 401', 'rejected', true],
       ['HTTP 403', 'rejected', true],

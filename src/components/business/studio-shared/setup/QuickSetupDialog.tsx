@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, type FormEvent } from 'react'
+import { useState, useEffect, useRef, type FormEvent } from 'react'
 import { Check, ExternalLink } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 
@@ -221,12 +221,17 @@ export function QuickSetupDialog({
     setErrorMsg(message)
   }
 
+  // 关掉弹窗 = 不等这一次了：key 照样存、照样验，但 ⛔ 再替她选上，也 ⛔ 接着做原来那件事。
+  const attemptRef = useRef(0)
+
   const handleVerify = async () => {
     if (busy || !keyAdapter) return
     if (keyValue.trim().length < MIN_KEY_LENGTH) {
       fail(t('keyTooShort'))
       return
     }
+    const attempt = ++attemptRef.current
+    const dropped = () => attemptRef.current !== attempt
     setStep('verifying')
     setErrorMsg('')
 
@@ -247,7 +252,7 @@ export function QuickSetupDialog({
     })
 
     if (!created.success || !created.data?.id) {
-      fail(errText.api(created, t('saveFailed')))
+      if (!dropped()) fail(errText.api(created, t('saveFailed')))
       return
     }
 
@@ -263,11 +268,14 @@ export function QuickSetupDialog({
       // （同一型号再存一次是更新那一行，⛔ 多出一把）。
       if (reason === 'rejected') await deleteApiKey(keyId)
       await refresh()
-      fail(t(`failed.${reason}`, { provider: providerConfig.label }))
+      if (!dropped()) {
+        fail(t(`failed.${reason}`, { provider: providerConfig.label }))
+      }
       return
     }
 
     await refresh()
+    if (dropped()) return
     setStep('success')
     // Auto-select the newly created key's model option (only when we're
     // inside a Studio provider tree — see useStudioFormOptional above).
@@ -281,6 +289,7 @@ export function QuickSetupDialog({
     void optionId
     onVerified?.(modelId, keyId)
     setTimeout(() => {
+      if (dropped()) return
       onOpenChange(false)
       setStep('guide')
       setKeyValue('')
@@ -302,6 +311,7 @@ export function QuickSetupDialog({
 
   const handleClose = (v: boolean) => {
     if (!v) {
+      attemptRef.current += 1
       setStep('guide')
       setKeyValue('')
       setAnthropicWorkspaceId('')

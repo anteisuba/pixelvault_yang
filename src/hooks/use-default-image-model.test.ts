@@ -8,6 +8,7 @@ import {
   isImageStudioPathname,
   pickDefaultImageModelOptionId,
   readStoredImageModelOptionId,
+  shouldRepickImageModel,
   toDefaultImageModelCandidates,
   writeStoredImageModelOptionId,
   type DefaultImageModelCandidate,
@@ -129,6 +130,41 @@ describe('pickDefaultImageModelOptionId', () => {
 
   it('returns null for an empty catalog', () => {
     expect(pickDefaultImageModelOptionId([], 'workspace:whatever')).toBeNull()
+  })
+})
+
+describe('shouldRepickImageModel', () => {
+  const catalog = [
+    candidate('workspace:free', false, undefined, true),
+    candidate('workspace:keyed', true, 0.04),
+  ]
+
+  it('fills an empty bench only while she has not chosen "empty" herself', () => {
+    expect(shouldRepickImageModel(catalog, null, false)).toBe(true)
+    expect(shouldRepickImageModel(catalog, null, true)).toBe(false)
+  })
+
+  it('always replaces a selection that belongs to the other bench', () => {
+    expect(shouldRepickImageModel(catalog, 'workspace:tags-only', true)).toBe(
+      true,
+    )
+  })
+
+  it('lets a stand-in free model give way, but never one she picked', () => {
+    expect(shouldRepickImageModel(catalog, 'workspace:free', false)).toBe(true)
+    expect(shouldRepickImageModel(catalog, 'workspace:free', true)).toBe(false)
+  })
+
+  it('leaves her own keyed model alone', () => {
+    expect(shouldRepickImageModel(catalog, 'workspace:keyed', false)).toBe(
+      false,
+    )
+  })
+
+  it('a free model she picked earlier is picked again, so nothing changes', () => {
+    expect(pickDefaultImageModelOptionId(catalog, 'workspace:free')).toBe(
+      'workspace:free',
+    )
   })
 })
 

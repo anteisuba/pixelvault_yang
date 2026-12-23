@@ -104,6 +104,28 @@ export function pickDefaultImageModelOptionId(
   )
 }
 
+/**
+ * 现在选着的这一条，要不要交给默认规则重新挑。
+ *
+ * - 空着：她没动过才补；「把最后一行删掉 = 就是要空态」（touched）一个字不动。
+ * - 不属于这一台：⚠ **跨台的陈旧选择永远不是用户的意图**（在自然语言台选的 GPT 跟着走进
+ *   标签台），所以它越过 `touched` 也要补位。
+ * - 替她垫上的免费模型：那一档是平台出钱，她配了 key 就该让位。亲手选的免费模型不受影响：
+ *   那次选择进了存储，重新挑还是挑回它。
+ */
+export function shouldRepickImageModel(
+  candidates: readonly DefaultImageModelCandidate[],
+  selectedOptionId: string | null,
+  touched: boolean,
+): boolean {
+  if (selectedOptionId === null) return !touched
+  const selected = candidates.find(
+    (candidate) => candidate.optionId === selectedOptionId,
+  )
+  if (!selected) return true
+  return !touched && selected.free
+}
+
 /** 「上次用的模型」按台分开记（D10 ②）。 */
 export function storageKeyForDialect(dialect: PromptDialect): string {
   return dialect === 'tags'
@@ -183,26 +205,20 @@ export function useDefaultImageModel(
     if (dialectOptions.length === 0) return
 
     const candidates = toDefaultImageModelCandidates(dialectOptions, keysLoaded)
-    /**
-     * 选中的那条属不属于这一台。⚠ **跨台的陈旧选择永远不是用户的意图**
-     * （在自然语言台选的 GPT 跟着走进标签台），所以它是唯一一个越过
-     * `modelSelectionTouched` 去自动补位的口子；「把最后一行删掉 = 就是要空态」
-     * 那条路径（`selectedOptionId === null`）照旧一个字不动。
-     */
-    const crossDialect =
-      selectedOptionId !== null &&
-      !candidates.some((candidate) => candidate.optionId === selectedOptionId)
-
-    if (!crossDialect) {
-      if (selectedOptionId !== null) return
-      if (modelSelectionTouched) return
-    }
+    if (
+      !shouldRepickImageModel(
+        candidates,
+        selectedOptionId,
+        Boolean(modelSelectionTouched),
+      )
+    )
+      return
 
     const optionId = pickDefaultImageModelOptionId(
       candidates,
       readStoredImageModelOptionId(promptDialect),
     )
-    if (!optionId) return
+    if (!optionId || optionId === selectedOptionId) return
     dispatch({
       type: 'AUTO_SELECT_OPTION_ID',
       payload: optionId,

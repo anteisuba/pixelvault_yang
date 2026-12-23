@@ -4,16 +4,11 @@ import type {
   ApiKeysResponse,
   CreateApiKeyRequest,
   UpdateApiKeyRequest,
-  UsageSummary,
 } from '@/types'
-import { UsageSummarySchema } from '@/types'
 import { API_ENDPOINTS } from '@/constants/config'
 
 import { getErrorPayload } from '@/lib/api-client/shared'
-import {
-  getThrownErrorFields,
-  ApiClientError,
-} from '@/lib/api-client/error-fields'
+import { getThrownErrorFields } from '@/lib/api-client/error-fields'
 import { apiFetch } from '@/lib/api-client/api-fetch'
 
 export async function listApiKeys(): Promise<ApiKeysResponse> {
@@ -118,14 +113,4 @@ export async function verifyApiKey(id: string): Promise<ApiKeyVerifyResponse> {
   } catch (error) {
     return { success: false, ...getThrownErrorFields(error) }
   }
-}
-
-export async function fetchUsageSummary(): Promise<UsageSummary> {
-  const response = await apiFetch(API_ENDPOINTS.USAGE_SUMMARY)
-
-  if (!response.ok) {
-    throw new ApiClientError(await getErrorPayload(response))
-  }
-
-  return UsageSummarySchema.parse(await response.json())
 }

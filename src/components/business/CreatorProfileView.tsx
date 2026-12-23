@@ -135,7 +135,7 @@ export function CreatorProfileView({
 
       <PolaroidGrid
         generations={data.generations}
-        totalImages={data.total}
+        totalImages={data.total ?? data.generations.length}
         hasMore={hasMore}
         isLoadingMore={isLoadingMore}
         onLoadMore={loadMore}

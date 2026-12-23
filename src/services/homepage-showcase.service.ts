@@ -29,7 +29,7 @@ async function fetchWall(): Promise<HomeV6WallShot[]> {
 }
 
 const cachedWall = cacheableFn(fetchWall, ['home:showcase:v3'], {
-  tags: [CACHE_TAGS.galleryPublic],
+  tags: [CACHE_TAGS.homeWall],
   revalidate: 300,
 })
 

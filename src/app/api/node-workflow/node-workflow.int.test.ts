@@ -117,35 +117,37 @@ describe('POST /api/node-workflow/projects（真库）', () => {
 })
 
 describe('GET /api/node-workflow/projects（真库）', () => {
-  it('只列我的；view=recent 只回摘要（带节点数、不带 state）', async () => {
+  it.each([
+    ['整张名单', undefined],
+    ['最近几块', { view: 'recent' }],
+  ])('%s：只列我的，只回摘要（带节点数、不带 state）', async (_, query) => {
     await create({ name: 'mine', state: v4State() })
     await db.nodeWorkflowProject.create({
       data: { userId: other.id, name: 'theirs', state: v4State() },
     })
 
-    const list = await parseJSON<Envelope<ProjectRecord[]>>(
-      await LIST(createGET(PATH)),
+    const list = await parseJSON<Envelope<Array<Record<string, unknown>>>>(
+      await LIST(createGET(PATH, query)),
     )
-    expect(list.data!.map((p) => p.name)).toEqual(['mine'])
 
-    const recent = await parseJSON<Envelope<Array<Record<string, unknown>>>>(
-      await LIST(createGET(PATH, { view: 'recent' })),
-    )
-    expect(recent.data).toEqual([
+    expect(list.data).toEqual([
       expect.objectContaining({ name: 'mine', nodeCount: 1 }),
     ])
-    expect(recent.data![0]).not.toHaveProperty('state')
+    expect(list.data![0]).not.toHaveProperty('state')
   })
 
-  it('库里有一份坏的：422 带 code，⛔ 不回空列表', async () => {
+  it('库里有一份坏的：名单照样回来，⛔ 不连累别的项目', async () => {
+    await create({ name: 'good', state: v4State() })
     await db.nodeWorkflowProject.create({
       data: { userId: me.id, name: 'bad', state: CORRUPT_V4 },
     })
     const res = await LIST(createGET(PATH))
-    expect(res.status).toBe(422)
-    expect((await parseJSON<Envelope<unknown>>(res)).errorCode).toBe(
-      'NODE_WORKFLOW_STATE_CORRUPT',
-    )
+    expect(res.status).toBe(200)
+    expect(
+      (await parseJSON<Envelope<ProjectRecord[]>>(res))
+        .data!.map((project) => project.name)
+        .sort(),
+    ).toEqual(['bad', 'good'])
   })
 })
 
@@ -186,11 +188,11 @@ describe('/api/node-workflow/projects/[id]（真库）', () => {
     )
   })
 
-  it('写：v4 落库；坏 v4 / v3 一律 400 库里不变', async () => {
+  it('写：v4 落库、只回新的版本号；坏 v4 / v3 一律 400 库里不变', async () => {
     const mine = (await create({ name: 'P', state: v4State() })).body.data!
-    expect(
-      (await put(mine.id, { state: v4State('n_new', '# 第二版') })).status,
-    ).toBe(200)
+    const saved = await put(mine.id, { state: v4State('n_new', '# 第二版') })
+    expect(saved.status).toBe(200)
+    expect(saved.body.data).toEqual({ updatedAt: expect.any(String) })
     expect(await stateOf(mine.id)).toMatchObject({ nodes: [{ id: 'n_new' }] })
 
     expect((await put(mine.id, { state: CORRUPT_V4 })).status).toBe(400)
@@ -198,13 +200,14 @@ describe('/api/node-workflow/projects/[id]（真库）', () => {
     expect(await stateOf(mine.id)).toMatchObject({ nodes: [{ id: 'n_new' }] })
   })
 
-  it('库里那份坏了，只改名也是 422（读回旧行时拦下）', async () => {
+  it('库里那份坏了：改名照样生效，坏的内容原样留着', async () => {
     const bad = await db.nodeWorkflowProject.create({
       data: { userId: me.id, name: 'bad', state: CORRUPT_V4 },
     })
-    const res = await put(bad.id, { name: 'X' })
-    expect(res.status).toBe(422)
-    expect(res.body.errorCode).toBe('NODE_WORKFLOW_STATE_CORRUPT')
+    expect((await put(bad.id, { name: 'X' })).status).toBe(200)
+    expect(
+      await db.nodeWorkflowProject.findUniqueOrThrow({ where: { id: bad.id } }),
+    ).toMatchObject({ name: 'X', state: CORRUPT_V4 })
   })
 
   it('带版本号保存：对得上就写；别处改过（版本对不上）409 带 code，不覆盖', async () => {

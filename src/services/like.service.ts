@@ -66,6 +66,22 @@ export async function getUserLikes(
 }
 
 /**
+ * 这一页每件作品的赞数。⛔ 列表 `select` 里别写 `_count: { likes }`：Prisma 会把整张点赞表
+ * 归组一遍再挑出这一页。
+ */
+export async function countLikes(
+  generationIds: string[],
+): Promise<Map<string, number>> {
+  if (generationIds.length === 0) return new Map()
+  const rows = await db.userLike.groupBy({
+    by: ['generationId'],
+    where: { generationId: { in: generationIds } },
+    _count: { _all: true },
+  })
+  return new Map(rows.map((row) => [row.generationId, row._count._all]))
+}
+
+/**
  * Bulk add or remove likes for the current user across many generations.
  * Mirrors `batchUpdateVisibility` / `batchDeleteGenerations` — callers
  * pass the ids they've selected in the asset browser plus the desired

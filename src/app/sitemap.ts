@@ -7,9 +7,13 @@ import {
   galleryGenerationPath,
 } from '@/constants/routes'
 import { LOCALES } from '@/i18n/routing'
+import { CACHE_TAGS, cacheableFn } from '@/lib/cache-tags'
 import { logger } from '@/lib/logger'
 import { localeUrl } from '@/lib/page-address'
-import { getPublicGenerations } from '@/services/generation.service'
+import {
+  listPublicGenerationRefs,
+  type PublicGenerationRef,
+} from '@/services/generation.service'
 import { listPublicCreatorUsernames } from '@/services/user.service'
 
 /**
@@ -30,25 +34,44 @@ const sitemapLogger = logger.child({ route: '/sitemap.xml' })
 
 export const dynamic = 'force-dynamic'
 
+const STATIC_ROUTES = [ROUTES.HOME, ROUTES.GALLERY] as const
+
+/** 作品 + 创作者一共放得下多少个：每个要占三语三条。 */
+const ENTITY_BUDGET =
+  Math.floor(SITEMAP_MAX_URLS / LOCALES.length) - STATIC_ROUTES.length
+
+/** 每批单独存一小时（Next 一条缓存最多 2 MB，整份存不下）；有人注销就提前清掉。 */
+const BATCH_CACHE = { tags: [CACHE_TAGS.sitemap], revalidate: 3600 }
+const readGenerations = cacheableFn(
+  listPublicGenerationRefs,
+  ['sitemap:generations:v1'],
+  BATCH_CACHE,
+)
+const readCreators = cacheableFn(
+  listPublicCreatorUsernames,
+  ['sitemap:creators:v1'],
+  BATCH_CACHE,
+)
+
 /**
- * Walk an offset-paginated reader until it returns a short batch. A failing
- * batch ends the walk and keeps whatever was already collected: a sitemap
- * missing its tail still beats Search Console fetching a 500.
+ * Walk a keyset-paginated reader until it returns a short batch or the budget
+ * is full. A failing batch ends the walk and keeps whatever was already
+ * collected: a sitemap missing its tail still beats Search Console fetching a
+ * 500.
  */
-async function collectAllPages<T>(
-  read: (page: number) => Promise<T[]>,
+async function collectBatches<T>(
+  read: (limit: number, after?: T) => Promise<T[]>,
   label: string,
 ): Promise<T[]> {
   const collected: T[] = []
 
-  for (let page = 1; ; page += 1) {
+  while (collected.length < ENTITY_BUDGET) {
     let batch: T[]
     try {
-      batch = await read(page)
+      batch = await read(SITEMAP_QUERY_BATCH_SIZE, collected.at(-1))
     } catch (error) {
       sitemapLogger.warn('Sitemap walk stopped early', {
         label,
-        page,
         collected: collected.length,
         error: error instanceof Error ? error.message : 'Unknown error',
       })
@@ -57,16 +80,15 @@ async function collectAllPages<T>(
 
     collected.push(...batch)
 
-    if (batch.length < SITEMAP_QUERY_BATCH_SIZE) return collected
-    if (collected.length >= SITEMAP_MAX_URLS) return collected
+    if (batch.length < SITEMAP_QUERY_BATCH_SIZE) break
   }
+
+  return collected
 }
 
 function getStaticEntries(): MetadataRoute.Sitemap {
-  const staticRoutes = [ROUTES.HOME, ROUTES.GALLERY] as const
-
   return LOCALES.flatMap((locale) =>
-    staticRoutes.map((route) => ({
+    STATIC_ROUTES.map((route) => ({
       url: localeUrl(locale, route),
       lastModified: new Date(),
       changeFrequency: 'weekly' as const,
@@ -75,12 +97,9 @@ function getStaticEntries(): MetadataRoute.Sitemap {
   )
 }
 
-async function getGenerationEntries(): Promise<MetadataRoute.Sitemap> {
-  const generations = await collectAllPages(
-    (page) => getPublicGenerations({ page, limit: SITEMAP_QUERY_BATCH_SIZE }),
-    'generations',
-  )
-
+function getGenerationEntries(
+  generations: PublicGenerationRef[],
+): MetadataRoute.Sitemap {
   return LOCALES.flatMap((locale) =>
     generations.map((generation) => ({
       url: localeUrl(locale, galleryGenerationPath(generation.id)),
@@ -91,13 +110,7 @@ async function getGenerationEntries(): Promise<MetadataRoute.Sitemap> {
   )
 }
 
-async function getCreatorEntries(): Promise<MetadataRoute.Sitemap> {
-  const usernames = await collectAllPages(
-    (page) =>
-      listPublicCreatorUsernames({ page, limit: SITEMAP_QUERY_BATCH_SIZE }),
-    'creators',
-  )
-
+function getCreatorEntries(usernames: string[]): MetadataRoute.Sitemap {
   return LOCALES.flatMap((locale) =>
     usernames.map((username) => ({
       url: localeUrl(locale, creatorProfilePath(username)),
@@ -108,24 +121,31 @@ async function getCreatorEntries(): Promise<MetadataRoute.Sitemap> {
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [generationEntries, creatorEntries] = await Promise.all([
-    getGenerationEntries(),
-    getCreatorEntries(),
+  const [generations, creators] = await Promise.all([
+    collectBatches(readGenerations, 'generations'),
+    collectBatches(readCreators, 'creators'),
   ])
 
-  const entries = [
-    ...getStaticEntries(),
-    ...generationEntries,
-    ...creatorEntries,
-  ]
-
-  if (entries.length > SITEMAP_MAX_URLS) {
+  // 两边都多时各占一半，一边用不完的让给另一边：⛔ 作品一多就把创作者全挤掉。
+  const creatorCount = Math.min(
+    creators.length,
+    Math.max(Math.floor(ENTITY_BUDGET / 2), ENTITY_BUDGET - generations.length),
+  )
+  const generationCount = Math.min(
+    generations.length,
+    ENTITY_BUDGET - creatorCount,
+  )
+  if (generations.length + creators.length > generationCount + creatorCount) {
     sitemapLogger.warn('Sitemap truncated at the single-file URL ceiling', {
-      total: entries.length,
+      generations: generationCount,
+      creators: creatorCount,
       ceiling: SITEMAP_MAX_URLS,
     })
-    return entries.slice(0, SITEMAP_MAX_URLS)
   }
 
-  return entries
+  return [
+    ...getStaticEntries(),
+    ...getGenerationEntries(generations.slice(0, generationCount)),
+    ...getCreatorEntries(creators.slice(0, creatorCount)),
+  ]
 }

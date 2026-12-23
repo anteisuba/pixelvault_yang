@@ -2440,7 +2440,8 @@ export interface GenerationRecord {
   outputType: OutputType
   status: GenerationStatus
   url: string
-  storageKey: string
+  /** 只有本人的读口带；给别人看的不带归属和 R2 路径（下面几个 `*StorageKey` 同理）。 */
+  storageKey?: string
   mimeType: string
   thumbnailUrl?: string | null
   thumbnailStorageKey?: string | null
@@ -2521,7 +2522,8 @@ export interface GenerationLayerRecord {
   id: string
   zIndex: number
   url: string
-  storageKey: string
+  /** 同 `GenerationRecord.storageKey`：只有本人的读口带。 */
+  storageKey?: string
   mimeType: string
   width: number
   height: number
@@ -2769,16 +2771,6 @@ export interface GalleryResponse {
   errorCode?: string
   i18nKey?: string
 }
-
-export const UsageSummarySchema = z.object({
-  totalRequests: z.number().int().nonnegative(),
-  successfulRequests: z.number().int().nonnegative(),
-  failedRequests: z.number().int().nonnegative(),
-  last30DaysRequests: z.number().int().nonnegative(),
-  lastRequestAt: z.string().datetime().nullable(),
-})
-
-export type UsageSummary = z.infer<typeof UsageSummarySchema>
 
 // ─── Delete Generation ───────────────────────────────────────────
 
@@ -3121,7 +3113,6 @@ export interface ProjectHistoryResponse {
   success: boolean
   data?: {
     generations: GenerationRecord[]
-    total: number
     hasMore: boolean
   }
   error?: string
@@ -3685,10 +3676,11 @@ export interface CreatorProfileRecord {
   bio: string | null
   isPublic: boolean
   createdAt: Date
-  publicImageCount: number
-  likeCount: number
-  followerCount: number
-  followingCount: number
+  /** 这四个数只在第一页数；往下翻时为 null，页面沿用第一页的。 */
+  publicImageCount: number | null
+  likeCount: number | null
+  followerCount: number | null
+  followingCount: number | null
 }
 
 export interface CreatorProfileWithImages extends CreatorProfileRecord {
@@ -3702,7 +3694,8 @@ export interface CreatorProfileWithImages extends CreatorProfileRecord {
       avatarUrl: string | null
     }
   })[]
-  total: number
+  /** 同上：往下翻时为 null。 */
+  total: number | null
   hasMore: boolean
   nextCursor: string | null
 }

@@ -10,6 +10,7 @@ import type { GenerationJobStatus } from '@/lib/generated/prisma/client'
 import { listStudioConversationActivity } from '@/features/studio/services/studio-conversation-activity.service'
 import { db } from '@/lib/db'
 import { createTestUser, resetDatabase } from '@/test/int/db'
+import { recordSql } from '@/test/int/queries'
 
 const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000)
 
@@ -110,5 +111,26 @@ describe('listStudioConversationActivity（9f-3）', () => {
         latestDoneAt: expect.any(String),
       },
     ])
+  })
+
+  it('最新那次没出成 / 作品已删：封面落到再早一张；每段对话只取一件，⛔ 连全部历史', async () => {
+    await job(me.id, 'a', 'COMPLETED', 30, { url: 'https://cdn/kept.png' })
+    const removed = await job(me.id, 'a', 'COMPLETED', 20, {
+      url: 'https://cdn/removed.png',
+    })
+    await db.generation.delete({ where: { id: removed.generationId! } })
+    await job(me.id, 'a', 'FAILED', 10)
+
+    const { result, sql } = await recordSql(() =>
+      listStudioConversationActivity(me.clerkId, ['a']),
+    )
+
+    expect(result[0]).toMatchObject({
+      id: 'a',
+      cover: 'https://cdn/kept.png',
+    })
+    const covers = sql.filter((text) => text.includes('"Generation" g'))
+    expect(covers).toHaveLength(1)
+    expect(covers[0]).toMatch(/LATERAL[\s\S]*LIMIT 1/)
   })
 })

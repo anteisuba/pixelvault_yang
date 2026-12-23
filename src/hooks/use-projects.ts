@@ -40,7 +40,6 @@ export interface UseProjectsReturn {
   refresh: () => Promise<void>
   // History for active project
   history: GenerationRecord[]
-  historyTotal: number
   historyHasMore: boolean
   isLoadingHistory: boolean
   loadHistory: () => Promise<void>
@@ -79,7 +78,6 @@ export function useProjects(
 
   // History state
   const [history, setHistory] = useState<GenerationRecord[]>([])
-  const [historyTotal, setHistoryTotal] = useState(0)
   const [historyHasMore, setHistoryHasMore] = useState(false)
   const [isLoadingHistory, setIsLoadingHistory] = useState(false)
   const [historyTypeFilter, setHistoryTypeFilter] = useState('all')
@@ -165,11 +163,6 @@ export function useProjects(
     if (reqId !== loadHistoryReqIdRef.current) return
     if (response.success && response.data) {
       setHistory(response.data.generations)
-      setHistoryTotal(
-        pid === 'unassigned'
-          ? response.data.generations.length + (response.data.hasMore ? 1 : 0)
-          : response.data.total,
-      )
       setHistoryHasMore(response.data.hasMore)
     }
     setIsLoadingHistory(false)
@@ -190,13 +183,6 @@ export function useProjects(
     if (reqId !== loadHistoryReqIdRef.current) return
     if (response.success && response.data) {
       setHistory((prev) => [...prev, ...response.data!.generations])
-      setHistoryTotal(
-        pid === 'unassigned'
-          ? history.length +
-              response.data.generations.length +
-              (response.data.hasMore ? 1 : 0)
-          : response.data.total,
-      )
       setHistoryHasMore(response.data.hasMore)
     }
   }, [
@@ -228,7 +214,6 @@ export function useProjects(
     remove,
     refresh: refreshProjects,
     history,
-    historyTotal,
     historyHasMore,
     isLoadingHistory,
     loadHistory,

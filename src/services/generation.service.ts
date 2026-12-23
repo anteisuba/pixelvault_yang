@@ -3,7 +3,7 @@ import 'server-only'
 import { randomUUID } from 'node:crypto'
 
 import { db } from '@/lib/db'
-import type { Prisma } from '@/lib/generated/prisma/client'
+import { Prisma } from '@/lib/generated/prisma/client'
 import { logger } from '@/lib/logger'
 import {
   CACHE_TAGS,
@@ -18,6 +18,7 @@ import { matchesAnyWord } from '@/lib/search-words'
 import {
   ASSISTANT_REPLY_SPEECH_WHERE,
   EXCLUDE_ASSISTANT_REPLY_SPEECH_WHERE,
+  excludeAssistantReplySpeechSql,
 } from '@/lib/speak-source-where'
 import type {
   AssetSectionCounts,
@@ -28,7 +29,7 @@ import type {
   OutputType,
   OutputTypeValue,
 } from '@/types'
-import { PAGINATION } from '@/constants/config'
+import { PAGINATION, PUBLIC_SCAN_MAX_WORKS } from '@/constants/config'
 import { SEARCH_EXPANSION } from '@/constants/semantic-search'
 import {
   GENERATION_REVIEW_STATES,
@@ -37,6 +38,7 @@ import {
 } from '@/constants/assistant-operator'
 import { USER_UPLOAD_PROVIDER } from '@/constants/uploads'
 import { countFolderItems, folderScopeWhere } from '@/features/assets/server'
+import { countLikes } from '@/services/like.service'
 import { updatePreferenceOnDeleted } from '@/services/user-preference.service'
 import { expandSearchQuery } from '@/services/search-expansion.service'
 
@@ -217,25 +219,23 @@ export interface GalleryGenerationPage {
  * dataURL reference images, so a 24-item page balloons to 30 MB+.
  * Detail-style queries (`getOwnedGenerationWithSnapshot`, studio remix)
  * still load the full row.
+ *
+ * 这一份给别人看：⛔ 不加 `userId` 和任何 `*StorageKey`，那些只进下面本人那份。
  */
-export const LIST_GENERATION_SELECT = {
+const PUBLIC_GENERATION_SELECT = {
   id: true,
   createdAt: true,
   outputType: true,
   status: true,
   url: true,
-  storageKey: true,
   mimeType: true,
   thumbnailUrl: true,
-  thumbnailStorageKey: true,
   previewUrl: true,
-  previewStorageKey: true,
   width: true,
   height: true,
   duration: true,
   referenceImageUrl: true,
   modelUrl: true,
-  modelStorageKey: true,
   prompt: true,
   negativePrompt: true,
   model: true,
@@ -247,7 +247,6 @@ export const LIST_GENERATION_SELECT = {
   isFeatured: true,
   /** 素材库要在列表态就把「发布」置灰（「先搜再画」出的图不能公开）。 */
   searchGrounded: true,
-  userId: true,
   runGroupId: true,
   runGroupType: true,
   runGroupIndex: true,
@@ -270,7 +269,6 @@ export const LIST_GENERATION_SELECT = {
       id: true,
       zIndex: true,
       url: true,
-      storageKey: true,
       mimeType: true,
       width: true,
       height: true,
@@ -279,6 +277,20 @@ export const LIST_GENERATION_SELECT = {
       boundingBox: true,
     },
     orderBy: { zIndex: 'asc' },
+  },
+} as const satisfies Prisma.GenerationSelect
+
+/** 本人自己的列表：比公开那份多出归属和 R2 路径。 */
+const LIST_GENERATION_SELECT = {
+  ...PUBLIC_GENERATION_SELECT,
+  userId: true,
+  storageKey: true,
+  thumbnailStorageKey: true,
+  previewStorageKey: true,
+  modelStorageKey: true,
+  layers: {
+    ...PUBLIC_GENERATION_SELECT.layers,
+    select: { ...PUBLIC_GENERATION_SELECT.layers.select, storageKey: true },
   },
 } as const satisfies Prisma.GenerationSelect
 
@@ -315,6 +327,43 @@ function getTimeRangeStart(timeRange?: GalleryTimeRange): Date | null {
   start.setMonth(0, 1)
   return start
 }
+
+/** 提示词的三元组索引要连着三个字母或数字才用得上（「猫」「雨夜」用不上）。 */
+const INDEXABLE_SEARCH = /[\p{L}\p{N}]{3}/u
+
+/**
+ * 公开范围里没有索引可走、只能一件件翻的读法：按提示词归组、一两个字的搜索。
+ * 自己的库、赞过的、同一段提示词的那一组本来就不大，不算。
+ */
+function isUnindexedPublicScan(
+  options: Pick<
+    GalleryQueryOptions,
+    'userId' | 'likedByUserId' | 'samePromptAs' | 'promptPublic' | 'search'
+  >,
+): boolean {
+  if (options.userId || options.likedByUserId || options.samePromptAs) {
+    return false
+  }
+  return Boolean(
+    options.promptPublic ||
+    (options.search && !INDEXABLE_SEARCH.test(options.search)),
+  )
+}
+
+/** 第 `PUBLIC_SCAN_MAX_WORKS` 新的公开作品的时间；还没这么多件时为 null（全都翻）。 */
+const findPublicScanFloor = cacheableFn(
+  async (): Promise<string | null> => {
+    const row = await db.generation.findFirst({
+      where: { isPublic: true },
+      orderBy: { createdAt: 'desc' },
+      skip: PUBLIC_SCAN_MAX_WORKS - 1,
+      select: { createdAt: true },
+    })
+    return row ? row.createdAt.toISOString() : null
+  },
+  ['gallery:public:scan-floor:v1'],
+  { tags: [], revalidate: 3600 },
+)
 
 async function buildGalleryWhere(options: {
   search?: string
@@ -382,10 +431,18 @@ async function buildGalleryWhere(options: {
     where.outputType = { in: outputTypes }
   }
 
-  // Time range filter
-  const since = getTimeRangeStart(options.timeRange)
-  if (since) {
-    where.createdAt = { gte: since }
+  // 时间下限：选的时间范围，和「只翻最新一批」那条线，取更晚的。
+  const scanFloor = isUnindexedPublicScan(options)
+    ? await findPublicScanFloor()
+    : null
+  const floors = [
+    getTimeRangeStart(options.timeRange),
+    scanFloor === null ? null : new Date(scanFloor),
+  ].filter((floor): floor is Date => floor !== null)
+  if (floors.length > 0) {
+    where.createdAt = {
+      gte: new Date(Math.max(...floors.map((floor) => floor.getTime()))),
+    }
   }
 
   // Liked-by filter
@@ -489,12 +546,20 @@ function buildGalleryCursorWhere(
   const direction = sort === 'newest' ? 'lt' : 'gt'
 
   return {
-    OR: [
-      { createdAt: { [direction]: cursor.createdAt } },
+    AND: [
+      // 单靠下面的 OR 走不成索引范围，每翻一页都要从头数过前面所有页；这一条给它起点。
       {
-        AND: [
-          { createdAt: cursor.createdAt },
-          { id: { [direction]: cursor.id } },
+        createdAt: { [sort === 'newest' ? 'lte' : 'gte']: cursor.createdAt },
+      },
+      {
+        OR: [
+          { createdAt: { [direction]: cursor.createdAt } },
+          {
+            AND: [
+              { createdAt: cursor.createdAt },
+              { id: { [direction]: cursor.id } },
+            ],
+          },
         ],
       },
     ],
@@ -537,9 +602,11 @@ function normalizeGenerationReferenceImages(
  *
  * ── 判据：为什么并发下不撞号 ──────────────────────────────────────
  * 撞号只有一个窗口：两个事务都读到同一个 `max(seq)`，然后各写各的。所以先对
- * **`User` 那一行**加 `FOR UPDATE`：
- *   · 行锁把**同一个用户**的取号串行化 —— 第二个事务卡在 `SELECT ... FOR UPDATE`
- *     上，直到第一个提交；那时它读 `max(seq)` 已经看得见第一个插进去的行。
+ * **`User` 那一行**加 `FOR NO KEY UPDATE`：
+ *   · 行锁把**同一个用户**的取号串行化 —— 第二个事务卡在这条 `SELECT` 上，
+ *     直到第一个提交；那时它读 `max(seq)` 已经看得见第一个插进去的行。
+ *   · ⛔ 别换成 `FOR UPDATE`：它连外键检查也挡，这个人的点赞、任务、会话在取号
+ *     那会儿就都插不进来。
  *   · 锁到**事务提交**才释放，而插入与取号在同一个事务里（`createGeneration`
  *     整个包在 `$transaction` 中），中间不存在「号发了但行还没进去」的缝。
  *   · 锁的是用户自己那一行，**不同用户互不阻塞** —— ⛔ 没有全表锁。
@@ -556,7 +623,7 @@ async function allocateGenerationSeq(
   userId: string | null | undefined,
 ): Promise<number | undefined> {
   if (!userId) return undefined
-  await client.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`
+  await client.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`
   const rows = await client.$queryRaw<{ next: number }[]>`
     SELECT COALESCE(MAX("seq"), 0) + 1 AS "next"
     FROM "Generation"
@@ -744,10 +811,6 @@ async function createGenerationWithin(
     })
   }
 
-  if (input.isPublic) {
-    invalidatePublicGalleryCache()
-  }
-
   return generation
 }
 
@@ -851,31 +914,34 @@ async function getPublicGenerationSlice({
     searchExtraCount?: number
   }
 > {
-  // Owner-scoped queries (mine=1, /assets) don't render like badges, so
-  // we skip the join + aggregate. Public/community queries still need
-  // _count.likes for the heart counter and the optional viewer.likes
-  // probe to mark isLiked.
-  const isOwnerView = !!userId
-  const creatorSelect = {
-    user: {
-      select: {
-        username: true,
-        displayName: true,
-        avatarUrl: true,
-      },
-    },
-  } as const
+  const decodedCursor = promptPublic ? null : decodeGalleryCursor(cursor)
+  const offset = promptPublic
+    ? (decodePromptGroupCursor(cursor) ?? (page - 1) * limit)
+    : decodedCursor
+      ? 0
+      : (page - 1) * limit
+  if (offset > PAGINATION.MAX_OFFSET) {
+    return { generations: [], hasMore: false, nextCursor: null }
+  }
 
-  const select = isOwnerView
-    ? { ...LIST_GENERATION_SELECT, ...creatorSelect }
-    : {
-        ...LIST_GENERATION_SELECT,
-        ...creatorSelect,
-        _count: { select: { likes: true } },
-        ...(viewerUserId
-          ? { likes: { where: { userId: viewerUserId }, take: 1 } }
-          : {}),
-      }
+  const isOwnerView = !!userId
+  // 心标要知道「这个人赞没赞过」；看自己的库时，这个人就是本人。
+  const likeViewerId = viewerUserId ?? userId
+  const select = {
+    ...(isOwnerView ? LIST_GENERATION_SELECT : PUBLIC_GENERATION_SELECT),
+    user: {
+      select: { username: true, displayName: true, avatarUrl: true },
+    },
+    ...(likeViewerId
+      ? {
+          likes: {
+            where: { userId: likeViewerId },
+            take: 1,
+            select: { id: true },
+          },
+        }
+      : {}),
+  }
 
   const baseWhere = await buildGalleryWhere({
     search,
@@ -896,31 +962,32 @@ async function getPublicGenerationSlice({
   // No referenceImage normalization in list paths — that's derived from
   // the (intentionally excluded) snapshot column. Detail views still go
   // through getOwnedGenerationWithSnapshot which keeps the full row.
-  const toRecords = (rows: unknown[]): GenerationRecord[] => {
-    const mapped = rows.map((r) => {
-      const { user, _count, likes, ...rest } = r as GenerationRecord & {
-        user?: {
-          username: string
-          displayName: string | null
-          avatarUrl: string | null
-        } | null
-        _count?: { likes: number }
-        likes?: { id: string }[]
-      }
-      return {
-        ...rest,
-        creator: user?.username
-          ? {
-              username: user.username,
-              displayName: user.displayName,
-              avatarUrl: user.avatarUrl,
-            }
-          : null,
-        likeCount: _count?.likes ?? 0,
-        isLiked: viewerUserId ? (likes?.length ?? 0) > 0 : undefined,
-      }
-    })
-    return userId ? mapped : mapped.map(redactHiddenPrompt)
+  const toRecords = async (rows: unknown[]): Promise<GenerationRecord[]> => {
+    const records = rows as (GenerationRecord & {
+      user?: {
+        username: string
+        displayName: string | null
+        avatarUrl: string | null
+      } | null
+      likes?: { id: string }[]
+    })[]
+    // 自己的库不显示赞数，不数。
+    const likeCounts = isOwnerView
+      ? null
+      : await countLikes(records.map((record) => record.id))
+    const mapped = records.map(({ user, likes, ...rest }) => ({
+      ...rest,
+      creator: user?.username
+        ? {
+            username: user.username,
+            displayName: user.displayName,
+            avatarUrl: user.avatarUrl,
+          }
+        : null,
+      likeCount: likeCounts?.get(rest.id) ?? 0,
+      isLiked: likeViewerId ? (likes?.length ?? 0) > 0 : undefined,
+    }))
+    return isOwnerView ? mapped : mapped.map(redactHiddenPrompt)
   }
 
   if (promptPublic) {
@@ -928,20 +995,19 @@ async function getPublicGenerationSlice({
       where: baseWhere,
       select,
       sort,
-      offset: decodePromptGroupCursor(cursor) ?? (page - 1) * limit,
+      offset,
       limit,
       toRecords,
     })
   }
 
-  const decodedCursor = decodeGalleryCursor(cursor)
   const cursorWhere = buildGalleryCursorWhere(decodedCursor, sort)
   const where = cursorWhere ? { AND: [baseWhere, cursorWhere] } : baseWhere
 
   const results = await db.generation.findMany({
     where,
     orderBy: getGalleryOrderBy(sort),
-    ...(decodedCursor ? {} : { skip: (page - 1) * limit }),
+    skip: offset,
     take: limit + 1,
     select,
   })
@@ -959,7 +1025,7 @@ async function getPublicGenerationSlice({
       ? await searchExtraRows({ where: baseWhere, search, sort, select })
       : []
 
-  const generations = toRecords([...pageResults, ...extras])
+  const generations = await toRecords([...pageResults, ...extras])
   return {
     generations:
       isOwnerView && includeAssistantSpeech
@@ -1062,7 +1128,7 @@ async function getPromptGroupSlice({
   sort: GallerySortOption
   offset: number
   limit: number
-  toRecords: (rows: unknown[]) => GenerationRecord[]
+  toRecords: (rows: unknown[]) => Promise<GenerationRecord[]>
 }): Promise<
   Pick<GalleryGenerationPage, 'generations' | 'hasMore' | 'nextCursor'>
 > {
@@ -1114,7 +1180,7 @@ async function getPromptGroupSlice({
     .filter((cover) => cover !== undefined)
 
   return {
-    generations: toRecords(ordered).map((generation) => ({
+    generations: (await toRecords(ordered)).map((generation) => ({
       ...generation,
       promptWorkCount: countByPrompt.get(generation.prompt) ?? 1,
     })),
@@ -1126,22 +1192,16 @@ async function getPromptGroupSlice({
 }
 
 /**
- * Get public generations for the gallery with optional search/filter.
+ * One page of the gallery with optional search/filter.
  * When userId is provided, returns that user's own generations (including private).
  */
-export async function getPublicGenerations(
-  options: GalleryQueryOptions = {},
-): Promise<GenerationRecord[]> {
-  const page = await getPublicGenerationSlice(options)
-  return page.generations
-}
-
 export async function getPublicGenerationPage(
   options: GalleryQueryOptions = {},
 ): Promise<GalleryGenerationPage> {
-  // 提示词看法数的是「几段提示词」，要把整张表按提示词归组才数得出，而页面不显示
-  // 这个数：不数，给 null。
+  // 总数只有自己的库要显示。公开范围不数，给 null：数一遍就是走完全部公开作品；
+  // 提示词看法数的是「几段提示词」，同样要全部归组。
   const shouldFetchTotal =
+    options.userId !== undefined &&
     options.includeTotal !== false &&
     !options.promptPublic &&
     !decodeGalleryCursor(options.cursor)
@@ -1239,8 +1299,8 @@ export async function getGenerationByIdForUser(
  * a single Generation row can be 7 MB when the original snapshot included
  * base64 reference images, which dominates server response time on the
  * `/gallery/[id]` route. The detail page only needs the columns covered by
- * `LIST_GENERATION_SELECT` plus `referenceImageUrl` (already in the list
- * select) — it does not read `referenceImages` from the snapshot.
+ * `PUBLIC_GENERATION_SELECT` — it does not read `referenceImages` from the
+ * snapshot.
  *
  * Returns null when the row doesn't exist OR it isn't public, so callers
  * can short-circuit straight to `notFound()` without re-checking visibility.
@@ -1251,7 +1311,7 @@ export async function getPublicGenerationById(
   const row = await db.generation.findFirst({
     where: { id, isPublic: true },
     select: {
-      ...LIST_GENERATION_SELECT,
+      ...PUBLIC_GENERATION_SELECT,
       user: { select: { username: true, displayName: true, avatarUrl: true } },
     },
   })
@@ -1350,8 +1410,8 @@ export async function toggleGenerationVisibility(
     },
   })
 
-  if (field === 'isPublic' || field === 'isPromptPublic') {
-    invalidatePublicGalleryCache()
+  if (generation.isPublic && field !== 'isFeatured' && !nextValue) {
+    invalidatePublicGalleryCache([id])
   }
 
   return updated
@@ -1375,6 +1435,7 @@ export async function setGenerationVisibility(
       userId: true,
       prompt: true,
       recipe: true,
+      isPublic: true,
       isFeatured: true,
       searchGrounded: true,
     },
@@ -1417,8 +1478,11 @@ export async function setGenerationVisibility(
     },
   })
 
-  if ('isPublic' in data || 'isPromptPublic' in data) {
-    invalidatePublicGalleryCache()
+  if (
+    generation.isPublic &&
+    (data.isPublic === false || data.isPromptPublic === false)
+  ) {
+    invalidatePublicGalleryCache([id])
   }
 
   return updated
@@ -1597,8 +1661,8 @@ export async function countPublicGenerations(
  * is identical for every anonymous visitor). On any user-scoped path, call
  * the un-cached `getPublicGenerationPage` directly.
  *
- * Tagged with CACHE_TAGS.galleryPublic so it invalidates when a new public
- * generation is created or visibility is toggled.
+ * 新公开的作品等这 30 秒过期自己出现；收回的（取消公开、收起提示词、删除、注销）
+ * 靠 `invalidatePublicGalleryCache()` 立刻清掉。
  */
 type PublicGalleryCacheKey = {
   page: number
@@ -1613,17 +1677,27 @@ type PublicGalleryCacheKey = {
   promptPublic?: boolean
   samePromptAs?: string
   projectId?: string
+  provider?: string
 }
 
 const fetchAnonymousPublicGalleryUncached = async (
   key: PublicGalleryCacheKey,
 ): Promise<GalleryGenerationPage> => {
-  return getPublicGenerationPage(key)
+  const page = await getPublicGenerationPage(key)
+  return {
+    ...page,
+    // 缓存按 JSON 存，bigint 会抛错：一页里有一件带种子，这一页就永远存不进去。
+    generations: page.generations.map((generation) =>
+      typeof generation.seed === 'bigint'
+        ? { ...generation, seed: generation.seed.toString() }
+        : generation,
+    ),
+  }
 }
 
 const cachedAnonymousPublicGallery = cacheableFn(
   fetchAnonymousPublicGalleryUncached,
-  ['gallery:public:anon:v2'],
+  ['gallery:public:anon:v3'],
   { tags: [CACHE_TAGS.galleryPublic], revalidate: 30 },
 )
 
@@ -1631,6 +1705,34 @@ export async function getAnonymousPublicGalleryPage(
   key: PublicGalleryCacheKey,
 ): Promise<GalleryGenerationPage> {
   return cachedAnonymousPublicGallery(key)
+}
+
+/** 一件公开作品的地址与时间。时间存成字符串：这一批会进缓存，读回来时形状不变。 */
+export interface PublicGenerationRef {
+  id: string
+  createdAt: string
+}
+
+/** 给 sitemap：公开作品从新到旧一批；`after` 是上一批的最后一件。 */
+export async function listPublicGenerationRefs(
+  limit: number,
+  after?: PublicGenerationRef,
+): Promise<PublicGenerationRef[]> {
+  const baseWhere = { isPublic: true }
+  const cursorWhere = buildGalleryCursorWhere(
+    after ? { id: after.id, createdAt: new Date(after.createdAt) } : null,
+    'newest',
+  )
+  const rows = await db.generation.findMany({
+    where: cursorWhere ? { AND: [baseWhere, cursorWhere] } : baseWhere,
+    orderBy: getGalleryOrderBy('newest'),
+    take: limit,
+    select: { id: true, createdAt: true },
+  })
+  return rows.map((row) => ({
+    id: row.id,
+    createdAt: row.createdAt.toISOString(),
+  }))
 }
 
 /**
@@ -1649,8 +1751,9 @@ export async function countUserGenerationsByType(
 /**
  * Aggregate counts powering the /assets toolbar facets and folder column.
  *
- * `byProject`（连子夹去重）与 `unassigned`（一个活夹都不在）走归属表，
- * 其余维度仍是一次 groupBy。
+ * 除了 `byProject`（连子夹去重，走归属表），其余维度都在**一趟**里数完：每个数各扫
+ * 一遍，等于每开一次素材库就把这个人的全部作品翻好几遍。
+ * ⛔ 不缓存：自己刚删、刚收藏、刚归档的，数字当场就要对。
  */
 export async function getAssetSectionCounts(
   userId: string,
@@ -1663,54 +1766,53 @@ export async function getAssetSectionCounts(
   // while the image grid shows 2 because one favorite is a video). byType
   // stays unscoped — it powers the type facet's own per-type counts.
   const outputTypes = outputTypesToEnums(type)
-  const typeScope: { outputType?: { in: OutputType[] } } = outputTypes.length
-    ? { outputType: { in: outputTypes } }
-    : {}
-  // ⚠ 判据带 OR：放进 AND，⛔ 摊开。
-  const speechScope: Prisma.GenerationWhereInput = includeAssistantSpeech
-    ? {}
-    : { AND: [EXCLUDE_ASSISTANT_REPLY_SPEECH_WHERE] }
 
-  const [groups, favorites, unassigned, byProject] = await Promise.all([
-    db.generation.groupBy({
-      by: ['outputType', 'model', 'isPublic'],
-      where: { userId, ...speechScope },
-      _count: { _all: true },
-    }),
-    db.generation.count({
-      where: {
-        userId,
-        likes: { some: { userId } },
-        ...typeScope,
-        ...speechScope,
-      },
-    }),
-    db.generation.count({
-      where: {
-        userId,
-        ...typeScope,
-        ...speechScope,
-        ...(await folderScopeWhere(userId, null)),
-      },
-    }),
+  const [groups, byProject] = await Promise.all([
+    db.$queryRaw<
+      {
+        outputType: OutputType
+        model: string
+        isPublic: boolean
+        n: number
+        liked: number
+        filed: number
+      }[]
+    >`
+      SELECT g."outputType"::text AS "outputType", g."model", g."isPublic",
+             COUNT(*)::int AS "n",
+             COUNT(l."generationId")::int AS "liked",
+             COUNT(f."generationId")::int AS "filed"
+        FROM "Generation" AS g
+        LEFT JOIN "UserLike" AS l
+          ON l."generationId" = g."id" AND l."userId" = ${userId}
+        LEFT JOIN (
+          SELECT DISTINCT pi."generationId"
+            FROM "ProjectItem" AS pi
+            JOIN "Project" AS p ON p."id" = pi."projectId"
+           WHERE p."userId" = ${userId} AND p."isDeleted" = false
+        ) AS f ON f."generationId" = g."id"
+       WHERE g."userId" = ${userId}
+         ${includeAssistantSpeech ? Prisma.empty : excludeAssistantReplySpeechSql('g')}
+       GROUP BY 1, 2, 3
+    `,
     countFolderItems(userId, outputTypes, { includeAssistantSpeech }),
   ])
 
   const counts: AssetSectionCounts = {
     all: 0,
-    favorites,
+    favorites: 0,
     published: 0,
     image: 0,
     video: 0,
     audio: 0,
     model_3d: 0,
-    unassigned,
+    unassigned: 0,
     byProject,
     byModel: {},
   }
 
   for (const row of groups) {
-    const n = row._count._all
+    const { n } = row
     if (row.outputType === 'IMAGE') counts.image += n
     else if (row.outputType === 'VIDEO') counts.video += n
     else if (row.outputType === 'AUDIO') counts.audio += n
@@ -1719,6 +1821,8 @@ export async function getAssetSectionCounts(
 
     if (outputTypes.length && !outputTypes.includes(row.outputType)) continue
     counts.all += n
+    counts.favorites += row.liked
+    counts.unassigned += n - row.filed
     if (row.isPublic) counts.published += n
     if (row.model)
       counts.byModel[row.model] = (counts.byModel[row.model] ?? 0) + n
@@ -1754,7 +1858,7 @@ export async function deleteGeneration(
   await db.generation.delete({ where: { id } })
 
   if (generation.isPublic) {
-    invalidatePublicGalleryCache()
+    invalidatePublicGalleryCache([id])
   }
 
   return { storageKeys: getGenerationStorageKeys(generation) }
@@ -1772,6 +1876,7 @@ export async function batchDeleteGenerations(
     where: { id: { in: ids }, userId },
     select: {
       id: true,
+      isPublic: true,
       storageKey: true,
       thumbnailStorageKey: true,
       previewStorageKey: true,
@@ -1784,7 +1889,12 @@ export async function batchDeleteGenerations(
   const ownedIds = generations.map((g) => g.id)
   await db.generation.deleteMany({ where: { id: { in: ownedIds } } })
 
-  invalidatePublicGalleryCache()
+  const withdrawnIds = generations
+    .filter((generation) => generation.isPublic)
+    .map((generation) => generation.id)
+  if (withdrawnIds.length > 0) {
+    invalidatePublicGalleryCache(withdrawnIds)
+  }
 
   return {
     deletedCount: generations.length,
@@ -1830,8 +1940,8 @@ export async function batchUpdateVisibility(
     where: { id: { in: allowedIds }, userId },
     data: { [field]: value },
   })
-  if (field === 'isPublic' && result.count > 0) {
-    invalidatePublicGalleryCache()
+  if (!value && result.count > 0) {
+    invalidatePublicGalleryCache(allowedIds)
   }
   return { updatedCount: result.count, blockedIds }
 }

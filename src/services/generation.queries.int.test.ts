@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 
+import { PUBLIC_SCAN_MAX_WORKS } from '@/constants/config'
 import { db } from '@/lib/db'
 import {
   countPublicGenerations,
@@ -13,14 +14,15 @@ import {
   getGenerationByIdForUser,
   getGenerationsByCharacterCard,
   getOwnedGenerationWithSnapshot,
+  getPublicGenerationById,
   getPublicGenerationPage,
-  getPublicGenerations,
   getUserGenerations,
 } from '@/services/generation.service'
 import { clearSearchExpansionCache } from '@/services/search-expansion.service'
 import { createTestCard } from '@/test/int/cards'
 import { createTestUser, resetDatabase } from '@/test/int/db'
 import { createTestFolder, createTestGeneration } from '@/test/int/generations'
+import { recordSql } from '@/test/int/queries'
 
 let me: Awaited<ReturnType<typeof createTestUser>>
 let other: Awaited<ReturnType<typeof createTestUser>>
@@ -28,6 +30,10 @@ let other: Awaited<ReturnType<typeof createTestUser>>
 /** 第 n 天出的图（越大越新）。 */
 const day = (n: number) => new Date(Date.UTC(2026, 0, n))
 const ids = (rows: { id: string }[]) => rows.map((row) => row.id)
+/** 只给本人看的列：归属与 R2 路径（图层里的也算）。 */
+const ownerOnlyFields = (value: unknown) => [
+  ...new Set(JSON.stringify(value).match(/"(userId|\w*storageKey)"/gi) ?? []),
+]
 const decodeCursor = (cursor: string | null) =>
   JSON.parse(Buffer.from(cursor ?? '', 'base64url').toString('utf8')) as Record<
     string,
@@ -72,7 +78,7 @@ describe('getUserGenerations', () => {
   })
 })
 
-describe('getPublicGenerations · 画廊', () => {
+describe('getPublicGenerationPage · 画廊', () => {
   beforeEach(async () => {
     await createTestGeneration(other.id, {
       id: 'open-cat',
@@ -101,7 +107,9 @@ describe('getPublicGenerations · 画廊', () => {
   })
 
   it('访客：只见公开的；提示词没公开的抹掉提示词，带作者与点赞', async () => {
-    const result = await getPublicGenerations({ viewerUserId: me.id })
+    const { generations: result } = await getPublicGenerationPage({
+      viewerUserId: me.id,
+    })
 
     expect(ids(result)).toEqual(['open-cat', 'secret-cat'])
     expect(result[1]).toMatchObject({
@@ -115,8 +123,64 @@ describe('getPublicGenerations · 画廊', () => {
     expect(result[0]).toMatchObject({ prompt: 'a cat', isLiked: false })
   })
 
+  it('赞数只数这一页的几件，⛔ 把整张点赞表归组；公开范围不数总数', async () => {
+    await db.userLike.createMany({
+      data: [
+        { userId: other.id, generationId: 'secret-cat' },
+        { userId: other.id, generationId: 'open-cat' },
+        { userId: other.id, generationId: 'private-cat' },
+      ],
+    })
+
+    const { result: page, sql } = await recordSql(() =>
+      getPublicGenerationPage(),
+    )
+
+    expect(page.generations.map((g) => [g.id, g.likeCount])).toEqual([
+      ['open-cat', 1],
+      ['secret-cat', 2],
+    ])
+    expect(page.total).toBeNull()
+    const counting = sql.filter((text) => /count\(/i.test(text))
+    expect(counting).toHaveLength(1)
+    expect(counting[0]).toMatch(/"UserLike"[\s\S]*"generationId" IN \(/)
+  })
+
+  it('给别人看的读口不带归属和 R2 路径；本人自己的列表照带', async () => {
+    await db.generation.update({
+      where: { id: 'open-cat' },
+      data: {
+        thumbnailStorageKey: 'thumb.webp',
+        previewStorageKey: 'preview.webp',
+        layers: {
+          create: {
+            zIndex: 0,
+            url: 'https://cdn.test/layer.png',
+            storageKey: 'layer.png',
+            width: 10,
+            height: 10,
+          },
+        },
+      },
+    })
+
+    const list = await getPublicGenerationPage({ viewerUserId: me.id })
+    const byPrompt = await getPublicGenerationPage({ promptPublic: true })
+    const detail = await getPublicGenerationById('open-cat')
+    const own = await getPublicGenerationPage({ userId: other.id })
+
+    expect(byPrompt.generations).toHaveLength(1)
+    expect(detail!.layers).toHaveLength(1)
+    expect(ownerOnlyFields([list, byPrompt, detail])).toEqual([])
+    expect(own.generations[0]).toMatchObject({
+      userId: other.id,
+      thumbnailStorageKey: 'thumb.webp',
+      layers: [{ storageKey: 'layer.png' }],
+    })
+  })
+
   it('访客搜索只搜得到公开了提示词的', async () => {
-    const result = await getPublicGenerations({
+    const { generations: result } = await getPublicGenerationPage({
       search: 'CAT',
       viewerUserId: me.id,
     })
@@ -124,8 +188,27 @@ describe('getPublicGenerations · 画廊', () => {
     expect(ids(result)).toEqual(['open-cat'])
   })
 
+  it('自己的库：标得出自己赞过哪几张', async () => {
+    await db.userLike.createMany({
+      data: [
+        { userId: other.id, generationId: 'private-cat' },
+        { userId: me.id, generationId: 'open-cat' },
+      ],
+    })
+
+    const { generations: result } = await getPublicGenerationPage({
+      userId: other.id,
+    })
+
+    expect(result.map((g) => [g.id, g.isLiked])).toEqual([
+      ['open-cat', false],
+      ['secret-cat', false],
+      ['private-cat', true],
+    ])
+  })
+
   it('本人查自己的：私密的也在，提示词原样', async () => {
-    const result = await getPublicGenerations({
+    const { generations: result } = await getPublicGenerationPage({
       userId: other.id,
       search: 'private',
     })
@@ -283,8 +366,104 @@ describe('getPublicGenerationPage · 分页', () => {
     const page = await getPublicGenerationPage({ limit: 2, sort: 'oldest' })
 
     expect(ids(page.generations)).toEqual(['gen-1', 'gen-2'])
-    expect(page.total).toBe(4)
   })
+
+  it.each(['newest', 'oldest'] as const)(
+    '同一刻的几件（%s）：翻页不重不漏',
+    async (sort) => {
+      for (const id of ['tie-a', 'tie-b', 'tie-c', 'tie-d', 'tie-e']) {
+        await createTestGeneration(me.id, {
+          id,
+          isPublic: true,
+          createdAt: day(2),
+        })
+      }
+
+      const seen: string[] = []
+      let cursor: string | undefined
+      do {
+        const page = await getPublicGenerationPage({ sort, cursor, limit: 2 })
+        seen.push(...ids(page.generations))
+        cursor = page.nextCursor ?? undefined
+      } while (cursor)
+
+      const oldestFirst = [
+        'gen-1',
+        'gen-2',
+        'tie-a',
+        'tie-b',
+        'tie-c',
+        'tie-d',
+        'tie-e',
+        'gen-3',
+        'gen-4',
+      ]
+      expect(seen).toEqual(
+        sort === 'oldest' ? oldestFirst : [...oldestFirst].reverse(),
+      )
+    },
+  )
+
+  it('页码翻过上限：空页，一句都不问库', async () => {
+    for (const promptPublic of [false, true]) {
+      const { result: page, sql } = await recordSql(() =>
+        getPublicGenerationPage({ page: 1_000_000, limit: 20, promptPublic }),
+      )
+      expect(page).toMatchObject({
+        generations: [],
+        hasMore: false,
+        nextCursor: null,
+      })
+      expect(sql).toEqual([])
+    }
+  })
+})
+
+describe('getPublicGenerationPage · 没有索引可走的读法只翻最新一批', () => {
+  it('一两个字的搜索与提示词看法：作品没超过上限时一件不漏，超过了只看最新的', async () => {
+    const shared = { isPublic: true, isPromptPublic: true }
+    await createTestGeneration(other.id, {
+      ...shared,
+      id: 'oldest',
+      prompt: '猫',
+      createdAt: day(1),
+    })
+    await createTestGeneration(other.id, {
+      ...shared,
+      id: 'newest',
+      prompt: '猫',
+      createdAt: day(300),
+    })
+    const search = async (query: string) =>
+      ids((await getPublicGenerationPage({ search: query })).generations)
+    const promptCards = async () =>
+      (await getPublicGenerationPage({ promptPublic: true })).generations.find(
+        (card) => card.id === 'newest',
+      )?.promptWorkCount
+    const fill = (from: number, to: number) => db.$executeRaw`
+      INSERT INTO "Generation"
+        ("id", "userId", "url", "storageKey", "outputType", "prompt", "model", "provider",
+         "isPublic", "isPromptPublic", "createdAt")
+      SELECT 'filler-' || n, ${other.id}, 'https://cdn.test/f.png', 'f.png',
+        'IMAGE', 'filler words', 'm', 'fal', true, true, ${day(100)}
+      FROM generate_series(${from}::int, ${to}::int) AS n
+    `
+
+    // 正好到上限：最旧的那件还在这一批里
+    await fill(3, PUBLIC_SCAN_MAX_WORKS)
+    expect(await search('猫')).toEqual(['newest', 'oldest'])
+    expect(await promptCards()).toBe(2)
+
+    await fill(PUBLIC_SCAN_MAX_WORKS + 1, PUBLIC_SCAN_MAX_WORKS + 1)
+    expect(await search('猫')).toEqual(['newest'])
+    expect(await promptCards()).toBe(1)
+    // 自己的库不受影响
+    const own = await getPublicGenerationPage({
+      userId: other.id,
+      search: '猫',
+    })
+    expect(ids(own.generations)).toEqual(['newest', 'oldest'])
+  }, 60_000)
 })
 
 describe('getPublicGenerationPage · 提示词看法', () => {
@@ -565,6 +744,12 @@ describe('getAssetSectionCounts · 素材库分面', () => {
       })
     },
   )
+
+  it('这个人的作品只翻一趟，夹另数一条', async () => {
+    const { sql } = await recordSql(() => getAssetSectionCounts(me.id))
+
+    expect(sql).toHaveLength(2)
+  })
 
   it('一张都没有：全是 0', async () => {
     const empty = await createTestUser()

@@ -2,7 +2,6 @@ import 'server-only'
 
 import { STUDIO_CONVERSATION_ACTIVITY } from '@/constants/studio-shell'
 import { db } from '@/lib/db'
-import { Prisma } from '@/lib/generated/prisma/client'
 import { ensureUser } from '@/services/user.service'
 import type { StudioConversationActivity } from '@/types/studio-conversation-activity'
 
@@ -25,6 +24,8 @@ export async function listStudioConversationActivity(
   )
 
   const [covers, recent] = await Promise.all([
+    // 有任务在跑时几秒问一次：每段对话顺着索引只取最新那一件。
+    // ⛔ 改回一句 `DISTINCT ON`：会把这几段对话的全部历史任务都连一遍。
     db.$queryRaw<
       {
         conversationId: string
@@ -33,16 +34,21 @@ export async function listStudioConversationActivity(
         url: string
         outputType: string
       }[]
-    >(Prisma.sql`
-      SELECT DISTINCT ON (j."conversationId")
-        j."conversationId", j."completedAt", g."thumbnailUrl", g."url", g."outputType"
-      FROM "GenerationJob" j
-      JOIN "Generation" g ON g."id" = j."generationId"
-      WHERE j."userId" = ${user.id}
-        AND j."conversationId" IN (${Prisma.join(ids)})
-        AND j."status" = 'COMPLETED'
-      ORDER BY j."conversationId", j."createdAt" DESC
-    `),
+    >`
+      SELECT c."id" AS "conversationId",
+             latest."completedAt", latest."thumbnailUrl", latest."url", latest."outputType"
+        FROM unnest(${[...ids]}::text[]) AS c("id")
+       CROSS JOIN LATERAL (
+         SELECT j."completedAt", g."thumbnailUrl", g."url", g."outputType"
+           FROM "GenerationJob" j
+           JOIN "Generation" g ON g."id" = j."generationId"
+          WHERE j."conversationId" = c."id"
+            AND j."userId" = ${user.id}
+            AND j."status" = 'COMPLETED'
+          ORDER BY j."createdAt" DESC
+          LIMIT 1
+       ) AS latest
+    `,
     db.generationJob.findMany({
       where: {
         userId: user.id,

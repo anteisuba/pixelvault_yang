@@ -32,6 +32,7 @@ import { PATCH as PATCH_COVER } from '@/app/api/generations/[id]/cover/route'
 import { GET as LIST_IMAGES } from '@/app/api/images/route'
 import { POST as SELECT_WINNER } from '@/app/api/studio/select-winner/route'
 import { MODEL_OPTIONS } from '@/constants/models'
+import { USER_UPLOAD_PROVIDER } from '@/constants/uploads'
 import { db } from '@/lib/db'
 import { createTestUser, resetDatabase } from '@/test/int/db'
 import { seedGeneration } from '@/test/int/seed-generation'
@@ -320,7 +321,7 @@ describe('GET /api/images（真库）', () => {
     return { status: res.status, body: await parseJSON<Envelope<Page>>(res) }
   }
 
-  it('匿名：只列公开的，默认分页', async () => {
+  it('匿名：只列公开的，默认分页，不数总数', async () => {
     const pub = await seedGeneration(other.id, { isPublic: true })
     await seedGeneration(other.id)
     mockUnauthenticated()
@@ -329,11 +330,23 @@ describe('GET /api/images（真库）', () => {
     expect(body.data).toMatchObject({
       page: 1,
       limit: 20,
-      total: 1,
+      total: null,
       hasMore: false,
       nextCursor: null,
     })
     expect(body.data!.generations.map((g) => g.id)).toEqual([pub.id])
+  })
+
+  it('匿名：按来源筛也认', async () => {
+    mockUnauthenticated()
+    const uploaded = await seedGeneration(other.id, {
+      isPublic: true,
+      provider: USER_UPLOAD_PROVIDER,
+    })
+    await seedGeneration(other.id, { isPublic: true })
+
+    const { body } = await list({ provider: USER_UPLOAD_PROVIDER })
+    expect(body.data!.generations.map((g) => g.id)).toEqual([uploaded.id])
   })
 
   it('按模型 / 类型 / 排序筛；游标翻页接得上', async () => {

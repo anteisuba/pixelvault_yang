@@ -1,6 +1,6 @@
 /**
  * L2a 真库：查资料 / 标签那一圈零散接口——Danbooru 资料（catalog）、收藏、样图代取、
- * NovelAI 标签联想、model-keyword 触发词、标签堆、用量汇总。
+ * NovelAI 标签联想、model-keyword 触发词、标签堆。
  * 只假边界：Clerk 登录、限流、外部服务（fetch、DNS）。服务与库全真：核库里的行、
  * 发给外部的请求与返回值。
  */
@@ -45,7 +45,6 @@ import {
   GET as GET_STACK,
   PUT as PUT_STACK,
 } from '@/app/api/prompt-tags/stack/route'
-import { GET as GET_USAGE } from '@/app/api/usage-summary/route'
 import { db } from '@/lib/db'
 import { __resetModelKeywordCacheForTests } from '@/services/model-keyword.service'
 import { createTestUser, resetDatabase, seedAssistantKey } from '@/test/int/db'
@@ -397,46 +396,5 @@ describe('/api/prompt-tags/stack（真库）', () => {
     mockUnauthenticated()
     expect((await put({ positive: [], negative: [] })).status).toBe(401)
     expect(await db.promptTagStack.count()).toBe(0)
-  })
-})
-
-describe('GET /api/usage-summary（真库）', () => {
-  const usage = () => GET_USAGE(createGET('/api/usage-summary'))
-
-  it('按我的用量账汇总，别人的不算', async () => {
-    const row = {
-      adapterType: 'OPENAI',
-      provider: 'openai',
-      modelId: 'gpt-image-1',
-    }
-    const old = new Date(Date.now() - 90 * 24 * 3600 * 1000)
-    await db.apiUsageLedger.createMany({
-      data: [
-        { ...row, userId: me.id, requestCount: 2 },
-        { ...row, userId: me.id, wasSuccessful: false },
-        { ...row, userId: me.id, createdAt: old },
-        { ...row, userId: other.id, requestCount: 50 },
-      ],
-    })
-    const summary = await parseJSON<Record<string, unknown>>(await usage())
-    expect(summary).toMatchObject({
-      totalRequests: 4,
-      successfulRequests: 3,
-      failedRequests: 1,
-      last30DaysRequests: 3,
-    })
-    expect(typeof summary.lastRequestAt).toBe('string')
-  })
-
-  it('一条都没有全是 0；没登录 401', async () => {
-    expect(await parseJSON(await usage())).toEqual({
-      totalRequests: 0,
-      successfulRequests: 0,
-      failedRequests: 0,
-      last30DaysRequests: 0,
-      lastRequestAt: null,
-    })
-    mockUnauthenticated()
-    expect((await usage()).status).toBe(401)
   })
 })

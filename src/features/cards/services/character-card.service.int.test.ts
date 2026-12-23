@@ -24,6 +24,8 @@ import { db } from '@/lib/db'
 import { R2_PUBLIC_BASE, r2Bucket } from '@/test/fake-r2'
 import { createTestCard } from '@/test/int/cards'
 import { createTestUser, resetDatabase } from '@/test/int/db'
+import { createTestGeneration } from '@/test/int/generations'
+import { recordSql } from '@/test/int/queries'
 
 let me: Awaited<ReturnType<typeof createTestUser>>
 let other: Awaited<ReturnType<typeof createTestUser>>
@@ -50,6 +52,29 @@ describe('listCharacterCards', () => {
     const result = await listCharacterCards(me.clerkId)
 
     expect(result.map((card) => card.name)).toEqual(['Rei'])
+  })
+
+  it('带上每个角色出过几张图；只数这几张卡的，⛔ 把整张关联表归组', async () => {
+    const rei = await createTestCard(me.id, { name: 'Rei' })
+    const asuka = await createTestCard(me.id, { name: 'Asuka' })
+    const theirs = await createTestCard(other.id, { name: 'theirs' })
+    for (const characterCardId of [rei.id, rei.id, theirs.id]) {
+      const { id: generationId } = await createTestGeneration(me.id)
+      await db.generationCharacterCard.create({
+        data: { generationId, characterCardId },
+      })
+    }
+
+    const { result, sql } = await recordSql(() =>
+      listCharacterCards(me.clerkId),
+    )
+
+    expect(
+      Object.fromEntries(result.map((card) => [card.id, card.generationCount])),
+    ).toEqual({ [rei.id]: 2, [asuka.id]: 0 })
+    const counting = sql.filter((text) => /count\(/i.test(text))
+    expect(counting).toHaveLength(1)
+    expect(counting[0]).toMatch(/"characterCardId" IN \(/)
   })
 })
 

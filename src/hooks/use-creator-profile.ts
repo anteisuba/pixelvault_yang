@@ -54,15 +54,19 @@ export function useCreatorProfile(username: string): UseCreatorProfileReturn {
       nextCursor,
     )
     if (response.success && response.data) {
-      setProfile((prev) => {
-        if (!prev) return response.data!
-        return {
-          ...response.data!,
-          generations: [...prev.generations, ...response.data!.generations],
-        }
-      })
+      const next = response.data
+      // 往下翻只接作品；资料和那几个数沿用第一页的（翻页的响应里不数）。
+      setProfile(
+        (prev) =>
+          prev && {
+            ...prev,
+            generations: [...prev.generations, ...next.generations],
+            hasMore: next.hasMore,
+            nextCursor: next.nextCursor,
+          },
+      )
       setPage(nextPage)
-      setNextCursor(response.data.nextCursor)
+      setNextCursor(next.nextCursor)
     }
     setIsLoadingMore(false)
   }, [profile, nextCursor, page, username, isLoadingMore])

@@ -254,6 +254,8 @@ export function normalizeAssistantMemoryText(text: string): string {
 export const ASSISTANT_TASTE_DISTILL = {
   /** 上次提炼之后至少新添这么多条信号（审核通过 / 否掉、点赞、对比里挑中）才跑。 */
   minNewSignals: 8,
+  /** 只看最近这么多天的信号：从没提炼过的人，⛔ 每轮都把他全部历史翻一遍。 */
+  signalWindowDays: 90,
   /** 两次提炼至少隔这么久。 */
   minIntervalMs: 24 * 60 * 60 * 1000,
   /** 留下的、否掉的各给模型看几张（新的在前）。 */

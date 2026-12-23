@@ -60,40 +60,44 @@ const projectSelect = {
   pinnedOrder: true,
   createdAt: true,
   updatedAt: true,
-  items: {
-    select: {
-      generation: {
-        select: {
-          url: true,
-          thumbnailUrl: true,
-          previewUrl: true,
-          outputType: true,
-        },
-      },
-    },
-    orderBy: { addedAt: 'desc' as const },
-    // 最近放进来的几张里挑第一张画得出来的（缺派生图的视频会被跳过）。
-    take: 4,
-  },
 } as const
 
-type ProjectRow = Prisma.ProjectGetPayload<{ select: typeof projectSelect }>
-
-function toProjectRecord(project: ProjectRow): ProjectRecord {
-  return {
-    id: project.id,
-    name: project.name,
-    description: project.description,
-    parentId: project.parentId,
-    sortOrder: project.sortOrder,
-    pinnedOrder: project.pinnedOrder,
-    coverUrl:
-      project.items
-        .map((item) => toCoverUrl(item.generation))
-        .find((url): url is string => Boolean(url)) ?? null,
-    createdAt: project.createdAt,
-    updatedAt: project.updatedAt,
+/**
+ * 每个夹自己的封面：最近放进来的 4 张里第一张画得出来的（缺派生图的视频会被跳过）。
+ * ⛔ 改回嵌套的 `items: { take: 4 }`：Prisma 会把这些夹的归属行全读出来再在内存里截。
+ */
+async function readFolderCovers(
+  folderIds: string[],
+): Promise<Map<string, string>> {
+  const covers = new Map<string, string>()
+  if (folderIds.length === 0) return covers
+  const rows = await db.$queryRaw<
+    {
+      projectId: string
+      url: string
+      thumbnailUrl: string | null
+      previewUrl: string | null
+      outputType: string
+    }[]
+  >`
+    SELECT f."id" AS "projectId",
+           g."url", g."thumbnailUrl", g."previewUrl", g."outputType"
+      FROM unnest(${folderIds}::text[]) AS f("id")
+     CROSS JOIN LATERAL (
+       SELECT i."generationId", i."addedAt"
+         FROM "ProjectItem" i
+        WHERE i."projectId" = f."id"
+        ORDER BY i."addedAt" DESC
+        LIMIT 4
+     ) AS latest
+      JOIN "Generation" g ON g."id" = latest."generationId"
+     ORDER BY latest."addedAt" DESC
+  `
+  for (const row of rows) {
+    const cover = toCoverUrl(row)
+    if (cover && !covers.has(row.projectId)) covers.set(row.projectId, cover)
   }
+  return covers
 }
 
 async function topPinnedOrder(userId: string): Promise<number> {
@@ -189,7 +193,11 @@ export async function listProjects(clerkId: string): Promise<ProjectRecord[]> {
     select: projectSelect,
     orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
   })
-  const records = projects.map(toProjectRecord)
+  const covers = await readFolderCovers(projects.map((project) => project.id))
+  const records: ProjectRecord[] = projects.map((project) => ({
+    ...project,
+    coverUrl: covers.get(project.id) ?? null,
+  }))
 
   // 夹自己没放图时借子孙夹的封面（它的数字本来就连所有子孙一起算）：
   // 一层一层往下找，近的先；同一层按手动顺序（`records` 已按它排好）。
@@ -246,7 +254,7 @@ export async function createProject(
     },
     select: projectSelect,
   })
-  return toProjectRecord(project)
+  return { ...project, coverUrl: null }
 }
 
 /** 改名 / 挪层级 / 置顶。夹不在（或不是他的）→ `null`，路由回 404。 */
@@ -288,7 +296,8 @@ export async function updateProject(
     },
     select: projectSelect,
   })
-  return toProjectRecord(project)
+  const covers = await readFolderCovers([project.id])
+  return { ...project, coverUrl: covers.get(project.id) ?? null }
 }
 
 /** 拖动排序：同一层（`tree`）或置顶组（`pins`）整组重写顺序。 */
@@ -438,11 +447,7 @@ export async function getProjectHistory(
   cursor?: string,
   limit: number = PROJECT.HISTORY_PAGE_SIZE,
   outputType?: 'IMAGE' | 'VIDEO' | 'AUDIO',
-): Promise<{
-  generations: GenerationRecord[]
-  total: number
-  hasMore: boolean
-}> {
+): Promise<{ generations: GenerationRecord[]; hasMore: boolean }> {
   const dbUser = await ensureUser(clerkId)
   const where: Prisma.GenerationWhereInput = {
     userId: dbUser.id,
@@ -452,49 +457,41 @@ export async function getProjectHistory(
     AND: [EXCLUDE_ASSISTANT_REPLY_SPEECH_WHERE],
   }
 
-  const shouldFetchExactTotal = projectId !== null
-  const [generations, exactTotal] = await Promise.all([
-    db.generation.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-      take: limit + 1,
-      ...(cursor && { cursor: { id: cursor }, skip: 1 }),
-      // DB-level slim select — previously this function fetched full rows
-      // (incl. the 7 MB snapshot/referenceImages blob per row) and then
-      // hand-projected them in JS, which still spent the wire time. The
-      // 10s `projects/unassigned/history` request came from here.
-      select: {
-        id: true,
-        createdAt: true,
-        outputType: true,
-        status: true,
-        url: true,
-        storageKey: true,
-        mimeType: true,
-        width: true,
-        height: true,
-        duration: true,
-        referenceImageUrl: true,
-        prompt: true,
-        negativePrompt: true,
-        model: true,
-        provider: true,
-        requestCount: true,
-        isPublic: true,
-        isPromptPublic: true,
-        userId: true,
-      },
-    }),
-    shouldFetchExactTotal ? db.generation.count({ where }) : undefined,
-  ])
-
-  const hasMore = generations.length > limit
-  const items = hasMore ? generations.slice(0, limit) : generations
-  const total = exactTotal ?? items.length + (hasMore ? 1 : 0)
+  const generations = await db.generation.findMany({
+    where,
+    // ⚠ 要带上 `id`：排序不唯一时 Prisma 不给翻页加 LIMIT，会把剩下的全读进内存。
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: limit + 1,
+    ...(cursor && { cursor: { id: cursor }, skip: 1 }),
+    // DB-level slim select — previously this function fetched full rows
+    // (incl. the 7 MB snapshot/referenceImages blob per row) and then
+    // hand-projected them in JS, which still spent the wire time. The
+    // 10s `projects/unassigned/history` request came from here.
+    select: {
+      id: true,
+      createdAt: true,
+      outputType: true,
+      status: true,
+      url: true,
+      storageKey: true,
+      mimeType: true,
+      width: true,
+      height: true,
+      duration: true,
+      referenceImageUrl: true,
+      prompt: true,
+      negativePrompt: true,
+      model: true,
+      provider: true,
+      requestCount: true,
+      isPublic: true,
+      isPromptPublic: true,
+      userId: true,
+    },
+  })
 
   return {
-    generations: items as GenerationRecord[],
-    total,
-    hasMore,
+    generations: generations.slice(0, limit) as GenerationRecord[],
+    hasMore: generations.length > limit,
   }
 }

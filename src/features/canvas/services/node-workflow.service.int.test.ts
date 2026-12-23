@@ -24,6 +24,7 @@ import {
 } from '@/constants/node-types'
 import { NODE_STUDIO_PROJECTS } from '@/constants/node-studio'
 import {
+  deleteNodeWorkflowProject,
   getNodeWorkflowProject,
   listNodeWorkflowProjectsForUser,
   listRecentNodeWorkflowProjectsForUser,
@@ -36,6 +37,7 @@ import { db } from '@/lib/db'
 import type { Prisma } from '@/lib/generated/prisma/client'
 import { NodeWorkflowStateV4Schema } from '@/types/node-workflow'
 import { createTestUser, resetDatabase } from '@/test/int/db'
+import { recordSql } from '@/test/int/queries'
 
 const A_NODE = {
   id: 'node-1',
@@ -91,6 +93,12 @@ async function pinUpdatedAt(id: string, at: Date = BASE) {
 
 const rowOf = (id: string) =>
   db.nodeWorkflowProject.findUniqueOrThrow({ where: { id } })
+
+/** 把整份 state 从库里搬出来的语句（数节点数只在库里算，不算在内）。 */
+const readsWholeState = (sql: string[]) =>
+  sql.filter((text) =>
+    /(?:SELECT|RETURNING)[^;]*"state"(?!\s*(?:->|\)))/i.test(text),
+  )
 
 beforeEach(async () => {
   await resetDatabase()
@@ -261,17 +269,98 @@ describe('读端 · 版本判别', () => {
     )
     expect(loggerErrorMock).not.toHaveBeenCalled()
   })
+})
 
-  it('list 同一套判据：正常读 v4；一份坏数据抛错而不是整列表兜空', async () => {
-    await seedProject(V4_STATE)
-    expect(
-      (await listNodeWorkflowProjectsForUser(clerkId))[0]?.state,
-    ).toMatchObject({ version: 4 })
+describe('listNodeWorkflowProjectsForUser（切换菜单那张名单）', () => {
+  it('按最近打开排、全部列出；只有名字 + 节点数 + 时间，⛔ 不从库里搬 state', async () => {
+    const older = await seedProject(null, {
+      name: 'older',
+      lastActiveAt: new Date('2026-08-20T00:00:00.000Z'),
+    })
+    const newest = await seedProject(V4_STATE, { name: 'newest' })
+    const stranger = await createTestUser()
+    await seedProject(V4_STATE, { userId: stranger.id, name: 'theirs' })
 
-    await seedProject({ version: 4, nodes: [{ id: 'broken' }], edges: [] })
-    await expect(
+    const { result, sql } = await recordSql(() =>
       listNodeWorkflowProjectsForUser(clerkId),
+    )
+
+    expect(result).toEqual([
+      {
+        id: newest.id,
+        name: 'newest',
+        createdAt: BASE.toISOString(),
+        updatedAt: BASE.toISOString(),
+        nodeCount: 1,
+      },
+      expect.objectContaining({ id: older.id, nodeCount: 0 }),
+    ])
+    expect(readsWholeState(sql)).toEqual([])
+  })
+
+  it('有一份内容坏了：名单照样回来，坏的那份打开时才报', async () => {
+    const bad = await seedProject(
+      { version: 4, nodes: 'not-an-array', edges: [] },
+      { name: 'bad' },
+    )
+    await seedProject(V4_STATE, { name: 'good' })
+
+    const list = await listNodeWorkflowProjectsForUser(clerkId)
+
+    expect(list.map((project) => project.name).sort()).toEqual(['bad', 'good'])
+    expect(list.find((project) => project.id === bad.id)?.nodeCount).toBe(0)
+    await expect(
+      getNodeWorkflowProject(clerkId, bad.id),
     ).rejects.toBeInstanceOf(NodeWorkflowStateCorruptError)
+  })
+})
+
+// 一次保存只该把新的一份送进去：先读回旧的那份，等于每拖一张卡都搬两遍画布。
+describe('保存 / 打开 / 删除都不读回整份 state', () => {
+  it('保存只回新的版本号，而且就是库里那一个', async () => {
+    const project = await seedProject({ nodes: [A_NODE], edges: [] })
+
+    const { result, sql } = await recordSql(() =>
+      updateNodeWorkflowProject(clerkId, project.id, { state: V4_STATE }),
+    )
+
+    expect(result).toEqual({
+      updatedAt: (await rowOf(project.id)).updatedAt.toISOString(),
+    })
+    expect(readsWholeState(sql)).toEqual([])
+  })
+
+  it('空覆盖闸只在库里数节点数', async () => {
+    const project = await seedProject({ nodes: [A_NODE], edges: [] })
+
+    const { sql } = await recordSql(() =>
+      updateNodeWorkflowProject(clerkId, project.id, { state: EMPTY_V4 }),
+    )
+
+    expect((await rowOf(project.id)).state).toEqual({
+      nodes: [A_NODE],
+      edges: [],
+    })
+    expect(readsWholeState(sql)).toEqual([])
+  })
+
+  it('打开与删除：同样不读；别人的、已删的都查不到', async () => {
+    const project = await seedProject(V4_STATE)
+    const stranger = await createTestUser()
+    const theirs = await seedProject(V4_STATE, { userId: stranger.id })
+
+    const { sql } = await recordSql(async () => {
+      await touchNodeWorkflowProject(clerkId, project.id)
+      await deleteNodeWorkflowProject(clerkId, project.id)
+    })
+    expect(readsWholeState(sql)).toEqual([])
+    expect((await rowOf(project.id)).isDeleted).toBe(true)
+
+    for (const id of [project.id, theirs.id]) {
+      await expect(touchNodeWorkflowProject(clerkId, id)).rejects.toThrow(id)
+      await expect(deleteNodeWorkflowProject(clerkId, id)).rejects.toThrow(id)
+    }
+    expect((await rowOf(theirs.id)).isDeleted).toBe(false)
   })
 })
 

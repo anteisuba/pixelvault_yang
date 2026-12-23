@@ -19,6 +19,7 @@ import {
   updateProject,
 } from '@/services/project.service'
 import { createTestUser, resetDatabase } from '@/test/int/db'
+import { recordSql } from '@/test/int/queries'
 import { seedGeneration } from '@/test/int/seed-generation'
 
 let me: Awaited<ReturnType<typeof createTestUser>>
@@ -84,7 +85,13 @@ describe('listProjects（真库）', () => {
     await putIn(b.id, image.id)
     await putIn(b.id, video.id)
 
-    const list = await listProjects(me.clerkId)
+    const { result: list, sql } = await recordSql(() =>
+      listProjects(me.clerkId),
+    )
+    // 夹里有几千张时也只读每夹最近几张，⛔ 把归属行整份读出来再截
+    const reads = sql.filter((text) => text.includes('"ProjectItem"'))
+    expect(reads).toHaveLength(1)
+    expect(reads[0]).toContain('LIMIT')
     expect(list.map((p) => p.name)).toEqual(['A', 'B'])
     expect(list.find((p) => p.id === b.id)?.coverUrl).toBe(
       'https://cdn.test/a.thumb.webp',
@@ -311,7 +318,7 @@ describe('归属（真库）', () => {
 })
 
 describe('getProjectHistory（真库）', () => {
-  it('未归档：只列我的、不在任何夹里的；不算精确总数', async () => {
+  it('未归档：只列我的、不在任何夹里的', async () => {
     const folder = await seedFolder(me.id, 'f')
     const filed = await seedGeneration(me.id)
     await putIn(folder.id, filed.id)
@@ -320,10 +327,10 @@ describe('getProjectHistory（真库）', () => {
 
     const page = await getProjectHistory(me.clerkId, null)
     expect(page.generations.map((g) => g.id)).toEqual([loose.id])
-    expect(page).toMatchObject({ total: 1, hasMore: false })
+    expect(page.hasMore).toBe(false)
   })
 
-  it('一个夹连它所有子孙夹一起数、一起列；翻页', async () => {
+  it('一个夹连它所有子孙夹一起列；翻页', async () => {
     const root = await seedFolder(me.id, 'root')
     const child = await seedFolder(me.id, 'child', { parentId: root.id })
     const deep = await seedFolder(me.id, 'deep', { parentId: child.id })
@@ -333,7 +340,7 @@ describe('getProjectHistory（真库）', () => {
     await seedGeneration(me.id)
 
     const first = await getProjectHistory(me.clerkId, root.id, undefined, 2)
-    expect(first).toMatchObject({ total: 3, hasMore: true })
+    expect(first.hasMore).toBe(true)
     expect(first.generations).toHaveLength(2)
     const second = await getProjectHistory(
       me.clerkId,
@@ -343,5 +350,29 @@ describe('getProjectHistory（真库）', () => {
     )
     expect(second.generations).toHaveLength(1)
     expect(second.hasMore).toBe(false)
+  })
+
+  it('同一刻的几张：翻页不重不漏，每一页都只向库要这一页', async () => {
+    const createdAt = new Date('2026-10-01T00:00:00.000Z')
+    const all: string[] = []
+    for (let i = 0; i < 5; i++) {
+      all.push((await seedGeneration(me.id, { createdAt })).id)
+    }
+
+    const seen: string[] = []
+    let cursor: string | undefined
+    for (let i = 0; i < 3; i++) {
+      const { result: page, sql } = await recordSql(() =>
+        getProjectHistory(me.clerkId, null, cursor, 2),
+      )
+      const reads = sql.filter((text) => text.includes('ORDER BY'))
+      expect(reads).toHaveLength(1)
+      expect(reads[0]).toContain('LIMIT')
+      seen.push(...page.generations.map((g) => g.id))
+      expect(page.hasMore).toBe(i < 2)
+      cursor = page.generations.at(-1)!.id
+    }
+
+    expect(seen).toEqual([...all].sort().reverse())
   })
 })

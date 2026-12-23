@@ -43,12 +43,7 @@ const PUBLIC_PROFILE = {
   viewerRelation: { isFollowing: false, isOwnProfile: false },
 }
 
-const PRIVATE_PROFILE = {
-  private: true as const,
-  username: 'secret_user',
-  displayName: 'Secret',
-  avatarUrl: null,
-}
+const PRIVATE_PROFILE = { private: true as const }
 
 // ─── Helpers ────────────────────────────────────────────────────
 
@@ -101,7 +96,7 @@ describe('GET /api/users/[username]', () => {
     expect(json.success).toBe(false)
   })
 
-  it('returns 403 for private profile with limited data', async () => {
+  it('returns 403 for a private profile, ⛔ without the name or avatar', async () => {
     mockGetCreatorProfile.mockResolvedValue(PRIVATE_PROFILE)
 
     const res = await GET(
@@ -112,9 +107,7 @@ describe('GET /api/users/[username]', () => {
 
     expect(res.status).toBe(403)
     expect(json.success).toBe(false)
-    expect(json.error).toBe('private')
-    expect(json.data.username).toBe('secret_user')
-    expect(json.data).not.toHaveProperty('bio')
+    expect(json).toEqual({ success: false, error: 'private' })
   })
 
   it('passes viewer userId when authenticated', async () => {

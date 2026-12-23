@@ -16,6 +16,11 @@
  *
  * 备份失败 → **不升级、不写、只读**，并给用户一句看得见的话（`v3UpgradeReadOnly`）。
  * 静默失败等于用户的 v3 原件在 5 秒后被覆盖且没有退路。
+ *
+ * ── ⚠ 内容是打开哪块取哪块 ───────────────────────────────────────────────
+ * 服务端名单不带 `state`。没打开过的只有一行摘要（`unopenedProjects`），点它才按 id
+ * 取内容、取到了才切过去（`openServerProject`）。⛔ 给没取过内容的画布摆一份空 state：
+ * 它一旦成了当前项目就可能被写回去。
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -43,7 +48,11 @@ import {
   updateNodeWorkflowProjectAPI,
 } from '@/lib/api-client'
 import { logger } from '@/lib/logger'
-import { mergeAdoptedProjects } from '@/lib/node-workflow-adopt-merge'
+import {
+  mergeAdoptedProjects,
+  pickProjectToOpen,
+  resolveOpenedProject,
+} from '@/lib/node-workflow-adopt-merge'
 import { findNodeWorkflowSaveIssue } from '@/lib/node-workflow-save-check'
 import { migrateRetireFusedNodes } from '@/lib/node-workflow-migrate-fused-nodes'
 import { migrateRetirePlanner } from '@/lib/node-workflow-migrate-planner'
@@ -98,8 +107,6 @@ export const SERVER_WRITE_OPERATIONS = {
   update: 'update-project-state',
   rename: 'rename-project',
   delete: 'delete-project',
-  /** The one-time "local projects → server rows" upload on first hydrate. */
-  migrate: 'migrate-local-projects',
   /**
    * `lastActiveAt` bump on project switch. Deliberately in its own bucket:
    * it is the only one of these whose failure costs the user *nothing but a
@@ -117,15 +124,6 @@ export const NODE_WORKFLOW_READ_ONLY_REASONS = {
   backupFailed: 'backupFailed',
   /** state 坏到迁移不出来 —— 报错可见，⛔ 不兜空覆盖。 */
   migrationFailed: 'migrationFailed',
-  /**
-   * v3 记录**还没轮到升级**：用户没打开它，所以我们既没备份也没写。
-   *
-   * ⚠ 与 `backupFailed` 分开是因为它不是故障：备份是**打开项目那一刻**才做的
-   * （见 `switchProject`）。此前 hydration 会把账号下每一个 v3 项目都发一次备份
-   * 请求，30 个项目撞上 10/分钟的限流 → 二十来个项目被误判成「备份失败」并置只读，
-   * 连当前打开的 v4 项目也跟着吃一条「画布暂时只读」的 toast。
-   */
-  pendingUpgrade: 'pendingUpgrade',
   /**
    * 保存冲突（owner 2026-09-28）：这个项目在别处（另一个标签页 / 另一台设备）
    * 已经存过更新的版本，这边手里这份是旧的。⛔ 不再自动写回（那就是静默覆盖）；
@@ -318,7 +316,6 @@ function isV4State(state: unknown): state is NodeWorkflowStateV4 {
  */
 async function upgradeServerRecord(
   record: NodeWorkflowProjectRecord,
-  options: { readonly backupAllowed: boolean },
 ): Promise<UpgradedProject> {
   const base = {
     id: record.id,
@@ -334,11 +331,7 @@ async function upgradeServerRecord(
   const result = await upgradeNodeWorkflowStateToV4({
     projectId: record.id,
     rawState: originV3 ?? record.state,
-    // ⛔ 没打开的 v3 项目不发备份请求：它此刻既不会被渲染也不会被写回，备份
-    // 留到 `switchProject` 真的打开它那一刻。返回 null = 「没备份」，升级函数
-    // 会给出可渲染的 v4 视图但 `canPersist: false`。
     backup: async (projectId) => {
-      if (!options.backupAllowed) return null
       const response = await backupNodeWorkflowV3StateAPI(
         projectId,
         'v3 -> v4 client upgrade',
@@ -365,12 +358,24 @@ async function upgradeServerRecord(
     project: { ...base, state: result.state },
     readOnly: result.canPersist
       ? null
-      : options.backupAllowed
-        ? NODE_WORKFLOW_READ_ONLY_REASONS.backupFailed
-        : NODE_WORKFLOW_READ_ONLY_REASONS.pendingUpgrade,
+      : NODE_WORKFLOW_READ_ONLY_REASONS.backupFailed,
     ...(originV3 ? { originV3 } : {}),
     ...(result.backupKey ? { backupKey: result.backupKey } : {}),
   }
+}
+
+/** 按 id 取一块画布的内容（v3 的先备份再升级）；没取到回 `null`。 */
+async function fetchServerProject(id: string): Promise<UpgradedProject | null> {
+  const response = await getNodeWorkflowProjectAPI(id)
+  if (!response.success || !response.data) {
+    logger.error('[node-workflow] project could not be opened', {
+      projectId: id,
+      error: response.error,
+      status: response.status,
+    })
+    return null
+  }
+  return upgradeServerRecord(response.data)
 }
 
 /**
@@ -530,12 +535,12 @@ function migrateLocalV3ToV4(
 }
 
 /**
- * Persist the whole snapshot (every project, full state) under this user's
- * scoped key.
+ * Persist the whole snapshot (every project opened this session plus the ones
+ * holding unsaved edits, full state) under this user's scoped key.
  *
- * ⚠ This write grows without bound: `MAX_PROJECTS_PER_USER` is 50, a
- * 40-node project serializes to ~70 KB, and Chromium bills localStorage in
- * UTF-16 code units — so a heavy account can walk into the ~5 MB ceiling.
+ * ⚠ This write has no bound of its own: a 40-node project serializes to
+ * ~70 KB, and Chromium bills localStorage in UTF-16 code units — so a heavy
+ * session can still walk into the ~5 MB ceiling.
  * When that happens the browser throws and **local persistence simply stops**.
  * The server copy is authoritative, so nothing is lost, but the user must be
  * told — this used to be a bare `catch { return }` and the failure was
@@ -620,7 +625,10 @@ export interface NodeWorkflowStoreValue {
   currentProject: NodeWorkflowProjectV4
   /** ⚠ 事实形状。v3 引擎拿到的是它的投影。 */
   state: NodeWorkflowStateV4
+  /** 全部项目的摘要，⚠ 没打开过的也在里面（它们的内容点开才取）。 */
   projects: NodeWorkflowProjectSummary[]
+  /** 正在取内容的那一块（还没切过去）；没有就是 `null`。 */
+  openingProject: NodeWorkflowProjectSummary | null
   /** 当前项目为什么只读；`null` = 可写。 */
   readOnlyReason: NodeWorkflowReadOnlyReason | null
   /** 有写入正在发往服务端（项目胶囊那颗保存点）。 */
@@ -644,9 +652,10 @@ export interface NodeWorkflowStoreValue {
    * 登记 id），差别只在初始 state 是源项目那一份的深拷贝，⛔ 不新造第二条建行。
    */
   duplicateProject(id: string, name: string): string | null
+  /** 切到那一块。⚠ 没打开过的要先取内容，取到了 `currentProject` 才变。 */
   switchProject(id: string): void
   renameCurrentProject(name: string): void
-  deleteProject(id: string): NodeWorkflowProjectSummary | null
+  deleteProject(id: string): Promise<void>
   saveNow(): Promise<boolean>
   /**
    * 立刻问一次服务端有没有更新（不等下一拍轮询）—— 导出完成时用：成片卡已经由
@@ -750,12 +759,8 @@ export function useNodeWorkflowStore({
   const readOnlyRef = useRef<Record<string, NodeWorkflowReadOnlyReason>>({})
   const hasReportedReadOnly = useRef(false)
   /**
-   * ⚠ toast **只为用户当前打开的那个项目**发。
-   *
-   * 之前是「本会话只要有任何一个项目只读就报一次」，于是账号里某个久未打开的
-   * v3 项目备份失败，正在编辑的 v4 项目也会弹「画布暂时只读」——用户看到的是
-   * 一句与手上这张图无关、却明确说不能编辑的话。`pendingUpgrade` 更不该出声：
-   * 它是「还没轮到」，不是故障。
+   * ⚠ toast **只为用户当前打开的那个项目**发：别的项目只读与手上这张图无关，
+   * ⛔ 弹一句「画布暂时只读」。
    */
   const markReadOnly = useCallback(
     (entries: Record<string, NodeWorkflowReadOnlyReason>) => {
@@ -764,9 +769,6 @@ export function useNodeWorkflowStore({
       setReadOnlyProjectIds(readOnlyRef.current)
       const currentReason = entries[storageRef.current.currentProjectId]
       if (!currentReason) return
-      if (currentReason === NODE_WORKFLOW_READ_ONLY_REASONS.pendingUpgrade) {
-        return
-      }
       // 冲突有自己那条带两个去处的提示（`reportConflict`），⛔ 不说成「备份失败」。
       if (currentReason === NODE_WORKFLOW_READ_ONLY_REASONS.conflict) return
       if (hasReportedReadOnly.current) return
@@ -776,7 +778,7 @@ export function useNodeWorkflowStore({
     [],
   )
 
-  /** 只读闸解除（备份补做成功后）。 */
+  /** 只读闸解除（「载入最新」换成服务端那份之后）。 */
   const clearReadOnly = useCallback((projectId: string) => {
     if (!readOnlyRef.current[projectId]) return
     const next = { ...readOnlyRef.current }
@@ -789,7 +791,26 @@ export function useNodeWorkflowStore({
   const hasPreHydrationMutation = useRef(false)
   const loadedForClerkId = useRef<string | null>(null)
   const hasServerHydrated = useRef(false)
-  const hasServerMigrationAttempted = useRef(false)
+  /** 服务端名单上有、这边还没取过内容的画布（ref 给异步回调读，state 给列表渲染）。 */
+  const unopenedRef = useRef<readonly NodeWorkflowProjectSummary[]>([])
+  const [unopenedProjects, setUnopenedProjects] = useState<
+    readonly NodeWorkflowProjectSummary[]
+  >([])
+  const replaceUnopened = useCallback(
+    (next: readonly NodeWorkflowProjectSummary[]) => {
+      unopenedRef.current = next
+      setUnopenedProjects(next)
+    },
+    [],
+  )
+  const [openingProject, setOpeningProject] =
+    useState<NodeWorkflowProjectSummary | null>(null)
+  /** 每点开一块 +1：取内容期间又点了别的 / 新建了一块，先前那一次作废。 */
+  const openTokenRef = useRef(0)
+  const cancelOpening = useCallback(() => {
+    openTokenRef.current += 1
+    setOpeningProject(null)
+  }, [])
   /**
    * 本会话里**服务端亲口确认存在**的项目 id。只有它们才允许被写回服务端。
    * 与 `hasServerHydrated` 各管一件事（后者在 list 失败的回落分支里也会置 true），
@@ -797,10 +818,11 @@ export function useNodeWorkflowStore({
    */
   const serverConfirmedProjectIds = useRef<Set<string>>(new Set())
   /**
-   * 本会话**本地新建**、服务端还没有行的项目（建的时候服务端还没水化 / 建行失败）。
-   * 水化完成后补建；失败弹带「重试」的提示（owner 2026-11-18）。⚠ 只收本会话亲手
-   * 新建的 id —— 本地独有的旧项目多半是别处删掉的残留，⛔ 不替它们补建（那会把删掉
-   * 的画布复活），也 ⛔ 不碰存量项目的写入闸（`serverConfirmedProjectIds`）。
+   * 服务端还没有行的项目：本会话本地新建的（建的时候服务端还没水化 / 建行失败）、首屏
+   * 窗口里改过的本地独有项目，以及服务端一块都没有时的本地全部。水化完成后补建；失败弹带
+   * 「重试」的提示（owner 2026-11-18）。⚠ 没动过的本地独有旧项目多半是别处删掉的残留，
+   * ⛔ 不替它们补建（那会把删掉的画布复活），也 ⛔ 不碰存量项目的写入闸
+   * （`serverConfirmedProjectIds`）。
    */
   const pendingServerCreateIds = useRef<Set<string>>(new Set())
   /** 正在建行的本地 id —— 补建与「重试」撞在一起时 ⛔ 不发第二个 POST。 */
@@ -852,16 +874,16 @@ export function useNodeWorkflowStore({
       const previousStorage = storageRef.current
       const nextStorage = updater(previousStorage)
 
+      const trackedProjectId = nextStorage.currentProjectId
+      const before = previousStorage.projects.find(
+        (project) => project.id === trackedProjectId,
+      )
+      const after = nextStorage.projects.find(
+        (project) => project.id === trackedProjectId,
+      )
       // 记账「用户把当前项目删空了」。只看当前项目，而且只在 currentProjectId
       // 没变的那些写入里看 —— switchProject / deleteProject 会换掉它。
-      const trackedProjectId = nextStorage.currentProjectId
       if (trackedProjectId === previousStorage.currentProjectId) {
-        const before = previousStorage.projects.find(
-          (project) => project.id === trackedProjectId,
-        )
-        const after = nextStorage.projects.find(
-          (project) => project.id === trackedProjectId,
-        )
         if (after && after.state.nodes.length > 0) {
           locallyClearedProjectIds.current.delete(trackedProjectId)
         } else if (after && before && before.state.nodes.length > 0) {
@@ -869,9 +891,9 @@ export function useNodeWorkflowStore({
         }
       }
 
-      // 首屏窗口里的改动记名：服务端列表一回来，`adoptServerProjects` 靠这份名单
-      // 保住它们（⛔ 否则整份替换会把刚建的节点无声抹掉）。
-      if (!hasServerHydrated.current) {
+      // 首屏窗口里的改动记名：服务端名单一回来，合并时靠这份名单保住它们（⛔ 否则
+      // 刚建的节点会被无声抹掉）。只切过去没改的不算，别让一份旧副本顶掉服务端的。
+      if (!hasServerHydrated.current && after !== before) {
         editedBeforeServerHydration.current.add(trackedProjectId)
       }
 
@@ -893,7 +915,6 @@ export function useNodeWorkflowStore({
     hasHydrated.current = false
     hasPreHydrationMutation.current = false
     hasServerHydrated.current = false
-    hasServerMigrationAttempted.current = false
     // 换账号 = 换一整套项目 id。
     serverConfirmedProjectIds.current = new Set()
     pendingServerCreateIds.current = new Set()
@@ -911,6 +932,8 @@ export function useNodeWorkflowStore({
 
     window.queueMicrotask(() => {
       if (cancelled) return
+      cancelOpening()
+      replaceUnopened([])
 
       if (clerkId === null) {
         const reset = createDefaultWorkflowStorage(
@@ -949,7 +972,13 @@ export function useNodeWorkflowStore({
         window.clearTimeout(preHydrationSaveTimeout)
       }
     }
-  }, [clerkId, defaultProjectName, reportStorageWriteOutcome])
+  }, [
+    cancelOpening,
+    clerkId,
+    defaultProjectName,
+    replaceUnopened,
+    reportStorageWriteOutcome,
+  ])
 
   useEffect(() => {
     if (!hasHydrated.current) return
@@ -965,9 +994,36 @@ export function useNodeWorkflowStore({
     return () => window.clearTimeout(timeoutId)
   }, [clerkId, reportStorageWriteOutcome, storageState])
 
-  // Server hydration: the server is the source of truth. v3 records are
-  // upgraded here — **sequentially**, because each one may POST a backup
-  // and that route is rate-limited.
+  /**
+   * 服务端给过内容的那一块登记在案：从此允许写回，并记下版本与「一致」的那一份。
+   * ⚠ 留的是这边那份时，版本用**名单上那一版**（它就是跟那一版比出来的）：名单回来
+   * 之后别处又存过的话，下一次写会撞 409、让用户选，⛔ 静默盖掉。
+   */
+  const registerOpenedProject = useCallback(
+    (
+      listed: NodeWorkflowProjectSummary,
+      opened: UpgradedProject,
+      shown: NodeWorkflowProjectV4,
+    ) => {
+      const showsServerState = shown.state === opened.project.state
+      serverConfirmedProjectIds.current.add(listed.id)
+      serverVersionRef.current.set(
+        listed.id,
+        showsServerState ? opened.project.updatedAt : listed.updatedAt,
+      )
+      if (opened.originV3) {
+        originV3Ref.current.set(listed.id, opened.originV3)
+      } else if (showsServerState && !opened.readOnly) {
+        // 库里本来就是 v4，摆的也是服务端那份 = 与服务端一致：不改就不写回。
+        syncedStateRef.current.set(listed.id, shown.state)
+      }
+    },
+    [],
+  )
+
+  // Server hydration: the server is the source of truth for which projects
+  // exist. The list carries no content, so only the project about to be shown
+  // is fetched here — the rest wait until they are opened.
   useEffect(() => {
     if (clerkId === null) return
     if (hasServerHydrated.current) return
@@ -976,7 +1032,6 @@ export function useNodeWorkflowStore({
 
     let cancelled = false
     const completeHydration = () => {
-      if (cancelled) return
       hasServerHydrated.current = true
       setHydrationStatus((current) =>
         current.clerkId === clerkId &&
@@ -984,55 +1039,6 @@ export function useNodeWorkflowStore({
           ? { ...current, isComplete: true }
           : current,
       )
-    }
-
-    const adoptServerProjects = async (
-      records: NodeWorkflowProjectRecord[],
-    ): Promise<boolean> => {
-      const projects: NodeWorkflowProjectV4[] = []
-      const readOnly: Record<string, NodeWorkflowReadOnlyReason> = {}
-      /** 库里本来就是 v4 的那几份：水化进来的 state 就是服务端原样。 */
-      const storedAsV4 = new Set<string>()
-      // 服务端按 lastActiveAt 排序，第 0 条就是马上要打开的那个项目 —— 也是
-      // 本次 hydration 里**唯一**允许发备份请求的那个。
-      const activeRecordId = records[0]?.id ?? null
-      for (const record of records) {
-        const upgraded = await upgradeServerRecord(record, {
-          backupAllowed: record.id === activeRecordId,
-        })
-        if (cancelled) return false
-        projects.push(upgraded.project)
-        if (upgraded.readOnly) readOnly[record.id] = upgraded.readOnly
-        if (upgraded.originV3) {
-          originV3Ref.current.set(record.id, upgraded.originV3)
-        } else if (!upgraded.readOnly) {
-          storedAsV4.add(record.id)
-        }
-        serverConfirmedProjectIds.current.add(record.id)
-        serverVersionRef.current.set(record.id, record.updatedAt)
-      }
-      // ⚠ **合并，不是替换**：首屏那一小段窗口里建的节点、以及上一次会话写了盘
-      // 但没 PUT 上去的改动，都要活下来；当前项目也不许跳（`mergeAdoptedProjects`）。
-      const nextStorage = mergeAdoptedProjects({
-        local: storageRef.current,
-        server: projects,
-        ownerClerkId: clerkId,
-        editedBeforeHydration: editedBeforeServerHydration.current,
-        readOnlyIds: new Set(Object.keys(readOnly)),
-      })
-      // 合并之后仍是服务端那一份的项目 = 与服务端一致：不改就不写回。本地那份
-      // 胜出的（首屏窗口里改过 / 本地更新）不记，下一次写入照常把它推上去。
-      for (const project of projects) {
-        if (!storedAsV4.has(project.id)) continue
-        const kept = nextStorage.projects.find((item) => item.id === project.id)
-        if (kept?.state === project.state) {
-          syncedStateRef.current.set(project.id, project.state)
-        }
-      }
-      storageRef.current = nextStorage
-      setStorageState(nextStorage)
-      markReadOnly(readOnly)
-      return true
     }
 
     void (async () => {
@@ -1045,57 +1051,65 @@ export function useNodeWorkflowStore({
         completeHydration()
         return
       }
+      const listed = response.data
 
-      const serverProjects = response.data
-      const localSnapshot = storageRef.current
-
-      if (serverProjects.length > 0) {
-        await adoptServerProjects(serverProjects)
+      // 服务端一块都没有：本地这几块等水化完逐个建行。⚠ 先确认快照就是这个账号的。
+      if (listed.length === 0) {
+        if (storageRef.current.ownerClerkId === clerkId) {
+          for (const project of storageRef.current.projects) {
+            pendingServerCreateIds.current.add(project.id)
+          }
+        }
         completeHydration()
         return
       }
 
-      // Server is empty. Migration is only safe when the local snapshot is
-      // provably owned by the user currently signed in.
-      if (localSnapshot.ownerClerkId !== clerkId) {
+      const target = pickProjectToOpen({
+        local: storageRef.current,
+        listed,
+        ownerClerkId: clerkId,
+        editedBeforeHydration: editedBeforeServerHydration.current,
+      })
+      const opened = target ? await fetchServerProject(target.id) : null
+      if (cancelled) return
+      if (target && !opened) {
+        // 名单在手、内容没取到：画面留着这边那份（没被服务端确认过，不会写回去），
+        // 其余的照样列出来，点一下再取。
+        replaceUnopened(listed)
+        toast.error(
+          tToastsRef.current('projectOpenFailed', { name: target.name }),
+        )
         completeHydration()
         return
       }
 
-      if (!hasServerMigrationAttempted.current) {
-        hasServerMigrationAttempted.current = true
-        let migrationFailed = false
-        for (const project of localSnapshot.projects) {
-          const created = await createNodeWorkflowProjectAPI({
-            name: project.name,
-            state: project.state,
-          })
-          if (cancelled) return
-          if (!created.success || !created.data) {
-            migrationFailed = true
-            reportServerWriteFailure(
-              SERVER_WRITE_OPERATIONS.migrate,
-              created.error,
-              created.status,
-            )
-            break
-          }
-        }
-
-        // ⚠ 只在**整批**都上去了之后才做下面那步替换。
-        if (!migrationFailed) {
-          // 迁移已经把本地每个项目都建了一遍 —— 待补建的那几个 ⛔ 不再建第二次。
-          for (const project of localSnapshot.projects) {
-            pendingServerCreateIds.current.delete(project.id)
-          }
-          const refetch = await listNodeWorkflowProjectsAPI()
-          if (cancelled) return
-          if (refetch.success && refetch.data && refetch.data.length > 0) {
-            await adoptServerProjects(refetch.data)
-          }
+      // ⚠ **合并，不是替换**：首屏那一小段窗口里建的节点、以及上一次会话写了盘
+      // 但没 PUT 上去的改动，都要活下来；当前项目也不许跳（`mergeAdoptedProjects`）。
+      const nextStorage = mergeAdoptedProjects({
+        local: storageRef.current,
+        listed,
+        ownerClerkId: clerkId,
+        editedBeforeHydration: editedBeforeServerHydration.current,
+        opened: opened && {
+          project: opened.project,
+          readOnly: opened.readOnly !== null,
+        },
+      })
+      const listedIds = new Set(listed.map((project) => project.id))
+      for (const project of nextStorage.projects) {
+        if (project.id === target?.id && opened) {
+          registerOpenedProject(target, opened, project)
+        } else if (!listedIds.has(project.id)) {
+          // 窗口里刚建 / 刚改的本地独有项目：⛔ 只留在这个浏览器里，等水化完建行。
+          pendingServerCreateIds.current.add(project.id)
         }
       }
-
+      replaceUnopened(listed.filter((project) => project.id !== target?.id))
+      storageRef.current = nextStorage
+      setStorageState(nextStorage)
+      if (target && opened?.readOnly) {
+        markReadOnly({ [target.id]: opened.readOnly })
+      }
       completeHydration()
     })()
 
@@ -1106,7 +1120,8 @@ export function useNodeWorkflowStore({
     clerkId,
     defaultProjectName,
     markReadOnly,
-    reportServerWriteFailure,
+    registerOpenedProject,
+    replaceUnopened,
     storageState,
   ])
 
@@ -1266,10 +1281,14 @@ export function useNodeWorkflowStore({
     hydrationStatus.clerkId === clerkId &&
     hydrationStatus.defaultProjectName === defaultProjectName &&
     hydrationStatus.isComplete
-  const projects = useMemo(
-    () => getProjectSummaries(storageState.projects),
-    [storageState.projects],
-  )
+  const projects = useMemo(() => {
+    const local = getProjectSummaries(storageState.projects)
+    const localIds = new Set(local.map((project) => project.id))
+    return [
+      ...local,
+      ...unopenedProjects.filter((project) => !localIds.has(project.id)),
+    ]
+  }, [storageState.projects, unopenedProjects])
 
   const commitCurrentProjectState = useCallback(
     (updater: (currentState: NodeWorkflowStateV4) => NodeWorkflowStateV4) => {
@@ -1352,6 +1371,7 @@ export function useNodeWorkflowStore({
 
   const createProject = useCallback(
     (name: string) => {
+      cancelOpening()
       const project = createWorkflowProject(
         normalizeProjectName(name, defaultProjectName),
         EMPTY_NODE_WORKFLOW_STATE_V4,
@@ -1375,6 +1395,7 @@ export function useNodeWorkflowStore({
     },
     [
       canCallServerNow,
+      cancelOpening,
       createProjectOnServer,
       defaultProjectName,
       setWorkflowStorage,
@@ -1410,6 +1431,7 @@ export function useNodeWorkflowStore({
         (project) => project.id === id,
       )
       if (!source) return null
+      cancelOpening()
       // 结构化克隆：新项目与源项目**不共享**任何数组/对象，⛔ 不浅拷一层了事
       // （浅拷之后在新项目里挪一张卡会连源项目一起挪）。
       const project = createWorkflowProject(
@@ -1432,7 +1454,12 @@ export function useNodeWorkflowStore({
 
       return project.id
     },
-    [canCallServerNow, createProjectOnServer, setWorkflowStorage],
+    [
+      canCallServerNow,
+      cancelOpening,
+      createProjectOnServer,
+      setWorkflowStorage,
+    ],
   )
 
   /**
@@ -1447,10 +1474,8 @@ export function useNodeWorkflowStore({
         return false
       }
       const record = response.data
-      const upgraded = await upgradeServerRecord(record, {
-        backupAllowed: false,
-      })
-      // 库里那份不是能直接用的 v4（v3 / 读不出来）：⛔ 不猜，保持只读。
+      const upgraded = await upgradeServerRecord(record)
+      // 库里那份用不了（v3 没备份成 / 读不出来）：⛔ 不猜，保持只读。
       if (upgraded.readOnly) {
         markReadOnly({ [projectId]: upgraded.readOnly })
         return false
@@ -1487,9 +1512,7 @@ export function useNodeWorkflowStore({
       if (knownVersion && !isNewerVersion(record.updatedAt, knownVersion))
         return
 
-      const upgraded = await upgradeServerRecord(record, {
-        backupAllowed: false,
-      })
+      const upgraded = await upgradeServerRecord(record)
       if (upgraded.readOnly) return
 
       const current = storageRef.current.projects.find(
@@ -1647,62 +1670,98 @@ export function useNodeWorkflowStore({
     onConflictRef.current = reportConflict
   }, [reportConflict])
 
-  /**
-   * 补做一个 `pendingUpgrade` 项目的 v3 备份 —— 「打开它」就是升级的触发点。
-   * 备份成功 → 解闸，这个项目从此按 v4 正常读写；失败 → 升级成 `backupFailed`
-   * 并让用户看见（它现在**是**当前项目，toast 说的就是手上这张图）。
-   */
-  const ensureBackupBeforeEditing = useCallback(
-    (id: string) => {
-      if (
-        readOnlyRef.current[id] !==
-        NODE_WORKFLOW_READ_ONLY_REASONS.pendingUpgrade
-      ) {
-        return
+  // Bump server lastActiveAt so reopening this account on another device lands
+  // on the just-switched-to project.
+  const activateOnServer = useCallback((id: string) => {
+    // ⚠ 只记日志，**不弹 toast**，也**不共用**内容写入那个一次性抑制标志：
+    // activate 失败丢的只是「下次默认开哪个项目」这个指针。
+    void activateNodeWorkflowProjectAPI(id).then((response) => {
+      if (!response.success) {
+        logger.error('[node-workflow] server persist failed', {
+          operation: SERVER_WRITE_OPERATIONS.activate,
+          error: response.error,
+        })
       }
-      // ⛔ 服务端还没确认过身份就别发：那一发失败会把「还没轮到」误升级成
-      // 「备份失败」，用户下次打开这个项目就永远只读了。
-      if (!canCallServerNow()) return
-      void backupNodeWorkflowV3StateAPI(id, 'v3 -> v4 client upgrade').then(
-        (response) => {
-          if (response.success && response.data) {
-            clearReadOnly(id)
-            return
-          }
-          markReadOnly({
-            [id]: NODE_WORKFLOW_READ_ONLY_REASONS.backupFailed,
-          })
-        },
+    })
+  }, [])
+
+  /**
+   * 打开一块还没取过内容的画布：取到了才切过去，没取到就留在原处并说一声。
+   * 回 `true` = 已经切过去了（期间又点了别的 = `false`）。
+   */
+  const openServerProject = useCallback(
+    async (listed: NodeWorkflowProjectSummary): Promise<boolean> => {
+      cancelOpening()
+      const token = openTokenRef.current
+      setOpeningProject(listed)
+      const opened = await fetchServerProject(listed.id)
+      if (token !== openTokenRef.current) return false
+      setOpeningProject(null)
+      if (!opened) {
+        toast.error(
+          tToastsRef.current('projectOpenFailed', { name: listed.name }),
+        )
+        return false
+      }
+
+      const shown = resolveOpenedProject({
+        local: storageRef.current.projects.find(
+          (project) => project.id === listed.id,
+        ),
+        listed,
+        opened: { project: opened.project, readOnly: opened.readOnly !== null },
+        editedBeforeHydration: editedBeforeServerHydration.current,
+      })
+      registerOpenedProject(listed, opened, shown)
+      replaceUnopened(
+        unopenedRef.current.filter((project) => project.id !== listed.id),
       )
+      setWorkflowStorage((currentStorage) => ({
+        ...currentStorage,
+        currentProjectId: listed.id,
+        projects: [
+          ...currentStorage.projects.filter(
+            (project) => project.id !== listed.id,
+          ),
+          shown,
+        ],
+      }))
+      if (opened.readOnly) markReadOnly({ [listed.id]: opened.readOnly })
+      activateOnServer(listed.id)
+      return true
     },
-    [canCallServerNow, clearReadOnly, markReadOnly],
+    [
+      activateOnServer,
+      cancelOpening,
+      markReadOnly,
+      registerOpenedProject,
+      replaceUnopened,
+      setWorkflowStorage,
+    ],
   )
 
   const switchProject = useCallback(
     (id: string) => {
+      const unopened = unopenedRef.current.find((project) => project.id === id)
+      if (unopened) {
+        void openServerProject(unopened)
+        return
+      }
+      cancelOpening()
       setWorkflowStorage((currentStorage) =>
         currentStorage.projects.some((project) => project.id === id)
           ? { ...currentStorage, currentProjectId: id }
           : currentStorage,
       )
-      ensureBackupBeforeEditing(id)
-
-      // Bump server lastActiveAt so reopening this account on another
-      // device lands on the just-switched-to project.
-      if (canCallServerNow()) {
-        // ⚠ 只记日志，**不弹 toast**，也**不共用**内容写入那个一次性抑制标志：
-        // activate 失败丢的只是「下次默认开哪个项目」这个指针。
-        void activateNodeWorkflowProjectAPI(id).then((response) => {
-          if (!response.success) {
-            logger.error('[node-workflow] server persist failed', {
-              operation: SERVER_WRITE_OPERATIONS.activate,
-              error: response.error,
-            })
-          }
-        })
-      }
+      if (canCallServerNow()) activateOnServer(id)
     },
-    [canCallServerNow, ensureBackupBeforeEditing, setWorkflowStorage],
+    [
+      activateOnServer,
+      canCallServerNow,
+      cancelOpening,
+      openServerProject,
+      setWorkflowStorage,
+    ],
   )
 
   const renameCurrentProject = useCallback(
@@ -1751,41 +1810,48 @@ export function useNodeWorkflowStore({
   )
 
   const deleteProject = useCallback(
-    (id: string): NodeWorkflowProjectSummary | null => {
-      const snapshot = storageRef.current
-      const targetProject = snapshot.projects.find(
-        (project) => project.id === id,
-      )
-      if (!targetProject) return null
+    async (id: string): Promise<void> => {
+      if (!storageRef.current.projects.some((project) => project.id === id)) {
+        return
+      }
+      /** 删掉它之后能直接切过去的那一块（内容已经在这边）。 */
+      const findNext = () =>
+        storageRef.current.projects.find(
+          (project) =>
+            project.id !== id &&
+            !unopenedRef.current.some((item) => item.id === project.id),
+        )
+      // 剩下的都还没取过内容：先取一块回来再删，取不到就不删（⛔ 拿空画布顶上）。
+      const unopened = unopenedRef.current.find((project) => project.id !== id)
+      if (!findNext() && unopened && !(await openServerProject(unopened))) {
+        return
+      }
 
-      const remainingProjects = snapshot.projects.filter(
-        (project) => project.id !== id,
-      )
-
+      const remainingProject = findNext()
       // 删掉最后一个项目时本地立刻补一个空项目顶上。它必须**在这里**先建出来，
       // 好走下面 `createProjectOnServer` 那条建行 + 登记 id 的路。
-      const replacementProject =
-        remainingProjects.length === 0
-          ? createWorkflowProject(
-              normalizeProjectName(defaultProjectName, defaultProjectName),
-              EMPTY_NODE_WORKFLOW_STATE_V4,
-            )
-          : null
+      const nextProject =
+        remainingProject ??
+        createWorkflowProject(
+          normalizeProjectName(defaultProjectName, defaultProjectName),
+          EMPTY_NODE_WORKFLOW_STATE_V4,
+        )
 
-      setWorkflowStorage((currentStorage) =>
-        replacementProject
-          ? createWorkflowStorageFromProject(
-              replacementProject,
-              currentStorage.ownerClerkId,
-            )
-          : {
-              ...currentStorage,
-              currentProjectId:
-                currentStorage.currentProjectId === id
-                  ? remainingProjects[0].id
-                  : currentStorage.currentProjectId,
-              projects: remainingProjects,
-            },
+      setWorkflowStorage((currentStorage) => {
+        const rest = currentStorage.projects.filter(
+          (project) => project.id !== id,
+        )
+        return {
+          ...currentStorage,
+          currentProjectId:
+            currentStorage.currentProjectId === id
+              ? nextProject.id
+              : currentStorage.currentProjectId,
+          projects: remainingProject ? rest : [...rest, nextProject],
+        }
+      })
+      replaceUnopened(
+        unopenedRef.current.filter((project) => project.id !== id),
       )
 
       serverConfirmedProjectIds.current.delete(id)
@@ -1804,17 +1870,17 @@ export function useNodeWorkflowStore({
           }
         })
 
-        if (replacementProject) {
-          createProjectOnServer(replacementProject)
+        if (!remainingProject) {
+          createProjectOnServer(nextProject)
         }
       }
-
-      return getProjectSummaries([targetProject])[0] ?? null
     },
     [
       canCallServerNow,
       createProjectOnServer,
       defaultProjectName,
+      openServerProject,
+      replaceUnopened,
       reportServerWriteFailure,
       setWorkflowStorage,
     ],
@@ -1853,6 +1919,7 @@ export function useNodeWorkflowStore({
       currentProject,
       state: currentProject.state,
       projects,
+      openingProject,
       readOnlyReason: readOnlyProjectIds[currentProject.id] ?? null,
       isSaving: pendingServerWrites > 0,
       stateEpoch,
@@ -1874,6 +1941,7 @@ export function useNodeWorkflowStore({
       deleteProject,
       duplicateProject,
       isHydrated,
+      openingProject,
       pendingServerWrites,
       projects,
       readOnlyProjectIds,

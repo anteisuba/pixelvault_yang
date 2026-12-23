@@ -144,8 +144,9 @@ describe('upload-image（真库 + 内存 R2）', () => {
       projectId: project.id,
     })
 
-    expect(bucket.objects.get(gen.storageKey)).toEqual(PNG)
-    expect(bucket.thumbnails).toEqual([gen.storageKey])
+    const storageKey = gen.storageKey ?? ''
+    expect(bucket.objects.get(storageKey)).toEqual(PNG)
+    expect(bucket.thumbnails).toEqual([storageKey])
     expect(
       await db.generation.findUniqueOrThrow({ where: { id: gen.id } }),
     ).toMatchObject({

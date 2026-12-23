@@ -16,6 +16,7 @@ import {
   SAFETENSORS_HEADER_LENGTH_BYTES,
 } from '@/features/lora/lib/safetensors-metadata'
 import { db, isUniqueConstraintError } from '@/lib/db'
+import type { Prisma } from '@/lib/generated/prisma/client'
 import { ApiRequestError } from '@/lib/errors'
 import { logger } from '@/lib/logger'
 import {
@@ -161,11 +162,20 @@ export async function getLoraAssetByStyleCode(
   return toLoraAssetRecord(row, viewerUserId)
 }
 
+/** 这个人看得到的 LoRA：自己的 + 公开的；没登录只有公开的。 */
+function visibleTo(viewerUserId: string | null): Prisma.LoraAssetWhereInput {
+  return viewerUserId
+    ? { OR: [{ userId: viewerUserId }, { isPublic: true }] }
+    : { isPublic: true }
+}
+
 /**
  * Reverse-lookup LoraAssets by their stored loraUrl, ordered to match
  * the input URL list. Skips rows the viewer can't see (private + not
  * owned). Used by generation-replay to translate a snapshot's
  * `advancedParams.loras[].url` array back into shareable style codes.
+ *
+ * ⚠ 可见范围写进查询：一个热门 LoRA 有上万人各存了一份，⛔ 全读回来再挑。
  */
 export async function findLoraAssetsByUrls(
   urls: string[],
@@ -174,12 +184,12 @@ export async function findLoraAssetsByUrls(
   if (urls.length === 0) return []
 
   const rows = await db.loraAsset.findMany({
-    where: { loraUrl: { in: urls } },
+    where: { loraUrl: { in: urls }, ...visibleTo(viewerUserId) },
   })
 
   // Index by url for stable input-order output. If the same URL maps to
   // multiple assets (curated + user copy, say), prefer the viewer's own
-  // copy, then any public asset.
+  // copy, then a public one.
   const byUrl = new Map<string, typeof rows>()
   for (const row of rows) {
     const existing = byUrl.get(row.loraUrl) ?? []
@@ -187,21 +197,11 @@ export async function findLoraAssetsByUrls(
     byUrl.set(row.loraUrl, existing)
   }
 
-  const pickVisible = (
-    candidates: typeof rows,
-  ): (typeof rows)[number] | null => {
-    const owned = candidates.find((r) => r.userId === viewerUserId)
-    if (owned) return owned
-    const publicAsset = candidates.find((r) => r.isPublic)
-    if (publicAsset) return publicAsset
-    return null
-  }
-
   const out: LoraAssetRecord[] = []
   for (const url of urls) {
     const candidates = byUrl.get(url)
-    if (!candidates || candidates.length === 0) continue
-    const picked = pickVisible(candidates)
+    const picked =
+      candidates?.find((r) => r.userId === viewerUserId) ?? candidates?.[0]
     if (picked) out.push(toLoraAssetRecord(picked, viewerUserId))
   }
   return out
@@ -222,9 +222,7 @@ export async function findLoraAssetByExtraReference(
   },
 ): Promise<LoraAssetRecord | null> {
   const viewerUserId = clerkId ? (await ensureUser(clerkId)).id : null
-  const visibility = viewerUserId
-    ? { OR: [{ userId: viewerUserId }, { isPublic: true }] }
-    : { isPublic: true }
+  const visibility = visibleTo(viewerUserId)
 
   if (ref.hash) {
     const row = await db.loraAsset.findFirst({

@@ -4,6 +4,7 @@ import type {
   CreateNodeWorkflowProjectRequest,
   NodeWorkflowProjectRecord,
   NodeWorkflowProjectSummary,
+  NodeWorkflowProjectVersion,
   NodeWorkflowV3BackupResult,
   UpdateNodeWorkflowProjectRequest,
 } from '@/types/node-workflow'
@@ -34,8 +35,9 @@ function endpointWithId(id: string): string {
   return `${API_ENDPOINTS.NODE_WORKFLOW_PROJECTS}/${encodeURIComponent(id)}`
 }
 
+/** 全部画布的名单，⛔ 不带 state（打开哪一块再用 `getNodeWorkflowProjectAPI` 取）。 */
 export async function listNodeWorkflowProjectsAPI(): Promise<
-  NodeWorkflowApiResponse<NodeWorkflowProjectRecord[]>
+  NodeWorkflowApiResponse<NodeWorkflowProjectSummary[]>
 > {
   try {
     const response = await apiFetch(API_ENDPOINTS.NODE_WORKFLOW_PROJECTS)
@@ -98,7 +100,7 @@ export async function createNodeWorkflowProjectAPI(
 export async function updateNodeWorkflowProjectAPI(
   id: string,
   data: UpdateNodeWorkflowProjectRequest,
-): Promise<NodeWorkflowApiResponse<NodeWorkflowProjectRecord>> {
+): Promise<NodeWorkflowApiResponse<NodeWorkflowProjectVersion>> {
   try {
     const response = await apiFetch(endpointWithId(id), {
       method: 'PUT',
@@ -118,7 +120,7 @@ export async function updateNodeWorkflowProjectAPI(
   }
 }
 
-/** 单个项目的服务端现状（保存冲突后「载入最新」用）。 */
+/** 单个项目的服务端现状（打开一块画布、保存冲突后「载入最新」用）。 */
 export async function getNodeWorkflowProjectAPI(
   id: string,
 ): Promise<NodeWorkflowApiResponse<NodeWorkflowProjectRecord>> {

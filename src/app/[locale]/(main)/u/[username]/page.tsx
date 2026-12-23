@@ -5,7 +5,11 @@ import { getTranslations } from 'next-intl/server'
 
 import { getAppOrigin } from '@/constants/config'
 import { creatorProfilePath } from '@/constants/routes'
-import { getCreatorProfile, getUserByClerkId } from '@/services/user.service'
+import {
+  getCreatorHeading,
+  getCreatorProfile,
+  getUserByClerkId,
+} from '@/services/user.service'
 import { CreatorProfileView } from '@/components/business/CreatorProfileView'
 import { PrivateProfileView } from '@/components/business/PrivateProfileView'
 import type { AppLocale } from '@/i18n/routing'
@@ -21,15 +25,14 @@ export async function generateMetadata({
   const { locale, username } = await params
   const t = await getTranslations({ locale, namespace: 'CreatorProfile' })
 
-  const profile = await getCreatorProfile(username, null, 1, 1)
+  const profile = await getCreatorHeading(username)
 
   if (!profile) {
     return { title: t('notFound') }
   }
 
   if ('private' in profile) {
-    const displayName = profile.displayName ?? profile.username
-    return { title: `${displayName} — ${t('metaTitle')}` }
+    return { title: t('privateProfile') }
   }
 
   const displayName = profile.displayName ?? profile.username
@@ -84,13 +87,7 @@ export default async function CreatorProfilePage({
   }
 
   if ('private' in profile) {
-    return (
-      <PrivateProfileView
-        username={profile.username}
-        displayName={profile.displayName}
-        avatarUrl={profile.avatarUrl}
-      />
-    )
+    return <PrivateProfileView />
   }
 
   return <CreatorProfileView username={username} initialData={profile} />

@@ -35,7 +35,7 @@ export function fakeStudioServer() {
     .on('GET', API_ENDPOINTS.CIVITAI_TOKEN, () => ok({ hasToken: false }))
     .on('GET', API_ENDPOINTS.PROJECTS, () => ok([]))
     .on('GET', `${API_ENDPOINTS.PROJECTS}/:id/history`, () =>
-      ok({ generations: [], total: 0, hasMore: false }),
+      ok({ generations: [], hasMore: false }),
     )
     .on('GET', API_ENDPOINTS.CHARACTER_CARDS, () => ok([]))
     .on('GET', API_ENDPOINTS.API_KEYS, () => ok([]))

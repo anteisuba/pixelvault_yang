@@ -66,8 +66,7 @@ export const GET = createApiGetRoute<
         }
       }
 
-      const canUseAnonymousCache =
-        !userId && !likedByUserId && !viewerUserId && data.includeTotal !== '0'
+      const canUseAnonymousCache = !userId && !likedByUserId && !viewerUserId
 
       const page = canUseAnonymousCache
         ? await getAnonymousPublicGalleryPage({
@@ -83,6 +82,7 @@ export const GET = createApiGetRoute<
             promptPublic,
             samePromptAs: data.samePromptAs,
             projectId: data.projectId,
+            provider: data.provider,
           })
         : await getPublicGenerationPage({
             page: data.page,

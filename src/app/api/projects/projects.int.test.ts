@@ -229,7 +229,6 @@ describe('PUT /api/projects/order（真库）', () => {
 describe('GET /api/projects/[id]/history（真库）', () => {
   type History = {
     generations: Array<{ id: string }>
-    total: number
     hasMore: boolean
   }
   const history = async (id: string, query?: Record<string, string>) => {
@@ -259,7 +258,7 @@ describe('GET /api/projects/[id]/history（真库）', () => {
     expect(images.body.data!.generations.map((g) => g.id)).toEqual([loose.id])
 
     const inFolder = await history(folder.id)
-    expect(inFolder.body.data).toMatchObject({ total: 1, hasMore: false })
+    expect(inFolder.body.data!.hasMore).toBe(false)
     expect(inFolder.body.data!.generations.map((g) => g.id)).toEqual([filed.id])
   })
 

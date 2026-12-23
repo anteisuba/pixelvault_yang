@@ -123,6 +123,7 @@ import {
 import { useCharacterLibrary } from '@/features/cards/hooks'
 import { useErrorText } from '@/hooks/use-error-text'
 import { useIsMobile } from '@/hooks/use-mobile'
+import { useSlowLoadingNotice } from '@/hooks/use-slow-loading-notice'
 import { useThemePreference } from '@/hooks/use-theme-preference'
 import { useCanvasShellPanelHost } from '@/features/canvas/hooks/use-canvas-shell-panel'
 import { useStudioOperatorYield } from '@/features/assistant/hooks'
@@ -385,6 +386,10 @@ function NodeWorkbenchV4Inner() {
     clerkId: isLoaded ? userId : null,
     onRemoteChange,
   })
+  // 切到没打开过的项目要先取内容：胶囊当场换成它的名字，等太久底部黑条说一声。
+  const pillProjectName =
+    store.openingProject?.name ?? store.currentProject.name
+  useSlowLoadingNotice(store.openingProject !== null)
   /**
    * 暗房里画布一律跟外观（暗色主题模块 2026-10-24）：选底色的面板早已下线，库里存着的
    * 手选底色全是素档时代的浅色，暗房里照用就是浅色地板上一排暗卡。素档照旧用存的值，
@@ -2324,7 +2329,7 @@ function NodeWorkbenchV4Inner() {
             <AlertDialogAction
               variant="destructive"
               onClick={() => {
-                store.deleteProject(store.currentProject.id)
+                void store.deleteProject(store.currentProject.id)
                 setDeleteConfirmOpen(false)
               }}
             >
@@ -2417,7 +2422,7 @@ function NodeWorkbenchV4Inner() {
                 key={store.currentProject.id}
                 projectPill={
                   <ShellProjectPill
-                    projectName={store.currentProject.name}
+                    projectName={pillProjectName}
                     projects={store.projects}
                     currentProjectId={store.currentProject.id}
                     isSaving={dnd.isUploading || store.isSaving}
@@ -2595,7 +2600,7 @@ function NodeWorkbenchV4Inner() {
                     className="pointer-events-none absolute inset-0 z-canvas-chrome"
                   >
                     <ShellTopBar
-                      projectName={store.currentProject.name}
+                      projectName={pillProjectName}
                       projects={store.projects}
                       currentProjectId={store.currentProject.id}
                       isSaving={dnd.isUploading || store.isSaving}

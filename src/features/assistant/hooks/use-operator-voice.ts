@@ -2,12 +2,14 @@
 
 import { useSyncExternalStore } from 'react'
 
+import { GENERATION_POLL } from '@/constants/config'
 import {
   SPEAK_SOURCE,
   STUDIO_OPERATOR_VOICE,
   type StudioOperatorVoiceModelId,
 } from '@/constants/studio-operator-voice'
 import { checkAudioStatusAPI, speakAssistantReplyAPI } from '@/lib/api-client'
+import { pollGenerationStatus } from '@/lib/poll-generation-status'
 import { setOperatorMessageVoice } from '@/hooks/use-studio-operator-store'
 
 /**
@@ -130,18 +132,16 @@ export function usePlayingOperatorVoice(): string | null {
 
 /* ── 念 ─────────────────────────────────────────────────────────── */
 
-/** 念的那条任务好了 → 音频地址；没念出来 / 等太久 → null。配音台（③）也用它。 */
-export async function waitForAudioJob(jobId: string): Promise<string | null> {
-  for (let tries = 0; tries < STUDIO_OPERATOR_VOICE.pollMaxTries; tries += 1) {
-    await new Promise((resolve) =>
-      window.setTimeout(resolve, STUDIO_OPERATOR_VOICE.pollMs),
-    )
-    const status = await checkAudioStatusAPI(jobId)
-    const data = status.data
-    if (!status.success || !data || data.status === 'FAILED') return null
-    if (data.status === 'COMPLETED') return data.generation.url
-  }
-  return null
+/** 念的那条任务好了 → 音频地址；没念出来 / 等太久 → null。跟法和配音台同一套：网络抖一下、被限流都接着等。 */
+async function waitForAudioJob(jobId: string): Promise<string | null> {
+  const outcome = await pollGenerationStatus(jobId, checkAudioStatusAPI, {
+    maxAttempts: STUDIO_OPERATOR_VOICE.pollMaxTries,
+    intervalMs: STUDIO_OPERATOR_VOICE.pollMs,
+    fallbackError: '',
+    waitFirst: true,
+    transientTolerance: GENERATION_POLL.BENCH_TRANSIENT_TOLERANCE,
+  })
+  return outcome.status === 'completed' ? outcome.generation.url : null
 }
 
 /**

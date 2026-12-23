@@ -17,7 +17,6 @@ export {
   stopOperatorVoice,
   useOperatorVoice,
   usePlayingOperatorVoice,
-  waitForAudioJob,
 } from './use-operator-voice'
 export {
   type StudioOperatorActions,

@@ -1,21 +1,73 @@
-import { cn } from '@/lib/utils'
 import { marked } from 'marked'
-import { memo, useId, useMemo } from 'react'
+import { createContext, memo, useContext, useId, useMemo } from 'react'
 import ReactMarkdown, { Components } from 'react-markdown'
 import remarkBreaks from 'remark-breaks'
 import remarkGfm from 'remark-gfm'
+import type { Root, Element } from 'hast'
+
+import { cn } from '@/lib/utils'
+import type { StreamFrame } from '@/lib/stream-text'
+import { streamMarkdown } from '@/lib/stream-markdown'
+import { streamRun } from './stream-text'
 import { CodeBlock, CodeBlockCode, CodeBlockCopyButton } from './code-block'
 
 export type MarkdownProps = {
   children: string
   id?: string
+  stream?: StreamFrame | null
   className?: string
   components?: Partial<Components>
 }
 
-function parseMarkdownIntoBlocks(markdown: string): string[] {
+const BlockStream = createContext<{
+  frame: StreamFrame
+  offset: number
+} | null>(null)
+
+function markText() {
+  return (root: Root) => {
+    const visit = (parent: Root | Element) => {
+      parent.children.forEach((node, i) => {
+        if (node.type === 'element' && node.tagName !== 'code') visit(node)
+        if (node.type !== 'text' || !node.position || !node.value.trim()) return
+        parent.children[i] = {
+          type: 'element',
+          tagName: 'span',
+          properties: {},
+          position: node.position,
+          children: [node],
+        }
+      })
+    }
+    visit(root)
+  }
+}
+
+const StreamSpan: Components['span'] = ({ node, children }) => {
+  const stream = useContext(BlockStream)
+  return (
+    <>
+      {stream
+        ? streamRun(
+            children,
+            stream.offset + (node?.position?.start.offset ?? 0),
+            stream.frame,
+          )
+        : children}
+    </>
+  )
+}
+
+function parseMarkdownIntoBlocks(markdown: string) {
   const tokens = marked.lexer(markdown)
-  return tokens.map((token) => token.raw)
+  let offset = 0
+  return tokens.map(({ raw }) => {
+    const start = markdown.indexOf(raw, offset)
+    if (start >= 0) offset = start
+    const block = { raw, offset }
+    offset += raw.length
+    return block
+  })
 }
 
 function extractLanguage(className?: string): string {
@@ -35,6 +87,15 @@ export const INITIAL_COMPONENTS: Partial<Components> = {
       !props.node?.position?.start.line ||
       props.node?.position?.start.line === props.node?.position?.end.line
 
+    const stream = useContext(BlockStream)
+    const offset =
+      (stream?.offset ?? 0) + (props.node?.position?.start.offset ?? 0)
+    const code = String(children)
+    const start =
+      stream?.frame.text.indexOf(code.replace(/\n$/, ''), offset) ?? -1
+    const display = stream
+      ? streamRun(code, start < 0 ? offset : start, stream.frame)
+      : children
     if (isInline) {
       return (
         <span
@@ -44,7 +105,7 @@ export const INITIAL_COMPONENTS: Partial<Components> = {
           )}
           {...props}
         >
-          {children}
+          {display}
         </span>
       )
     }
@@ -55,11 +116,12 @@ export const INITIAL_COMPONENTS: Partial<Components> = {
       <CodeBlock className={className}>
         {/* 长标签串 / 提示词折行（⛔ 横向滚动）；首行让到复制键下面，「已复制」不压字。 */}
         <CodeBlockCode
-          code={children as string}
+          code={code}
+          preview={stream ? display : undefined}
           language={language}
           className="[&>pre]:whitespace-pre-wrap [&>pre]:break-words [&>pre]:pt-9"
         />
-        <CodeBlockCopyButton code={String(children).replace(/\n$/, '')} />
+        {!stream && <CodeBlockCopyButton code={code.replace(/\n$/, '')} />}
       </CodeBlock>
     )
   },
@@ -71,18 +133,25 @@ export const INITIAL_COMPONENTS: Partial<Components> = {
 const MemoizedMarkdownBlock = memo(
   function MarkdownBlock({
     content,
+    offset,
+    frame,
     components = INITIAL_COMPONENTS,
   }: {
     content: string
+    offset: number
+    frame?: StreamFrame
     components?: Partial<Components>
   }) {
     return (
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkBreaks]}
-        components={components}
-      >
-        {content}
-      </ReactMarkdown>
+      <BlockStream.Provider value={frame ? { frame, offset } : null}>
+        <ReactMarkdown
+          remarkPlugins={[remarkGfm, remarkBreaks]}
+          rehypePlugins={frame ? [markText] : undefined}
+          components={frame ? { ...components, span: StreamSpan } : components}
+        >
+          {content}
+        </ReactMarkdown>
+      </BlockStream.Provider>
     )
   },
   // ⚠ `components` 也要比：覆盖表晚到（正文里 `图_N` 的缩略图查回来）时只比字会让这一块永远停在旧表上。
@@ -90,6 +159,7 @@ const MemoizedMarkdownBlock = memo(
   function propsAreEqual(prevProps, nextProps) {
     return (
       prevProps.content === nextProps.content &&
+      prevProps.frame === nextProps.frame &&
       prevProps.components === nextProps.components
     )
   },
@@ -100,19 +170,32 @@ MemoizedMarkdownBlock.displayName = 'MemoizedMarkdownBlock'
 function MarkdownComponent({
   children,
   id,
+  stream,
   className,
   components = INITIAL_COMPONENTS,
 }: MarkdownProps) {
   const generatedId = useId()
   const blockId = id ?? generatedId
-  const blocks = useMemo(() => parseMarkdownIntoBlocks(children), [children])
+  const blocks = useMemo(
+    () => parseMarkdownIntoBlocks(stream ? streamMarkdown(children) : children),
+    [children, stream],
+  )
 
   return (
     <div className={className}>
       {blocks.map((block, index) => (
         <MemoizedMarkdownBlock
           key={`${blockId}-block-${index}`}
-          content={block}
+          content={block.raw}
+          offset={block.offset}
+          frame={
+            stream &&
+            (block.offset + block.raw.length >
+              (stream.units[0]?.start ?? children.length) ||
+              index === blocks.length - 1)
+              ? stream
+              : undefined
+          }
           components={components}
         />
       ))}

@@ -40,6 +40,7 @@ export {
   WarningIcon as AlertTriangle,
   AlignTopIcon as AlignVerticalJustifyStart,
   ArchiveIcon as Archive,
+  ArrowDownIcon as ArrowDown,
   ArrowsDownUpIcon as ArrowDownUp,
   ArrowLeftIcon as ArrowLeft,
   ArrowsLeftRightIcon as ArrowLeftRight,

@@ -190,9 +190,10 @@ export function StudioOperatorReplyActions({
     <div className="flex w-full min-w-0 flex-col gap-1">
       {children}
       <div
+        hidden={entry.streaming}
         data-testid="operator-reply-actions"
         className={cn(
-          'flex items-center',
+          'operator-after-stream flex items-center',
           compact ? 'gap-0.5 pt-0.5' : 'gap-0.5',
         )}
       >

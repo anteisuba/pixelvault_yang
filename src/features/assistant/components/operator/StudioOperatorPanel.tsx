@@ -19,6 +19,7 @@
  *  · 三张「等你定」的卡钉在流末尾：计划 / 花钱硬确认 / 歧义反问单选（§4.1）
  */
 
+import { StreamActivity } from '@/components/ui/stream-text'
 import { buildMessageImageReferences } from '@/lib/studio-reference-mentions'
 import {
   assistantKeySetupForError,
@@ -157,6 +158,7 @@ import { StudioOperatorResearchProgress } from '@/features/assistant/components/
 import { StudioOperatorQueueBar } from '@/features/assistant/components/operator/StudioOperatorQueueBar'
 import { StudioOperatorEmptyState } from '@/features/assistant/components/operator/StudioOperatorEmptyState'
 import { StudioOperatorErrorBar } from '@/features/assistant/components/operator/StudioOperatorErrorBar'
+import { StudioOperatorJumpToLatest } from '@/features/assistant/components/operator/StudioOperatorJumpToLatest'
 import {
   StudioOperatorHeader,
   type StudioOperatorHeaderAvatar,
@@ -698,14 +700,35 @@ export function StudioOperatorPanel({
    * ⚠ 初值 `true`：第一屏还没滚过，那时当然该跟着落到底。
    */
   const stickRef = useRef(true)
+  const lastScrollTop = useRef(0)
+  const [away, setAway] = useState(false)
+  const [writers, setWriters] = useState(0)
+  const updateWriters = useCallback(
+    (change: number) => setWriters((n) => n + change),
+    [],
+  )
+  const draining = writers > 0
+  const jumpToLatest = () => {
+    const node = threadRef.current
+    stickRef.current = true
+    setAway(false)
+    if (node) node.scrollTop = node.scrollHeight
+  }
   const handleThreadScroll = useCallback(() => {
     const node = threadRef.current
     if (!node) return
-    stickRef.current = shouldStickOperatorScroll({
-      scrollTop: node.scrollTop,
-      scrollHeight: node.scrollHeight,
-      clientHeight: node.clientHeight,
-    })
+    const scrollingUp =
+      node.scrollTop < lastScrollTop.current &&
+      node.scrollHeight - node.scrollTop - node.clientHeight > 1
+    lastScrollTop.current = node.scrollTop
+    stickRef.current =
+      !scrollingUp &&
+      shouldStickOperatorScroll({
+        scrollTop: node.scrollTop,
+        scrollHeight: node.scrollHeight,
+        clientHeight: node.clientHeight,
+      })
+    setAway(!stickRef.current)
   }, [])
   // 当底部规格行出现 / 隐藏或窗口缩放令容器变矮时，若原本贴着底则保持贴底，避免裁掉最后半行字。
   useEffect(() => {
@@ -717,6 +740,7 @@ export function StudioOperatorPanel({
       }
     })
     observer.observe(node)
+    if (node.firstElementChild) observer.observe(node.firstElementChild)
     return () => observer.disconnect()
   }, [])
   // 「问助手」/「按这张继续」按完要把焦点还给输入框（§3.1 ⑲「chip 插入并聚焦」）
@@ -2070,8 +2094,10 @@ export function StudioOperatorPanel({
         const thoughtAbsorbed = absorbedThoughts.messages.has(entry.id)
         // 只想没说、「想」又并进了过程那一行：这一段整条不画（⛔ 留一个空头像行）。
         if (thoughtAbsorbed && !entry.text) return null
-        const isLatestChatReply = entry.id === latestChatReplyId
-        const body = (
+        const isLatestChatReply =
+          entry.id === latestChatReplyId ||
+          Boolean(entry.chat && entry.streaming)
+        const message = (
           <StudioOperatorMessageBody
             entry={entry}
             thoughtAbsorbed={thoughtAbsorbed}
@@ -2115,6 +2141,11 @@ export function StudioOperatorPanel({
                 }
               : {})}
           />
+        )
+        const body = (
+          <StreamActivity.Provider value={updateWriters}>
+            {message}
+          </StreamActivity.Provider>
         )
         return (
           <StudioOperatorTimelineRow
@@ -2516,6 +2547,7 @@ export function StudioOperatorPanel({
             画在滚动容器上会得到一条钉在视口里、内容从它旁边流过去的假线。 */}
         <StudioOperatorTimelineList
           ref={threadRef}
+          aria-busy={working || draining}
           data-testid="operator-thread"
           onScroll={handleThreadScroll}
           className={cn(
@@ -3004,9 +3036,13 @@ export function StudioOperatorPanel({
             </div>
           </div>
         </StudioOperatorTimelineList>
+        <StudioOperatorJumpToLatest
+          visible={away && !threadEmpty}
+          onJump={jumpToLatest}
+        />
         {/* 读屏只听这四句（§9.1）：开始 / 完成 / 停止 / 失败 —— 时间线本身 `aria-live="off"`。 */}
         <StudioOperatorLiveStatus
-          status={status}
+          status={draining && status === 'idle' ? 'working' : status}
           stopped={(() => {
             const last = allEntries.at(-1)
             return last?.kind === 'system' && last.code === 'stopped'

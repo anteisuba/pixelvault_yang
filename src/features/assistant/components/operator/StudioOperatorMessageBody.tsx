@@ -40,14 +40,15 @@ import {
   useState,
 } from 'react'
 import type { ReactNode } from 'react'
-import { motion } from 'motion/react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import Image from 'next/image'
 import type { Components } from 'react-markdown'
 import { ChevronDown, FileText } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 
 import { STUDIO_OPERATOR_SHELL } from '@/constants/studio-assistant-operator'
-import { useBlurSwapIn } from '@/components/ui/blur-swap'
+import { streamMarkdown } from '@/lib/stream-markdown'
+import { useStreamText } from '@/components/ui/stream-text'
 import { INITIAL_COMPONENTS, Markdown } from '@/components/ui/markdown'
 import {
   StudioOperatorAnswerSources,
@@ -420,33 +421,11 @@ export function StudioOperatorCollapsibleText({
   onPickCitation,
   references: passedReferences = NO_REFERENCES,
   findRefs = NO_FIND_REFS,
-  pendingSince,
-  turnSince,
-  pendingPhase,
-  thoughts,
-  entryId,
-  onSwitchModel,
 }: {
-  /** 这一轮开始的那一刻 —— 写出来的秒数从这里数（整轮已等多久，11-19）。 */
-  turnSince?: number
-  /** 等第一个字太久时的出口（见 `StudioOperatorThinkingRow`）。 */
-  onSwitchModel?: () => void
-  /** 「我的想法」（助手思考过程 C）：有就把「正在想」那一行换成可点开的那一行。 */
-  thoughts?: readonly string[]
-  /** 这一条的 id（「我的想法」开没开按它记）。 */
-  entryId?: string
   references?: readonly NamedImageReference[]
   /** 正文里的 `#n` 认哪张卡（搜索期第三片）。 */
   findRefs?: ReadonlyMap<number, OperatorFindRef>
   text: string
-  /** 占位行挂上的那一刻 —— 「正在想… N 秒」从这里数（§9.1）。 */
-  pendingSince?: number
-  /** `landing` = 画布接力那一跳（「正在画布上落地…」）。 */
-  pendingPhase?: 'landing'
-  /**
-   * 这一条**还没有字**（发送即回显的占位行）—— 空正文时画「正在想…」那一行。
-   * 有字且仍 streaming = 收尾轮还在写，不折叠。
-   */
   streaming?: boolean
   /** 这段回答用到的资料（56b 切片 1）—— 角标按它认号。缺席 = 没有角标。 */
   sources?: readonly StudioOperatorAnswerSource[]
@@ -508,70 +487,35 @@ export function StudioOperatorCollapsibleText({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `t` 每次 render 换引用；认号表按内容（`findSignature`）钉，钉在真正会变的几样上
   }, [known, onPickCitation, activeCite, references, findSignature])
 
-  const collapsible = !streaming && shouldCollapseOperatorText(text)
+  const { root, visible, frame, writing } = useStreamText(
+    text,
+    streaming,
+    false,
+  )
+  const collapsible = !writing && shouldCollapseOperatorText(text)
   const collapsed = collapsible && !expanded
-  /**
-   * 「正在思考…」→ 第一个字到达（owner 2026-10-07 动效方向）：正文**糊着进来**，
-   * ⛔ 不是硬切。历史消息一挂上就是正文，不播（见 `useBlurSwapIn` 头注）。
-   */
-  const textSwap = useBlurSwapIn(!text && streaming ? 'pending' : 'text')
-
-  /**
-   * **等回答时那一行**（2026-10-14 设计方案 §9.1，取代 D12 R-C 的三点）：一秒内不画，
-   * 之后呼吸点 + 扫光「正在想…」+ 已等秒数，>6 s 多一句慢提示。
-   * ⛔ 不转圈、⛔ 不上骨架；第一个字一到就让位给正文。详见 `StudioOperatorThinkingRow`。
-   */
-  if (!text && streaming) {
-    if (thoughts?.length && entryId && pendingPhase !== 'landing')
-      return (
-        <LiveThoughts
-          entryId={entryId}
-          lines={thoughts}
-          {...(pendingSince === undefined ? {} : { since: pendingSince })}
-          {...(turnSince === undefined ? {} : { turnSince })}
-        />
-      )
-    return (
-      <StudioOperatorThinkingRow
-        {...(pendingSince === undefined ? {} : { since: pendingSince })}
-        {...(turnSince === undefined ? {} : { turnSince })}
-        landing={pendingPhase === 'landing'}
-        {...(onSwitchModel ? { onSwitchModel } : {})}
-      />
-    )
-  }
-
   return (
     <>
-      <motion.div
+      <div
+        ref={root}
+        aria-busy={writing}
+        data-writing={writing || undefined}
         data-testid="operator-message-text"
         {...(collapsed ? { 'data-collapsed': 'true' } : {})}
-        {...textSwap}
         className="operator-prose-bubble min-w-0 text-md leading-reading text-foreground"
       >
         <Markdown
+          stream={frame}
           className="message-md leading-reading"
           {...(components ? { components } : {})}
         >
-          {collapsed ? firstOperatorSentence(text) : text}
+          {collapsed
+            ? firstOperatorSentence(text)
+            : streaming && !frame
+              ? streamMarkdown(visible)
+              : visible}
         </Markdown>
-        {/* ⭐ **末尾那根光标**（56b 切片 3）—— 只在还在写的时候画。
-            ⚠ 历史回放里的那一条永远没有 `streaming`，所以⛔ 不会重播流式。
-            ⚠ 不闪：闪烁是一条 `motion-reduce` 关不掉就会一直动的动效，而这一档
-            本来就走不到这里（上面那个分支已经把整段扣住了）。 */}
-        {streaming && text ? (
-          <span
-            data-testid="operator-message-caret"
-            aria-hidden
-            /* ⚠ **一块**不是一条（D7c ④ 画板「流式中」：7×14 的实心小块）——
-               1px 的细线在一段正在长的正文末尾几乎看不见，而它要回答的正是
-               「它还在写」。
-               ⚠ 尺寸走刻度（`w-1.75` / `h-3.5`），⛔ 不写任意值（Hard Rule 5：
-               Tailwind 4 本仓没有 tailwind.config.ts）。 */
-            className="ml-0.5 inline-block h-3.5 w-1.75 rounded-xs align-middle bg-foreground"
-          />
-        ) : null}
-      </motion.div>
+      </div>
 
       {collapsible ? (
         <button
@@ -726,6 +670,7 @@ export function StudioOperatorMessageBody({
    * 两边读的必须是同一个值。⛔ 别做成两份 state。
    * ⚠ 再点一次同一个号就熄灭 —— 高亮是一次阅读动作，不是一个要人去关的模式。
    */
+  const reduced = useReducedMotion()
   const [activeCite, setActiveCite] = useState<number | null>(null)
   const pickCitation = useCallback(
     (cite: number) =>
@@ -734,7 +679,27 @@ export function StudioOperatorMessageBody({
   )
 
   return (
-    <div className="flex min-w-0 flex-col gap-2">
+    <div className="operator-answer relative flex min-w-0 flex-col gap-2">
+      <AnimatePresence>
+        {!entry.text &&
+        entry.streaming &&
+        !thoughtAbsorbed &&
+        (!entry.thoughts?.length || entry.pendingPhase === 'landing') ? (
+          <motion.div
+            key="wait"
+            initial={false}
+            exit={{ opacity: 0, position: 'absolute', top: 0, left: 0 }}
+            transition={{ duration: reduced ? 0 : 0.2 }}
+          >
+            <StudioOperatorThinkingRow
+              since={entry.pendingSince}
+              turnSince={entry.turnSince}
+              landing={entry.pendingPhase === 'landing'}
+              onSwitchModel={onSwitchModel}
+            />
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
       {/* 想完的回执：正文上方；工具步之前那一段只想没说的，这一条就只有它（10-27）。 */}
       {!thoughtAbsorbed &&
       (entry.text || !entry.streaming) &&
@@ -757,9 +722,19 @@ export function StudioOperatorMessageBody({
           {...(entry.thinking ? { thinking: entry.thinking } : {})}
         />
       ) : null}
-      {!entry.text &&
-      (!entry.streaming || thoughtAbsorbed) ? null : entry.chat &&
-        entry.text ? (
+      {!entry.text ? (
+        entry.streaming &&
+        !thoughtAbsorbed &&
+        entry.thoughts?.length &&
+        entry.pendingPhase !== 'landing' ? (
+          <LiveThoughts
+            entryId={entry.id}
+            lines={entry.thoughts}
+            since={entry.pendingSince}
+            turnSince={entry.turnSince}
+          />
+        ) : null
+      ) : entry.chat ? (
         <StudioOperatorChatText
           text={entry.text}
           streaming={entry.streaming ?? false}
@@ -777,16 +752,6 @@ export function StudioOperatorMessageBody({
           references={references}
           {...(findRefs ? { findRefs } : {})}
           streaming={entry.streaming ?? false}
-          {...(entry.pendingSince === undefined
-            ? {}
-            : { pendingSince: entry.pendingSince })}
-          {...(entry.turnSince === undefined
-            ? {}
-            : { turnSince: entry.turnSince })}
-          {...(entry.pendingPhase ? { pendingPhase: entry.pendingPhase } : {})}
-          {...(entry.thoughts?.length ? { thoughts: entry.thoughts } : {})}
-          {...(onSwitchModel ? { onSwitchModel } : {})}
-          entryId={entry.id}
           sources={sources}
           activeCite={activeCite}
           onPickCitation={pickCitation}
@@ -798,7 +763,7 @@ export function StudioOperatorMessageBody({
         !entry.streaming && (entry.voice || entry.text.trim()) ? (
           <div
             data-testid="operator-mobile-reply-bar"
-            className="flex items-center gap-0.5 pt-0.5"
+            className="operator-after-stream flex items-center gap-0.5 pt-0.5"
           >
             {entry.voice ? (
               <StudioOperatorChatVoice

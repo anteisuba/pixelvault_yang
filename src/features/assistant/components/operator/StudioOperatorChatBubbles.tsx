@@ -1,12 +1,12 @@
 'use client'
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import Image from 'next/image'
 import { useTranslations } from 'next-intl'
 
 import { ChevronDown } from '@/components/icons'
 import { Button } from '@/components/ui/button'
-import { useChatBubbleReveal } from '@/hooks/use-chat-bubble-reveal'
+import { streamRun, useStreamText } from '@/components/ui/stream-text'
 import { chatBubbles, greetingParagraphs, stickerUrlOf } from '@/lib/chat-voice'
 import { cn } from '@/lib/utils'
 
@@ -17,18 +17,9 @@ const STICKER_SIZE_PX = 120
 const BUBBLE_CLASS =
   'w-fit max-w-full whitespace-pre-wrap rounded-[20px] rounded-tl-md bg-card px-4 py-2.5 text-md leading-reading text-foreground shadow-ring max-md:w-full max-md:max-w-full max-md:rounded-none max-md:bg-transparent max-md:p-0 max-md:text-base max-md:leading-[1.75] max-md:tracking-[-0.005em] max-md:shadow-none dark:max-md:bg-transparent'
 
-/** 还在写的那段里**已经写完**的几行（最后一行换了行才算完）；写完了 = 全部。 */
-function finishedBubbles(text: string, streaming: boolean): string[] {
-  if (!streaming) return chatBubbles(text)
-  return chatBubbles(text.slice(0, text.lastIndexOf('\n') + 1))
-}
-
 /**
- * 她在聊天时的回复（②c-2，聊天并回对话；出场照用户 10-26 定的样件 F）：一行一个气泡，
- * 像发消息一样——先三点「正在输入」，一行写完整条一次弹出，后一条等前一条出完再停一会儿
- * （500ms + 每字 70ms）。⛔ 一个字一个字打、⛔ 末尾光标。
- *
- * 挂上时还在写的那段才一条一条出；翻历史 / 重挂一律整段直接摆出来。
+ * 她在聊天时的回复：一行一个气泡，字按词由糊变清地写进去（`useStreamText`）。
+ * 还没写完整的标记（图、表情包、`*动作*`、`<thought>`）先扣着，⛔ 露出半截符号。翻历史整段直接摆出。
  */
 export function StudioOperatorChatBubbles({
   text,
@@ -40,26 +31,42 @@ export function StudioOperatorChatBubbles({
   /** 一行气泡里的字怎么画 —— 正文那一格借它把 `图_N` 换成缩略图（与非聊天正文同一条规则）。 */
   renderBubble?: (bubble: string) => ReactNode
 }) {
-  const [live] = useState(streaming)
-  const bubbles = finishedBubbles(text, streaming)
-  const revealed = useChatBubbleReveal(bubbles, !streaming)
-  const shown = live ? Math.min(revealed, bubbles.length) : bubbles.length
-  const endRef = useRef<HTMLSpanElement | null>(null)
-  // 新气泡 / 三点露面不改字数，对话那边的「滚到底」看不见：这里自己往下带一下。
-  useEffect(() => {
-    if (live) endRef.current?.scrollIntoView?.({ block: 'nearest' })
-  }, [live, shown])
-
-  const visible = bubbles.slice(0, shown)
-  // 还在写、或者写完的还没轮到露面：末尾摆三点。
-  const typing = live && (streaming || shown < bubbles.length)
-
+  const clean = streaming
+    ? text
+        .replace(/<thought>(?:(?!<\/thought>)[\s\S])*$/, '')
+        .replace(
+          /(?:!\[[^\n]*|\[[^\]\n]*|[（(][\u3040-\u30ff\u3400-\u9fff、，…]{0,8}|<\w*)$/u,
+          '',
+        )
+    : text
+  const incompleteAction =
+    streaming && (clean.split('\n').at(-1)?.split('*').length ?? 1) % 2 === 0
+  const source = chatBubbles(
+    incompleteAction ? clean.slice(0, clean.lastIndexOf('*')) : clean,
+  ).join('\n')
+  const { root, visible, frame, writing } = useStreamText(
+    source,
+    streaming,
+    true,
+  )
+  const bubbles = visible.split('\n')
+  let offset = 0
   return (
     <div
+      ref={root}
+      aria-busy={writing}
+      data-writing={writing || undefined}
       data-testid="operator-chat-bubbles"
       className="flex min-w-0 flex-col items-start gap-2 max-md:gap-3"
     >
-      {visible.map((bubble, index) => {
+      {bubbles.map((bubble, index) => {
+        const start = offset
+        offset += bubble.length + 1
+        if (
+          !bubble.trim() ||
+          (writing && bubble.startsWith('![') && !bubble.endsWith(')'))
+        )
+          return null
         const sticker = stickerUrlOf(bubble)
         // 她发的表情包（4d，owner 10-29 定 A）：不套气泡，就一张图，弹一下出现。
         return sticker ? (
@@ -73,34 +80,19 @@ export function StudioOperatorChatBubbles({
             data-testid="operator-chat-sticker"
             className={cn(
               'size-30 object-contain',
-              live && 'operator-chat-sticker-in',
+              writing && 'operator-chat-sticker-in',
             )}
           />
         ) : (
           <p
             key={index}
             data-testid="operator-chat-bubble"
-            className={cn(BUBBLE_CLASS, live && 'operator-chat-bubble-in')}
+            className={BUBBLE_CLASS}
           >
-            {renderBubble(bubble)}
+            {streamRun(renderBubble(bubble), start, frame)}
           </p>
         )
       })}
-      {typing ? (
-        <span
-          aria-hidden
-          data-testid="operator-chat-typing"
-          className={cn(
-            BUBBLE_CLASS,
-            'operator-chat-typing flex gap-1 py-3 max-md:w-fit max-md:py-2',
-          )}
-        >
-          <i className="size-1.5 rounded-full bg-muted-foreground" />
-          <i className="size-1.5 rounded-full bg-muted-foreground" />
-          <i className="size-1.5 rounded-full bg-muted-foreground" />
-        </span>
-      ) : null}
-      <span ref={endRef} aria-hidden />
     </div>
   )
 }

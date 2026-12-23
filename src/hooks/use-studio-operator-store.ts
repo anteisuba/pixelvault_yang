@@ -17,6 +17,7 @@
  */
 
 import { useSyncExternalStore } from 'react'
+import { scheduleFrame } from '@/lib/stream-text'
 
 import {
   ASSISTANT_MENTION_LIMITS,
@@ -360,12 +361,11 @@ const listeners = new Set<() => void>()
  * 的思考一块就来几百个，主线程一卡几十秒、页面「无响应」）。状态当场就是新的（`getOperatorState`
  * 读得到），只是界面一帧最多画一次；任何别的写入都先把攒着的这一次一起通知掉。
  */
-const COALESCE_MS = 16
-let pendingNotify: ReturnType<typeof setTimeout> | null = null
+let pendingNotify: (() => void) | null = null
 
 function notify(): void {
   if (pendingNotify !== null) {
-    clearTimeout(pendingNotify)
+    pendingNotify()
     pendingNotify = null
   }
   for (const listener of listeners) listener()
@@ -381,7 +381,8 @@ function emit(
     notify()
     return
   }
-  pendingNotify ??= setTimeout(notify, COALESCE_MS)
+  if (typeof requestAnimationFrame === 'undefined') notify()
+  else pendingNotify ??= scheduleFrame(notify)
 }
 
 function updateThread(

@@ -889,6 +889,7 @@
       "collapse": "收起"
     },
     "streaming": {
+      "latest": "跳到最新",
       "pending": "助手正在思考",
       "thinking": "正在想…",
       "landing": "正在把改动落下去…",

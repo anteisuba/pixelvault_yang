@@ -1,7 +1,8 @@
 // ⚠ 用 `fireEvent` 不是 `user-event`：本仓没装 `@testing-library/user-event`。
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
+import { useReducedMotion } from 'motion/react'
 import { resetPictureNumberCacheForTests } from '@/hooks/use-picture-number-references'
 
 import {
@@ -20,6 +21,11 @@ import {
  *  ⑤ **正文是 markdown**（v2 §13.2）：`**粗体**` 出 `<strong>`、有序列表出 `<ol>`，
  *     星号⛔ 不许出现在 `textContent` 里；折叠态的首句同样是**渲染后**的。
  */
+
+vi.mock('motion/react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('motion/react')>()),
+  useReducedMotion: vi.fn(() => false),
+}))
 
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: string) => key,
@@ -194,15 +200,6 @@ describe('StudioOperatorMessageBody', () => {
     expect(screen.queryByTestId('operator-answer-sources')).toBeNull()
   })
 
-  it('⭐ 还在写时末尾有一根光标；定稿与历史回放都没有（56b 切片 3）', () => {
-    renderBody({ text: '写到一半', streaming: true })
-    expect(screen.getByTestId('operator-message-caret')).toBeTruthy()
-
-    screen.getByTestId('operator-message-text').remove()
-    renderBody({ text: '写完了。' })
-    expect(screen.queryByTestId('operator-message-caret')).toBeNull()
-  })
-
   it('⭐ §9.1：还没有字时是「正在想…」那一行（ThinkingRow），画布接力写「落地」', () => {
     renderBody({ text: '', streaming: true })
     expect(screen.getByTestId('operator-message-pending').textContent).toBe(
@@ -241,11 +238,47 @@ describe('StudioOperatorMessageBody', () => {
     expect(screen.queryByTestId('operator-answer-search-x-grok')).toBeNull()
   })
 
-  it('reduced motion 下仍逐字出现（光标静止），⛔ 不扣住整段', () => {
+  it('流式 Markdown 保持原来的出生时间，收尾后不保留动画节点', () => {
+    vi.useFakeTimers()
+    try {
+      const message = (text: string, streaming = true) => (
+        <StudioOperatorMessageBody
+          entry={{ id: 'test', kind: 'message', text, streaming }}
+        />
+      )
+      const { rerender } = render(message('**光线'))
+      act(() => vi.advanceTimersByTime(150))
+      const node = screen.getByTestId('operator-message-text')
+      expect(node.querySelector('strong')?.textContent).toBe('光线')
+      const born = node.querySelector('[data-born]')?.getAttribute('data-born')
+      expect(born).toBeTruthy()
+      rerender(message('**光线**和构图'))
+      act(() => vi.advanceTimersByTime(100))
+      expect(node.querySelector('[data-born]')?.getAttribute('data-born')).toBe(
+        born,
+      )
+      rerender(message('**光线**和构图。', false))
+      act(() => vi.advanceTimersByTime(800))
+      expect(node.textContent).toBe('光线和构图。')
+      expect(node.querySelector('[data-stream]')).toBeNull()
+      expect(node.getAttribute('aria-busy')).toBe('false')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('减少动态效果时直接显示已收到的正文，不创建动效节点', () => {
+    vi.mocked(useReducedMotion).mockReturnValue(true)
     renderBody({ text: '写到一半', streaming: true })
     expect(screen.getByTestId('operator-message-text').textContent).toContain(
       '写到一半',
     )
+    expect(
+      screen
+        .getByTestId('operator-message-text')
+        .querySelector('[data-stream]'),
+    ).toBeNull()
+    vi.mocked(useReducedMotion).mockReturnValue(false)
   })
 })
 

@@ -72,6 +72,11 @@ interface PollGenerationStatusConfig {
   /** 不用再问了（取消 / 离开这一页）：当场停下，结果是 `pending`，由调用方看 `aborted`。 */
   signal?: AbortSignal
   transientTolerance?: number
+  /**
+   * 页面在后台也照常问。只给「后面还排着活、要等这个结果才接着做」的短等待用
+   * （配音台一句接一句念）；别的等待在后台停着，省下没人看的请求。
+   */
+  askWhileHidden?: boolean
   /** 每读到一次「还在跑」（排队阶段、预览图）。 */
   onProgress?: (
     data: NonNullable<GenerationStatusProbeResponse['data']>,
@@ -106,6 +111,7 @@ function isPageHidden(): boolean {
 export function waitForNextPoll(
   ms: number,
   signal?: AbortSignal,
+  askWhileHidden = false,
 ): Promise<void> {
   return new Promise((resolve) => {
     if (signal?.aborted) {
@@ -125,7 +131,7 @@ export function waitForNextPoll(
       if (!isPageHidden()) finish()
     }
     const onTimer = () => {
-      if (!isPageHidden()) {
+      if (askWhileHidden || !isPageHidden()) {
         finish()
         return
       }
@@ -241,15 +247,17 @@ async function followJob(
     waitFirst = false,
     signal,
     transientTolerance = GENERATION_POLL.TRANSIENT_TOLERANCE,
+    askWhileHidden = false,
     onProgress,
   }: PollGenerationStatusConfig,
 ): Promise<GenerationPollOutcome> {
   const followingSince = Date.now()
   let consecutiveTransient = 0
+  let consecutiveMissing = 0
   let waitMs = waitFirst ? intervalMs : 0
 
   for (;;) {
-    if (waitMs > 0) await waitForNextPoll(waitMs, signal)
+    if (waitMs > 0) await waitForNextPoll(waitMs, signal, askWhileHidden)
     if (signal?.aborted) return { status: 'pending' }
 
     let response: GenerationStatusProbeResponse | null = null
@@ -264,6 +272,7 @@ async function followJob(
 
     if (data) {
       consecutiveTransient = 0
+      consecutiveMissing = 0
 
       if (data.status === 'COMPLETED' && data.generation) {
         return {
@@ -299,6 +308,18 @@ async function followJob(
       // Transient: a thrown fetch or a non-success/empty envelope. Back off and
       // retry instead of giving up the in-flight job on a single hiccup.
       consecutiveTransient += 1
+      consecutiveMissing = isMissingJobProbe(response)
+        ? consecutiveMissing + 1
+        : 0
+      // 「没有这个任务」问多少次都一样：「问不到也不放手」的那一段也照这个次数认，⛔ 转满两小时。
+      if (consecutiveMissing >= GENERATION_POLL.TRANSIENT_TOLERANCE) {
+        return {
+          status: 'failed',
+          error: response?.error ?? fallbackError,
+          errorCode: response?.errorCode,
+          i18nKey: response?.i18nKey,
+        }
+      }
       if (consecutiveTransient >= transientTolerance) {
         return isMissingJobProbe(response)
           ? {

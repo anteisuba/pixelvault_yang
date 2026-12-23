@@ -175,6 +175,8 @@ export function useVoiceBench(personaKey: string, tempVoiceCardId?: string) {
         startedAt: line.startedAt,
         waitFirst: autoplay,
         transientTolerance: GENERATION_POLL.BENCH_TRANSIENT_TOLERANCE,
+        // 一句念完才提交下一句：切走也得接着问，不然后面几句都停在原地。
+        askWhileHidden: true,
       })
       if (outcome.status !== 'pending') return settled(outcome, autoplay)
       void pollUnattended(line.id, checkAudioStatusAPI, {

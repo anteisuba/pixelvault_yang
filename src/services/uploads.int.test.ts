@@ -9,7 +9,11 @@ vi.mock('server-only', () => ({}))
 
 const bucket = vi.hoisted(() => ({
   objects: new Map<string, Buffer>(),
-  presigned: [] as Array<{ key: string; mimeType: string }>,
+  presigned: [] as Array<{
+    key: string
+    mimeType: string
+    contentLength?: number
+  }>,
   ranges: [] as Array<[number, number]>,
   thumbnails: [] as string[],
 }))
@@ -29,11 +33,13 @@ vi.mock('@/services/storage/r2', async (importOriginal) => {
     createPresignedR2PutUrl: async ({
       key,
       mimeType,
+      contentLength,
     }: {
       key: string
       mimeType: string
+      contentLength?: number
     }) => {
-      bucket.presigned.push({ key, mimeType })
+      bucket.presigned.push({ key, mimeType, contentLength })
       return `https://r2.test/put/${key}?sig=1`
     },
     getR2ObjectBuffer: async ({ key }: { key: string }) => ({
@@ -187,8 +193,13 @@ describe('upload-image（真库 + 内存 R2）', () => {
       'Content-Type': 'image/png',
       'If-None-Match': '*',
     })
+    // 签的是这一把钥匙、这个类型、正好这么大。
     expect(bucket.presigned).toEqual([
-      { key: prepared.storageKey, mimeType: 'image/png' },
+      {
+        key: prepared.storageKey,
+        mimeType: 'image/png',
+        contentLength: PNG.byteLength,
+      },
     ])
 
     bucket.objects.set(prepared.storageKey, PNG)
@@ -236,6 +247,13 @@ describe('upload-video（真库 + 内存 R2）', () => {
       sizeBytes: file.byteLength,
     })
     expect(prepared.headers['Content-Type']).toBe('video/mp4')
+    expect(bucket.presigned).toEqual([
+      {
+        key: prepared.storageKey,
+        mimeType: 'video/mp4',
+        contentLength: file.byteLength,
+      },
+    ])
 
     bucket.objects.set(prepared.storageKey, file)
     const gen = await completeUserVideoDirectUpload(me.clerkId, {
@@ -317,6 +335,13 @@ describe('upload-audio（真库 + 内存 R2）', () => {
       headers: { 'Content-Type': 'audio/mpeg', 'If-None-Match': '*' },
       maxBytes: USER_AUDIO_UPLOAD_MAX_BYTES,
     })
+    expect(bucket.presigned).toEqual([
+      {
+        key: prepared.storageKey,
+        mimeType: 'audio/mpeg',
+        contentLength: file.byteLength,
+      },
+    ])
 
     bucket.objects.set(prepared.storageKey, file)
     const gen = await completeUserAudioDirectUpload(me.clerkId, {

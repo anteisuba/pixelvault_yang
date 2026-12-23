@@ -1,10 +1,11 @@
 import 'server-only'
 
-import { auth } from '@clerk/nextjs/server'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 
+import { RATE_LIMIT_CONFIGS } from '@/constants/config'
 import { LORA_REFERENCE_AMBIGUOUS_ERROR_CODE } from '@/constants/lora'
+import { guardUserRoute } from '@/lib/api-route-guard'
 import {
   normalizeOptionalCivitaiHash,
   stripLoraFolderPath,
@@ -65,6 +66,13 @@ interface ErrorBody {
 export async function GET(
   request: NextRequest,
 ): Promise<NextResponse<SuccessBody | ErrorBody>> {
+  const gate = await guardUserRoute(request, {
+    routeName: 'GET /api/lora-assets/civitai/resolve',
+    rateLimit: RATE_LIMIT_CONFIGS.authedRead,
+  })
+  if (gate.response) return gate.response
+  const { clerkId } = gate
+
   const { searchParams } = new URL(request.url)
   const hash = normalizeOptionalCivitaiHash(searchParams.get('hash'))
   const parsed = QuerySchema.safeParse({
@@ -83,8 +91,7 @@ export async function GET(
 
   try {
     // 第 0 层：本地库（收藏/自训练/精选/公开）— 毫秒级、覆盖 Civitai 上
-    // 不存在的自训练 LoRA。登录是可选的：未登录只匹配公开行。
-    const { userId: clerkId } = await auth()
+    // 不存在的自训练 LoRA。
     const local = await findLoraAssetByExtraReference(clerkId, parsed.data)
     if (local) {
       const response = NextResponse.json<SuccessBody>({

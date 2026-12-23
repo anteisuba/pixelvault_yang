@@ -232,16 +232,22 @@ export async function planTool(
         userId,
       )
     case TOOL.readUrl:
-      return planReadUrl(run, parsed.data as { url: string; focus?: string })
+      return planReadUrl(
+        run,
+        parsed.data as { url: string; focus?: string },
+        userId,
+      )
     case TOOL.searchWebVideos:
       return planSearchWebVideos(
         run,
         parsed.data as { query: string; limit?: number },
+        userId,
       )
     case TOOL.searchWeb:
       return planSearchWeb(
         run,
         parsed.data as { query: string; limit?: number },
+        userId,
       )
     case TOOL.mountReference:
       return planMountReference(

@@ -224,6 +224,7 @@ describe('searchWebVideos — 两路归并（真 B站连接器，假网络）', 
     })
 
     const { hits, blocked } = await searchWebVideos({
+      userId: 'user-1',
       query: '鸣潮 长离',
       limit: 3,
       serper: true,
@@ -261,6 +262,7 @@ describe('searchWebVideos — 两路归并（真 B站连接器，假网络）', 
       bilibili: bilibiliResults([ENTRY]),
     })
     const { hits } = await searchWebVideos({
+      userId: 'user-1',
       query: 'wuthering waves',
       limit: 8,
       serper: true,
@@ -284,6 +286,7 @@ describe('searchWebVideos — 两路归并（真 B站连接器，假网络）', 
         jsonResponse({ videos: [{ title: 'YT 1', link: YT }] }),
     })
     await searchWebVideos({
+      userId: 'user-1',
       query: 'x',
       limit: 8,
       serper: true,
@@ -293,6 +296,7 @@ describe('searchWebVideos — 两路归并（真 B站连接器，假网络）', 
 
     const bilibiliOnly = route({ bilibili: bilibiliResults([ENTRY]) })
     await searchWebVideos({
+      userId: 'user-1',
       query: '鸣潮',
       limit: 8,
       serper: false,
@@ -311,6 +315,7 @@ describe('searchWebVideos — 两路归并（真 B站连接器，假网络）', 
       })
       let settled = false
       const pending = searchWebVideos({
+        userId: 'user-1',
         query: '鸣潮',
         limit: 8,
         serper: true,
@@ -343,6 +348,7 @@ describe('searchWebVideos — 两路归并（真 B站连接器，假网络）', 
       bilibili: bilibiliResults([ENTRY]),
     })
     const { hits, blocked } = await searchWebVideos({
+      userId: 'user-1',
       query: '鸣潮',
       limit: 8,
       serper: true,

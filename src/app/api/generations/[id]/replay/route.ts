@@ -3,6 +3,7 @@ import 'server-only'
 import { NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 
+import { limitViewer } from '@/lib/api-route-guard'
 import { logger } from '@/lib/logger'
 import { getReplayPayload } from '@/services/generation-replay.service'
 import type { ReplayPayload } from '@/types'
@@ -28,13 +29,19 @@ interface ErrorBody {
  * generations and private LoRAs are filtered out of the response.
  */
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ): Promise<NextResponse<SuccessBody | ErrorBody>> {
   const startedAt = Date.now()
   try {
     const { id } = await context.params
     const { userId: clerkId } = await auth()
+    const { response } = await limitViewer(
+      request,
+      'GET /api/generations/[id]/replay',
+      clerkId,
+    )
+    if (response) return response
 
     const payload = await getReplayPayload(id, clerkId ?? null)
     if (!payload) {

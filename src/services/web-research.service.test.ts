@@ -10,6 +10,7 @@ vi.mock('node:dns', () => {
   return { ...mocked, default: mocked }
 })
 
+import { PLATFORM_WEB_QUOTA } from '@/constants/config'
 import { URL_READER, WEB_IMAGE_SEARCH } from '@/constants/web-search'
 import {
   isReadHostBlocked,
@@ -17,8 +18,6 @@ import {
   resetReadHostBlocks,
 } from '@/lib/read-url-blocks'
 import {
-  gatherWebContext,
-  hasWebContext,
   isWebImageSearchConfigured,
   isWebSearchConfigured,
   extractFocusedExcerpt,
@@ -28,8 +27,10 @@ import {
   webImageSearchMulti,
   webSearch,
 } from '@/services/web-research.service'
+import { takePlatformWebQuota } from '@/services/web-search-quota.service'
 
 const mockFetch = vi.fn()
+const USER_ID = 'user-1'
 
 beforeEach(() => {
   vi.unstubAllEnvs()
@@ -122,7 +123,7 @@ describe('webSearch', () => {
 describe('readUrl', () => {
   it('reads and trims page content via Jina', async () => {
     mockFetch.mockResolvedValue(textResponse('  hello world  '))
-    const page = await readUrl('https://example.com/post')
+    const page = await readUrl('https://example.com/post', USER_ID)
     expect(page).toEqual({
       url: 'https://example.com/post',
       content: 'hello world',
@@ -133,14 +134,37 @@ describe('readUrl', () => {
   })
 
   it('rejects an unsafe (private) URL without fetching', async () => {
-    const page = await readUrl('http://localhost:3000/admin')
+    const page = await readUrl('http://localhost:3000/admin', USER_ID)
     expect(page).toBeNull()
     expect(mockFetch).not.toHaveBeenCalled()
   })
 
+  it('读页份额用完：不再问 Jina，由服务器直接读那一页', async () => {
+    await takePlatformWebQuota(
+      'user-spent',
+      'read',
+      PLATFORM_WEB_QUOTA.read.perUser,
+    )
+    mockFetch.mockImplementation(
+      async () =>
+        new Response(
+          `<html><head><title>Post</title></head><body><p>${'plain text '.repeat(40)}</p></body></html>`,
+          { headers: { 'content-type': 'text/html' } },
+        ),
+    )
+    const outcome = await readUrlDetailed(
+      'https://example.com/post',
+      'user-spent',
+    )
+    expect(outcome).toMatchObject({ status: 'read', via: 'direct' })
+    expect(mockFetch.mock.calls.map(([url]) => String(url))).toEqual([
+      'https://example.com/post',
+    ])
+  })
+
   it('returns null on fetch failure', async () => {
     mockFetch.mockResolvedValue(textResponse('', 400))
-    const page = await readUrl('https://example.com')
+    const page = await readUrl('https://example.com', USER_ID)
     expect(page).toBeNull()
   })
 })
@@ -158,7 +182,7 @@ describe('readUrlDetailed：被挡的页与退路', () => {
   })
   async function readDetailed(url: string) {
     let settled = false
-    const pending = readUrlDetailed(url).finally(() => {
+    const pending = readUrlDetailed(url, USER_ID).finally(() => {
       settled = true
     })
     while (!settled) await vi.advanceTimersByTimeAsync(500)
@@ -322,7 +346,9 @@ describe('readUrlDetailed：被挡的页与退路', () => {
       cached: false,
     })
     expect(isReadHostBlocked('https://www.blocked.example.test/x')).toBe(true)
-    expect(await readUrl('https://blocked.example.test/post')).toBeNull()
+    expect(
+      await readUrl('https://blocked.example.test/post', USER_ID),
+    ).toBeNull()
 
     mockFetch.mockClear()
     const again = await readDetailed('https://blocked.example.test/other')
@@ -379,41 +405,6 @@ describe('readUrlDetailed：被挡的页与退路', () => {
     expect(outcome.page.content.length).toBeLessThanOrEqual(
       URL_READER.maxContentLength,
     )
-  })
-})
-
-describe('gatherWebContext', () => {
-  it('reads URLs in the message and searches the remaining text', async () => {
-    vi.stubEnv('SERPER_API_KEY', 'serper-key')
-    mockFetch.mockImplementation(async (input: string) => {
-      if (input.startsWith('https://r.jina.ai/')) {
-        return textResponse('page body')
-      }
-      return jsonResponse({
-        organic: [{ title: 'T', link: 'https://t.test', snippet: 's' }],
-      })
-    })
-
-    const ctx = await gatherWebContext(
-      'What do people say about https://example.com/film pacing?',
-    )
-
-    expect(ctx.pages).toEqual([
-      { url: 'https://example.com/film', content: 'page body' },
-    ])
-    expect(ctx.results).toEqual([
-      { title: 'T', url: 'https://t.test', snippet: 's' },
-    ])
-    expect(hasWebContext(ctx)).toBe(true)
-  })
-
-  it('skips search when the message is only a URL', async () => {
-    vi.stubEnv('SERPER_API_KEY', 'serper-key')
-    mockFetch.mockResolvedValue(textResponse('body'))
-    const ctx = await gatherWebContext('https://example.com')
-    expect(ctx.results).toEqual([])
-    expect(ctx.pages).toHaveLength(1)
-    expect(mockFetch).toHaveBeenCalledTimes(1)
   })
 })
 

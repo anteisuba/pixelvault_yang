@@ -47,10 +47,18 @@ vi.mock('@/services/storage/r2', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/services/storage/r2')>()
   return {
     ...actual,
-    createPresignedR2PutUrl: vi.fn(async ({ key }: { key: string }) => {
-      bucket.presigned.push(key)
-      return `https://r2.test/put/${key}`
-    }),
+    createPresignedR2PutUrl: vi.fn(
+      async ({
+        key,
+        contentLength,
+      }: {
+        key: string
+        contentLength?: number
+      }) => {
+        bucket.presigned.push(key)
+        return `https://r2.test/put/${key}?size=${contentLength}`
+      },
+    ),
     getR2ObjectBuffer: vi.fn(async ({ key }: { key: string }) => {
       const object = bucket.objects.get(key)
       if (!object) throw new Error(`R2 object not found: ${key}`)
@@ -237,7 +245,9 @@ describe('/api/civitai-token（真库）', () => {
   it('没登录 401，不读不写', async () => {
     mockUnauthenticated()
     expect((await GET_TOKEN(createGET('/api/civitai-token'))).status).toBe(401)
-    expect((await DELETE_TOKEN()).status).toBe(401)
+    expect(
+      (await DELETE_TOKEN(createDELETE('/api/civitai-token'))).status,
+    ).toBe(401)
     expect(
       (await PUT_TOKEN(createPUT('/api/civitai-token', { token: 'abc' })))
         .status,
@@ -270,7 +280,9 @@ describe('/api/civitai-token（真库）', () => {
         .civitaiToken,
     ).toBeNull()
 
-    expect((await DELETE_TOKEN()).status).toBe(200)
+    expect(
+      (await DELETE_TOKEN(createDELETE('/api/civitai-token'))).status,
+    ).toBe(200)
     expect(
       (await db.user.findUniqueOrThrow({ where: { id: me.id } })).civitaiToken,
     ).toBeNull()
@@ -834,6 +846,9 @@ describe('本地 .safetensors LoRA 直传（/api/lora-assets/upload + /complete�
     }>(prepRes)
     expect(prep.data.storageKey).toMatch(
       new RegExp(`^lora-weights/${me.id}/.*\\.safetensors$`),
+    )
+    expect(prep.data.uploadUrl).toBe(
+      `https://r2.test/put/${prep.data.storageKey}?size=${validBytes.byteLength}`,
     )
 
     bucket.objects.set(prep.data.storageKey, validBytes)

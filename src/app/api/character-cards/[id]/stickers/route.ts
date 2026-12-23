@@ -1,10 +1,11 @@
 import 'server-only'
 
 import { NextRequest, NextResponse } from 'next/server'
-import { auth } from '@clerk/nextjs/server'
 
 import { CHARACTER_STICKERS } from '@/constants/character-browse'
+import { RATE_LIMIT_CONFIGS } from '@/constants/config'
 import { createApiGetByIdRoute } from '@/lib/api-route-factory'
+import { guardUserRoute } from '@/lib/api-route-guard'
 import { logger } from '@/lib/logger'
 import {
   addCharacterStickerFromFile,
@@ -39,12 +40,12 @@ export async function POST(
   request: NextRequest,
   context: { params: Promise<{ id: string }> },
 ) {
-  const { userId: clerkId } = await auth()
-  if (!clerkId)
-    return NextResponse.json(
-      { success: false, error: 'Unauthorized' },
-      { status: 401 },
-    )
+  const gate = await guardUserRoute(request, {
+    routeName: 'POST /api/character-cards/[id]/stickers',
+    rateLimit: RATE_LIMIT_CONFIGS.assetUpload,
+  })
+  if (gate.response) return gate.response
+  const { clerkId } = gate
   const { id } = await context.params
   try {
     const contentLength = Number(request.headers.get('content-length') ?? 0)

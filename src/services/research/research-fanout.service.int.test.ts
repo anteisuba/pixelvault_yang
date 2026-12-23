@@ -16,6 +16,7 @@ import {
   RESEARCH_SOURCE_IDS,
   type ResearchSourceId,
 } from '@/constants/research'
+import { PLATFORM_WEB_QUOTA } from '@/constants/config'
 import { markReadHostBlocked, resetReadHostBlocks } from '@/lib/read-url-blocks'
 import type { EvidenceItem } from '@/types/research'
 import { resetResearchBreakers } from '@/services/research/connector-runtime'
@@ -29,6 +30,7 @@ import {
   scopeOfEvidence,
   toAssistantEvidence,
 } from '@/services/research/research-fanout.service'
+import { takePlatformWebQuota } from '@/services/web-search-quota.service'
 import { resetDatabase } from '@/test/int/db'
 import {
   danbooruResponse,
@@ -323,6 +325,7 @@ describe('toAssistantEvidence', () => {
 describe('runAssistantResearch', () => {
   it('默认打 wiki + 网搜 + danbooru，⛔ 默认不打 B站', async () => {
     const outcome = await runAssistantResearch({
+      userId: 'user-1',
       goal: '外貌',
       entities: ['鸣潮', '今州'],
     })
@@ -342,7 +345,11 @@ describe('runAssistantResearch', () => {
   })
 
   it('模型指定 sources 时只打那几组', async () => {
-    await runAssistantResearch({ goal: '外貌', sources: ['web'] })
+    await runAssistantResearch({
+      userId: 'user-1',
+      goal: '外貌',
+      sources: ['web'],
+    })
     expect(hostsHit()).toEqual(['google.serper.dev'])
   })
 
@@ -351,6 +358,7 @@ describe('runAssistantResearch', () => {
     web.wiki[MOEGIRL] = pageWhen('时夜', SHIYE)
 
     const outcome = await runAssistantResearch({
+      userId: 'user-1',
       goal: '外貌',
       entities: ['无限大', '时夜'],
     })
@@ -369,6 +377,7 @@ describe('runAssistantResearch', () => {
 
   it('⭐ A3：wiki 腿吃「作品 + 角色」，网搜吃整张查询表', async () => {
     await runAssistantResearch({
+      userId: 'user-1',
       goal: '外貌 服饰',
       entities: ['无限大', 'Ananta', '时夜'],
       sources: ['wiki', 'web'],
@@ -387,6 +396,7 @@ describe('runAssistantResearch', () => {
 
   it('⭐ A4：Fandom 按实体解析子站 —— 原神走 genshin-impact，⛔ 不再恒返鸣潮', async () => {
     await runAssistantResearch({
+      userId: 'user-1',
       goal: '角色设定',
       entities: ['原神', '钟离'],
       sources: ['wiki'],
@@ -396,8 +406,28 @@ describe('runAssistantResearch', () => {
     expect(fandomHosts).toEqual(['genshin-impact.fandom.com'])
   })
 
+  it('今天的搜索份额用完：只跳过网页那一源，回执说得出原因', async () => {
+    await takePlatformWebQuota(
+      'user-spent',
+      'search',
+      PLATFORM_WEB_QUOTA.search.perUser,
+    )
+    const outcome = await runAssistantResearch({
+      userId: 'user-spent',
+      goal: '外貌',
+      sources: ['web'],
+    })
+
+    expect(receiptOf(outcome, RESEARCH_SOURCE_IDS.webSearch)).toMatchObject({
+      status: 'skipped',
+      error: 'daily web search limit reached',
+    })
+    expect(hostsHit()).toEqual([])
+  })
+
   it('⭐ A4：表里没有的作品 → skipped: no fandom site，⛔ 不退回任何子域', async () => {
     const outcome = await runAssistantResearch({
+      userId: 'user-1',
       goal: '角色设定',
       entities: ['某部没人写过的作品', '某角色'],
       sources: ['wiki'],
@@ -417,6 +447,7 @@ describe('runAssistantResearch', () => {
     })
 
     const outcome = await runAssistantResearch({
+      userId: 'user-1',
       goal: '角色设定',
       entities: ['无限大', '时夜'],
       sources: ['wiki'],
@@ -434,6 +465,7 @@ describe('runAssistantResearch', () => {
     web.wiki[MOEGIRL] = pageWhen('时夜', SHIYE)
 
     const outcome = await runAssistantResearch({
+      userId: 'user-1',
       goal: '外貌',
       entities: ['时夜'],
     })
@@ -452,6 +484,7 @@ describe('runAssistantResearch', () => {
     ]
 
     const outcome = await runAssistantResearch({
+      userId: 'user-1',
       goal: '外貌',
       entities: ['时夜'],
       sources: ['wiki', 'web'],
@@ -470,6 +503,7 @@ describe('runAssistantResearch', () => {
     web.wiki[ZHWIKI] = pageWhen('时夜', SHIYE)
 
     const outcome = await runAssistantResearch({
+      userId: 'user-1',
       goal: '外貌',
       entities: ['时夜'],
       sources: ['wiki'],
@@ -499,6 +533,7 @@ describe('runAssistantResearch · 题型排序（2026-09-12）', () => {
   it('⭐ style_technique：技法页排到生平条目前面', async () => {
     web.serper = () => [BIO, CRAFT]
     const outcome = await runAssistantResearch({
+      userId: 'user-1',
       goal: '黄昏光怎么描述',
       sources: ['web'],
       questionType: 'style_technique',
@@ -509,6 +544,7 @@ describe('runAssistantResearch · 题型排序（2026-09-12）', () => {
   it('⚠ 不给题型（或别的题型）时排序**逐字与改动前一致**', async () => {
     web.serper = () => [BIO, CRAFT]
     const typed = await runAssistantResearch({
+      userId: 'user-1',
       goal: '新海诚是谁',
       sources: ['web'],
       questionType: 'entity_facts',
@@ -516,6 +552,7 @@ describe('runAssistantResearch · 题型排序（2026-09-12）', () => {
     expect(typed.evidence[0]?.title).toBe(BIO.title)
 
     const untyped = await runAssistantResearch({
+      userId: 'user-1',
       goal: '新海诚是谁',
       sources: ['web'],
     })
@@ -531,6 +568,7 @@ describe('runAssistantResearch · 题型排序（2026-09-12）', () => {
       CRAFT,
     ]
     const outcome = await runAssistantResearch({
+      userId: 'user-1',
       goal: '黄昏光怎么描述',
       sources: ['web'],
       questionType: 'style_technique',
@@ -563,6 +601,7 @@ describe('runAssistantResearch · 挡过读者的站往后放（2026-10-15）', 
     })
     web.serper = () => [WALLED, OPEN]
     const outcome = await runAssistantResearch({
+      userId: 'user-1',
       goal: '外貌',
       sources: ['web'],
     })
@@ -580,6 +619,7 @@ describe('runAssistantResearch · 挡过读者的站往后放（2026-10-15）', 
     })
     web.serper = () => [WALLED, OPEN]
     const outcome = await runAssistantResearch({
+      userId: 'user-1',
       goal: '外貌',
       sources: ['web'],
     })
@@ -590,6 +630,7 @@ describe('runAssistantResearch · 挡过读者的站往后放（2026-10-15）', 
 describe('runAssistantResearch · 角色级（2026-09-07）', () => {
   it('⭐ danbooru 查的是**角色名**（作品名只拿来核共现），⛔ 不再是 queries[0]', async () => {
     await runAssistantResearch({
+      userId: 'user-1',
       goal: '外貌 服饰',
       entities: ['无限大', 'Ananta', '时夜'],
       sources: ['danbooru'],
@@ -600,6 +641,7 @@ describe('runAssistantResearch · 角色级（2026-09-07）', () => {
 
   it('没有角色名时 danbooru 照旧查作品本身（那时问的就是作品）', async () => {
     await runAssistantResearch({
+      userId: 'user-1',
       goal: '这游戏是什么',
       entities: ['无限大'],
       sources: ['danbooru'],
@@ -625,6 +667,7 @@ describe('runAssistantResearch · 角色级（2026-09-07）', () => {
         : []
 
     const outcome = await runAssistantResearch({
+      userId: 'user-1',
       goal: '外貌',
       entities: ['无限大', '时夜'],
       sources: ['web'],
@@ -652,6 +695,7 @@ describe('runAssistantResearch · 角色级（2026-09-07）', () => {
     }
 
     const outcome = await runAssistantResearch({
+      userId: 'user-1',
       goal: '外貌',
       entities: ['无限大', '时夜'],
       sources: ['danbooru'],
@@ -702,6 +746,7 @@ describe('印证与结论（§9，commit #16）', () => {
     ]
 
     const outcome = await runAssistantResearch({
+      userId: 'user-1',
       goal: '外貌',
       entities: ['无限大', '时夜'],
       sources: ['wiki', 'web'],
@@ -759,6 +804,7 @@ describe('印证与结论（§9，commit #16）', () => {
 
   it('⭐ 改写那一步给了查询就顶掉确定性那几条，wiki 腿照旧吃页名', async () => {
     await runAssistantResearch({
+      userId: 'user-1',
       goal: '外貌',
       entities: ['无限大', '时夜'],
       queries: ['无限大 时夜 设定', 'Ananta Shiye design'],
@@ -775,6 +821,7 @@ describe('印证与结论（§9，commit #16）', () => {
 describe('runAssistantResearch · 所选模型自带联网（owner 2026-09-30）', () => {
   it('⭐ 网页那一源交给模型自带联网：不打 Serper，回执标出是哪一家', async () => {
     const outcome = await runAssistantResearch({
+      userId: 'user-1',
       goal: '卡提希娅 配色',
       sources: ['web'],
       nativeWebSearch: async () => ({
@@ -815,6 +862,7 @@ describe('runAssistantResearch · 所选模型自带联网（owner 2026-09-30）
   it('⚠ 模型那边挂了、又没配 Serper：只记这一源失败，⛔ 不抛', async () => {
     vi.stubEnv('SERPER_API_KEY', '')
     const outcome = await runAssistantResearch({
+      userId: 'user-1',
       goal: '卡提希娅 配色',
       sources: ['web'],
       nativeWebSearch: async () => {
@@ -856,6 +904,7 @@ describe('runAssistantResearch · 所选模型自带联网（owner 2026-09-30）
         },
       ]
       const outcome = await runAssistantResearch({
+        userId: 'user-1',
         goal: '卡提希娅 配色',
         sources: ['web'],
         nativeWebSearch,
@@ -887,6 +936,7 @@ describe('runAssistantResearch · 所选模型自带联网（owner 2026-09-30）
       // 没配 Serper：看的是自带联网自己的回执（配了时 failed / not_invoked 会回落）。
       vi.stubEnv('SERPER_API_KEY', '')
       const outcome = await runAssistantResearch({
+        userId: 'user-1',
         goal: '配色',
         sources: ['web'],
         nativeWebSearch: async () => ({

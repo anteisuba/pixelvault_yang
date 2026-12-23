@@ -73,6 +73,7 @@ export async function prepareTavernCardUpload(
   const uploadUrl = await createPresignedR2PutUrl({
     key: storageKey,
     mimeType: input.mimeType,
+    contentLength: input.sizeBytes,
     expiresInSeconds: USER_UPLOAD_DIRECT_URL_EXPIRES_SECONDS,
   })
   return {

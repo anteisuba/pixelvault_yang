@@ -3,6 +3,8 @@ import 'server-only'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 
+import { RATE_LIMIT_CONFIGS } from '@/constants/config'
+import { guardUserRoute } from '@/lib/api-route-guard'
 import { logger } from '@/lib/logger'
 import { resolveCivitaiModelPageUrlByVersion } from '@/features/lora/server'
 
@@ -20,6 +22,12 @@ interface ErrorBody {
 export async function GET(
   request: NextRequest,
 ): Promise<NextResponse<ErrorBody> | NextResponse> {
+  const gate = await guardUserRoute(request, {
+    routeName: 'GET /api/lora-assets/civitai/source',
+    rateLimit: RATE_LIMIT_CONFIGS.authedRead,
+  })
+  if (gate.response) return gate.response
+
   try {
     const { searchParams } = new URL(request.url)
     const parsed = CivitaiSourceQuerySchema.safeParse({

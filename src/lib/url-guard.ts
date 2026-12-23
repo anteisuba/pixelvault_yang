@@ -125,8 +125,9 @@ async function assertSafeResolvedHost(hostname: string): Promise<void> {
   let records: Array<{ address: string }>
   try {
     records = await dns.lookup(bareHost, { all: true })
-  } catch {
-    throw new Error(`DNS resolution failed: ${bareHost}`)
+  } catch (cause) {
+    // 与 fetch 自己连不上时同一个长相：上层按这个认「没连上对方」、决定要不要重试。
+    throw new TypeError('fetch failed', { cause })
   }
   if (records.length === 0) {
     throw new Error(`DNS resolution failed: ${bareHost}`)

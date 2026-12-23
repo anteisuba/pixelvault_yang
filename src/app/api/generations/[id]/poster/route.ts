@@ -1,9 +1,10 @@
 import 'server-only'
 
 import { NextRequest, NextResponse } from 'next/server'
-import { auth } from '@clerk/nextjs/server'
 
+import { RATE_LIMIT_CONFIGS } from '@/constants/config'
 import { uploadGenerationPoster } from '@/services/generation-poster.service'
+import { guardUserRoute } from '@/lib/api-route-guard'
 import { logger } from '@/lib/logger'
 
 export const maxDuration = 60
@@ -20,13 +21,12 @@ export async function POST(
   context: { params: Promise<{ id: string }> },
 ) {
   try {
-    const { userId: clerkId } = await auth()
-    if (!clerkId) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized' },
-        { status: 401 },
-      )
-    }
+    const gate = await guardUserRoute(request, {
+      routeName: 'POST /api/generations/[id]/poster',
+      rateLimit: RATE_LIMIT_CONFIGS.assetUpload,
+    })
+    if (gate.response) return gate.response
+    const { clerkId } = gate
 
     const { id } = await context.params
     if (!id) {

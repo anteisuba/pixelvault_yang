@@ -2,6 +2,7 @@ import 'server-only'
 
 import { z } from 'zod'
 
+import { RATE_LIMIT_CONFIGS } from '@/constants/config'
 import { createApiPostByIdRoute } from '@/lib/api-route-factory'
 import { ApiRequestError } from '@/lib/errors'
 import { addCharacterStickerFromGeneration } from '@/features/cards/server'
@@ -13,6 +14,7 @@ export const POST = createApiPostByIdRoute({
   maxDuration,
   schema: z.object({ generationId: z.string().trim().min(1).max(64) }),
   routeName: 'POST /api/character-cards/[id]/stickers/from-generation',
+  rateLimit: RATE_LIMIT_CONFIGS.authedWrite,
   handler: async (clerkId, id, data) => {
     const sticker = await addCharacterStickerFromGeneration(
       clerkId,

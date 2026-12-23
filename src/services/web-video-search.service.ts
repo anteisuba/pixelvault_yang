@@ -303,6 +303,7 @@ export function mergeWebVideoHits(
  * ⚠ 点名 B站时 B站排前，否则 Google 视频排前。
  */
 export async function searchWebVideos(params: {
+  userId: string
   query: string
   limit: number
   serper: boolean
@@ -316,7 +317,10 @@ export async function searchWebVideos(params: {
       : Promise.resolve([]),
     params.bilibili
       ? runConnector(RESEARCH_SOURCE_IDS.bilibili, () =>
-          fetchBilibiliEvidence({ query: params.query }),
+          fetchBilibiliEvidence({
+            query: params.query,
+            userId: params.userId,
+          }),
         ).then((result) =>
           result.items.flatMap((item) => {
             const video = fromBilibiliEvidence(item)

@@ -69,7 +69,7 @@ async function cards() {
 }
 
 describe('prepareTavernCardUpload', () => {
-  it('签到这个人自己的 tavern-imports/ 下，PUT 带类型与不覆盖', async () => {
+  it('签到这个人自己的 tavern-imports/ 下，PUT 带类型、大小与不覆盖', async () => {
     const target = await prepareTavernCardUpload(me.clerkId, {
       fileName: 'rei.png',
       mimeType: 'image/png',
@@ -78,7 +78,9 @@ describe('prepareTavernCardUpload', () => {
     expect(target.storageKey).toMatch(
       new RegExp(`^tavern-imports/${me.id}/.+\\.png$`),
     )
-    expect(target.uploadUrl).toContain(encodeURIComponent(target.storageKey))
+    expect(target.uploadUrl).toBe(
+      `https://r2.test/put/${encodeURIComponent(target.storageKey)}?size=8000000`,
+    )
     expect(target.headers).toEqual({
       'Content-Type': 'image/png',
       'If-None-Match': '*',

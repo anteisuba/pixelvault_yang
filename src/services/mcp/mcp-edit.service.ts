@@ -19,7 +19,12 @@ import {
   type PictureIds,
 } from '@/features/assistant/server'
 import type { McpTokenOwner } from '@/services/mcp/mcp-token.service'
-import { ASSISTANT_OPERATOR_TOOL_IDS as TOOL } from '@/constants/assistant-operator'
+import {
+  ASSISTANT_LIBRARY_WRITE_KIND_IDS as KIND,
+  ASSISTANT_OPERATOR_TOOL_IDS as TOOL,
+} from '@/constants/assistant-operator'
+import type { McpEditOp } from '@/constants/mcp'
+import { signText, verifyTextSignature } from '@/lib/crypto'
 import {
   AssistantAssetWriteRevertSchema,
   type AssistantAssetWriteRevert,
@@ -28,9 +33,9 @@ import type { McpEditChange, McpEditInput, McpUndoInput } from '@/types/mcp'
 
 /**
  * 改库（`docs/references/mcp.md` §4.3 ②）：站内助手 edit 改库那几种的同一批写函数，
- * ⛔ 不另写一套写库；图片那几类连换算与回执也与站内同一条（`pictureWriteArgs` / `writePictures`）。每条各自成败；做成的那条带一个撤销码（就是站内撤销用的那份 `inverse`，
- * base64url 包一层），`undo` 原样交回 `revertAssistantAssetWrite` —— 撤销按 userId 收敛，
- * 码被改过也只碰得到她自己的东西。
+ * ⛔ 不另写一套写库；图片那几类连换算与回执也与站内同一条（`pictureWriteArgs` / `writePictures`）。每条各自成败；做成的那条带一个撤销码（站内撤销用的那份 `inverse`，
+ * base64url 包一层再签名）。`undo` 只收签名对得上、`edit` 做得出来的那几种，再交回
+ * `revertAssistantAssetWrite`（按 userId 收敛）。
  */
 
 export interface McpEditResult {
@@ -49,8 +54,52 @@ const need = (op: string, field: string): Outcome => ({
   said: `${op} needs ${field}.`,
 })
 
-function encodeUndo(revert: AssistantAssetWriteRevert): string {
-  return Buffer.from(JSON.stringify(revert)).toString('base64url')
+/** 每种改法的撤销是哪一种；不在这张表里的（渠道、助手设置、搜图来源、记忆）`undo` 不收。 */
+const UNDO_KIND_OF = {
+  tag_pictures: TOOL.tagAsset,
+  favorite_pictures: TOOL.favoriteAsset,
+  new_folder: TOOL.createFolder,
+  put_in_folder: TOOL.addToFolder,
+  character_profile: KIND.character,
+  new_character: KIND.newCharacter,
+  character_look: KIND.look,
+  new_character_look: KIND.newLook,
+  lora_to_character: KIND.loraToCharacter,
+  favorite_lora: KIND.favoriteLora,
+  lora_cover: KIND.loraCover,
+  save_prompt: KIND.savePrompt,
+  update_prompt: KIND.updatePrompt,
+} as const satisfies Record<McpEditOp, string>
+const UNDOABLE_KINDS: ReadonlySet<string> = new Set(Object.values(UNDO_KIND_OF))
+
+const UNDO_SIGNATURE = 'mcp-undo'
+
+/** `<内容>.<签名>`：签名连着是谁的一起签。 */
+function encodeUndo(
+  owner: McpTokenOwner,
+  revert: AssistantAssetWriteRevert,
+): string {
+  const body = Buffer.from(JSON.stringify(revert)).toString('base64url')
+  return `${body}.${signText(UNDO_SIGNATURE, `${owner.userId}.${body}`)}`
+}
+
+function decodeUndo(
+  owner: McpTokenOwner,
+  code: string,
+): AssistantAssetWriteRevert | null {
+  const [body = '', signature = ''] = code.trim().split('.')
+  if (
+    !verifyTextSignature(UNDO_SIGNATURE, `${owner.userId}.${body}`, signature)
+  )
+    return null
+  const parsed = AssistantAssetWriteRevertSchema.safeParse(
+    JSON.parse(Buffer.from(body, 'base64url').toString('utf8')),
+  )
+  if (!parsed.success) return null
+  const revert = parsed.data
+  const kind =
+    revert.tool === TOOL.libraryWrite ? revert.inverse.kind : revert.tool
+  return UNDOABLE_KINDS.has(kind) ? revert : null
 }
 
 function fromLibrary(outcome: LibraryWriteOutcome): Outcome {
@@ -265,7 +314,7 @@ export async function editForMcp(
             op: change.op,
             ok: true,
             said: outcome.said,
-            undo: encodeUndo(outcome.revert),
+            undo: encodeUndo(owner, outcome.revert),
           }
         : { op: change.op, ok: false, said: outcome.said },
     )
@@ -277,16 +326,10 @@ export async function undoForMcp(
   owner: McpTokenOwner,
   input: McpUndoInput,
 ): Promise<string> {
-  let raw: unknown = null
-  try {
-    raw = JSON.parse(Buffer.from(input.undo, 'base64url').toString('utf8'))
-  } catch {
-    raw = null
-  }
-  const parsed = AssistantAssetWriteRevertSchema.safeParse(raw)
-  if (!parsed.success)
+  const revert = decodeUndo(owner, input.undo)
+  if (!revert)
     return 'That is not an undo code edit gave back; nothing was changed.'
-  const result = await revertAssistantAssetWrite(owner.userId, parsed.data)
+  const result = await revertAssistantAssetWrite(owner.userId, revert)
   return result.skipped
     ? `Undid ${result.revertedCount}; ${result.skipped} could not be undone (changed or moved since).`
     : `Undone.`

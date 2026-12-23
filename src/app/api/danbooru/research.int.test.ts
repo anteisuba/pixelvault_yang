@@ -401,6 +401,8 @@ describe('/api/prompt-tags/stack（真库）', () => {
 })
 
 describe('GET /api/usage-summary（真库）', () => {
+  const usage = () => GET_USAGE(createGET('/api/usage-summary'))
+
   it('按我的用量账汇总，别人的不算', async () => {
     const row = {
       adapterType: 'OPENAI',
@@ -416,7 +418,7 @@ describe('GET /api/usage-summary（真库）', () => {
         { ...row, userId: other.id, requestCount: 50 },
       ],
     })
-    const summary = await parseJSON<Record<string, unknown>>(await GET_USAGE())
+    const summary = await parseJSON<Record<string, unknown>>(await usage())
     expect(summary).toMatchObject({
       totalRequests: 4,
       successfulRequests: 3,
@@ -427,7 +429,7 @@ describe('GET /api/usage-summary（真库）', () => {
   })
 
   it('一条都没有全是 0；没登录 401', async () => {
-    expect(await parseJSON(await GET_USAGE())).toEqual({
+    expect(await parseJSON(await usage())).toEqual({
       totalRequests: 0,
       successfulRequests: 0,
       failedRequests: 0,
@@ -435,6 +437,6 @@ describe('GET /api/usage-summary（真库）', () => {
       lastRequestAt: null,
     })
     mockUnauthenticated()
-    expect((await GET_USAGE()).status).toBe(401)
+    expect((await usage()).status).toBe(401)
   })
 })

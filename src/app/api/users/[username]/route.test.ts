@@ -14,6 +14,7 @@ vi.mock('@/services/user.service', () => ({
   getUserByClerkId: vi.fn(),
 }))
 
+import { RATE_LIMIT_CONFIGS } from '@/constants/config'
 import { GET } from '@/app/api/users/[username]/route'
 import { getCreatorProfile, getUserByClerkId } from '@/services/user.service'
 
@@ -51,14 +52,18 @@ const PRIVATE_PROFILE = {
 
 // ─── Helpers ────────────────────────────────────────────────────
 
-function createRequest(username: string, query?: Record<string, string>) {
+function createRequest(
+  username: string,
+  query?: Record<string, string>,
+  headers?: Record<string, string>,
+) {
   const url = new URL(`http://localhost:3000/api/users/${username}`)
   if (query) {
     for (const [k, v] of Object.entries(query)) {
       url.searchParams.set(k, v)
     }
   }
-  return new NextRequest(url)
+  return new NextRequest(url, { headers })
 }
 
 function makeParams(username: string) {
@@ -145,13 +150,46 @@ describe('GET /api/users/[username]', () => {
     )
   })
 
-  it('returns 500 when service throws', async () => {
+  it('returns 500 with a fixed text when service throws', async () => {
     mockGetCreatorProfile.mockRejectedValue(new Error('DB error'))
 
     const res = await GET(createRequest('alice'), makeParams('alice'))
-    const json = await res.json()
 
     expect(res.status).toBe(500)
-    expect(json.success).toBe(false)
+    await expect(res.json()).resolves.toEqual({
+      success: false,
+      error: 'Failed to load profile',
+    })
+  })
+
+  it.each([
+    ['page', 'abc'],
+    ['page', '0'],
+    ['limit', '51'],
+    ['cursor', 'x'.repeat(257)],
+  ])('returns 400 when %s is invalid', async (key, value) => {
+    const res = await GET(
+      createRequest('alice', { [key]: value }),
+      makeParams('alice'),
+    )
+
+    expect(res.status).toBe(400)
+    expect(mockGetCreatorProfile).not.toHaveBeenCalled()
+  })
+
+  it('limits signed-out visitors per IP', async () => {
+    mockGetCreatorProfile.mockResolvedValue(PUBLIC_PROFILE)
+    const visit = (ip: string) =>
+      GET(
+        createRequest('alice', undefined, { 'x-real-ip': ip }),
+        makeParams('alice'),
+      )
+
+    for (let i = 0; i < RATE_LIMIT_CONFIGS.anonymousRead.limit; i++) {
+      await visit('203.0.113.20')
+    }
+
+    expect((await visit('203.0.113.20')).status).toBe(429)
+    expect((await visit('203.0.113.21')).status).toBe(200)
   })
 })

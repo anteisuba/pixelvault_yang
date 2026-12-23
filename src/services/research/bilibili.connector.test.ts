@@ -91,7 +91,7 @@ describe('fetchBilibiliEvidence — 搜索入口（风控路）', () => {
       .mockReturnValueOnce(jsonResponse(SEARCH_OK))
 
     const result = await runWithTimers(
-      fetchBilibiliEvidence({ query: '鸣潮 长离' }),
+      fetchBilibiliEvidence({ query: '鸣潮 长离', userId: 'user-1' }),
     )
 
     expect(bilibiliCalls()).toHaveLength(2)
@@ -120,7 +120,7 @@ describe('fetchBilibiliEvidence — 搜索入口（风控路）', () => {
     ])
 
     const result = await runWithTimers(
-      fetchBilibiliEvidence({ query: '鸣潮 长离' }),
+      fetchBilibiliEvidence({ query: '鸣潮 长离', userId: 'user-1' }),
     )
 
     // 半数概率静默失败是不允许的 —— 退路必须走，而且必须如实标注
@@ -134,7 +134,9 @@ describe('fetchBilibiliEvidence — 搜索入口（风控路）', () => {
     mockFetch.mockReturnValue(
       jsonResponse({ code: -412, message: '请求被拦截' }),
     )
-    const result = await runWithTimers(fetchBilibiliEvidence({ query: '鸣潮' }))
+    const result = await runWithTimers(
+      fetchBilibiliEvidence({ query: '鸣潮', userId: 'user-1' }),
+    )
 
     // 两次 code!=0 之后照样走退路（退路返回空 = empty，不是假成功）
     expect(result.via).toBe('serper-fallback')
@@ -160,6 +162,7 @@ describe('fetchBilibiliEvidence — 单稿件（稳定路）', () => {
     )
 
     const result = await fetchBilibiliEvidence({
+      userId: 'user-1',
       query: '这个视频讲什么 https://www.bilibili.com/video/BV1ji421e7nM',
     })
 

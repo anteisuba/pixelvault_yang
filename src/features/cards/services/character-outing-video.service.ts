@@ -55,6 +55,7 @@ export async function downloadBilibiliVideo(
     const { buffer, mimeType } = await fetchAsBuffer(stream.url, {
       headers: bilibiliMediaHeaders(),
       maxBytes: CHARACTER_OUTING_VIDEO.bilibiliMaxBytes,
+      timeoutMs: CHARACTER_OUTING_VIDEO.downloadTimeoutMs,
       signal,
     })
     const type = mimeType.startsWith('video/') ? mimeType : 'video/mp4'

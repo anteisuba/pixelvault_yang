@@ -34,6 +34,7 @@ import {
   getProviderLabel,
   type ProviderConfig,
 } from '@/constants/providers'
+import { GENERATED_RESULT_DOWNLOAD } from '@/constants/uploads'
 import type {
   AudioStatusResponseData,
   AudioSubmitResponseData,
@@ -602,7 +603,7 @@ export async function generateAudioForUser(
     // Upload audio to R2
     const { buffer, mimeType } = await timer.measure(
       GENERATION_STAGE.RESULT_DOWNLOAD,
-      () => fetchAsBuffer(result.audioUrl),
+      () => fetchAsBuffer(result.audioUrl, GENERATED_RESULT_DOWNLOAD),
     )
     const storageKey = generateStorageKey('AUDIO', userId, result.format)
     const permanentUrl = await timer.measure(GENERATION_STAGE.R2_UPLOAD, () =>
@@ -787,7 +788,7 @@ export async function generateSoundEffectForUser(
 
     const { buffer, mimeType } = await timer.measure(
       GENERATION_STAGE.RESULT_DOWNLOAD,
-      () => fetchAsBuffer(result.audioUrl),
+      () => fetchAsBuffer(result.audioUrl, GENERATED_RESULT_DOWNLOAD),
     )
     const storageKey = generateStorageKey('AUDIO', userId, result.format)
     const permanentUrl = await timer.measure(GENERATION_STAGE.R2_UPLOAD, () =>
@@ -939,7 +940,7 @@ export async function generateMusicForUser(
 
     const { buffer, mimeType } = await timer.measure(
       GENERATION_STAGE.RESULT_DOWNLOAD,
-      () => fetchAsBuffer(result.audioUrl),
+      () => fetchAsBuffer(result.audioUrl, GENERATED_RESULT_DOWNLOAD),
     )
     const storageKey = generateStorageKey('AUDIO', userId, result.format)
     const permanentUrl = await timer.measure(GENERATION_STAGE.R2_UPLOAD, () =>
@@ -1575,7 +1576,7 @@ export async function checkAudioGenerationStatus(
   try {
     const { buffer, mimeType } = await timer.measure(
       GENERATION_STAGE.RESULT_DOWNLOAD,
-      () => fetchAsBuffer(result.audioUrl),
+      () => fetchAsBuffer(result.audioUrl, GENERATED_RESULT_DOWNLOAD),
     )
     const storageKey = generateStorageKey('AUDIO', dbUser.id, result.format)
     const permanentUrl = await timer.measure(GENERATION_STAGE.R2_UPLOAD, () =>

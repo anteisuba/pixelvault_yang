@@ -25,11 +25,13 @@ import {
 } from '@/constants/assistant-operator'
 import { RESEARCH_SOURCE_IDS } from '@/constants/research'
 import type { AssistantOperatorRequest } from '@/types/assistant-operator'
+import { PLATFORM_WEB_QUOTA } from '@/constants/config'
 import { resetReadHostBlocks } from '@/lib/read-url-blocks'
 import { prepareOperatorTurn } from '@/features/assistant/services/assistant-operator-turn.service'
 import { planTool } from '@/features/assistant/services/assistant-operator-tools.service'
 import { addProjectRule } from '@/services/project-rule.service'
 import { resetResearchBreakers } from '@/services/research/connector-runtime'
+import { takePlatformWebQuota } from '@/services/web-search-quota.service'
 import { resetDanbooruCatalogCache } from '@/services/research/danbooru.connector'
 import {
   canvasProject,
@@ -507,6 +509,42 @@ describe('search_web_videos', () => {
     })
     expect(fakeLlm.calls).toEqual([])
     expect(web.requests).toEqual([])
+  })
+
+  it('今天的搜索份额用完：三种搜索都照实拒，一个请求都不发；B站能问就只问 B站', async () => {
+    const prepared = await prepare(operatorRequest())
+    await takePlatformWebQuota(
+      prepared.user.id,
+      'search',
+      PLATFORM_WEB_QUOTA.search.perUser,
+    )
+    web.requests = []
+
+    for (const tool of [
+      ASSISTANT_OPERATOR_TOOL_IDS.searchWebImages,
+      ASSISTANT_OPERATOR_TOOL_IDS.searchWebVideos,
+      ASSISTANT_OPERATOR_TOOL_IDS.searchWeb,
+    ]) {
+      const plan = await planTool(
+        prepared.run,
+        tool,
+        { query: 'changli trailer' },
+        prepared.user.id,
+      )
+      expect(plan).toMatchObject({
+        kind: 'rejected',
+        reason: ASSISTANT_OPERATOR_REJECT_REASON_IDS.searchUnavailable,
+      })
+    }
+    expect(web.requests).toEqual([])
+
+    const chinese = await readTool(
+      prepared,
+      ASSISTANT_OPERATOR_TOOL_IDS.searchWebVideos,
+      { query: '鸣潮 PV' },
+    )
+    await chinese.run()
+    expect(new Set(hostsHit())).toEqual(new Set(['api.bilibili.com']))
   })
 
   it('一条都没找到：叫它换个说法再试一次，⛔ 编链接', async () => {

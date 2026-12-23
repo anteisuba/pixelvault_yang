@@ -1190,6 +1190,29 @@ export const RATE_LIMIT_CONFIGS = {
    * 查询的重复请求，这道闸挡的是换着参数绕缓存刷平台 key 的。
    */
   anonymousPlatformRead: { limit: 60, windowSeconds: 60 },
+  /**
+   * 其余没登录也能读的接口（公共画廊、公开主页、分享页、og 图），按 IP 限。手机运营商
+   * 常让很多人共用一个 IP，所以放得宽；重复的请求 CDN 已经挡掉，每个实例自己数就够。
+   */
+  anonymousRead: { limit: 300, windowSeconds: 60, perInstance: true },
+  /**
+   * 路由没写 `rateLimit` 时，每人每条路由的默认上限。放得很宽：最密的轮询 2 秒一次，
+   * 同时开十个标签页也碰不到。只拦失控的脚本，所以每个实例自己数就够，不问 Redis。
+   */
+  signedInDefault: { limit: 300, windowSeconds: 60, perInstance: true },
+  /** 平台出钱的生成（Runner 出图、H3 视频），每人。Redis 不可用时拒绝。 */
+  platformGeneration: { limit: 30, windowSeconds: 60, failClosed: true },
+} as const
+
+/**
+ * 花平台 key 的联网，最近 24 小时最多几次（`web-search-quota.service`）。
+ * `site` 是全站总量的预期，用到 `warnAt` 就写一条告警，按套餐额度改。
+ */
+export const PLATFORM_WEB_QUOTA = {
+  /** Serper 搜索：网页 / 图片 / 视频，一条查询算一次。 */
+  search: { perUser: 200, site: 2_000, warnAt: 0.8 },
+  /** Jina 读页。用完改由服务器直接读，读得到的页面少一些。 */
+  read: { perUser: 300, site: 5_000, warnAt: 0.8 },
 } as const
 
 /** Vercel 函数（Pro · Fluid compute）。 */

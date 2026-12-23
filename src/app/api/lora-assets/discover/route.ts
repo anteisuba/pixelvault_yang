@@ -3,6 +3,7 @@ import 'server-only'
 import { NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 
+import { limitViewer } from '@/lib/api-route-guard'
 import { logger } from '@/lib/logger'
 import { listDiscoverLoraAssets } from '@/features/lora/server'
 import type { LoraAssetRecord } from '@/types'
@@ -24,10 +25,19 @@ interface ErrorBody {
  * `/api/lora-assets`. Anonymous viewers see the same feed (Krea-style
  * public discovery), just without the "your own" filter.
  */
-export async function GET(): Promise<NextResponse<SuccessBody | ErrorBody>> {
+export async function GET(
+  request: Request,
+): Promise<NextResponse<SuccessBody | ErrorBody>> {
   const startedAt = Date.now()
   try {
     const { userId: clerkId } = await auth()
+    const { response } = await limitViewer(
+      request,
+      'GET /api/lora-assets/discover',
+      clerkId,
+    )
+    if (response) return response
+
     const assets = await listDiscoverLoraAssets(clerkId ?? null)
     logger.info('GET /api/lora-assets/discover', {
       viewer: clerkId ?? 'anonymous',

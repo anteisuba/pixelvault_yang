@@ -27,6 +27,7 @@ import { VIDEO_ANALYSIS_UNREACHABLE_ERROR } from '@/constants/video-analysis'
 import { routeThroughAiGateway } from '@/lib/ai-gateway'
 import { db } from '@/lib/db'
 import { decryptApiKey } from '@/lib/crypto'
+import { safeFetch } from '@/lib/url-guard'
 import { fetchAsBuffer } from '@/services/storage/r2'
 import { validatePrompt } from '@/services/kernel/prompt-guard'
 
@@ -791,7 +792,7 @@ export async function fetchLlmTextBuffered(
   let response: Response
   try {
     const routed = routeThroughAiGateway(endpoint, init.headers)
-    response = await fetch(routed.endpoint, {
+    response = await safeFetch(routed.endpoint, {
       ...init,
       headers: routed.headers,
       signal: controller.signal,

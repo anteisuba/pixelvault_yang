@@ -1,6 +1,7 @@
 /**
  * L2a 真库：出图选路（`resolveGenerationRoute`）。
  * key 是真加密入库的行，型号目录可被 `ModelConfig` 行覆盖，Runner 额度数真任务行。
+ * 只假边界：Upstash（答得上 / 连不上）。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -8,7 +9,23 @@ vi.mock('server-only', () => ({}))
 // Comfy Runner 档在线上开着；型号目录在模块加载时读这个开关。
 vi.hoisted(() => {
   process.env.NEXT_PUBLIC_FF_COMFY_RUNNER = 'true'
+  // 没配地址时限流不会去问 Redis。
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example.test'
 })
+const redis = vi.hoisted(() => ({ available: true, keys: [] as string[] }))
+vi.mock('@upstash/redis', () => ({ Redis: class {} }))
+vi.mock('@upstash/ratelimit', () => ({
+  Ratelimit: class {
+    static slidingWindow() {
+      return {}
+    }
+    async limit(key: string) {
+      if (!redis.available) throw new Error('redis unavailable')
+      redis.keys.push(key)
+      return { success: true, remaining: 1 }
+    }
+  },
+}))
 
 import { RUNNER_MONTHLY_LIMIT } from '@/constants/config'
 import { AI_MODELS } from '@/constants/models'
@@ -27,6 +44,8 @@ const GEMINI = AI_MODELS.GEMINI_NANO_BANANA_21
 let me: Awaited<ReturnType<typeof createTestUser>>
 
 beforeEach(async () => {
+  redis.available = true
+  redis.keys.length = 0
   await resetDatabase()
   me = await createTestUser()
 })
@@ -213,6 +232,26 @@ describe('resolveGenerationRoute · Comfy Runner', () => {
       adapterType: AI_ADAPTER_TYPES.RUNNER,
       apiKey: '',
     })
+  })
+
+  it('平台出钱：按人限频；线上 Redis 不可用就拒绝（429），用自己 key 的照常', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('PLATFORM_GENERATION_ENABLED', 'true')
+    const runner = { modelId: AI_MODELS.ILLUSTRIOUS_RECIPE_CLONE }
+
+    await resolveGenerationRoute(me.id, runner)
+    expect(redis.keys).toEqual([`platform-generation:${me.id}`])
+
+    redis.available = false
+    await expect(resolveGenerationRoute(me.id, runner)).rejects.toMatchObject({
+      errorCode: 'RATE_LIMIT_EXCEEDED',
+      httpStatus: 429,
+    })
+
+    const key = await seedAssistantKey(me.id, AI_ADAPTER_TYPES.GEMINI)
+    await expect(
+      resolveGenerationRoute(me.id, { modelId: GEMINI }),
+    ).resolves.toMatchObject({ resolvedApiKeyId: key.id })
   })
 
   it('她这个月的 Runner 额度用完了：RUNNER_MONTHLY_LIMIT_EXCEEDED（429）', async () => {

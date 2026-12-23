@@ -5,6 +5,7 @@ import {
   EXPRESSIVENESS_TO_ELEVENLABS,
 } from '@/constants/audio-options'
 import { AI_ADAPTER_TYPES } from '@/constants/providers'
+import { safeFetch } from '@/lib/url-guard'
 
 import {
   ProviderError,
@@ -63,7 +64,7 @@ export const elevenLabsAdapter: ProviderAdapter = {
     const outputFormat = 'mp3'
     const outputSampleRate = sampleRate ?? 44100
 
-    const response = await fetch(
+    const response = await safeFetch(
       `${providerConfig.baseUrl}/v1/text-to-speech/${resolvedVoiceId}?output_format=mp3_44100_128`,
       {
         method: 'POST',
@@ -123,7 +124,7 @@ export const elevenLabsAdapter: ProviderAdapter = {
     if (loop !== undefined) body.loop = loop
     if (promptInfluence !== undefined) body.prompt_influence = promptInfluence
 
-    const response = await fetch(
+    const response = await safeFetch(
       `${providerConfig.baseUrl}/v1/sound-generation?output_format=mp3_44100_128`,
       {
         method: 'POST',
@@ -182,7 +183,7 @@ export const elevenLabsAdapter: ProviderAdapter = {
       music_length_ms: musicLengthMs,
     }
 
-    const response = await fetch(
+    const response = await safeFetch(
       `${providerConfig.baseUrl}/v1/music?output_format=mp3_44100_128`,
       {
         method: 'POST',
@@ -220,7 +221,7 @@ export const elevenLabsAdapter: ProviderAdapter = {
   }: HealthCheckInput): Promise<HealthCheckResult> {
     const start = Date.now()
     try {
-      const response = await fetch(`${baseUrl}/v1/models`, {
+      const response = await safeFetch(`${baseUrl}/v1/models`, {
         method: 'GET',
         headers: { 'xi-api-key': apiKey },
         signal: AbortSignal.timeout(timeoutMs),

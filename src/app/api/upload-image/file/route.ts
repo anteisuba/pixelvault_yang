@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { auth } from '@clerk/nextjs/server'
 
+import { RATE_LIMIT_CONFIGS } from '@/constants/config'
 import { USER_UPLOAD_MAX_BYTES } from '@/constants/uploads'
 import { uploadUserImageFile } from '@/services/upload-image.service'
 import { GenerateImageServiceError } from '@/services/image/generate-image.service'
+import { guardUserRoute } from '@/lib/api-route-guard'
 import { logger } from '@/lib/logger'
 
 export const maxDuration = 60
@@ -33,13 +34,12 @@ function isUploadedFile(value: FormDataEntryValue | null): value is File {
  */
 export async function POST(request: NextRequest) {
   try {
-    const { userId: clerkId } = await auth()
-    if (!clerkId) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized' },
-        { status: 401 },
-      )
-    }
+    const gate = await guardUserRoute(request, {
+      routeName: 'POST /api/upload-image/file',
+      rateLimit: RATE_LIMIT_CONFIGS.assetUpload,
+    })
+    if (gate.response) return gate.response
+    const { clerkId } = gate
 
     // Short-circuit obviously-oversized payloads before draining the body.
     const contentLength = Number(request.headers.get('content-length') ?? 0)

@@ -13,7 +13,11 @@ import {
   VOLCENGINE_TRANSPARENT_BACKGROUND,
 } from '@/constants/provider-capabilities'
 
-import { API_USAGE, isH3PublicEnabled } from '@/constants/config'
+import {
+  API_USAGE,
+  isH3PublicEnabled,
+  RATE_LIMIT_CONFIGS,
+} from '@/constants/config'
 import {
   getModelById,
   isH3RunnerModel,
@@ -60,7 +64,9 @@ import {
 } from '@/lib/image-pixels'
 import { isAdmin, isH3QuotaExempt } from '@/lib/admin'
 import { db } from '@/lib/db'
+import { RateLimitError } from '@/lib/errors'
 import { logger } from '@/lib/logger'
+import { rateLimit } from '@/lib/rate-limit'
 import { isGifImageUrl } from '@/lib/gif-image'
 import { isSvgImageUrl } from '@/lib/svg-image'
 import { validatePrompt } from '@/services/kernel/prompt-guard'
@@ -259,6 +265,14 @@ export async function resolveGenerationRoute(
         throw error
       }
     }
+
+    // 平台出钱的只有这一支：上面几道额度之外再限一次频率，Redis 不可用时拒绝。
+    const { limit, windowSeconds } = RATE_LIMIT_CONFIGS.platformGeneration
+    const { success } = await rateLimit(
+      `platform-generation:${userId}`,
+      RATE_LIMIT_CONFIGS.platformGeneration,
+    )
+    if (!success) throw new RateLimitError(limit, windowSeconds)
 
     return {
       modelId,

@@ -9,6 +9,7 @@ import {
   getCapabilityConfig,
   OPENAI_GPT_IMAGE_EDIT_COMPLEXITY_DEFAULT,
 } from '@/constants/provider-capabilities'
+import { GENERATED_RESULT_DOWNLOAD } from '@/constants/uploads'
 import { readOpenAIImageStream } from '@/lib/openai-image-stream'
 import { openAISafetyIdentifierFor } from '@/lib/openai-safety-identifier'
 import { encodeSseEvent } from '@/lib/sse'
@@ -269,7 +270,10 @@ async function withDimensions(image: FalEditImage): Promise<ImageEditResult> {
       height: image.height,
     }
   }
-  const { buffer } = await fetchAsBuffer(image.imageUrl)
+  const { buffer } = await fetchAsBuffer(
+    image.imageUrl,
+    GENERATED_RESULT_DOWNLOAD,
+  )
   return { imageUrl: image.imageUrl, ...(await readBufferDimensions(buffer)) }
 }
 
@@ -728,7 +732,7 @@ async function editImageWithOpenAI(params: {
     }
   }
   if (item?.url) {
-    const { buffer } = await fetchAsBuffer(item.url)
+    const { buffer } = await fetchAsBuffer(item.url, GENERATED_RESULT_DOWNLOAD)
     const { width, height } = await readBufferDimensions(buffer)
     return { imageUrl: item.url, width, height }
   }
@@ -1246,7 +1250,10 @@ export async function persistEditedImage(params: {
   height: number
 }): Promise<GenerationRecord> {
   const storageKey = generateStorageKey('IMAGE', params.userId)
-  const { buffer, mimeType } = await fetchAsBuffer(params.resultUrl)
+  const { buffer, mimeType } = await fetchAsBuffer(
+    params.resultUrl,
+    GENERATED_RESULT_DOWNLOAD,
+  )
   // 小图由 Worker 从 R2 读原图来做，所以先等原图落进 R2。
   const permanentUrl = await uploadToR2({
     data: buffer,

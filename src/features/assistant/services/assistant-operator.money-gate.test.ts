@@ -94,6 +94,8 @@ const ALLOWED_SERVICE_IMPORTS = new Set([
    * 一个字节的视频都不取、一分钱都不扣、一行库都不碰（下面有一条用例扫它的源码）。
    */
   '@/services/web-video-search.service',
+  // 平台那把搜索 key 的每人每天份额：只在 Redis 里计数，不出图、不扣 credit、不碰库。
+  '@/services/web-search-quota.service',
   /**
    * **有目标的检索**（2026-09-06）。⭐ 判据与上一条**逐字同源**：它是
    * **搜索 + 归并**模块 —— 打萌百 / 中文维基 / Fandom / danbooru / Serper 的只读

@@ -345,7 +345,6 @@ export async function pollRodinJob(
     }
   }
 
-  console.log('[Rodin] poll response:', JSON.stringify(data).slice(0, 400))
   const jobs = Array.isArray(data.jobs) ? data.jobs : []
   const messages = Array.isArray(data.status_messages)
     ? data.status_messages
@@ -364,13 +363,8 @@ export async function pollRodinJob(
     const failMsg =
       readStringField(failedJob ?? {}, 'message') ??
       readStringField(failedJob ?? {}, 'error') ??
-      JSON.stringify(failedJob)
-    console.error(
-      '[Rodin] Job FAILED:',
-      failMsg,
-      'full response:',
-      JSON.stringify(data).slice(0, 500),
-    )
+      'Rodin reported a failed job without a reason'
+    console.error('[Rodin] Job FAILED:', failMsg)
     return {
       status: 'FAILED',
       error: failMsg,
@@ -413,17 +407,20 @@ export async function downloadAndUploadRodinGlb(
   }
 
   const listData = (await listResponse.json()) as Record<string, unknown>
-  console.log('[Rodin] download list:', JSON.stringify(listData).slice(0, 400))
 
-  const list = Array.isArray(listData.list) ? listData.list : []
-  const glbFile = (list as Array<Record<string, unknown>>).find((f) => {
+  const list = (Array.isArray(listData.list) ? listData.list : []) as Array<
+    Record<string, unknown>
+  >
+  const glbFile = list.find((f) => {
     const name = readStringField(f, 'name') ?? ''
     return name.toLowerCase().endsWith('.glb')
   })
 
   if (!glbFile) {
+    // 只写文件名：列表里的下载地址带签名，不进报错和日志。
+    const names = list.map((f) => readStringField(f, 'name') ?? 'unnamed')
     throw new Error(
-      `Hyper3D Rodin download list has no GLB file. Response: ${JSON.stringify(listData).slice(0, 300)}`,
+      `Hyper3D Rodin download list has no GLB file. Files: ${names.join(', ').slice(0, 300) || 'none'}`,
     )
   }
 

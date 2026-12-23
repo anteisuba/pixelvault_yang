@@ -4,7 +4,7 @@
 
 API Routes do exactly THREE things, in order:
 
-1. **Auth** — 默认由 `src/lib/api-route-factory.ts` 的工厂内置 Clerk `auth()`；内部回调走 `createApiInternalRoute` 签名校验
+1. **Auth** — 默认由 `src/lib/api-route-factory.ts` 的工厂内置 Clerk `auth()`；内部回调走 `createApiInternalRoute` 签名校验；套不进工厂的（上传文件、流式）用 `src/lib/api-route-guard.ts` 的 `guardUserRoute`，登录和限流一起做
 2. **Validate** — Parse request body with Zod schema from `@/types/`
 3. **Delegate** — Call the appropriate function from `@/services/`
 

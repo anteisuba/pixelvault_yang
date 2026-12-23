@@ -121,6 +121,23 @@ describe('video reference request limits', () => {
     ).toBe(false)
   })
 
+  it.each([
+    ['audioUrls', (url: string) => ({ audioUrls: [url] })],
+    ['audioBindings', (url: string) => ({ audioBindings: [{ url }] })],
+    ['videoUrls', (url: string) => ({ videoUrls: [url] })],
+    ['loras', (url: string) => ({ loras: [{ url }] })],
+  ])('%s only takes https addresses', (_field, build) => {
+    const accepts = (url: string) =>
+      GenerateVideoRequestSchema.safeParse({
+        ...buildVideoRequest(),
+        ...build(url),
+      }).success
+
+    expect(accepts('https://cdn.example.com/file')).toBe(true)
+    expect(accepts('http://cdn.example.com/file')).toBe(false)
+    expect(accepts('cdn.example.com/file')).toBe(false)
+  })
+
   it('keeps the worker video payload aligned with the same constants', () => {
     const referenceImages = Array.from(
       { length: VIDEO_REFERENCE_LIMITS.IMAGES },

@@ -1,8 +1,8 @@
 import 'server-only'
 
-import { auth } from '@clerk/nextjs/server'
 import { NextResponse } from 'next/server'
 
+import { guardUserRoute } from '@/lib/api-route-guard'
 import { logger } from '@/lib/logger'
 import { getRunnerUsage } from '@/services/usage.service'
 import { ensureUser } from '@/services/user.service'
@@ -18,17 +18,17 @@ interface ErrorBody {
 }
 
 // 当前用户的 runner 月度额度——随每次生成变化，不缓存。
-export async function GET(): Promise<NextResponse<SuccessBody | ErrorBody>> {
-  const { userId } = await auth()
-  if (!userId) {
-    return NextResponse.json<ErrorBody>(
-      { success: false, error: 'Unauthorized' },
-      { status: 401 },
-    )
-  }
+export async function GET(
+  request: Request,
+): Promise<NextResponse<SuccessBody | ErrorBody>> {
+  const gate = await guardUserRoute(request, {
+    routeName: 'GET /api/runner/usage',
+  })
+  if (gate.response) return gate.response
+  const { clerkId } = gate
 
   try {
-    const dbUser = await ensureUser(userId)
+    const dbUser = await ensureUser(clerkId)
     const data = await getRunnerUsage(dbUser.id)
     const response = NextResponse.json<SuccessBody>({ success: true, data })
     response.headers.set('Cache-Control', 'no-store')

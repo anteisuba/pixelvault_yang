@@ -138,6 +138,25 @@ describe('generateStorageKey', () => {
   })
 })
 
+/** 一直往外吐、每片 3 字节的响应体：数得出读了几片、有没有被断开。 */
+function endlessBody(headers: Record<string, string> = {}) {
+  let chunks = 0
+  let stopped = false
+  const response = new Response(
+    new ReadableStream({
+      pull(body) {
+        chunks += 1
+        body.enqueue(new Uint8Array(3))
+      },
+      cancel() {
+        stopped = true
+      },
+    }),
+    { headers: { 'content-type': 'image/webp', ...headers } },
+  )
+  return { response, sent: () => chunks, cancelled: () => stopped }
+}
+
 describe('fetchAsBuffer', () => {
   beforeEach(() => vi.clearAllMocks())
 
@@ -158,40 +177,58 @@ describe('fetchAsBuffer', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('passes a signal-only options object to the guarded media request', async () => {
-    const signal = new AbortController().signal
+  it('hands the caller signal to the guarded media request', async () => {
+    const controller = new AbortController()
     const fetchMock = vi.fn().mockResolvedValue(
       new Response('image', {
         headers: { 'content-type': 'image/png' },
       }),
     )
     global.fetch = fetchMock
-    const result = await fetchAsBuffer('https://1.1.1.1/image.png', { signal })
+    const result = await fetchAsBuffer('https://1.1.1.1/image.png', {
+      signal: controller.signal,
+    })
     expect(result.buffer.toString()).toBe('image')
-    expect(fetchMock).toHaveBeenCalledWith(
-      'https://1.1.1.1/image.png',
-      expect.objectContaining({ signal }),
-    )
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(url).toBe('https://1.1.1.1/image.png')
+    expect(init.signal?.aborted).toBe(false)
+    controller.abort()
+    expect(init.signal?.aborted).toBe(true)
+  })
+
+  it('has a deadline even when the caller passes no signal', async () => {
+    global.fetch = vi.fn((_url, init?: RequestInit) => {
+      const { signal } = init!
+      return new Promise<Response>((_resolve, reject) => {
+        signal!.addEventListener('abort', () => reject(signal!.reason), {
+          once: true,
+        })
+      })
+    })
+    await expect(
+      fetchAsBuffer('https://1.1.1.1/image.png', { timeoutMs: 1 }),
+    ).rejects.toMatchObject({ name: 'TimeoutError' })
   })
 
   it('propagates a cancelled media body without starting another request', async () => {
     const controller = new AbortController()
     const reason = new DOMException('stopped', 'AbortError')
-    const fetchMock = vi
-      .fn()
-      .mockImplementationOnce(async (_url, init: RequestInit) => ({
-        ok: true,
-        headers: new Headers({ 'content-type': 'image/png' }),
-        arrayBuffer: () =>
-          new Promise((_resolve, reject) => {
-            init.signal?.addEventListener(
-              'abort',
-              () => reject(init.signal?.reason),
-              { once: true },
-            )
-            controller.abort(reason)
+    const fetchMock = vi.fn().mockImplementationOnce(
+      async (_url, init: RequestInit) =>
+        new Response(
+          new ReadableStream({
+            start(body) {
+              init.signal?.addEventListener(
+                'abort',
+                () => body.error(init.signal?.reason),
+                { once: true },
+              )
+            },
+            pull: () => controller.abort(reason),
           }),
-      }))
+          { headers: { 'content-type': 'image/png' } },
+        ),
+    )
     global.fetch = fetchMock
     await expect(
       fetchAsBuffer('https://1.1.1.1/image.png', {
@@ -229,12 +266,11 @@ describe('fetchAsBuffer', () => {
   })
 
   it('fetches https URL and returns buffer', async () => {
-    const mockBody = new Uint8Array([1, 2, 3])
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      arrayBuffer: () => Promise.resolve(mockBody.buffer),
-      headers: new Headers({ 'content-type': 'image/webp' }),
-    })
+    global.fetch = vi.fn().mockResolvedValue(
+      new Response(new Uint8Array([1, 2, 3]), {
+        headers: { 'content-type': 'image/webp' },
+      }),
+    )
 
     const result = await fetchAsBuffer('https://example.com/img.webp')
 
@@ -243,12 +279,11 @@ describe('fetchAsBuffer', () => {
   })
 
   it('allows plain http URLs while still using URL guard checks', async () => {
-    const mockBody = new Uint8Array([1])
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      arrayBuffer: () => Promise.resolve(mockBody.buffer),
-      headers: new Headers({ 'content-type': 'image/png' }),
-    })
+    global.fetch = vi.fn().mockResolvedValue(
+      new Response(new Uint8Array([1]), {
+        headers: { 'content-type': 'image/png' },
+      }),
+    )
 
     const result = await fetchAsBuffer('http://example.com/img.png')
 
@@ -257,41 +292,40 @@ describe('fetchAsBuffer', () => {
   })
 
   it('enforces maxBytes from content-length before downloading', async () => {
-    const arrayBuffer = vi.fn()
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      arrayBuffer,
-      headers: new Headers({
-        'content-type': 'image/webp',
-        'content-length': '5',
-      }),
-    })
+    const { response, sent, cancelled } = endlessBody({ 'content-length': '5' })
+    global.fetch = vi.fn().mockResolvedValue(response)
 
     await expect(
       fetchAsBuffer('https://example.com/img.webp', { maxBytes: 4 }),
-    ).rejects.toThrow('Image exceeds maximum size of 4 bytes')
-    expect(arrayBuffer).not.toHaveBeenCalled()
+    ).rejects.toThrow('Image exceeds maximum size of 4 bytes (declared 5)')
+    expect(sent()).toBeLessThanOrEqual(1)
+    expect(cancelled()).toBe(true)
   })
 
-  it('enforces maxBytes against the actual downloaded size', async () => {
-    const mockBody = new Uint8Array([1, 2, 3, 4, 5])
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      arrayBuffer: () => Promise.resolve(mockBody.buffer),
-      headers: new Headers({ 'content-type': 'image/webp' }),
-    })
+  it('stops reading as soon as the body passes maxBytes', async () => {
+    const { response, sent, cancelled } = endlessBody()
+    global.fetch = vi.fn().mockResolvedValue(response)
 
     await expect(
       fetchAsBuffer('https://example.com/img.webp', { maxBytes: 4 }),
-    ).rejects.toThrow('Image exceeds maximum size of 4 bytes')
+    ).rejects.toThrow('Image exceeds maximum size of 4 bytes (stopped at 6)')
+    expect(sent()).toBeLessThanOrEqual(4)
+    expect(cancelled()).toBe(true)
+  })
+
+  it('has a size limit even when the caller names none', async () => {
+    const { response } = endlessBody({
+      'content-length': String(50 * 1024 * 1024 + 1),
+    })
+    global.fetch = vi.fn().mockResolvedValue(response)
+
+    await expect(fetchAsBuffer('https://example.com/img.webp')).rejects.toThrow(
+      'Image exceeds maximum size of 52428800 bytes',
+    )
   })
 
   it('defaults mimeType to image/png if header missing', async () => {
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      arrayBuffer: () => Promise.resolve(new ArrayBuffer(1)),
-      headers: new Headers(),
-    })
+    global.fetch = vi.fn().mockResolvedValue(new Response(new ArrayBuffer(1)))
 
     const result = await fetchAsBuffer('https://example.com/img')
     expect(result.mimeType).toBe('image/png')

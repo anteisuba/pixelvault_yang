@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { RATE_LIMIT_CONFIGS } from '@/constants/config'
 import { createApiGetRoute } from '@/lib/api-route-factory'
 import {
   HuggingFaceLoraSearchQuerySchema,
@@ -12,14 +13,14 @@ const PUBLIC_CACHE = 'public, s-maxage=300, stale-while-revalidate=1800'
 /**
  * GET /api/lora-assets/huggingface
  *
- * Public discovery endpoint. It returns repositories plus concrete
+ * Discovery endpoint. It returns repositories plus concrete
  * SafeTensors files; the authenticated favorite route persists the selected
  * file into the user's LoRA library.
  */
 export const GET = createApiGetRoute({
   schema: HuggingFaceLoraSearchQuerySchema,
   routeName: 'GET /api/lora-assets/huggingface',
-  skipAuth: true,
+  rateLimit: RATE_LIMIT_CONFIGS.authedRead,
   cacheHeader: PUBLIC_CACHE,
   handler: async ({ data }): Promise<HuggingFaceLoraSearchResult> =>
     searchHuggingFaceLoras(data),

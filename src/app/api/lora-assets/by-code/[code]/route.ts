@@ -3,6 +3,7 @@ import 'server-only'
 import { NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 
+import { limitViewer } from '@/lib/api-route-guard'
 import { logger } from '@/lib/logger'
 import { getLoraAssetByStyleCode } from '@/features/lora/server'
 import type { LoraAssetRecord } from '@/types'
@@ -26,13 +27,19 @@ interface ErrorBody {
  * codes only resolve when the viewer is the owner.
  */
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ code: string }> },
 ): Promise<NextResponse<SuccessBody | ErrorBody>> {
   const startedAt = Date.now()
   try {
     const { code } = await context.params
     const { userId: clerkId } = await auth()
+    const { response } = await limitViewer(
+      request,
+      'GET /api/lora-assets/by-code/[code]',
+      clerkId,
+    )
+    if (response) return response
 
     const asset = await getLoraAssetByStyleCode(code, clerkId ?? null)
     if (!asset) {

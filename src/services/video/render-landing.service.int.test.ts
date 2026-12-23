@@ -9,11 +9,12 @@ vi.mock('server-only', () => ({}))
 import { NODE_V4_CARD } from '@/constants/node-studio'
 import { db } from '@/lib/db'
 import { currentUrlOf } from '@/lib/edit-project'
+import { readOutputIndex, readOutputVersions } from '@/lib/node-output-versions'
 import {
   buildRenderLanding,
   landRenderOnCanvas,
 } from '@/services/video/render-landing.service'
-import { NodeWorkflowStateV4Schema } from '@/types/node-workflow'
+import { NodeWorkflowStateV4Schema, type NodeV4 } from '@/types/node-workflow'
 import { createTestUser, resetDatabase } from '@/test/int/db'
 
 const NOW = '2026-09-28T00:00:00.000Z'
@@ -32,6 +33,11 @@ function video(id: string, x: number, y: number) {
       url: `https://cdn.test/${id}.mp4`,
     },
   }
+}
+
+/** 当前版的「来源」：与 ⋯ 菜单读同一处（`outputs.versions[cur].source`）。 */
+function currentSourceOf(node: NodeV4) {
+  return readOutputVersions(node.data)[readOutputIndex(node.data)]?.source
 }
 
 const STATE = NodeWorkflowStateV4Schema.parse({
@@ -60,12 +66,8 @@ describe('buildRenderLanding', () => {
     expect(node?.data.subtype).toBe('shot')
     expect(node?.data.name).toBe('我的成片')
     expect(currentUrlOf(node)).toBe('https://cdn.test/renders/p/job.mp4')
-    const data = node!.data as {
-      status: string
-      source?: { kind: string; label: string }
-    }
-    expect(data.status).toBe('done')
-    expect(data.source).toEqual({
+    expect((node!.data as { status: string }).status).toBe('done')
+    expect(currentSourceOf(node!)).toEqual({
       kind: 'render',
       label: '来自剪辑台 · 我的成片',
     })
@@ -113,7 +115,7 @@ describe('buildRenderLanding · 视频卡裁剪', () => {
     expect(node.data.name).toBe('v1 · 裁剪')
     expect(node.position).toEqual({ x: 520, y: 300 })
     expect(currentUrlOf(node)).toBe('https://cdn.test/renders/p/trim.mp4')
-    expect((node.data as { source?: unknown }).source).toEqual({
+    expect(currentSourceOf(node)).toEqual({
       kind: 'trim',
       label: 'v1',
     })

@@ -823,6 +823,11 @@ export function useNodeWorkflowStore({
    * （`serverConfirmedProjectIds`）。
    */
   const pendingServerCreateIds = useRef<Set<string>>(new Set())
+  /**
+   * 进画布时要看的那块没取到、眼前摆着的又不在服务端名单上的本地项目（新浏览器的空画布）。
+   * 不动它就不建行；在上面接着做了，就得有地方存 —— 第一次改动时转进待建。
+   */
+  const unbackedLocalProjectIds = useRef<Set<string>>(new Set())
   /** 正在建行的本地 id —— 补建与「重试」撞在一起时 ⛔ 不发第二个 POST。 */
   const creatingProjectIds = useRef<Set<string>>(new Set())
   const retryPendingCreatesRef = useRef<() => void>(() => {})
@@ -894,9 +899,16 @@ export function useNodeWorkflowStore({
       if (!hasServerHydrated.current && after !== before) {
         editedBeforeServerHydration.current.add(trackedProjectId)
       }
+      const needsServerRow =
+        after !== before &&
+        unbackedLocalProjectIds.current.delete(trackedProjectId)
 
       storageRef.current = nextStorage
       setStorageState(nextStorage)
+      if (needsServerRow) {
+        pendingServerCreateIds.current.add(trackedProjectId)
+        retryPendingCreatesRef.current()
+      }
       return nextStorage
     },
     [],
@@ -916,6 +928,7 @@ export function useNodeWorkflowStore({
     // 换账号 = 换一整套项目 id。
     serverConfirmedProjectIds.current = new Set()
     pendingServerCreateIds.current = new Set()
+    unbackedLocalProjectIds.current = new Set()
     creatingProjectIds.current = new Set()
     warnedUnconfirmedProjectIds.current = new Set()
     locallyClearedProjectIds.current = new Set()
@@ -1074,6 +1087,14 @@ export function useNodeWorkflowStore({
         // 名单在手、内容没取到：画面留着这边那份（没被服务端确认过，不会写回去），
         // 其余的照样列出来，点一下再取。
         replaceUnopened(listed)
+        if (storageRef.current.ownerClerkId === clerkId) {
+          const listedIds = new Set(listed.map((project) => project.id))
+          for (const project of storageRef.current.projects) {
+            if (!listedIds.has(project.id)) {
+              unbackedLocalProjectIds.current.add(project.id)
+            }
+          }
+        }
         toast.error(
           tToastsRef.current('projectOpenFailed', { name: target.name }),
         )

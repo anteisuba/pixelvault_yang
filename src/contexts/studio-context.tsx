@@ -15,9 +15,7 @@ import {
   createContext,
   useContext,
   useCallback,
-  useEffect,
   useReducer,
-  useRef,
   useMemo,
   useState,
   type ReactNode,
@@ -63,7 +61,6 @@ import {
   useStudioGenerationSession,
   type StudioGenerationSessionId,
 } from '@/contexts/studio-generation-sessions'
-import { useUsageSummary } from '@/hooks/use-usage-summary'
 import type { UseCharacterCardsReturn } from '@/features/cards/hooks'
 import type { UseUnifiedGenerateReturn } from '@/hooks/use-unified-generate'
 
@@ -756,7 +753,6 @@ interface StudioDataContextValue {
   imageUpload: ReturnType<typeof useImageUpload>
   promptEnhance: ReturnType<typeof usePromptEnhance>
   civitai: ReturnType<typeof useCivitaiToken>
-  usageSummary: ReturnType<typeof useUsageSummary>
 }
 
 const StudioDataContext = createContext<StudioDataContextValue | null>(null)
@@ -824,7 +820,6 @@ export function StudioProvider({
   })
   const promptEnhance = usePromptEnhance()
   const civitai = useCivitaiToken()
-  const usageSummary = useUsageSummary()
 
   const dataValue = useMemo<StudioDataContextValue>(
     () => ({
@@ -833,9 +828,8 @@ export function StudioProvider({
       imageUpload,
       promptEnhance,
       civitai,
-      usageSummary,
     }),
-    [characters, projects, imageUpload, promptEnhance, civitai, usageSummary],
+    [characters, projects, imageUpload, promptEnhance, civitai],
   )
 
   // COLD — generation（住在外壳那一槽，⛔ 本地 `useUnifiedGenerate()`：换台会连轮询一起丢）
@@ -850,18 +844,6 @@ export function StudioProvider({
     }),
     [generation, lastEvaluation],
   )
-
-  // Refresh usage summary when a generation completes
-  const prevGenerationRef = useRef(generation.lastGeneration)
-  useEffect(() => {
-    if (
-      generation.lastGeneration &&
-      generation.lastGeneration !== prevGenerationRef.current
-    ) {
-      prevGenerationRef.current = generation.lastGeneration
-      usageSummary.refresh()
-    }
-  }, [generation.lastGeneration, usageSummary])
 
   return (
     <StudioFormContext.Provider value={formValue}>

@@ -173,14 +173,20 @@ export async function listCharacterCards(
   const cards = await db.characterCard.findMany({
     where: { userId: dbUser.id, isDeleted: false },
     orderBy: { updatedAt: 'desc' },
-    include: {
-      // 角色页按张数排名：卡上的图 + 用她出过的图（owner 09-26）。
-      _count: { select: { generationLinks: true } },
-      ...CHARACTER_LOOKS_INCLUDE,
-    },
+    include: CHARACTER_LOOKS_INCLUDE,
   })
+  // 角色页按张数排名：卡上的图 + 用她出过的图（owner 09-26）。⛔ 写进上面的 `include` 当
+  // `_count`：Prisma 会把所有人的关联表归组一遍。
+  const links = await db.generationCharacterCard.groupBy({
+    by: ['characterCardId'],
+    where: { characterCardId: { in: cards.map((card) => card.id) } },
+    _count: { _all: true },
+  })
+  const countOf = new Map(
+    links.map((link) => [link.characterCardId, link._count._all]),
+  )
 
-  return cards.map((card) => mapCharacterCardRow(card))
+  return cards.map((card) => mapCharacterCardRow(card, countOf.get(card.id)))
 }
 
 /**

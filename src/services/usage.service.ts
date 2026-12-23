@@ -84,14 +84,6 @@ export interface CreateApiUsageEntryInput {
   errorMessage?: string
 }
 
-export interface UserUsageSummary {
-  totalRequests: number
-  successfulRequests: number
-  failedRequests: number
-  last30DaysRequests: number
-  lastRequestAt: Date | null
-}
-
 /**
  * 平台总闸关着时抛出。
  *
@@ -1065,42 +1057,5 @@ export async function getUserMonthlyUsageByModel(
       successfulRequests:
         succeededByModel.get(`${row.adapterType}\u0000${row.modelId}`) ?? 0,
     })),
-  }
-}
-
-export async function getUserUsageSummary(
-  userId: string,
-): Promise<UserUsageSummary> {
-  const lookbackStart = new Date()
-  lookbackStart.setDate(
-    lookbackStart.getDate() - API_USAGE.SUMMARY_LOOKBACK_DAYS,
-  )
-
-  type Row = {
-    total: bigint | null
-    successful: bigint | null
-    failed: bigint | null
-    last30days: bigint | null
-    last_request_at: Date | null
-  }
-
-  const rows = await db.$queryRaw<Row[]>`
-    SELECT
-      SUM("requestCount")                                                      AS total,
-      SUM(CASE WHEN "wasSuccessful" THEN "requestCount" ELSE 0 END)           AS successful,
-      SUM(CASE WHEN NOT "wasSuccessful" THEN "requestCount" ELSE 0 END)       AS failed,
-      SUM(CASE WHEN "createdAt" >= ${lookbackStart} THEN "requestCount" ELSE 0 END) AS last30days,
-      MAX("createdAt")                                                         AS last_request_at
-    FROM "ApiUsageLedger"
-    WHERE "userId" = ${userId}
-  `
-
-  const row = rows[0]
-  return {
-    totalRequests: Number(row?.total ?? 0),
-    successfulRequests: Number(row?.successful ?? 0),
-    failedRequests: Number(row?.failed ?? 0),
-    last30DaysRequests: Number(row?.last30days ?? 0),
-    lastRequestAt: row?.last_request_at ?? null,
   }
 }

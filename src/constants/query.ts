@@ -20,7 +20,6 @@ export const QUERY_KEYS = {
   characterCards: ['character-cards'],
   /** 项目 / 素材文件夹列表：工作台项目、素材页左栏、挑素材弹层共用一份。 */
   projects: ['projects'],
-  usageSummary: (userId: string | null) => ['usage-summary', userId] as const,
 } as const
 
 export const QUERY_TIMING = {

@@ -73,7 +73,6 @@ export function getClerkAllowedOrigins(extraOrigins: readonly string[] = []) {
 /** API usage tracking defaults */
 export const API_USAGE = {
   DEFAULT_REQUESTS_PER_GENERATION: 1,
-  SUMMARY_LOOKBACK_DAYS: 30,
 } as const
 
 /** Database pool defaults for Prisma v7 driver adapters */
@@ -135,8 +134,6 @@ export const API_ENDPOINTS = {
   /** Sidebar counts for the /assets browser */
   ASSET_SECTION_COUNTS: '/api/assets/section-counts',
 
-  /** User API usage summary */
-  USAGE_SUMMARY: '/api/usage-summary',
   /** 本月按模型的请求次数（`/settings/usage`）。 */
   USAGE_BY_MODEL: '/api/usage/by-model',
 
@@ -1129,7 +1126,15 @@ export function getVideoGenerationLimitConfig(): VideoGenerationLimitConfig {
 export const PAGINATION = {
   DEFAULT_PAGE: 1,
   DEFAULT_LIMIT: 20,
+  /** 没有游标时最多往后跳这么多行，再往后当作到底：跳过的行也要库一行行数过去。 */
+  MAX_OFFSET: 10_000,
 } as const
+
+/**
+ * 公开作品里没有索引可走的读法（按提示词归组、一两个字的搜索）只翻最新的这么多件。
+ * 按件数不按天数：作品少时一件不漏，作品多时一次读的量也封得住。
+ */
+export const PUBLIC_SCAN_MAX_WORKS = 20_000
 
 /**
  * 无限滚动提前多少开始拿下一页（owner 2026-10-08 加载中：离底部还有**一屏**时就接一排

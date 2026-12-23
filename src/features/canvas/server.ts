@@ -6,6 +6,7 @@ export {
   getNodeWorkflowProject,
   listNodeWorkflowProjectsForUser,
   listRecentNodeWorkflowProjectsForUser,
+  NODE_COUNT_SQL,
   NodeWorkflowProjectConflictError,
   NodeWorkflowProjectLimitError,
   NodeWorkflowStateCorruptError,

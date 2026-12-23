@@ -45,7 +45,6 @@ All hooks use `'use client'`. Less than half have a `.test` file — check for a
 - `use-mobile.ts` — Mobile viewport detection
 - `use-api-keys.ts` — User API key management
 - `use-civitai-token.ts` — Civitai integration token
-- `use-usage-summary.ts` — Credit usage display
 - `use-studio-mobile-composer-height.ts` — 手机工作台底部输入条的高度写进 `--studio-mobile-composer-height`（舞台按它结束）；扣掉键盘、输入条有焦点 / 宿主说展开时不更新 —— 键盘与展开的输入条盖在图上，⛔ 把图压小
 - `use-mobile-drawer.ts` — 手机全局统一左侧滑抽屉（`MobileChatDrawer`）的开关 store；各根页左上 `MobileDrawerTrigger` 与左缘右滑手势写它，`MobileShell` 单例读它
 - `use-touch-long-press.ts` — 触屏长按（iOS 不为触屏发 `contextmenu`）；`swallow()` 吞掉长按后紧跟的那一下 click / contextmenu

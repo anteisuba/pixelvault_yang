@@ -26,6 +26,7 @@ import { buildCanvasOperatorSnapshot } from '@/lib/studio-operator-canvas-snapsh
 import { getImagePreviewUrl, getVideoFrameUrl } from '@/lib/video-poster'
 import {
   getNodeWorkflowProject,
+  NODE_COUNT_SQL,
   NodeWorkflowProjectConflictError,
   NodeWorkflowStateCorruptError,
   updateNodeWorkflowProject,
@@ -104,24 +105,31 @@ export interface McpProjectSummary {
 
 /**
  * ⚠ 一个项目坏了不连累整张列表：这里只数、不严格解析（严格解析在 `read_project`）。
+ * 整份 `state` 里只取时间线那一段，节点在库里数。
  */
 export async function listProjectsForMcp(
   owner: McpTokenOwner,
 ): Promise<McpProjectSummary[]> {
-  const rows = await db.nodeWorkflowProject.findMany({
-    where: { userId: owner.userId, isDeleted: false },
-    orderBy: { lastActiveAt: 'desc' },
-    take: MCP_LIST_PROJECTS_LIMIT,
-    select: { id: true, name: true, state: true, updatedAt: true },
-  })
+  const rows = await db.$queryRaw<
+    {
+      id: string
+      name: string
+      updatedAt: Date
+      nodeCount: number
+      version: string | null
+      edit: unknown
+    }[]
+  >`
+    SELECT "id", "name", "updatedAt", ${NODE_COUNT_SQL} AS "nodeCount",
+           "state"->>'version' AS "version", "state"->'edit' AS "edit"
+      FROM "NodeWorkflowProject"
+     WHERE "userId" = ${owner.userId} AND "isDeleted" = false
+     ORDER BY "lastActiveAt" DESC
+     LIMIT ${MCP_LIST_PROJECTS_LIMIT}::int
+  `
 
   return rows.map((row) => {
-    const state = (row.state ?? {}) as {
-      version?: unknown
-      nodes?: unknown
-      edit?: unknown
-    }
-    const edit = EditProjectSchema.safeParse(state.edit)
+    const edit = EditProjectSchema.safeParse(row.edit)
     const clipCount = edit.success
       ? edit.data.tracks.video.length +
         edit.data.tracks.audio.length +
@@ -131,7 +139,7 @@ export async function listProjectsForMcp(
       projectId: row.id,
       name: row.name,
       updatedAt: row.updatedAt.toISOString(),
-      nodeCount: Array.isArray(state.nodes) ? state.nodes.length : 0,
+      nodeCount: row.nodeCount,
       ...(edit.success && clipCount > 0
         ? {
             timeline: {
@@ -140,7 +148,7 @@ export async function listProjectsForMcp(
             },
           }
         : {}),
-      ...(state.version === 4 ? {} : { needsUpgrade: true as const }),
+      ...(row.version === '4' ? {} : { needsUpgrade: true as const }),
     }
   })
 }

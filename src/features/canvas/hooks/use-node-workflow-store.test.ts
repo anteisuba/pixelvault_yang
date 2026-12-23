@@ -8,6 +8,8 @@ import {
 } from '@/constants/node-types'
 import type {
   NodeWorkflowProjectRecord,
+  NodeWorkflowProjectSummary,
+  NodeWorkflowProjectV4,
   NodeWorkflowStateV4,
 } from '@/types/node-workflow'
 
@@ -51,6 +53,10 @@ vi.mock('@/lib/api-client', () => ({
 }))
 
 import { MCP_FOLLOW_POLL_ACTIVE_MS } from '@/constants/mcp'
+import {
+  getNodeStudioWorkflowStorageKey,
+  NODE_STUDIO_WORKFLOW_STORAGE,
+} from '@/constants/node-studio'
 
 import {
   isNewerVersion,
@@ -100,6 +106,15 @@ function record(
   }
 }
 
+/** 服务端名单上的一行：⚠ 没有 state，内容按 id 另取。 */
+function listed(
+  id = 'p1',
+  updatedAt = V1,
+  name = '走廊',
+): NodeWorkflowProjectSummary {
+  return { id, name, createdAt: V1, updatedAt, nodeCount: 1 }
+}
+
 /** 让挂起的 promise 与定时器都跑完一轮（假定时器下不能用 waitFor）。 */
 async function flush(ms = 0) {
   await act(async () => {
@@ -138,7 +153,8 @@ beforeEach(() => {
   vi.useFakeTimers()
   window.localStorage.clear()
   vi.clearAllMocks()
-  api.list.mockResolvedValue({ success: true, data: [record(V1)] })
+  api.list.mockResolvedValue({ success: true, data: [listed()] })
+  api.get.mockResolvedValue({ success: true, data: record(V1) })
   api.update.mockImplementation(
     (_id: string, body: { state?: NodeWorkflowStateV4 }) =>
       Promise.resolve({ success: true, data: record(V2, body.state) }),
@@ -214,11 +230,11 @@ describe('useNodeWorkflowStore · 保存冲突保护（owner 2026-09-28）', () 
 
   it('「载入最新」：换成服务端那一份、解除只读、换一段撤销历史', async () => {
     api.update.mockResolvedValue({ success: false, status: 409 })
+    const view = await renderHydratedStore()
     api.get.mockResolvedValue({
       success: true,
       data: record(V3, stateWith('别处存的')),
     })
-    const view = await renderHydratedStore()
     edit(view, '这边的改动')
     await flush(SERVER_WRITE_DEBOUNCE_MS)
     const epochBefore = view.result.current.stateEpoch
@@ -302,12 +318,12 @@ describe('useNodeWorkflowStore · 实时跟随（docs/references/mcp.md §6）',
       success: true,
       data: { updatedAt: V2, mcpActive: true },
     })
+    const onRemoteChange = vi.fn()
+    const view = await renderHydratedStore({ onRemoteChange })
     api.get.mockResolvedValue({
       success: true,
       data: record(V2, stateWith('Claude 改过')),
     })
-    const onRemoteChange = vi.fn()
-    const view = await renderHydratedStore({ onRemoteChange })
     const epoch = view.result.current.stateEpoch
 
     await flush(MCP_FOLLOW_POLL_ACTIVE_MS)
@@ -333,6 +349,7 @@ describe('useNodeWorkflowStore · 实时跟随（docs/references/mcp.md §6）',
       data: { updatedAt: V1, mcpActive: true },
     })
     await renderHydratedStore()
+    api.get.mockClear()
 
     await flush(MCP_FOLLOW_POLL_ACTIVE_MS * 3)
 
@@ -344,18 +361,254 @@ describe('useNodeWorkflowStore · 实时跟随（docs/references/mcp.md §6）',
       success: true,
       data: { updatedAt: V3, mcpActive: true },
     })
+    const onRemoteChange = vi.fn()
+    const view = await renderHydratedStore({ onRemoteChange })
     api.get.mockResolvedValue({
       success: true,
       data: record(V3, stateWith('远端')),
     })
-    const onRemoteChange = vi.fn()
-    const view = await renderHydratedStore({ onRemoteChange })
     edit(view, '这边还没存')
 
     await flush(MCP_FOLLOW_POLL_ACTIVE_MS)
 
     expect(view.result.current.state).toEqual(stateWith('这边还没存'))
     expect(onRemoteChange).not.toHaveBeenCalled()
+  })
+})
+
+describe('useNodeWorkflowStore · 名单不带内容，打开哪块取哪块', () => {
+  const TWO = [listed(), listed('p2', V1, '天台')]
+
+  /** 按 id 回那一块的内容；没给的 = 取不到。 */
+  function serve(records: Record<string, NodeWorkflowProjectRecord>) {
+    api.get.mockImplementation((id: string) =>
+      Promise.resolve(
+        records[id]
+          ? { success: true, data: records[id] }
+          : { success: false, error: 'offline' },
+      ),
+    )
+  }
+
+  function saveLocalSnapshot(
+    projects: NodeWorkflowProjectV4[],
+    currentProjectId = 'p1',
+  ) {
+    window.localStorage.setItem(
+      getNodeStudioWorkflowStorageKey('user_1'),
+      JSON.stringify({
+        version: NODE_STUDIO_WORKFLOW_STORAGE.version,
+        ownerClerkId: 'user_1',
+        currentProjectId,
+        projects,
+      }),
+    )
+  }
+
+  const p1 = record(V1)
+  const p2 = { ...record(V1, stateWith('天台那场')), id: 'p2', name: '天台' }
+  const local = (
+    item: NodeWorkflowProjectRecord,
+    updatedAt: string,
+    body: string,
+  ): NodeWorkflowProjectV4 => ({
+    id: item.id,
+    name: item.name,
+    createdAt: V1,
+    updatedAt,
+    state: stateWith(body),
+  })
+
+  beforeEach(() => {
+    api.list.mockResolvedValue({ success: true, data: TWO })
+    serve({ p1, p2 })
+  })
+
+  it('进画布只取正要看的那一块；没打开过的照样在列表里，⛔ 不写回去', async () => {
+    const view = await renderHydratedStore()
+
+    expect(api.get.mock.calls).toEqual([['p1']])
+    expect(view.result.current.projects.map((item) => item.name)).toEqual([
+      '走廊',
+      '天台',
+    ])
+    await flush(SERVER_WRITE_DEBOUNCE_MS * 2)
+    expect(api.update).not.toHaveBeenCalled()
+  })
+
+  it('切过去：内容到了才换，之前先说正在打开哪块；再切回来不重取', async () => {
+    const view = await renderHydratedStore()
+    let release: () => void = () => {}
+    api.get.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ success: true, data: p2 })
+        }),
+    )
+
+    act(() => view.result.current.switchProject('p2'))
+    await flush()
+    expect(view.result.current.openingProject?.name).toBe('天台')
+    expect(view.result.current.currentProject.id).toBe('p1')
+
+    release()
+    await flush()
+    expect(view.result.current.openingProject).toBeNull()
+    expect(view.result.current.currentProject.id).toBe('p2')
+    expect(view.result.current.state).toEqual(stateWith('天台那场'))
+    expect(api.activate).toHaveBeenCalledWith('p2')
+
+    api.get.mockClear()
+    act(() => view.result.current.switchProject('p1'))
+    expect(view.result.current.currentProject.id).toBe('p1')
+    act(() => view.result.current.switchProject('p2'))
+    expect(view.result.current.currentProject.id).toBe('p2')
+    expect(api.get).not.toHaveBeenCalled()
+
+    // 打开之后就是正常的一块：改了才写，带它自己的版本。
+    edit(view, '天台改过')
+    await flush(SERVER_WRITE_DEBOUNCE_MS)
+    expect(api.update).toHaveBeenCalledTimes(1)
+    expect(api.update).toHaveBeenCalledWith(
+      'p2',
+      expect.objectContaining({ baseUpdatedAt: V1 }),
+    )
+  })
+
+  it('没取到：留在原处并说是哪一块，再点一次能打开', async () => {
+    serve({ p1 })
+    const view = await renderHydratedStore()
+
+    act(() => view.result.current.switchProject('p2'))
+    await flush()
+    expect(view.result.current.currentProject.id).toBe('p1')
+    expect(toastMock.error).toHaveBeenCalledWith('projectOpenFailed')
+    expect(api.activate).not.toHaveBeenCalled()
+
+    serve({ p1, p2 })
+    act(() => view.result.current.switchProject('p2'))
+    await flush()
+    expect(view.result.current.currentProject.id).toBe('p2')
+  })
+
+  it('取内容期间新建了一块：停在新建的那块上，⛔ 不被晚到的抢走', async () => {
+    api.create.mockResolvedValue({ success: false, error: 'offline' })
+    const view = await renderHydratedStore()
+
+    act(() => view.result.current.switchProject('p2'))
+    act(() => {
+      view.result.current.createProject('新画布')
+    })
+    await flush()
+
+    expect(view.result.current.currentProject.name).toBe('新画布')
+    expect(view.result.current.openingProject).toBeNull()
+  })
+
+  it('进画布时那一块没取到：其余的照样能打开，手上这份不写回', async () => {
+    serve({ p2 })
+    saveLocalSnapshot([local(p1, V1, '本地旧的')])
+    const view = await renderHydratedStore()
+    expect(view.result.current.isHydrated).toBe(true)
+    expect(toastMock.error).toHaveBeenCalledWith('projectOpenFailed')
+    expect(view.result.current.projects.map((item) => item.id)).toEqual([
+      'p1',
+      'p2',
+    ])
+
+    edit(view, '改一句')
+    await flush(SERVER_WRITE_DEBOUNCE_MS)
+    expect(api.update).not.toHaveBeenCalled()
+
+    act(() => view.result.current.switchProject('p2'))
+    await flush()
+    expect(view.result.current.currentProject.id).toBe('p2')
+  })
+
+  it('上次没存上去的改动：不在眼前也留着，打开那块时接着存', async () => {
+    saveLocalSnapshot([local(p1, V1, '开场'), local(p2, V2, '没存上去的')])
+    const view = await renderHydratedStore()
+    expect(api.get.mock.calls).toEqual([['p1']])
+
+    // 名单回来之后别处又存过：版本带名单上那一版，让服务端判冲突，⛔ 不静默盖掉。
+    serve({ p1, p2: { ...p2, updatedAt: V3 } })
+    act(() => view.result.current.switchProject('p2'))
+    await flush()
+    expect(view.result.current.state).toEqual(stateWith('没存上去的'))
+
+    await flush(SERVER_WRITE_DEBOUNCE_MS)
+    expect(api.update).toHaveBeenCalledWith(
+      'p2',
+      expect.objectContaining({
+        baseUpdatedAt: V1,
+        state: stateWith('没存上去的'),
+      }),
+    )
+  })
+
+  it('首屏窗口里只是切了一下、没改：⛔ 本地旧副本不顶掉服务端的', async () => {
+    let resolveList: (value: unknown) => void = () => {}
+    api.list.mockReturnValue(
+      new Promise((resolve) => {
+        resolveList = resolve
+      }),
+    )
+    saveLocalSnapshot([local(p1, V1, '开场'), local(p2, V1, '本地旧的')])
+    const view = renderHook(() =>
+      useNodeWorkflowStore({ defaultProjectName: '未命名', clerkId: 'user_1' }),
+    )
+    await flush()
+    act(() => view.result.current.switchProject('p2'))
+    await flush()
+
+    resolveList({ success: true, data: TWO })
+    await flush()
+
+    expect(view.result.current.currentProject.id).toBe('p2')
+    expect(view.result.current.state).toEqual(stateWith('天台那场'))
+  })
+
+  it('删掉眼前这块、剩下的都没打开过：先取回一块再删', async () => {
+    const view = await renderHydratedStore()
+    api.remove.mockResolvedValue({ success: true, data: null })
+
+    await act(() => view.result.current.deleteProject('p1'))
+
+    expect(view.result.current.currentProject.id).toBe('p2')
+    expect(view.result.current.projects.map((item) => item.id)).toEqual(['p2'])
+    expect(api.remove).toHaveBeenCalledWith('p1')
+    expect(api.create).not.toHaveBeenCalled()
+  })
+
+  it('要接上的那块没取到：⛔ 不删，也不拿空画布顶上', async () => {
+    serve({ p1 })
+    const view = await renderHydratedStore()
+
+    await act(() => view.result.current.deleteProject('p1'))
+
+    expect(view.result.current.currentProject.id).toBe('p1')
+    expect(api.remove).not.toHaveBeenCalled()
+    expect(api.create).not.toHaveBeenCalled()
+  })
+
+  it('v3 的那块：打开它的时候才备份，备份成了才换上来', async () => {
+    api.backup.mockResolvedValue({ success: true, data: { key: 'backup/p2' } })
+    serve({
+      p1,
+      p2: {
+        ...p2,
+        state: { nodes: [], edges: [] },
+      } as NodeWorkflowProjectRecord,
+    })
+    const view = await renderHydratedStore()
+    expect(api.backup).not.toHaveBeenCalled()
+
+    act(() => view.result.current.switchProject('p2'))
+    await flush()
+
+    expect(api.backup).toHaveBeenCalledTimes(1)
+    expect(view.result.current.currentProject.id).toBe('p2')
+    expect(view.result.current.readOnlyReason).toBeNull()
   })
 })
 
@@ -392,7 +645,7 @@ describe('useNodeWorkflowStore · 本地新建、服务端还没有行的项目�
     })
     expect(api.create).not.toHaveBeenCalled()
 
-    resolveList({ success: true, data: [record(V1)] })
+    resolveList({ success: true, data: [listed()] })
     await flush()
     await flush()
 
@@ -403,6 +656,52 @@ describe('useNodeWorkflowStore · 本地新建、服务端还没有行的项目�
     ).toBe(true)
     // 已有项目一个字都没写（⛔ 不碰存量项目的写入闸）。
     expect(api.update).not.toHaveBeenCalled()
+  })
+
+  it('服务端一块都没有：本地那块建行一次，窗口里的改动跟着上去', async () => {
+    api.list.mockResolvedValue({ success: true, data: [] })
+    api.create.mockResolvedValue(created('p_new', '未命名'))
+    const view = renderHook(() =>
+      useNodeWorkflowStore({ defaultProjectName: '未命名', clerkId: 'user_1' }),
+    )
+    await flush()
+    act(() => {
+      view.result.current.commitCurrentProjectState(() => stateWith('第一张卡'))
+    })
+    await flush()
+    await flush()
+
+    expect(api.create).toHaveBeenCalledTimes(1)
+    expect(view.result.current.currentProject.id).toBe('p_new')
+    expect(view.result.current.state).toEqual(stateWith('第一张卡'))
+    expect(view.result.current.projects).toHaveLength(1)
+  })
+
+  it('新浏览器首屏窗口里动过的空画布：水化后也建行，⛔ 不只留在本地', async () => {
+    let resolveList: (value: unknown) => void = () => {}
+    api.list.mockReturnValue(
+      new Promise((resolve) => {
+        resolveList = resolve
+      }),
+    )
+    api.create.mockResolvedValue(created('p_new', '未命名'))
+    const view = renderHook(() =>
+      useNodeWorkflowStore({ defaultProjectName: '未命名', clerkId: 'user_1' }),
+    )
+    await flush()
+    act(() => {
+      view.result.current.commitCurrentProjectState(() => stateWith('刚写的'))
+    })
+    await flush()
+    resolveList({ success: true, data: [listed()] })
+    await flush()
+    await flush()
+
+    expect(api.create).toHaveBeenCalledTimes(1)
+    expect(api.create.mock.calls[0]?.[0]).toMatchObject({
+      state: stateWith('刚写的'),
+    })
+    expect(view.result.current.currentProject.id).toBe('p_new')
   })
 
   it('建行失败：常驻提示带「重试」，点了再建一次；成功后撤掉提示', async () => {

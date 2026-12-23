@@ -720,6 +720,7 @@
     "toasts": {
       "projectCreated": "Project \"{name}\" created.",
       "projectDeleted": "Project \"{name}\" deleted.",
+      "projectOpenFailed": "Couldn't open “{name}”. Check your connection and select it again.",
       "localCacheFull": "This browser's local cache is full — the canvas is no longer kept here. Your work is still saved to the cloud.",
       "localCacheUnavailable": "This browser refused local storage — the canvas is no longer kept here. Your work is still saved to the cloud.",
       "cloudSaveFailed": "Can't reach the cloud — recent canvas changes aren't saved. Keep this tab open and check your connection.",

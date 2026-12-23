@@ -86,7 +86,7 @@ vi.mock('@/lib/api-client', async (importOriginal) => ({
   listProjectsAPI: vi.fn(async () => ({ success: true, data: FOLDERS })),
   getProjectHistoryAPI: vi.fn(async () => ({
     success: true,
-    data: { generations: [], total: 0, hasMore: false, nextCursor: null },
+    data: { generations: [], hasMore: false },
   })),
 }))
 

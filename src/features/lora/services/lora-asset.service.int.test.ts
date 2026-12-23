@@ -309,6 +309,26 @@ describe('findLoraAssetsByUrls', () => {
     await expect(
       findLoraAssetsByUrls([hidden.loraUrl], viewer.id),
     ).resolves.toEqual([])
+    await expect(findLoraAssetsByUrls([hidden.loraUrl], null)).resolves.toEqual(
+      [],
+    )
+  })
+
+  it('别人各存的一份不会从库里读回来，只读看得到的那几行', async () => {
+    const url = 'https://x/popular.safetensors'
+    const shared = await seed({ userId: null, loraUrl: url, isPublic: true })
+    for (let i = 0; i < 3; i += 1) {
+      const other = await createTestUser()
+      await seed({ userId: other.id, loraUrl: url })
+    }
+
+    const findMany = vi.spyOn(db.loraAsset, 'findMany')
+    const found = await findLoraAssetsByUrls([url], viewer.id)
+    const rows = await findMany.mock.results[0]!.value
+    findMany.mockRestore()
+
+    expect(found.map((asset) => asset.id)).toEqual([shared.id])
+    expect(rows).toHaveLength(1)
   })
 })
 

@@ -1,6 +1,6 @@
 /**
  * L2a 真库：`/sitemap.xml` —— 公开作品与公开创作者，三语各一条；分批走表，短批即停，
- * 超过单文件上限截断。读者全真（`getPublicGenerations` / `listPublicCreatorUsernames`）。
+ * 超过单文件上限截断。读者全真（`listPublicGenerationRefs` / `listPublicCreatorUsernames`）。
  *
  * ⏱ 截断那一例要真建 1.67 万行、走 17 批，约 3 秒（真库就得这么多行才到上限）。
  * 少了旧测试那一例「走到一半某批出错、前面的留着」：真库没法只让第二批失败。
@@ -12,6 +12,7 @@ vi.mock('server-only', () => ({}))
 import { SITEMAP_MAX_URLS, SITEMAP_QUERY_BATCH_SIZE } from '@/constants/config'
 import { db } from '@/lib/db'
 import { createTestUser, resetDatabase } from '@/test/int/db'
+import { recordSql } from '@/test/int/queries'
 import { seedGeneration } from '@/test/int/seed-generation'
 import sitemap from './sitemap'
 
@@ -41,6 +42,15 @@ async function seedGenerations(count: number, isPublic = true) {
 
 const generationUrls = (entries: Awaited<ReturnType<typeof sitemap>>) =>
   entries.filter((entry) => entry.url.includes('/gallery/'))
+const creatorUrls = (entries: Awaited<ReturnType<typeof sitemap>>) =>
+  entries.filter((entry) => entry.url.includes('/u/'))
+
+/** 一个公开主页的创作者，发过一件公开作品。 */
+async function seedCreator() {
+  const user = await createTestUser()
+  await seedGeneration(user.id, { isPublic: true })
+  return user
+}
 
 describe('sitemap', () => {
   it('emits the static routes for every locale', async () => {
@@ -64,14 +74,18 @@ describe('sitemap', () => {
     ).toHaveLength(LOCALE_COUNT)
   })
 
-  it('keeps paging while batches come back full', async () => {
+  it('keeps paging while batches come back full, without skipping rows', async () => {
+    // 一条 SQL 建的，时间全一样：翻页只能靠 id 接着走，不重不漏。
     await seedGenerations(SITEMAP_QUERY_BATCH_SIZE + 1)
 
-    const entries = await sitemap()
+    const { result: entries, sql } = await recordSql(() => sitemap())
 
-    expect(generationUrls(entries)).toHaveLength(
+    const urls = generationUrls(entries).map((entry) => entry.url)
+    expect(new Set(urls).size).toBe(
       (SITEMAP_QUERY_BATCH_SIZE + 1) * LOCALE_COUNT,
     )
+    // 每批只取这一批，⛔ 顺手把点赞表归组一遍
+    expect(sql.filter((text) => text.includes('"UserLike"'))).toEqual([])
   })
 
   it('still emits the static routes when both readers fail', async () => {
@@ -92,21 +106,12 @@ describe('sitemap', () => {
   })
 
   it('includes creators with public work, ⛔ not private, deleted or empty profiles', async () => {
-    const alice = await createTestUser()
-    const bob = await createTestUser()
-    const hidden = await createTestUser()
-    const gone = await createTestUser()
+    const alice = await seedCreator()
+    const bob = await seedCreator()
+    const hidden = await seedCreator()
+    const gone = await seedCreator()
     const empty = await createTestUser()
     const draftsOnly = await createTestUser()
-    await db.user.updateMany({
-      where: {
-        id: { in: [alice.id, bob.id, gone.id, empty.id, draftsOnly.id] },
-      },
-      data: { isPublic: true },
-    })
-    for (const { id } of [alice, bob, hidden, gone]) {
-      await seedGeneration(id, { isPublic: true })
-    }
     await seedGeneration(draftsOnly.id, { isPublic: false })
     await db.user.update({ where: { id: gone.id }, data: { isDeleted: true } })
     await db.user.update({
@@ -114,12 +119,11 @@ describe('sitemap', () => {
       data: { isPublic: false },
     })
 
-    const entries = await sitemap()
-    const creatorUrls = entries.filter((entry) => entry.url.includes('/u/'))
+    const urls = creatorUrls(await sitemap()).map((entry) => entry.url)
 
-    expect(creatorUrls).toHaveLength(2 * LOCALE_COUNT)
+    expect(urls).toHaveLength(2 * LOCALE_COUNT)
     const listed = (user: typeof alice) =>
-      creatorUrls.some((entry) => entry.url.endsWith(`/u/${user.username}`))
+      urls.some((url) => url.endsWith(`/u/${user.username}`))
     expect([alice, bob].map(listed)).toEqual([true, true])
     expect([hidden, gone, empty, draftsOnly].map(listed)).toEqual([
       false,
@@ -129,12 +133,17 @@ describe('sitemap', () => {
     ])
   })
 
-  it('truncates at the single-file URL ceiling', async () => {
+  it('truncates at the single-file URL ceiling and keeps the creators', async () => {
     // 三语各一条：1.67 万张公开作品就超过 5 万条上限。
     await seedGenerations(Math.ceil(SITEMAP_MAX_URLS / LOCALE_COUNT) + 10)
+    await seedCreator()
 
     const entries = await sitemap()
 
-    expect(entries).toHaveLength(SITEMAP_MAX_URLS)
+    // 每件都三语齐全：放不下就整件不放，⛔ 只留一两种语言
+    expect(entries).toHaveLength(
+      Math.floor(SITEMAP_MAX_URLS / LOCALE_COUNT) * LOCALE_COUNT,
+    )
+    expect(creatorUrls(entries)).toHaveLength(LOCALE_COUNT)
   }, 30_000)
 })

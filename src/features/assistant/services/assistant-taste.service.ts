@@ -45,9 +45,19 @@ interface TastePicture {
   reason: string | null
 }
 
-async function newSignalCount(userId: string, since: Date | null) {
-  const after = since ?? new Date(0)
-  const [likes, reviewed, winners] = await Promise.all([
+/**
+ * 新信号攒够了没有。每轮响应之后都要问一次：先数便宜的（点赞、挑中），不够才去翻
+ * `snapshot` 里的审核结论，而且凑够就停。
+ */
+async function hasEnoughNewSignals(
+  userId: string,
+  since: Date | null,
+): Promise<boolean> {
+  const windowStart = new Date(
+    Date.now() - ASSISTANT_TASTE_DISTILL.signalWindowDays * 24 * 60 * 60 * 1000,
+  )
+  const after = since && since > windowStart ? since : windowStart
+  const [likes, winners] = await Promise.all([
     db.userLike.count({
       where: {
         userId,
@@ -55,10 +65,6 @@ async function newSignalCount(userId: string, since: Date | null) {
         generation: { userId, outputType: 'IMAGE' },
       },
     }),
-    db.$queryRaw<{ count: bigint }[]>`SELECT COUNT(*) AS "count"
-      FROM "Generation"
-      WHERE "userId" = ${userId} AND "outputType" = 'IMAGE' AND "createdAt" > ${after}
-        AND "snapshot"->>'reviewState' IN (${GENERATION_REVIEW_STATE_IDS.approved}, ${GENERATION_REVIEW_STATE_IDS.blocked})`,
     db.generation.count({
       where: {
         userId,
@@ -68,7 +74,15 @@ async function newSignalCount(userId: string, since: Date | null) {
       },
     }),
   ])
-  return likes + Number(reviewed[0]?.count ?? 0) + winners
+  const missing = ASSISTANT_TASTE_DISTILL.minNewSignals - likes - winners
+  if (missing <= 0) return true
+
+  const reviewed = await db.$queryRaw<unknown[]>`
+    SELECT 1 FROM "Generation"
+     WHERE "userId" = ${userId} AND "outputType" = 'IMAGE' AND "createdAt" > ${after}
+       AND "snapshot"->>'reviewState' IN (${GENERATION_REVIEW_STATE_IDS.approved}, ${GENERATION_REVIEW_STATE_IDS.blocked})
+     LIMIT ${missing}::int`
+  return reviewed.length >= missing
 }
 
 async function pickPictures(userId: string): Promise<{
@@ -235,11 +249,7 @@ export async function maybeDistillTaste(input: {
       Date.now() - last.getTime() < ASSISTANT_TASTE_DISTILL.minIntervalMs
     )
       return false
-    if (
-      (await newSignalCount(input.userId, last)) <
-      ASSISTANT_TASTE_DISTILL.minNewSignals
-    )
-      return false
+    if (!(await hasEnoughNewSignals(input.userId, last))) return false
     // 先记时间再调模型：并发的另一轮读到的就是新时间，不会再跑一份。
     await db.assistantPersona.upsert({
       where: { userId: input.userId },

@@ -14,6 +14,7 @@ import {
   type NodeWorkflowReadState,
   type NodeWorkflowProjectRecord,
   type NodeWorkflowProjectSummary,
+  type NodeWorkflowProjectVersion,
   type UpdateNodeWorkflowProjectRequest,
 } from '@/types/node-workflow'
 
@@ -133,18 +134,13 @@ function readPersistedState(
 }
 
 /**
- * 空覆盖闸只需要「库里那份有几个节点」。故意宽容、故意不抛错：它不是校验点，
- * 校验点是 `readPersistedState`；这里抛错只会让一次合法保存失败。
+ * 「这份画布有几个节点」，在库里数：一份 `state` 可以有几 MB，⛔ 为一个数把它读回来。
+ * 故意宽容：它不是校验点（那是 `readPersistedState`），读不懂的算 0 个。
  */
-function countPersistedNodes(value: unknown): number {
-  if (typeof value === 'object' && value !== null) {
-    const nodes = (value as { nodes?: unknown }).nodes
-    if (Array.isArray(nodes)) {
-      return nodes.length
-    }
-  }
-  return 0
-}
+export const NODE_COUNT_SQL = Prisma.sql`
+  CASE WHEN jsonb_typeof("state"->'nodes') = 'array'
+       THEN jsonb_array_length("state"->'nodes')
+       ELSE 0 END`
 
 function toRecord(row: NodeWorkflowProject): NodeWorkflowProjectRecord {
   return {
@@ -158,53 +154,55 @@ function toRecord(row: NodeWorkflowProject): NodeWorkflowProjectRecord {
   }
 }
 
+/** 最近打开的在前；`limit` 为 null = 全部。 */
+async function readProjectSummaries(
+  userId: string,
+  limit: number | null,
+): Promise<NodeWorkflowProjectSummary[]> {
+  const rows = await db.$queryRaw<
+    {
+      id: string
+      name: string
+      createdAt: Date
+      updatedAt: Date
+      nodeCount: number
+    }[]
+  >`
+    SELECT "id", "name", "createdAt", "updatedAt", ${NODE_COUNT_SQL} AS "nodeCount"
+      FROM "NodeWorkflowProject"
+     WHERE "userId" = ${userId} AND "isDeleted" = false
+     ORDER BY "lastActiveAt" DESC
+     LIMIT ${limit}::int
+  `
+  return rows.map((row) => ({
+    ...row,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  }))
+}
+
 /**
  * All service entry points take the Clerk id (the same string that comes
  * from `auth().userId` in API routes). Each function ensures the user
  * exists in our DB before touching workflow rows — matches voice-card
  * service style so routes can stay 1-liners.
+ *
+ * 全部画布的名单，⛔ 不带 `state`：打开哪一块再按 id 取哪一块（`getNodeWorkflowProject`）。
+ * 所以一份读不出来的画布只影响打开它的那一下，不连累整张名单。
  */
 export async function listNodeWorkflowProjectsForUser(
   clerkId: string,
-): Promise<NodeWorkflowProjectRecord[]> {
+): Promise<NodeWorkflowProjectSummary[]> {
   const user = await ensureUser(clerkId)
-  const rows = await db.nodeWorkflowProject.findMany({
-    where: { userId: user.id, isDeleted: false },
-    orderBy: { lastActiveAt: 'desc' },
-  })
-  return rows.map(toRecord)
+  return readProjectSummaries(user.id, null)
 }
 
-/**
- * 最近打开过的几块画布（角色页「用她 ▾ → 放进画布」），⛔ 不回整份 state ——
- * 那一栏只要名字、节点数和时间。
- */
+/** 最近打开过的几块画布（角色页「用她 ▾ → 放进画布」）。 */
 export async function listRecentNodeWorkflowProjectsForUser(
   clerkId: string,
 ): Promise<NodeWorkflowProjectSummary[]> {
   const user = await ensureUser(clerkId)
-  const rows = await db.nodeWorkflowProject.findMany({
-    where: { userId: user.id, isDeleted: false },
-    orderBy: { lastActiveAt: 'desc' },
-    take: NODE_STUDIO_PROJECTS.recentLimit,
-    select: {
-      id: true,
-      name: true,
-      state: true,
-      createdAt: true,
-      updatedAt: true,
-    },
-  })
-  return rows.map((row) => {
-    const nodes = (row.state as { nodes?: unknown } | null)?.nodes
-    return {
-      id: row.id,
-      name: row.name,
-      createdAt: row.createdAt.toISOString(),
-      updatedAt: row.updatedAt.toISOString(),
-      nodeCount: Array.isArray(nodes) ? nodes.length : 0,
-    }
-  })
+  return readProjectSummaries(user.id, NODE_STUDIO_PROJECTS.recentLimit)
 }
 
 export async function getNodeWorkflowProject(
@@ -243,14 +241,19 @@ export async function createNodeWorkflowProject(
   return toRecord(row)
 }
 
+/**
+ * 改名 / 写 state。只回写完之后的版本号：画布每停手几秒存一次，⛔ 把整份 state 读出来、
+ * 再原样发回去。
+ */
 export async function updateNodeWorkflowProject(
   clerkId: string,
   projectId: string,
   input: UpdateNodeWorkflowProjectRequest,
-): Promise<NodeWorkflowProjectRecord> {
+): Promise<NodeWorkflowProjectVersion> {
   const user = await ensureUser(clerkId)
   const existing = await db.nodeWorkflowProject.findFirst({
     where: { id: projectId, userId: user.id, isDeleted: false },
+    select: { updatedAt: true },
   })
   if (!existing) {
     throw new NodeWorkflowProjectNotFoundError(projectId)
@@ -271,21 +274,21 @@ export async function updateNodeWorkflowProject(
   // name / lastActiveAt 照常写。故意不抛错——被拦下来意味着用户的数据是
   // 安全的，把它报成「保存失败」反而是假警报；真正需要看见它的是我们，
   // 所以走 logger.error。
-  const existingNodeCount = countPersistedNodes(existing.state)
-  const incomingNodeCount = input.state?.nodes.length ?? 0
-  const refusesEmptyOverwrite =
-    input.state !== undefined &&
-    incomingNodeCount === 0 &&
-    existingNodeCount > 0 &&
-    input.allowEmptyState !== true
-
-  if (refusesEmptyOverwrite) {
-    logger.error('[node-workflow] refused an empty-state overwrite', {
-      projectId,
-      existingNodeCount,
-      incomingNodeCount,
-      incomingEdgeCount: input.state?.edges.length ?? 0,
-    })
+  let refusesEmptyOverwrite = false
+  if (input.state?.nodes.length === 0 && input.allowEmptyState !== true) {
+    const [persisted] = await db.$queryRaw<{ nodeCount: number }[]>`
+      SELECT ${NODE_COUNT_SQL} AS "nodeCount"
+        FROM "NodeWorkflowProject" WHERE "id" = ${projectId}
+    `
+    refusesEmptyOverwrite = (persisted?.nodeCount ?? 0) > 0
+    if (refusesEmptyOverwrite) {
+      logger.error('[node-workflow] refused an empty-state overwrite', {
+        projectId,
+        existingNodeCount: persisted?.nodeCount,
+        incomingNodeCount: 0,
+        incomingEdgeCount: input.state.edges.length,
+      })
+    }
   }
 
   // ── 版本号（保存冲突保护，owner 2026-09-28）─────────────────────────────
@@ -307,8 +310,9 @@ export async function updateNodeWorkflowProject(
           : { updatedAt: existing.updatedAt }),
         lastActiveAt: new Date(),
       },
+      select: { updatedAt: true },
     })
-    return toRecord(row)
+    return { updatedAt: row.updatedAt.toISOString() }
   } catch (error) {
     if (
       guarded &&
@@ -326,19 +330,15 @@ export async function deleteNodeWorkflowProject(
   projectId: string,
 ): Promise<void> {
   const user = await ensureUser(clerkId)
-  const existing = await db.nodeWorkflowProject.findFirst({
-    where: { id: projectId, userId: user.id, isDeleted: false },
-  })
-  if (!existing) {
-    throw new NodeWorkflowProjectNotFoundError(projectId)
-  }
-
   // Soft delete — same pattern as Project so we can audit/restore later if
   // a user complains. Cron-prune is a separate concern (TODO).
-  await db.nodeWorkflowProject.update({
-    where: { id: projectId },
+  const { count } = await db.nodeWorkflowProject.updateMany({
+    where: { id: projectId, userId: user.id, isDeleted: false },
     data: { isDeleted: true },
   })
+  if (count === 0) {
+    throw new NodeWorkflowProjectNotFoundError(projectId)
+  }
 }
 
 /**
@@ -351,16 +351,13 @@ export async function touchNodeWorkflowProject(
   projectId: string,
 ): Promise<void> {
   const user = await ensureUser(clerkId)
-  const existing = await db.nodeWorkflowProject.findFirst({
-    where: { id: projectId, userId: user.id, isDeleted: false },
-  })
-  if (!existing) {
+  // ⚠ 走原生 SQL，⛔ 碰 `updatedAt`：它是内容版本号（见 `updateNodeWorkflowProject`），
+  // 另一台设备只是打开了这个项目，不能让这边下一次保存被判成冲突。
+  const touched = await db.$executeRaw`
+    UPDATE "NodeWorkflowProject" SET "lastActiveAt" = ${new Date()}
+     WHERE "id" = ${projectId} AND "userId" = ${user.id} AND "isDeleted" = false
+  `
+  if (touched === 0) {
     throw new NodeWorkflowProjectNotFoundError(projectId)
   }
-  await db.nodeWorkflowProject.update({
-    where: { id: projectId },
-    // ⚠ 显式保持 `updatedAt`：它是内容版本号（见 `updateNodeWorkflowProject`），
-    // 另一台设备只是打开了这个项目，不能让这边下一次保存被判成冲突。
-    data: { lastActiveAt: new Date(), updatedAt: existing.updatedAt },
-  })
 }

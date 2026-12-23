@@ -49,7 +49,8 @@ app/api routes（156 个 route.ts，以 glob 为准）  ← 只做三件事，�
 - 内部签名：`src/lib/signature-verifiers/`（`internal-execution`）；Clerk webhook 走 svix 三头验签（`CLERK_WEBHOOK_SECRET`）。Execution v1 签名绑定 timestamp、nonce、HTTP method、pathname 与 body SHA-256；应用侧通过 Upstash Redis 原子消费 nonce，拒绝过期、重放和跨路由请求，生产缺 Redis 时 fail closed。
 - 出站 URL 边界（SSRF）：`src/lib/url-guard.ts`。`assertSafeUrl` 只看 URL 字面量（协议白名单 + 主机名黑名单 + IP 字面量私网段）；**取外部资源一律走 `safeFetch`**——它手动跟重定向（默认 ≤3 跳），每一跳都先 `assertSafeUrl`、再 `dns.lookup(host, { all: true })` 把**全部**解析结果过同一份私网/环回/link-local/metadata 判据（挡 DNS rebinding），并在跨源跳转时摘掉 `Authorization` / `Cookie` / `Proxy-Authorization`。用户填的服务商地址（`providerConfig.baseUrl`）每次请求也走它：adapter、`llm-core`、助手的 `aiGatewayFetch`。下载用 `fetchAsBuffer`：边读边数，默认最多 50 MB、30 秒，要更多的调用方自己写（生成结果 `GENERATED_RESULT_DOWNLOAD` 200 MB / 60 秒）。⚠ 残余风险：校验用的解析结果与 `fetch` 自己的解析是两次，TOCTOU 窗口仍在——钉死地址需要 undici `Agent({ connect: { lookup } })` 作 dispatcher，本仓无此依赖故未做。
 - 公开桶只收名单里的类型（2026-12-23）：`src/lib/storable-mime.ts`，app 与 execution worker 共用。桶挂在 `cdn.` 子域、和本站同一个站点，⛔ 存进浏览器会当网页执行的东西（html / xml / svg）。直传链接把 `Content-Type` 和报过的大小签进去，换类型或换大小 R2 回 403。模型画的 SVG 只走 worker 清洗那条路。
-- 用户名是公开的：没有 Clerk 用户名就给 `user-xxxxxxxx`，⛔ 用邮箱前缀凑。作者没公开提示词的作品，对外一律经 `redactHiddenPrompt`（提示词、负面词、参考图都不给），列表、详情、作者页、助手看画廊都一样。
+- 用户名是公开的：没有 Clerk 用户名就给 `user-xxxxxxxx`，⛔ 用邮箱前缀凑。作者没公开提示词的作品，对外一律经 `redactHiddenPrompt`（`src/lib/hidden-prompt.ts`；提示词、负面词、参考图都不给），列表、详情、作者页、助手看画廊都一样。
+- 对外的作品不带 `userId` 和任何 `*StorageKey`（`PUBLIC_GENERATION_SELECT` / `CREATOR_WORK_SELECT`），这些列只进本人自己的列表。别人的主页不公开时只回「不公开」，⛔ 不带名字和头像。
 - 注销账号（设置 › 账号，`DELETE /api/account` → `account.service.closeOwnAccount`）：核对照着输的登录邮箱 → 先删 Clerk 的登录 → `closeUserAccount` 当场下架作品、LoRA 与分享出去的对话，清空 key / MCP 连接 / 公开资料 / 邮箱。Clerk 的 `user.deleted` 通知会再调一次 `closeUserAccount`，重复调没事。
 - 注销后的清理（`account.service.purgeClosedAccounts`，每日任务调）：注销满一天才动，先删桶里的文件再删行，断在哪里下一次接着来；一次最多 30 秒。只留空壳 `User` 行和 `ApiUsageLedger` 账目，邮箱前缀 `closed-` 改成 `purged-` = 清完了。⚠ 新加一种按人存的文件，要在 `personFolders` 登记；新加一张带 `userId` 的表漏了，`account.service.int.test.ts` 会红。
 - 导出我的数据（`GET /api/account/export` → `account-export.service`）：一个 JSON，逐表按主键翻页、边读边发，每小时 5 次。每张表给不给、给哪些列都写在那个文件里，漏表测试会红；key、令牌、存储路径、服务商编号、助手每一轮的工作过程不给。
@@ -62,6 +63,14 @@ app/api routes（156 个 route.ts，以 glob 为准）  ← 只做三件事，�
 - **kernel/ = prompt 引擎族**：`prompt-guard`（用户 prompt 送 AI 前必过）· `prompt-compiler` · `prompt-enhance` · `node-planner-route` / `research-route`。LLM 输出使用前必过 `lib/llm-output-validator`。
 - **提示词字数不设我们自己的上限**（owner 2026-09-27）：长度只认模型声明的 `maxPromptChars`（厂商硬上限——前端提前拦，生成服务按它拒）；请求边界只有防滥用护栏 `PROMPT_TEXT_GUARD_MAX_CHARS`（32000），画布节点字段与剧本正文是 `NODE_V4_PROMPT_MAX_LENGTH`（20000）；超过型号上限的服务端拒绝归 `prompt_too_long`，三语说人话。`validatePrompt` 缺省不查长度，要拦就传真实的数。⛔ 不悄悄截断用户写的提示词：剧本对话装配预算放不下时只截旧消息，最新一条放不下就报 `promptTooLong`；上下文预算（LoRA 参考素材、整板快照的节点摘要）另算。名字、标签、简介与局部重绘 / 3D / 语音室台词 / 剪辑台字幕的上限不在此列。
 - 可观测性：`lib/generation-observability`；错误层次在 `lib/errors`（AuthError / ApiRequestError / GenerationError / RateLimitError…）。
+
+## 列表怎么读才不随表变慢（2026-12-23）
+
+- **只读这一页**：每条列表都有 `LIMIT`，往下翻一律用游标，条件里除了「更早，或同一时刻 id 更小」还要写一条 `createdAt <= 游标`（光有 OR 走不成索引范围）。页码只给第一屏用，偏移超过 `PAGINATION.MAX_OFFSET` 直接回空页。
+- **⛔ 列表 `select` 里写 `_count`，也 ⛔ 在关联里写带 `take` 的排序**：Prisma 会把整张关联表归组 / 整份读回来再挑。先拿到这一页的 id，再按 id 数（`countLikes`）或用 `LATERAL` 每个取前几条（文件夹封面、对话封面）。
+- **公开范围不数总数**（`total: null`）；只有自己的库才数，往下翻也不再数。没有索引可走的公开读法（按提示词归组、一两个字的搜索）只翻最新 `PUBLIC_SCAN_MAX_WORKS` 件。
+- **大列只在打开那一下读**：`snapshot`、画布 `state` 不进列表；只要里面一个数就在库里数。
+- **匿名画廊缓存 30 秒**（`getAnonymousPublicGalleryPage`，存之前把 bigint 种子转成字符串，否则存不进去）；首页那面墙和 sitemap 各有自己的标签。新公开的等它自己过期；收回的（取消公开、收起提示词、删除、注销）当场清，新增这类写入记得调 `invalidatePublicGalleryCache`。
 
 ## 可选增强不许拖垮主流程（2026-09-20）
 

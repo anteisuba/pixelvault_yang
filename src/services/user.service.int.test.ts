@@ -29,6 +29,7 @@ import { closedAccountEmail } from '@/constants/account'
 import { db } from '@/lib/db'
 import {
   ensureUser,
+  getCreatorHeading,
   getCreatorProfile,
   getUserByClerkId,
   listPublicCreatorUsernames,
@@ -41,6 +42,7 @@ import {
 } from '@/services/user.service'
 import { createTestUser, resetDatabase } from '@/test/int/db'
 import { FAKE_CDN, fakeBucket } from '@/test/int/fake-r2'
+import { recordSql } from '@/test/int/queries'
 import { seedGeneration } from '@/test/int/seed-generation'
 
 function clerkUser(
@@ -379,26 +381,46 @@ describe('uploadAvatar', () => {
 })
 
 describe('getCreatorProfile', () => {
-  it('不公开的主页：别人只看到外壳', async () => {
+  it('不公开的主页：别人只知道「不公开」，没有名字和头像', async () => {
     const owner = await createTestUser()
-    await db.user.update({ where: { id: owner.id }, data: { isPublic: false } })
+    await db.user.update({
+      where: { id: owner.id },
+      data: { isPublic: false, avatarUrl: 'https://cdn.test/me.webp' },
+    })
     const viewer = await createTestUser()
 
-    const result = await getCreatorProfile(
-      owner.username!.toUpperCase(),
-      viewer.id,
-    )
-
-    expect(result).toEqual({
-      private: true,
-      username: owner.username,
-      displayName: owner.displayName,
-      avatarUrl: null,
-    })
+    expect(
+      await getCreatorProfile(owner.username!.toUpperCase(), viewer.id),
+    ).toEqual({ private: true })
+    expect(await getCreatorHeading(owner.username!)).toEqual({ private: true })
     // 本人照常看得到全貌
     expect(await getCreatorProfile(owner.username!, owner.id)).toMatchObject({
       viewerRelation: { isOwnProfile: true },
     })
+  })
+
+  it('注销的人：当作没有', async () => {
+    const owner = await createTestUser()
+    await db.user.update({ where: { id: owner.id }, data: { isDeleted: true } })
+
+    expect(await getCreatorProfile(owner.username!, null)).toBeNull()
+    expect(await getCreatorHeading(owner.username!)).toBeNull()
+  })
+
+  it('标题只读用户这一行，不取作品', async () => {
+    const owner = await createTestUser()
+    await seedGeneration(owner.id, { isPublic: true })
+
+    const { result, sql } = await recordSql(() =>
+      getCreatorHeading(owner.username!),
+    )
+
+    expect(result).toEqual({
+      username: owner.username,
+      displayName: owner.displayName,
+      bio: null,
+    })
+    expect(sql).toHaveLength(1)
   })
 
   it('公开主页：只列公开作品、计数、看的人关没关注、提示词按开关藏', async () => {
@@ -449,6 +471,43 @@ describe('getCreatorProfile', () => {
       isLiked: true,
       creator: { username: owner.username },
     })
+    // 归属和 R2 路径只给本人自己的读口
+    expect(Object.keys(generations[0]!)).not.toContain('userId')
+    expect(
+      Object.keys(generations[0]!).filter((key) => /StorageKey$/i.test(key)),
+    ).toEqual([])
+  })
+
+  it('那四个数一条查询数完；往下翻时不再数', async () => {
+    const owner = await createTestUser()
+    for (let i = 0; i < 3; i++) {
+      await seedGeneration(owner.id, { isPublic: true })
+    }
+    const counting = (sql: string[]) =>
+      sql.filter((text) => text.includes('"UserFollow"'))
+
+    const first = await recordSql(() =>
+      getCreatorProfile(owner.username!, null, 1, 2),
+    )
+    if (!first.result || 'private' in first.result) throw new Error('no page')
+    expect(first.result).toMatchObject({ publicImageCount: 3, total: 3 })
+    expect(counting(first.sql)).toHaveLength(1)
+
+    const cursor = first.result.nextCursor!
+    const second = await recordSql(() =>
+      getCreatorProfile(owner.username!, null, 2, 2, cursor),
+    )
+    expect(second.result).toMatchObject({ publicImageCount: null, total: null })
+    expect(counting(second.sql)).toEqual([])
+  })
+
+  it('页码翻过上限：空页，⛔ 数过前面所有行', async () => {
+    const owner = await createTestUser()
+    await seedGeneration(owner.id, { isPublic: true })
+
+    expect(
+      await getCreatorProfile(owner.username!, null, 1_000_000, 15),
+    ).toMatchObject({ generations: [], hasMore: false, nextCursor: null })
   })
 
   it('翻页：精选在前、再按时间倒序；用游标接着取不重不漏', async () => {
@@ -482,6 +541,28 @@ describe('getCreatorProfile', () => {
     expect(ids).toEqual([featured.id, recent.id, old.id])
   })
 
+  it('翻页：同一刻发的几件也不重不漏', async () => {
+    const owner = await createTestUser()
+    const createdAt = new Date('2026-02-01T00:00:00.000Z')
+    const all: string[] = []
+    for (let i = 0; i < 5; i++) {
+      all.push(
+        (await seedGeneration(owner.id, { isPublic: true, createdAt })).id,
+      )
+    }
+
+    const ids: string[] = []
+    let cursor: string | undefined
+    do {
+      const page = await getCreatorProfile(owner.username!, null, 1, 2, cursor)
+      if (!page || 'private' in page) throw new Error('no page')
+      ids.push(...page.generations.map((g) => g.id))
+      cursor = page.nextCursor ?? undefined
+    } while (cursor)
+
+    expect(ids).toEqual([...all].sort().reverse())
+  })
+
   it('没有这个用户名：null', async () => {
     expect(await getCreatorProfile('nobody', null)).toBeNull()
   })
@@ -510,7 +591,23 @@ describe('listPublicCreatorUsernames', () => {
     })
     await seedGeneration(quiet.id)
 
-    expect(await listPublicCreatorUsernames()).toEqual(['amy', 'zed'])
+    expect(await listPublicCreatorUsernames(10)).toEqual(['amy', 'zed'])
+  })
+
+  it('一批接一批：从上一批最后一个往后', async () => {
+    for (const username of ['dan', 'amy', 'bea']) {
+      const user = await db.user.create({
+        data: {
+          clerkId: `clerk_${username}`,
+          email: `${username}@e.test`,
+          username,
+        },
+      })
+      await seedGeneration(user.id, { isPublic: true })
+    }
+
+    expect(await listPublicCreatorUsernames(2)).toEqual(['amy', 'bea'])
+    expect(await listPublicCreatorUsernames(2, 'bea')).toEqual(['dan'])
   })
 })
 

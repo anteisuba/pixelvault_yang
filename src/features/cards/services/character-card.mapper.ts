@@ -42,7 +42,6 @@ export interface DbCharacterCardRow {
   createdAt: Date
   updatedAt: Date
   looks: DbCharacterLookRow[]
-  _count?: { generationLinks: number }
   handle?: string | null
   persona?: unknown
   extensions?: unknown
@@ -152,8 +151,10 @@ function readWorkOverride(extensions: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null
 }
 
+/** `generationCount` 只有列表数（角色页按张数排名）；单张不数，为 0。 */
 export function mapCharacterCardRow(
   row: DbCharacterCardRow,
+  generationCount = 0,
 ): CharacterCardRecord {
   return {
     id: row.id,
@@ -172,7 +173,7 @@ export function mapCharacterCardRow(
     chatUserRole: readChatUserRole(row.extensions),
     voiceCardId: row.voiceCardId ?? null,
     pinnedFields: readPinnedFields(row.extensions),
-    generationCount: row._count?.generationLinks ?? 0,
+    generationCount,
     isFavorite: row.isFavorite ?? false,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,

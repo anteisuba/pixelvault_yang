@@ -63,15 +63,7 @@ export async function GET(
 
     if ('private' in profile) {
       return NextResponse.json(
-        {
-          success: false,
-          error: 'private',
-          data: {
-            username: profile.username,
-            displayName: profile.displayName,
-            avatarUrl: profile.avatarUrl,
-          },
-        },
+        { success: false, error: 'private' },
         { status: 403 },
       )
     }

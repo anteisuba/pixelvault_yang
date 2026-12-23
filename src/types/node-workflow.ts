@@ -1816,6 +1816,11 @@ export const UpdateNodeWorkflowProjectRequestSchema = z.object({
 export type NodeWorkflowProjectRecord = z.infer<
   typeof NodeWorkflowProjectRecordSchema
 >
+/** 写完一次之后的内容版本号（服务端的 `updatedAt`，下一次写当 `baseUpdatedAt` 带回来）。 */
+export type NodeWorkflowProjectVersion = Pick<
+  NodeWorkflowProjectRecord,
+  'updatedAt'
+>
 export type CreateNodeWorkflowProjectRequest = z.infer<
   typeof CreateNodeWorkflowProjectRequestSchema
 >

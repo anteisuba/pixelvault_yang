@@ -15,6 +15,7 @@ import { AI_ADAPTER_TYPES } from '@/constants/providers'
 import { db } from '@/lib/db'
 import { createTestUser, resetDatabase } from '@/test/int/db'
 import { createTestGeneration } from '@/test/int/generations'
+import { recordSql } from '@/test/int/queries'
 
 import { maybeDistillTaste } from './assistant-taste.service'
 
@@ -111,6 +112,29 @@ describe('maybeDistillTaste（口味提炼，真库）', () => {
     expect(await db.assistantPersona.findUnique({ where: { userId } })).toBe(
       null,
     )
+  })
+
+  it('很久以前的信号不算新的：从没提炼过也只看最近这一段', async () => {
+    await seedSignals(ASSISTANT_TASTE_DISTILL.minNewSignals)
+    const longAgo = new Date(
+      Date.now() -
+        (ASSISTANT_TASTE_DISTILL.signalWindowDays + 1) * 24 * 60 * 60 * 1000,
+    )
+    await db.userLike.updateMany({ data: { createdAt: longAgo } })
+
+    expect(await maybeDistillTaste({ userId, assistant: seeing })).toBe(false)
+    expect(mockLlm).not.toHaveBeenCalled()
+  })
+
+  it('光点赞就攒够了：不去翻快照里的审核结论', async () => {
+    await seedSignals(ASSISTANT_TASTE_DISTILL.minNewSignals + 2)
+
+    const { result, sql } = await recordSql(() =>
+      maybeDistillTaste({ userId, assistant: seeing }),
+    )
+
+    expect(result).toBe(true)
+    expect(sql.filter((text) => text.includes('SELECT 1 FROM'))).toEqual([])
   })
 
   it('攒够了：记下时间，看留下 / 否掉的图，写进「关于你」', async () => {

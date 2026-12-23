@@ -7,17 +7,21 @@ import { clerkClient } from '@clerk/nextjs/server'
 import { db } from '@/lib/db'
 import { logger } from '@/lib/logger'
 import { clerkAvatarToStore } from '@/lib/account-avatar'
-import { invalidatePublicGalleryCache } from '@/lib/cache-tags'
+import {
+  invalidatePublicGalleryCache,
+  invalidateSitemapCache,
+} from '@/lib/cache-tags'
 import { redactHiddenPrompt } from '@/lib/hidden-prompt'
 import { closedAccountEmail, purgedAccountEmail } from '@/constants/account'
 import { PAGINATION, PROFILE } from '@/constants/config'
+import { countLikes, getUserLikes } from '@/services/like.service'
 import {
   deleteFromR2,
   deleteManyFromR2,
   fetchAsBuffer,
   uploadToR2,
 } from '@/services/storage/r2'
-import type { User } from '@/lib/generated/prisma/client'
+import type { Prisma, User } from '@/lib/generated/prisma/client'
 import type {
   CreatorProfileWithImages,
   UpdateProfileRequest,
@@ -110,10 +114,21 @@ function buildCreatorProfileCursorWhere(
     ],
   }
 
+  if (cursor.isFeatured) {
+    return {
+      OR: [
+        { isFeatured: false },
+        sameFeaturedOlder,
+        sameFeaturedSameTimeLowerId,
+      ],
+    }
+  }
   return {
-    OR: cursor.isFeatured
-      ? [{ isFeatured: false }, sameFeaturedOlder, sameFeaturedSameTimeLowerId]
-      : [sameFeaturedOlder, sameFeaturedSameTimeLowerId],
+    AND: [
+      // 单靠下面的 OR 走不成索引范围，每翻一页都要从头数过前面所有页；这一条给它起点。
+      { isFeatured: false, createdAt: { lte: cursor.createdAt } },
+      { OR: [sameFeaturedOlder, sameFeaturedSameTimeLowerId] },
+    ],
   }
 }
 
@@ -396,6 +411,8 @@ export async function updateProfile(
     },
   })
 
+  if (data.isPublic === false) invalidateSitemapCache()
+
   return updated as Pick<User, 'username' | 'displayName' | 'bio' | 'isPublic'>
 }
 
@@ -492,8 +509,92 @@ export async function uploadBanner(
   return { url }
 }
 
+/** 按用户名找主页的主人；注销的当作没有。标题和正文各问一遍，一次请求只查一次库。 */
+const findCreator = cache(async (username: string) =>
+  db.user.findUnique({
+    where: { username: username.toLowerCase(), isDeleted: false },
+    select: {
+      id: true,
+      username: true,
+      displayName: true,
+      avatarUrl: true,
+      bannerUrl: true,
+      bio: true,
+      isPublic: true,
+      createdAt: true,
+    },
+  }),
+)
+
+/** 主页的标题和简介：只读用户这一行，⛔ 为一个标题去数作品、取作品。 */
+export async function getCreatorHeading(
+  username: string,
+): Promise<
+  | { username: string; displayName: string | null; bio: string | null }
+  | { private: true }
+  | null
+> {
+  const user = await findCreator(username)
+  if (!user?.username) return null
+  if (!user.isPublic) return { private: true }
+  return {
+    username: user.username,
+    displayName: user.displayName,
+    bio: user.bio,
+  }
+}
+
+/** 主页上一件作品要的列。⛔ 不加 `userId` 和任何 `*StorageKey`：这一页谁都能看。 */
+const CREATOR_WORK_SELECT = {
+  id: true,
+  createdAt: true,
+  outputType: true,
+  status: true,
+  url: true,
+  mimeType: true,
+  thumbnailUrl: true,
+  previewUrl: true,
+  width: true,
+  height: true,
+  duration: true,
+  referenceImageUrl: true,
+  prompt: true,
+  negativePrompt: true,
+  model: true,
+  provider: true,
+  requestCount: true,
+  isPublic: true,
+  isPromptPublic: true,
+  isFeatured: true,
+} as const satisfies Prisma.GenerationSelect
+
+interface CreatorCounts {
+  publicImageCount: number
+  likeCount: number
+  followerCount: number
+  followingCount: number
+}
+
+/** 主页上那四个数，一条查询数完。 */
+async function countCreator(userId: string): Promise<CreatorCounts> {
+  const [counts] = await db.$queryRaw<CreatorCounts[]>`
+    SELECT
+      (SELECT COUNT(*)::int FROM "Generation"
+        WHERE "userId" = ${userId} AND "isPublic") AS "publicImageCount",
+      (SELECT COUNT(*)::int FROM "UserLike" l
+         JOIN "Generation" g ON g."id" = l."generationId"
+        WHERE g."userId" = ${userId} AND g."isPublic") AS "likeCount",
+      (SELECT COUNT(*)::int FROM "UserFollow"
+        WHERE "followingId" = ${userId}) AS "followerCount",
+      (SELECT COUNT(*)::int FROM "UserFollow"
+        WHERE "followerId" = ${userId}) AS "followingCount"
+  `
+  return counts
+}
+
 /**
  * Get a public creator profile by username with paginated public generations.
+ * 别人的主页不公开时只回「不公开」，⛔ 不带名字和头像。
  */
 export async function getCreatorProfile(
   username: string,
@@ -506,186 +607,108 @@ export async function getCreatorProfile(
       viewerRelation: ViewerRelation
       userId: string
     })
-  | {
-      private: true
-      username: string
-      displayName: string | null
-      avatarUrl: string | null
-    }
+  | { private: true }
   | null
 > {
-  const user = await db.user.findUnique({
-    where: { username: username.toLowerCase() },
-    select: {
-      id: true,
-      username: true,
-      displayName: true,
-      avatarUrl: true,
-      bannerUrl: true,
-      bio: true,
-      isPublic: true,
-      createdAt: true,
-    },
-  })
-
-  if (!user || !user.username) return null
+  const user = await findCreator(username)
+  if (!user?.username) return null
 
   // Allow owner to view their own profile even if not public
   const isOwnProfile = viewerUserId === user.id
-  if (!user.isPublic && !isOwnProfile) {
-    return {
-      private: true as const,
-      username: user.username,
-      displayName: user.displayName,
-      avatarUrl: user.avatarUrl,
-    }
-  }
+  if (!user.isPublic && !isOwnProfile) return { private: true }
 
-  // Fetch counts in parallel
-  const [publicImageCount, likeCount, followerCount, followingCount] =
-    await Promise.all([
-      db.generation.count({
-        where: { userId: user.id, isPublic: true },
-      }),
-      db.userLike.count({
-        where: {
-          generation: { userId: user.id, isPublic: true },
-        },
-      }),
-      db.userFollow.count({ where: { followingId: user.id } }),
-      db.userFollow.count({ where: { followerId: user.id } }),
-    ])
-
-  // Fetch public generations with like info. Keep `page` for first-load
-  // compatibility, but use cursor predicates for load-more calls.
+  // Keep `page` for first-load compatibility, but use cursor predicates for
+  // load-more calls.
   const decodedCursor = decodeCreatorProfileCursor(cursor)
   const baseWhere = { userId: user.id, isPublic: true }
   const cursorWhere = buildCreatorProfileCursorWhere(decodedCursor)
-  const generationWhere = cursorWhere
-    ? { AND: [baseWhere, cursorWhere] }
-    : baseWhere
-  const generations = await db.generation.findMany({
-    where: generationWhere,
-    orderBy: [{ isFeatured: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
-    ...(decodedCursor ? {} : { skip: (page - 1) * limit }),
-    take: limit + 1,
-    include: {
-      _count: { select: { likes: true } },
-      ...(viewerUserId
-        ? {
-            likes: {
-              where: { userId: viewerUserId },
-              select: { id: true },
-            },
-          }
-        : {}),
-    },
-  })
-  const hasMore = generations.length > limit
-  const pageGenerations = hasMore ? generations.slice(0, limit) : generations
-  const lastGeneration = pageGenerations[pageGenerations.length - 1]
-  const nextCursor =
-    hasMore && lastGeneration
-      ? encodeCreatorProfileCursor(lastGeneration)
-      : null
+  const offset = decodedCursor ? 0 : (page - 1) * limit
 
-  // Viewer relation
-  let isFollowing = false
-  if (viewerUserId && !isOwnProfile) {
-    const follow = await db.userFollow.findUnique({
-      where: {
-        followerId_followingId: {
-          followerId: viewerUserId,
-          followingId: user.id,
-        },
-      },
-    })
-    isFollowing = !!follow
-  }
-
-  const mappedGenerations = pageGenerations.map((g) =>
-    redactHiddenPrompt({
-      id: g.id,
-      createdAt: g.createdAt,
-      outputType: g.outputType,
-      status: g.status,
-      url: g.url,
-      storageKey: g.storageKey,
-      mimeType: g.mimeType,
-      thumbnailUrl: g.thumbnailUrl,
-      thumbnailStorageKey: g.thumbnailStorageKey,
-      previewUrl: g.previewUrl,
-      previewStorageKey: g.previewStorageKey,
-      width: g.width,
-      height: g.height,
-      duration: g.duration,
-      referenceImageUrl: g.referenceImageUrl,
-      prompt: g.prompt,
-      negativePrompt: g.negativePrompt,
-      model: g.model,
-      provider: g.provider,
-      requestCount: g.requestCount,
-      isPublic: g.isPublic,
-      isPromptPublic: g.isPromptPublic,
-      userId: g.userId,
-      likeCount: g._count.likes,
-      isLiked: 'likes' in g ? (g.likes as { id: string }[]).length > 0 : false,
-      isFeatured: g.isFeatured,
-      creator: {
-        username: user.username!,
-        displayName: user.displayName,
-        avatarUrl: user.avatarUrl,
-      },
+  const [counts, rows, follow] = await Promise.all([
+    decodedCursor ? null : countCreator(user.id),
+    db.generation.findMany({
+      where: cursorWhere ? { AND: [baseWhere, cursorWhere] } : baseWhere,
+      orderBy: [{ isFeatured: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+      skip: offset,
+      // 页码翻过上限就回空页，⛔ 让人凭一个大页码把前面的行全数一遍。
+      take: offset > PAGINATION.MAX_OFFSET ? 0 : limit + 1,
+      select: CREATOR_WORK_SELECT,
     }),
-  ) as CreatorProfileWithImages['generations']
+    viewerUserId && !isOwnProfile
+      ? db.userFollow.findUnique({
+          where: {
+            followerId_followingId: {
+              followerId: viewerUserId,
+              followingId: user.id,
+            },
+          },
+          select: { id: true },
+        })
+      : null,
+  ])
 
-  return {
-    userId: user.id,
+  const hasMore = rows.length > limit
+  const works = rows.slice(0, limit)
+  const lastWork = works.at(-1)
+  const workIds = works.map((work) => work.id)
+  const [likeCounts, likedIds] = await Promise.all([
+    countLikes(workIds),
+    viewerUserId ? getUserLikes(viewerUserId, workIds) : new Set<string>(),
+  ])
+  const creator = {
     username: user.username,
     displayName: user.displayName,
     avatarUrl: user.avatarUrl,
+  }
+
+  return {
+    userId: user.id,
+    ...creator,
     bannerUrl: user.bannerUrl,
     bio: user.bio,
     isPublic: user.isPublic,
     createdAt: user.createdAt,
-    publicImageCount,
-    likeCount,
-    followerCount,
-    followingCount,
-    generations: mappedGenerations,
-    total: publicImageCount,
+    publicImageCount: counts?.publicImageCount ?? null,
+    likeCount: counts?.likeCount ?? null,
+    followerCount: counts?.followerCount ?? null,
+    followingCount: counts?.followingCount ?? null,
+    generations: works.map((work) =>
+      redactHiddenPrompt({
+        ...work,
+        likeCount: likeCounts.get(work.id) ?? 0,
+        isLiked: likedIds.has(work.id),
+        creator,
+      }),
+    ),
+    total: counts?.publicImageCount ?? null,
     hasMore,
-    nextCursor,
+    nextCursor:
+      hasMore && lastWork ? encodeCreatorProfileCursor(lastWork) : null,
     viewerRelation: {
-      isFollowing,
+      isFollowing: follow !== null,
       isOwnProfile,
     },
   }
 }
 
 /**
- * List usernames of public, non-deleted creators for sitemap generation.
- * Username-only select, offset-paginated — no profile or generation data.
+ * 给 sitemap：公开主页的用户名，按字母一批；`after` 是上一批的最后一个。
  *
  * 只列真的公开过作品的人：没发过东西的主页是空页，也没有理由替他登到搜索引擎里。
  */
-export async function listPublicCreatorUsernames({
-  page = PAGINATION.DEFAULT_PAGE,
-  limit = PAGINATION.DEFAULT_LIMIT,
-}: {
-  page?: number
-  limit?: number
-} = {}): Promise<string[]> {
+export async function listPublicCreatorUsernames(
+  limit: number,
+  after?: string,
+): Promise<string[]> {
   const users = await db.user.findMany({
     where: {
       isPublic: true,
       isDeleted: false,
-      username: { not: null },
+      username: after ? { gt: after } : { not: null },
       generations: { some: { isPublic: true } },
     },
     select: { username: true },
     orderBy: { username: 'asc' },
-    skip: (page - 1) * limit,
     take: limit,
   })
 
@@ -778,6 +801,7 @@ export async function closeUserAccount(clerkId: string): Promise<void> {
     db.mcpToken.deleteMany({ where: owned }),
   ])
   invalidatePublicGalleryCache()
+  invalidateSitemapCache()
 
   const profileImages = [user.avatarStorageKey, user.bannerStorageKey].filter(
     (key): key is string => key !== null,

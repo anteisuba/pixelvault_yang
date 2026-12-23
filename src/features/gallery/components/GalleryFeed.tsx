@@ -99,7 +99,7 @@ export function GalleryFeed({
   // 助手认得出「这张」：画廊开着时把查看器里那一张报给它（`use-library-view`）。
   useReportLibraryItem(viewing ? { kind: 'gallery', name: viewing.id } : null)
   /**
-   * 屏上那一页（11-17，同素材库）：搜了什么、哪些筛选、一共几张、已加载的前几张。
+   * 屏上那一页（11-17，同素材库）：搜了什么、哪些筛选、已加载的前几张（画廊不数一共几张）。
    * ⭐ 屏上真在视口里的那几格与它们的一行摘要由扫屏补（`generationScreenAbout` 挂在格子上）。
    */
   useReportLibraryScreen({
@@ -115,7 +115,6 @@ export function GalleryFeed({
       .filter(Boolean)
       .join(' · '),
     ...(filters.search ? { search: filters.search } : {}),
-    total,
     visible: generations
       .slice(0, ASSISTANT_LIBRARY_SCREEN_LIMIT)
       .map((generation) => generation.id),

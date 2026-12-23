@@ -24,6 +24,7 @@ import {
 import { VIDEO_FRAME_STORAGE_PREFIX } from '@/constants/video-analysis'
 import { db } from '@/lib/db'
 import { ApiRequestError } from '@/lib/errors'
+import { Prisma } from '@/lib/generated/prisma/client'
 import { H3_LATENT_R2_PREFIX } from '@/lib/h3-latents'
 import { logger } from '@/lib/logger'
 import {
@@ -31,6 +32,7 @@ import {
   isSemanticSearchConfigured,
 } from '@/services/semantic-search.service'
 import { deleteAllFromR2, deleteR2Folder } from '@/services/storage/r2'
+import { startOfMonthUTC } from '@/services/usage.service'
 import { closeUserAccount } from '@/services/user.service'
 
 // ─── 注销 ────────────────────────────────────────────────────────
@@ -157,6 +159,59 @@ async function drain<Row extends { id: string }>(
   }
 }
 
+/**
+ * 平台出钱的任务，全站和每人的月额度都是数这些行数出来的（usage.service）。
+ * 本月的整行删掉，全站用掉的量就跟着注销变回来，所以先留一个空壳，过了月再删。
+ */
+function quotaCountedJobs(userId?: string) {
+  return {
+    ...(userId ? { userId } : {}),
+    adapterType: AI_ADAPTER_TYPES.RUNNER,
+    createdAt: { gte: startOfMonthUTC() },
+  }
+}
+
+/** 本月平台出钱的那几单：文件、提示词、派发记录、服务商那边的编号都删，只剩计数用的空壳。 */
+async function emptyQuotaCountedJobs(
+  userId: string,
+  hasTime: HasTime,
+): Promise<boolean> {
+  const where = quotaCountedJobs(userId)
+  let after = ''
+  for (;;) {
+    const rows = await db.generationJob.findMany({
+      where: { ...where, id: { gt: after } },
+      orderBy: { id: 'asc' },
+      take: ACCOUNT_PURGE.BATCH_SIZE,
+      select: { id: true, outputType: true, adapterType: true },
+    })
+    if (rows.length === 0) break
+    if (!hasTime()) return false
+    if (!(await deleteFolders(rows.flatMap(jobFolders), hasTime))) return false
+    after = rows[rows.length - 1].id
+  }
+  await db.$transaction([
+    db.executionOutbox.deleteMany({ where: { generationJob: where } }),
+    db.generationJob.updateMany({
+      where: { ...where, status: { in: ['QUEUED', 'RUNNING'] } },
+      data: { status: 'CANCELLED' },
+    }),
+    db.generationJob.updateMany({
+      where,
+      data: {
+        prompt: null,
+        errorMessage: null,
+        providerFailure: Prisma.DbNull,
+        externalRequestId: null,
+        providerJobId: null,
+        slotKey: null,
+        conversationId: null,
+      },
+    }),
+  ])
+  return true
+}
+
 /** 语义索引里这个人的向量：记忆、角色见闻、出门小结。 */
 async function forgetPersonVectors(userId: string): Promise<void> {
   if (!isSemanticSearchConfigured()) return
@@ -224,7 +279,7 @@ async function purgeAccount(
   const jobsDone = await drain(hasTime, {
     read: () =>
       db.generationJob.findMany({
-        where: owned,
+        where: { ...owned, NOT: quotaCountedJobs() },
         select: { id: true, outputType: true, adapterType: true },
         take: ACCOUNT_PURGE.BATCH_SIZE,
       }),
@@ -233,6 +288,7 @@ async function purgeAccount(
       db.generationJob.deleteMany({ where: { id: { in: ids } } }),
   })
   if (!jobsDone) return false
+  if (!(await emptyQuotaCountedJobs(userId, hasTime))) return false
 
   const worksDone = await drain(hasTime, {
     read: () =>
@@ -358,6 +414,20 @@ export async function purgeClosedAccounts({
       })
     }
   }
+
+  // 清过的账号留下的空壳只为当月的额度，过了月就删。
+  await db.generationJob.deleteMany({
+    where: {
+      createdAt: { lt: startOfMonthUTC() },
+      user: {
+        isDeleted: true,
+        email: {
+          startsWith: CLOSED_ACCOUNT_EMAIL.PURGED_PREFIX,
+          endsWith: CLOSED_ACCOUNT_EMAIL.SUFFIX,
+        },
+      },
+    },
+  })
 
   const remaining = await db.user.count({ where: due })
   if (accounts.length > 0) {

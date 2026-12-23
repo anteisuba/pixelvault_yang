@@ -469,6 +469,59 @@ describe('purgeClosedAccounts', () => {
     })
   })
 
+  it('本月平台出钱的任务：内容删掉、行留空壳，全站额度不跟着注销变回来；过了月再删', async () => {
+    const me = await seedPerson('me')
+    const LONG_AGO = new Date(Date.UTC(2020, 0, 15))
+    const runnerJob = (createdAt: Date) =>
+      db.generationJob.create({
+        data: {
+          userId: me.user.id,
+          outputType: 'IMAGE',
+          adapterType: AI_ADAPTER_TYPES.RUNNER,
+          provider: 'runner',
+          modelId: 'model',
+          status: 'RUNNING',
+          prompt: 'me 的猫',
+          providerJobId: 'provider-internal-id',
+          providerFailure: { raw: 'it said something about the prompt' },
+          createdAt,
+          executionOutboxes: {
+            create: { kind: 'dispatch', payload: { prompt: 'me 的猫' } },
+          },
+        },
+      })
+    const thisMonth = await runnerJob(new Date())
+    await runnerJob(LONG_AGO)
+    const mine = { where: { userId: me.user.id } }
+
+    await closeTwoDaysAgo(me.user)
+    await purgeClosedAccounts()
+
+    // 月额度数的就是这一行（adapterType + createdAt），别的都清了。
+    expect(await db.generationJob.findMany(mine)).toMatchObject([
+      {
+        id: thisMonth.id,
+        adapterType: AI_ADAPTER_TYPES.RUNNER,
+        createdAt: thisMonth.createdAt,
+        status: 'CANCELLED',
+        prompt: null,
+        providerJobId: null,
+        providerFailure: null,
+      },
+    ])
+    expect(
+      await db.executionOutbox.count({ where: { generationJob: mine.where } }),
+    ).toBe(0)
+
+    await db.generationJob.update({
+      where: { id: thisMonth.id },
+      data: { createdAt: LONG_AGO },
+    })
+    await purgeClosedAccounts()
+
+    expect(await db.generationJob.count(mine)).toBe(0)
+  })
+
   it('语义索引里也忘掉：全局、画布、角色的记忆，见闻和出门小结', async () => {
     const index = fakeSemanticIndex()
     const me = await seedPerson('me')

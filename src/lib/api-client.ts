@@ -1,3 +1,4 @@
+export * from '@/lib/api-client/account'
 export * from '@/lib/api-client/api-keys'
 export * from '@/lib/api-client/usage'
 export * from '@/lib/api-client/cards'

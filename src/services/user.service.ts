@@ -9,6 +9,7 @@ import { logger } from '@/lib/logger'
 import { clerkAvatarToStore } from '@/lib/account-avatar'
 import { invalidatePublicGalleryCache } from '@/lib/cache-tags'
 import { redactHiddenPrompt } from '@/lib/hidden-prompt'
+import { closedAccountEmail, purgedAccountEmail } from '@/constants/account'
 import { PAGINATION, PROFILE } from '@/constants/config'
 import {
   deleteFromR2,
@@ -205,6 +206,9 @@ export async function provisionVerifiedClerkUser(
   })
 
   if (existingByClerkId) {
+    // 晚到的 `user.updated`：已注销的号，⛔ 把邮箱和名字写回来（那样清理也找不到它了）。
+    if (existingByClerkId.isDeleted) return existingByClerkId
+
     const updates: Partial<Pick<User, 'email' | 'displayName' | 'avatarUrl'>> =
       {}
 
@@ -718,19 +722,28 @@ export async function refreshAvatarFromClerk(
 }
 
 /**
- * 账号在 Clerk 那边关掉之后（`user.deleted`）：作品全部下架，密钥与连接作废，公开资料与邮箱清空。
+ * 账号在 Clerk 那边关掉之后（设置里注销、或 `user.deleted`，两边都会来一次）：作品和分享出去的
+ * 对话全部下架，密钥与连接作废，公开资料与邮箱清空。文件和记录由每日清理删
+ * （`purgeClosedAccounts`）。
  * 行留着只为外键；邮箱换成占位，他以后用同一个邮箱回来是一个全新的号，⛔ 接回旧资料。
  */
 export async function closeUserAccount(clerkId: string): Promise<void> {
   const user = await db.user.findUnique({
     where: { clerkId },
-    select: { id: true, avatarStorageKey: true, bannerStorageKey: true },
+    select: {
+      id: true,
+      email: true,
+      avatarStorageKey: true,
+      bannerStorageKey: true,
+    },
   })
 
   if (!user) {
     logger.warn('closeUserAccount: user not found, skipping', { clerkId })
     return
   }
+  // 迟到的重复通知：已经删干净的号，⛔ 改回「等着删」。
+  if (user.email === purgedAccountEmail(user.id)) return
 
   const owned = { userId: user.id }
   await db.$transaction([
@@ -739,7 +752,7 @@ export async function closeUserAccount(clerkId: string): Promise<void> {
       data: {
         isDeleted: true,
         isPublic: false,
-        email: `closed-${user.id}@closed.invalid`,
+        email: closedAccountEmail(user.id),
         username: null,
         displayName: null,
         bio: null,
@@ -758,6 +771,9 @@ export async function closeUserAccount(clerkId: string): Promise<void> {
       where: { ...owned, isPublic: true },
       data: { isPublic: false },
     }),
+    db.assistantConversationShare.deleteMany({
+      where: { conversation: owned },
+    }),
     db.userApiKey.deleteMany({ where: owned }),
     db.mcpToken.deleteMany({ where: owned }),
   ])
@@ -768,7 +784,7 @@ export async function closeUserAccount(clerkId: string): Promise<void> {
   )
   await deleteManyFromR2(profileImages)
 
-  logger.info('User account closed via Clerk webhook', {
+  logger.info('User account closed', {
     clerkId,
     userId: user.id,
   })

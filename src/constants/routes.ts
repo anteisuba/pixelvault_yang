@@ -57,7 +57,7 @@ export const ROUTES = {
 
   /**
    * 账号设置整页（D3 ④）。`/settings` 本身没有内容：桌面直接重定向到
-   * `/settings/keys`，手机停在一级列表。四个子路由都可直链、可回退。
+   * `/settings/keys`，手机停在一级列表。每个子路由都可直链、可回退。
    */
   SETTINGS: '/settings',
   SETTINGS_KEYS: '/settings/keys',
@@ -65,6 +65,7 @@ export const ROUTES = {
   SETTINGS_PREFERENCES: '/settings/preferences',
   SETTINGS_ASSISTANT: '/settings/assistant',
   SETTINGS_CONNECTIONS: '/settings/connections',
+  SETTINGS_ACCOUNT: '/settings/account',
 
   /** Creator profile (public) */
   CREATOR_PROFILE: '/u',

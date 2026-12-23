@@ -19,6 +19,7 @@ import {
   LogOut,
   MessagesSquare,
   SlidersHorizontal,
+  UserCircle,
   type Icon,
 } from '@/components/icons'
 
@@ -93,7 +94,7 @@ export function SettingsShell({ section, children }: SettingsShellProps) {
             </h1>
           </header>
           {/* 阅读宽度封顶 768（Tailwind 默认 `max-w-3xl`），靠左（2026-11-19 真机走查：
-              铺满 1300px+ 时标签在最左、控件在最右，一行要扫过整块屏）。五个分区共用这一处；
+              铺满 1300px+ 时标签在最左、控件在最右，一行要扫过整块屏）。各分区共用这一处；
               手机宽度本来就不到 768，不受影响。 */}
           <motion.div
             key={section}
@@ -125,6 +126,7 @@ const SETTINGS_NAV_ICONS: Record<SettingsSection, Icon> = {
   preferences: SlidersHorizontal,
   assistant: MessagesSquare,
   connections: Link2,
+  account: UserCircle,
 }
 
 function SettingsNav({

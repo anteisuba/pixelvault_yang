@@ -49,7 +49,9 @@ app/api routes（156 个 route.ts，以 glob 为准）  ← 只做三件事，�
 - 出站 URL 边界（SSRF）：`src/lib/url-guard.ts`。`assertSafeUrl` 只看 URL 字面量（协议白名单 + 主机名黑名单 + IP 字面量私网段）；**取外部资源一律走 `safeFetch`**——它手动跟重定向（默认 ≤3 跳），每一跳都先 `assertSafeUrl`、再 `dns.lookup(host, { all: true })` 把**全部**解析结果过同一份私网/环回/link-local/metadata 判据（挡 DNS rebinding），并在跨源跳转时摘掉 `Authorization` / `Cookie` / `Proxy-Authorization`。⚠ 残余风险：校验用的解析结果与 `fetch` 自己的解析是两次，TOCTOU 窗口仍在——钉死地址需要 undici `Agent({ connect: { lookup } })` 作 dispatcher，本仓无此依赖故未做。
 - 公开桶只收名单里的类型（2026-12-23）：`src/lib/storable-mime.ts`，app 与 execution worker 共用。桶挂在 `cdn.` 子域、和本站同一个站点，⛔ 存进浏览器会当网页执行的东西（html / xml / svg）。直传链接把 `Content-Type` 签进去，上传方换类型 R2 回 403。模型画的 SVG 只走 worker 清洗那条路。
 - 用户名是公开的：没有 Clerk 用户名就给 `user-xxxxxxxx`，⛔ 用邮箱前缀凑。作者没公开提示词的作品，对外一律经 `redactHiddenPrompt`（提示词、负面词、参考图都不给），列表、详情、作者页、助手看画廊都一样。
-- 关账号（Clerk `user.deleted` → `closeUserAccount`）：作品与 LoRA 当场下架，key / MCP 连接 / 公开资料 / 邮箱清空；作品文件与记录的物理清理是下一步（宽限期待 owner 定）。
+- 注销账号（设置 › 账号，`DELETE /api/account` → `account.service.closeOwnAccount`）：核对照着输的登录邮箱 → 先删 Clerk 的登录 → `closeUserAccount` 当场下架作品、LoRA 与分享出去的对话，清空 key / MCP 连接 / 公开资料 / 邮箱。Clerk 的 `user.deleted` 通知会再调一次 `closeUserAccount`，重复调没事。
+- 注销后的清理（`account.service.purgeClosedAccounts`，每日任务调）：注销满一天才动，先删桶里的文件再删行，断在哪里下一次接着来；一次最多 30 秒。只留空壳 `User` 行和 `ApiUsageLedger` 账目，邮箱前缀 `closed-` 改成 `purged-` = 清完了。⚠ 新加一种按人存的文件，要在 `personFolders` 登记；新加一张带 `userId` 的表漏了，`account.service.int.test.ts` 会红。
+- 导出我的数据（`GET /api/account/export` → `account-export.service`）：一个 JSON，逐表按主键翻页、边读边发，每小时 5 次。每张表给不给、给哪些列都写在那个文件里，漏表测试会红；key、令牌、存储路径、服务商编号、助手每一轮的工作过程不给。
 - 用户映射：`User.clerkId`；`user.service.ensureUser(clerkId)` JIT 建档（查→补同步→缺则建）；service 层收 clerkId，经 `ensureUser` 解析内部 `User.id`。Clerk Production 切换实例时，`provisionVerifiedClerkUser` 只接受已验证的主邮箱，并按邮箱原子更新旧记录的 `clerkId`，保持内部 `User.id` 与全部资产关系不变；该同邮箱重绑定仅允许在 `VERCEL_ENV=production`，Preview/Development 遇到已有邮箱会拒绝，避免测试与生产 Clerk ID 来回覆盖。
 
 ## Service 纪律

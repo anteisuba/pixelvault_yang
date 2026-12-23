@@ -126,7 +126,7 @@ export function toApiFailure(error: unknown): {
   return { success: false, ...getThrownErrorFields(error) }
 }
 
-function triggerBlobDownload(blob: Blob, fileName: string) {
+export function triggerBlobDownload(blob: Blob, fileName: string) {
   const blobUrl = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = blobUrl

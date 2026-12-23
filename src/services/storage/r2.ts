@@ -7,6 +7,7 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
 } from '@aws-sdk/client-s3'
 import { Upload } from '@aws-sdk/lib-storage'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
@@ -1072,4 +1073,47 @@ export async function deleteManyFromR2(keys: string[]): Promise<void> {
       })
     }
   })
+}
+
+/** 清理时同时删几个对象（S3 客户端默认最多 50 条连接）。 */
+const DELETE_PARALLEL = 50
+
+/** 全部删掉，有一个删不掉就抛错（`deleteManyFromR2` 只记日志）。 */
+export async function deleteAllFromR2(keys: readonly string[]): Promise<void> {
+  for (let index = 0; index < keys.length; index += DELETE_PARALLEL) {
+    await Promise.all(
+      keys.slice(index, index + DELETE_PARALLEL).map(deleteFromR2),
+    )
+  }
+}
+
+/** 最后一段必须是一个 id：少写一段就成了所有人的目录。 */
+const OWNED_FOLDER = /^(?:[\w-]+\/)+[a-z0-9-]{20,}\/$/i
+
+/**
+ * 把一个人（一个项目、一个任务）名下的目录整个删掉。边列边删，中断了再跑一次接着删剩下的。
+ * `hasTime` 说到点了就停在这一页，回 false = 还没删完；删不掉照常抛错。
+ */
+export async function deleteR2Folder(
+  prefix: string,
+  hasTime: () => boolean,
+): Promise<boolean> {
+  if (!OWNED_FOLDER.test(prefix)) {
+    throw new Error(`Refusing to delete the storage folder "${prefix}"`)
+  }
+  for (;;) {
+    const listed = await r2.send(
+      new ListObjectsV2Command({
+        Bucket: process.env.R2_BUCKET_NAME!,
+        Prefix: prefix,
+      }),
+    )
+    const keys = (listed.Contents ?? []).flatMap(({ Key }) =>
+      Key ? [Key] : [],
+    )
+    if (keys.length === 0) return true
+    if (!hasTime()) return false
+    await deleteAllFromR2(keys)
+    if (!listed.IsTruncated) return true
+  }
 }

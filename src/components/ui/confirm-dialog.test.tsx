@@ -30,10 +30,10 @@ describe('ConfirmDialog', () => {
     expect(dialog).toHaveTextContent('Everything goes. This cannot be undone.')
   })
 
-  it('confirm is locked until the phrase is typed exactly', () => {
+  it('confirm is locked until the phrase is typed in full, in any case', () => {
     const onConfirm = renderDialog({
-      confirmPhrase: '注销',
-      confirmPhraseLabel: '输入「注销」确认',
+      confirmPhrase: 'Me@example.test',
+      confirmPhraseLabel: '输入 Me@example.test 确认',
     })
     const dialog = screen.getByRole('alertdialog')
     const confirm = Array.from(dialog.querySelectorAll('button')).find(
@@ -41,11 +41,11 @@ describe('ConfirmDialog', () => {
     )
     expect(confirm).toBeDisabled()
 
-    const input = screen.getByLabelText('输入「注销」确认')
-    fireEvent.change(input, { target: { value: '注' } })
+    const input = screen.getByLabelText('输入 Me@example.test 确认')
+    fireEvent.change(input, { target: { value: 'me@example' } })
     expect(confirm).toBeDisabled()
 
-    fireEvent.change(input, { target: { value: '注销' } })
+    fireEvent.change(input, { target: { value: ' me@example.test ' } })
     expect(confirm).toBeEnabled()
     fireEvent.click(confirm!)
     expect(onConfirm).toHaveBeenCalledTimes(1)

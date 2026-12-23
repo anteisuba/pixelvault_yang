@@ -11,6 +11,7 @@ import {
   KeyRound,
   Link2,
   MessagesSquare,
+  UserCircle,
   type Icon,
 } from '@/components/icons'
 
@@ -19,6 +20,7 @@ import { ROUTES, safeReturnPath, settingsPath } from '@/constants/routes'
 import { STUDIO_LIBRARY_TAB_IDS } from '@/constants/studio-shell'
 import {
   SETTINGS_DEFAULT_SECTION,
+  SETTINGS_SECTIONS,
   SETTINGS_SECTION_IDS,
   SETTINGS_SECTION_ROUTES,
   type SettingsSection,
@@ -46,7 +48,7 @@ const ROW_CLASS =
 /**
  * `/settings` 本身 = 手机的「我的」（iOS 稿 owner 2026-10-16：设置页取消，内容全部
  * 摊在「我的」上，退出登录放最底）。分组列表：主页卡 · 提示词 · 渠道与密钥 / 用量 ·
- * 助手 / 连接 · 偏好（就地摊开）· 退出登录。
+ * 助手 / 连接 / 账号 · 偏好（就地摊开）· 退出登录。
  *
  * 桌面：这条路由没有内容，进来就重定向到第一个分区（`/settings/keys`）。
  *
@@ -82,8 +84,8 @@ export function SettingsIndexView() {
         <div className="flex flex-1 overflow-hidden rounded-20 bg-background shadow-ring">
           <div className="flex w-settings-nav shrink-0 flex-col gap-2 border-r border-border/70 bg-surface-companion/75 px-3.5 py-6">
             <Skeleton className="mb-3 ml-2.5 h-5 w-14 rounded-sm" />
-            {Array.from({ length: 5 }, (_, index) => (
-              <Skeleton key={index} className="h-9 w-full rounded-lg" />
+            {SETTINGS_SECTIONS.map((section) => (
+              <Skeleton key={section} className="h-9 w-full rounded-lg" />
             ))}
           </div>
           <div className="min-w-0 flex-1 px-10 py-8">
@@ -160,6 +162,7 @@ export function SettingsIndexView() {
             sections={[
               SETTINGS_SECTION_IDS.assistant,
               SETTINGS_SECTION_IDS.connections,
+              SETTINGS_SECTION_IDS.account,
             ]}
             from={from}
           />
@@ -185,6 +188,7 @@ const SECTION_ICONS: Partial<Record<SettingsSection, Icon>> = {
   [SETTINGS_SECTION_IDS.usage]: Gauge,
   [SETTINGS_SECTION_IDS.assistant]: MessagesSquare,
   [SETTINGS_SECTION_IDS.connections]: Link2,
+  [SETTINGS_SECTION_IDS.account]: UserCircle,
 }
 
 function SectionGroup({

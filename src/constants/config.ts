@@ -321,6 +321,10 @@ export const API_ENDPOINTS = {
   /** Admin model management */
   ADMIN_MODELS: '/api/admin/models',
 
+  /** 账号：注销（DELETE）与导出我的数据 */
+  ACCOUNT: '/api/account',
+  ACCOUNT_EXPORT: '/api/account/export',
+
   /** Creator Profile */
   USERS: '/api/users',
   USER_PROFILE: '/api/users/me/profile',
@@ -1177,6 +1181,8 @@ export const RATE_LIMIT_CONFIGS = {
   authedWrite: { limit: 30, windowSeconds: 60 },
   /** Sensitive credential/config writes (api-keys, civitai tokens, avatar) */
   sensitiveWrite: { limit: 10, windowSeconds: 60 },
+  /** 导出我的数据：一次要把这个人的每张表读一遍。 */
+  accountExport: { limit: 5, windowSeconds: 3600 },
   /** Outbound verification / proxy / download endpoints */
   outboundProbe: { limit: 6, windowSeconds: 60 },
   /**

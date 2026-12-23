@@ -233,22 +233,22 @@
 
 **全站空态落点清单（2026-09-20 收口，进度表 33 ①）**——机器门 `src/test/empty-state.contract.test.ts` 守这张表：名册写死，长出第四类落点就红；每个落点都得给一句话 + 一个 `rounded-full` 主动作。
 
-| 落点                   | 文件                                                                                               |
-| ---------------------- | -------------------------------------------------------------------------------------------------- |
-| 画布空项目             | `node/NodeCanvasEmptyGuide.tsx`（画布皮肤覆盖）                                                    |
-| 画廊为空               | `GalleryGrid.tsx`                                                                                  |
-| 素材库空库             | `features/assets/components/AssetStateBlocks.tsx`（整页与挑选弹框共用，弹框传 `variant="picker"`） |
-| 角色卡为空             | `cards/CharacterRoster.tsx`                                                                        |
-| 画廊提示词为空         | `gallery/GalleryPromptList.tsx`                                                                    |
-| 设置页记忆为空         | `settings/SettingsAssistantSection.tsx`                                                            |
-| LoRA 我的库 / 类型筛空 | `lora/LoraWorkbench.tsx` · `lora/library/LoraLibraryTypeStates.tsx`                                |
-| LoRA 库收藏 / 自训 / 角色为空 | `lora/library/LoraFavoritesBrowse.tsx`（去 LoRA 库 / 去训练）                               |
-| LoRA 训练起手          | `lora/training/EmptyState.tsx`                                                                     |
-| 音色库没收藏           | `voices/VoicesLibraryDesk.tsx`（没克隆时第一格就是「克隆音色」，不另画空态）                       |
-| dev 展柜               | `dev/ui-states/UiStateGallery.tsx`                                                                 |
-| 404                    | `app/[locale]/not-found.tsx`（图标角**不放**红点：404 不是出错）                                   |
-| 路由段出错             | `RouteErrorState.tsx`（四个 `error.tsx` 共用）· `studio-shared/chrome/StudioErrorBoundary.tsx`     |
-| 整页加载失败           | `PageLoadError.tsx`（画廊、素材库、LoRA 库三格、酒馆卡库、角色、音色库与各挑选框共用，owner 2026-10-08 加载中） |
+| 落点                          | 文件                                                                                                            |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| 画布空项目                    | `node/NodeCanvasEmptyGuide.tsx`（画布皮肤覆盖）                                                                 |
+| 画廊为空                      | `GalleryGrid.tsx`                                                                                               |
+| 素材库空库                    | `features/assets/components/AssetStateBlocks.tsx`（整页与挑选弹框共用，弹框传 `variant="picker"`）              |
+| 角色卡为空                    | `cards/CharacterRoster.tsx`                                                                                     |
+| 画廊提示词为空                | `gallery/GalleryPromptList.tsx`                                                                                 |
+| 设置页记忆为空                | `settings/SettingsAssistantSection.tsx`                                                                         |
+| LoRA 我的库 / 类型筛空        | `lora/LoraWorkbench.tsx` · `lora/library/LoraLibraryTypeStates.tsx`                                             |
+| LoRA 库收藏 / 自训 / 角色为空 | `lora/library/LoraFavoritesBrowse.tsx`（去 LoRA 库 / 去训练）                                                   |
+| LoRA 训练起手                 | `lora/training/EmptyState.tsx`                                                                                  |
+| 音色库没收藏                  | `voices/VoicesLibraryDesk.tsx`（没克隆时第一格就是「克隆音色」，不另画空态）                                    |
+| dev 展柜                      | `dev/ui-states/UiStateGallery.tsx`                                                                              |
+| 404                           | `app/[locale]/not-found.tsx`（图标角**不放**红点：404 不是出错）                                                |
+| 路由段出错                    | `RouteErrorState.tsx`（四个 `error.tsx` 共用）· `studio-shared/chrome/StudioErrorBoundary.tsx`                  |
+| 整页加载失败                  | `PageLoadError.tsx`（画廊、素材库、LoRA 库三格、酒馆卡库、角色、音色库与各挑选框共用，owner 2026-10-08 加载中） |
 
 **故意不收进原语的几处**（理由写在契约测试的 `EXCEPTIONS` 头注里，改代码前先读）：
 
@@ -263,14 +263,14 @@
 
 ### 7.1 提示与弹窗（owner 2026-10-08 定稿，原型 `NzjiqK3k2DuKDji7wQdeBL`）
 
-| 场合                                                         | 做法                                                                                                                                                                                                                                | 实现                                                                                                                                                                  |
-| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 点按钮得到结果（下载 / 保存 / 上传）                         | 键自己拉长、变黑写结果（「✓ 已开始下载」「上传中 2/3」→「✓ 已上传 3 张」），约 1.6 秒缩回；宽度走 `SPRING.slot`，字由糊变清换进来                                                                                                   | `components/ui/feedback-button.tsx` 的 `FeedbackButton` + `useButtonFeedback`（`progress` 档不自己缩回）。上传：素材页上传键（`useAssetUploadQueue.batchProgress`）   |
-| 复制                                                         | 只放复制图标，点了换成勾 1.5 秒变回（ui-spec.md §9「复制」㉑）                                                                                                                                                                      | `components/ui/copy-button.tsx` 的 `CopyButton`（`COPIED_ACK_MS`）；剪贴板被拒时退回可全选的文本框                                                                    |
-| 后台跑完的（出图完成 / 失败、上传完成）                      | 底部正中黑色小条，最多叠 3 条：新的在前，旧的往上推、缩小、变淡；每条最多一个动作（查看 / 撤销 / 重试）；失败用红点代替对勾，⛔ 整条变红                                                                                            | sonner（`components/ui/sonner.tsx`，皮肤在 `src/styles/toast.css` `.toast-bar`，不分层）。业务代码照旧 `toast.success / toast.error`                                  |
-| 黑条与底部输入框                                             | 黑条浮在工作台输入框卡 / 手机固定输入条 / 画布底栏之上 12px                                                                                                                                                                         | `hooks/use-toast-lift.ts` 改写 `--toast-offset-bottom`；新的贴底输入框挂上它                                                                                          |
-| 删东西（删图、删对话、删一条记忆、删密钥、删项目、注销账号） | 一律居中小弹窗（ui-spec.md §9「删除确认」㉒，2026-10-25 替掉键上两步「确认删除」）：标题「删除这 2 张？」+ 一句后果 + 取消 / 红色删除，宽 340，从按下的那颗键长到正中；注销账号要先打「注销」。能撤销的删完照旧在底部黑条给「撤销」 | `ConfirmDialog`（`confirmPhrase`）/ `AlertDialog`；撤销 = `lib/undoable-action.ts` 延后 5 秒落库（站内暂无注销账号入口：owner 2026-10-09 定等连数据一起删做好再放出） |
-| 空态 / 出错 / 404                                            | 同一个模板：柔影白卡 · 40px 图标格在左 · 15 加粗标题 · 一句话 · 黑色主钮；出错只在图标角放红点                                                                                                                                      | `EmptyState`（`tone="error"`）                                                                                                                                        |
+| 场合                                                         | 做法                                                                                                                                                                                                                                | 实现                                                                                                                                                                 |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 点按钮得到结果（下载 / 保存 / 上传）                         | 键自己拉长、变黑写结果（「✓ 已开始下载」「上传中 2/3」→「✓ 已上传 3 张」），约 1.6 秒缩回；宽度走 `SPRING.slot`，字由糊变清换进来                                                                                                   | `components/ui/feedback-button.tsx` 的 `FeedbackButton` + `useButtonFeedback`（`progress` 档不自己缩回）。上传：素材页上传键（`useAssetUploadQueue.batchProgress`）  |
+| 复制                                                         | 只放复制图标，点了换成勾 1.5 秒变回（ui-spec.md §9「复制」㉑）                                                                                                                                                                      | `components/ui/copy-button.tsx` 的 `CopyButton`（`COPIED_ACK_MS`）；剪贴板被拒时退回可全选的文本框                                                                   |
+| 后台跑完的（出图完成 / 失败、上传完成）                      | 底部正中黑色小条，最多叠 3 条：新的在前，旧的往上推、缩小、变淡；每条最多一个动作（查看 / 撤销 / 重试）；失败用红点代替对勾，⛔ 整条变红                                                                                            | sonner（`components/ui/sonner.tsx`，皮肤在 `src/styles/toast.css` `.toast-bar`，不分层）。业务代码照旧 `toast.success / toast.error`                                 |
+| 黑条与底部输入框                                             | 黑条浮在工作台输入框卡 / 手机固定输入条 / 画布底栏之上 12px                                                                                                                                                                         | `hooks/use-toast-lift.ts` 改写 `--toast-offset-bottom`；新的贴底输入框挂上它                                                                                         |
+| 删东西（删图、删对话、删一条记忆、删密钥、删项目、注销账号） | 一律居中小弹窗（ui-spec.md §9「删除确认」㉒，2026-10-25 替掉键上两步「确认删除」）：标题「删除这 2 张？」+ 一句后果 + 取消 / 红色删除，宽 340，从按下的那颗键长到正中；注销账号要先输登录邮箱。能撤销的删完照旧在底部黑条给「撤销」 | `ConfirmDialog`（`confirmPhrase`）/ `AlertDialog`；撤销 = `lib/undoable-action.ts` 延后 5 秒落库（注销账号在设置 › 账号，2026-12-23 起；规则见 `pages/settings.md`） |
+| 空态 / 出错 / 404                                            | 同一个模板：柔影白卡 · 40px 图标格在左 · 15 加粗标题 · 一句话 · 黑色主钮；出错只在图标角放红点                                                                                                                                      | `EmptyState`（`tone="error"`）                                                                                                                                       |
 
 动效：只用 `SPRING` 预设（最多一丝过冲）、换内容时短暂一糊、⛔ 发光 / 渐变；颜色只走脊柱（黑条 = `--primary` 底 `--primary-foreground` 字，危险 = `--destructive`）。黑条上的红点用 `--danger-on-primary`（两档各自一个值，保证对黑条底的非文本对比 ≥ 3:1）。
 
@@ -345,6 +345,8 @@ reduced-motion 下不糊、不错开，直接出现。实现与落点见 `loadin
 - 第 1 条与第 4 条现在就可以用 `grep -rn` 当 PR 前门，eslint 规则化是独立任务。
 
 ## Last Verified
+
+- 2026-12-23 · 注销账号入口（§7.1）：连数据一起删做好了，入口放在设置 › 账号；`ConfirmDialog` 的 `confirmPhrase` 改为照着输登录邮箱、不分大小写。
 
 - 2026-10-24 · 暗色主题（素 | 暗房）：§2.1 由「应用只有浅色、`.dark` 只给媒体观看面」改为两档外观；`.dark` 整块换成暗房色板（原 Krea 暗档作废，画布修图台这类自己挂 `.dark` 的地方一起换）；画布 / LoRA / 配音间去掉浅色钉子、各给暗档；图上 chrome 收成 `bg-black/N text-white`（§2.4）；`ui/` 原语里 shadcn 自带的 `dark:` 变体按 token 写、暗房里正好生效，保留。
 

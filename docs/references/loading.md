@@ -44,7 +44,7 @@
 - **`prefers-reduced-motion`**：不糊、不错开，内容直接出现（`motion-reduce:blur-none` / `transition-none`；`LoadReveal` 读 `useReducedMotion`）。
 - 只有**真等过**的才糊进来：缓存里的图（窗口化列表滚回来重挂）挂上那一刻就是好的，直接出真图；打开下拉时列表本来就在，⛔ 每开一次糊一次。
 - 与 `BlurSwap` 的分工：`BlurSwap` 是同一位置的字换成另一份（换内容）；`load-reveal` 是灰块换成第一次到的真内容（到达）。
-- 路由段出错的原因是一块代码没下载下来（`ChunkLoadError`：断网、刚换了新版本）时，`RouteErrorState` 的「重试」是整页重开：运行时记着这次失败，重画多少遍结果都一样。
+- 路由段出错的原因是一块代码没下载下来（`ChunkLoadError`：断网、刚换了新版本）时，`RouteErrorState` 与 `global-error.tsx` 的「重试」是整页重开（`lib/code-download-error.ts`）：运行时记着这次失败，重画多少遍结果都一样。
 - ⚠ 没改的：生成中的占位（助手结果行的图位、`StudioOperatorResearchProgress` 那一行微光）、状态点（`NodeStatusBadge`、`StageStepperBar`）、按钮里图标的脉冲 —— 它们说的是「在做」不是「在等数据」，不在这一节。
 
 ## 生成中混合进度（`src/constants/generation-progress.ts` · `StudioGeneratingProgress`）

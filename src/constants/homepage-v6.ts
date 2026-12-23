@@ -30,65 +30,56 @@ export const HOME_V6_TRACK_VH =
 
 /* ─── 第一屏作品墙 ───────────────────────────────────────────── */
 
-/**
- * 墙上一格的图。服务端取数（`homepage-showcase.service.ts`）、客户端演出共用的契约，
- * 所以住在常量里而不是 `server-only` 的服务里。`id` 只作 key，不打印。
- */
+/** 墙上一格的图。服务端取数（`homepage-showcase.service.ts`）与客户端演出共用。`id` 只作 key，不打印。 */
 export interface HomeV6WallShot {
   id: string
   src: string
-  /** 原图宽高，按它排瀑布；兜底的静态图没有，按 3:4 算。 */
-  w?: number
-  h?: number
+  /** 原图宽高，按它排瀑布。 */
+  w: number
+  h: number
 }
 
-/**
- * 兜底墙：构建期取不到数、查询失败、或库里合格作品不足时用它补满（v4 首页留下的十二张自带图）。
- */
-export const HOME_V6_WALL_FALLBACK: readonly HomeV6WallShot[] = [
-  'hero-01-luna-moth',
-  'hero-02-desert-observatory',
-  'hero-03-black-clay',
-  'hero-04-risograph-laundry',
-  'hero-05-frost-flower',
-  'hero-06-watch-robot',
-  'hero-07-snow-train',
-  'hero-08-glacial-river',
-  'hero-09-ruby-chair',
-  'hero-10-cenote-diver',
-]
-  .map((k) => ({ id: k, src: `/homepage/v4/${k}-480.webp`, w: 480, h: 640 }))
-  .concat(
-    ['umbrella-kf5-farewell', 'umbrella-kf3-hydrangea'].map((k) => ({
-      id: k,
-      src: `${P}/umbrella/${k}.webp`,
-      w: 16,
-      h: 9,
-    })),
-  )
+const bundled = (key: string): HomeV6WallShot => ({
+  id: key,
+  src: `/homepage/v4/${key}-480.webp`,
+  w: 480,
+  h: 640,
+})
 
-export const HOME_V6_WALL = {
-  /** 墙至少要这么多张，不够用兜底补齐。 */
-  MIN_TOTAL: 12,
-  /** 一次最多下发几张。 */
-  POOL_LIMIT: 24,
-  /** 先按最新捞多少行，再在服务端筛掉横图。 */
-  QUERY_LIMIT: 72,
-} as const
+const umbrella = (key: string): HomeV6WallShot => ({
+  id: key,
+  src: `${P}/umbrella/${key}.webp`,
+  w: 16,
+  h: 9,
+})
 
 /**
- * 人工置顶：这里列出的 generation id 排在墙的最前面，顺序即本数组顺序（详情页 URL 末段）。
- * 置顶跳过竖版筛选，但不跳过公开性检查。
+ * 第一屏那面墙，**一张张挑的**，顺序就是上墙的顺序（2026-12-23）。
+ *
+ * 写字符串 = 公开画廊里的一张（generation id，详情页 URL 末段）；写对象 = 仓库自带图。
+ * ⛔ 不自动取「最新公开作品」：这是站点的门面，谁都能公开一张图，画面本身又没有审核
+ * （`constants/content-safety.ts` 只看提示词）。
+ * ⛔ 不放同人图：拿别人的角色当门面是版权问题。
  */
-export const HOME_V6_WALL_PINNED: readonly string[] = []
-
-/**
- * 人工黑名单：这里列出的 generation id 永远不上首页作品墙，即使它是最新的公开作品。
- * 用于把不适合当门面的公开作品挡在首屏之外，不需要把它从画廊里撤下来。
- */
-export const HOME_V6_WALL_BLOCKLIST: readonly string[] = [
-  // 2026-11-11 存量盘点（scripts/audit-public-content.ts）：按现行公开闸会被拦
-  '6ee4492b-49de-43d3-b4a6-4a142009d0da',
+export const HOME_V6_WALL: readonly (string | HomeV6WallShot)[] = [
+  bundled('hero-01-luna-moth'),
+  '2234e57f-f4fb-45c7-af1f-1107bc0d5951',
+  bundled('hero-07-snow-train'),
+  bundled('hero-09-ruby-chair'),
+  '9b751a3f-8b24-4ab7-b0bd-0fb55cebccb2',
+  bundled('hero-04-risograph-laundry'),
+  umbrella('umbrella-kf3-hydrangea'),
+  bundled('hero-10-cenote-diver'),
+  '4bfd96e8-fc7f-4ec5-b55c-05877fd195a5',
+  bundled('hero-06-watch-robot'),
+  '2fb00a19-61ed-4b61-8b65-bcd6eea525af',
+  bundled('hero-02-desert-observatory'),
+  umbrella('umbrella-kf5-farewell'),
+  bundled('hero-03-black-clay'),
+  '19d2b18b-d96a-4bba-ae1b-3c8c4a37adab',
+  bundled('hero-05-frost-flower'),
+  '66b941f7-068a-462b-b658-1e0a1c205396',
+  bundled('hero-08-glacial-river'),
 ]
 
 /** 作品墙四列往上走的快慢（乘窗口高）。 */

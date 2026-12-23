@@ -47,10 +47,10 @@ export default async function LocalizedRootPage({
   // request scope set up in [locale]/layout.tsx.
   await params
 
-  // The opening's wall is the public gallery's latest work. Read here, on the
+  // The opening's wall is a hand-picked list (`HOME_V6_WALL`). Read here, on the
   // server, so the stage stays a pure renderer and the shots ship inside the
   // first HTML response. Locale-independent, so the three prerenders share it;
-  // the service never throws — it falls back to the bundled strip.
+  // the service never throws — it falls back to the bundled images.
   const showcaseShots = await getHomeV6WallShots()
 
   return <HomeV6Shell shots={showcaseShots} />

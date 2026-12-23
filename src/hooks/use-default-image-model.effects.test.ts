@@ -185,5 +185,52 @@ describe('useDefaultImageModel', () => {
 
       expect(result.current.state.selectedOptionId).toBeNull()
     })
+
+    describe('后来配了 key', () => {
+      const KEYED = option('workspace:bare', 'flux-2-flash', {
+        providerKeyId: 'k-1',
+      })
+      const renderThenAddKey = () => {
+        const options = { current: [NEEDS_KEY, FREE] }
+        const bench = renderHookWithApp(
+          () => {
+            const form = useStudioForm()
+            useDefaultImageModel(options.current, true)
+            return form
+          },
+          { inner: StudioFormProviders },
+        )
+        return {
+          ...bench,
+          addKey: () => {
+            options.current = [KEYED, FREE]
+            bench.rerender()
+          },
+        }
+      }
+
+      it('替她垫上的免费模型让位给她自己的 key', () => {
+        const { result, addKey } = renderThenAddKey()
+        expect(result.current.state.selectedOptionId).toBe('workspace:free')
+
+        addKey()
+
+        expect(result.current.state.selectedOptionId).toBe('workspace:bare')
+      })
+
+      it('免费的是她亲手选的：不动', () => {
+        const { result, addKey } = renderThenAddKey()
+        act(() =>
+          result.current.dispatch({
+            type: 'SET_OPTION_ID',
+            payload: 'workspace:free',
+          }),
+        )
+
+        addKey()
+
+        expect(result.current.state.selectedOptionId).toBe('workspace:free')
+      })
+    })
   })
 })

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const auth = vi.hoisted(() => ({
   isSignedIn: true as boolean | undefined,
@@ -13,8 +13,22 @@ vi.mock('next-intl', () => ({
 
 import { RouteErrorState } from './RouteErrorState'
 
+// jsdom 的真 `location.reload` 只报「Not implemented」：换成只记次数的那一支，其余字段照旧。
+const reload = vi.fn()
+const realLocation = window.location
 beforeEach(() => {
   auth.isSignedIn = true
+  reload.mockClear()
+  Object.defineProperty(window, 'location', {
+    configurable: true,
+    value: Object.assign(new URL(realLocation.href), { reload }),
+  })
+})
+afterEach(() => {
+  Object.defineProperty(window, 'location', {
+    configurable: true,
+    value: realLocation,
+  })
 })
 
 describe('RouteErrorState', () => {
@@ -50,9 +64,24 @@ describe('RouteErrorState', () => {
     fireEvent.click(button)
     fireEvent.click(button)
     expect(retry).toHaveBeenCalledTimes(1)
+    expect(reload).not.toHaveBeenCalled()
     expect(button).toHaveAttribute('aria-busy', 'true')
     expect(button.querySelector('[data-slot="spinner"]')).not.toBeNull()
     // 加载中 2026-10-08：转圈时字换成「重试中」。
+    expect(button).toHaveTextContent('retrying')
+  })
+
+  it('a failed code download reloads the page: re-rendering would replay the same failure', () => {
+    const retry = vi.fn()
+    const error = Object.assign(new Error('Failed to load chunk'), {
+      name: 'ChunkLoadError',
+    })
+    render(<RouteErrorState error={error} retry={retry} />)
+    const button = screen.getByRole('button', { name: 'retry' })
+    fireEvent.click(button)
+    fireEvent.click(button)
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect(retry).not.toHaveBeenCalled()
     expect(button).toHaveTextContent('retrying')
   })
 

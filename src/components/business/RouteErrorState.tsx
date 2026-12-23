@@ -19,6 +19,12 @@ interface RouteErrorStateProps {
 }
 
 /**
+ * 一块代码没下载下来（断网、刚换了新版本）。运行时会记住这次失败，重画多少遍结果都一样，
+ * 只有整页重开才会重新去拿。
+ */
+const CODE_DOWNLOAD_ERROR_NAME = 'ChunkLoadError'
+
+/**
  * 路由段出错（`error.tsx`）的唯一长相（ui-spec §9「空状态」）：与空态同一张白卡，
  * ⛔ 整块不变红，只在图标角放一颗红点。第二颗键：登录了回工作台，没登录回首页。
  *
@@ -63,6 +69,10 @@ export function RouteErrorState({ error, retry }: RouteErrorStateProps) {
               if (retrying) return
               setRetrying(true)
               markRetrying()
+              if (error.name === CODE_DOWNLOAD_ERROR_NAME) {
+                window.location.reload()
+                return
+              }
               retry()
             }}
           >

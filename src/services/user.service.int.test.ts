@@ -269,6 +269,35 @@ describe('provisionVerifiedClerkUser', () => {
     expect(user).toMatchObject({ id: existing.id, clerkId: 'clerk_local_dev' })
   })
 
+  it.each(['', 'production'])(
+    'Clerk 的通知（VERCEL_ENV=%j）：邮箱的行正连着另一个 id，⛔ 改挂；新邮箱照常建号',
+    async (vercelEnv) => {
+      vi.stubEnv('VERCEL_ENV', vercelEnv)
+      const existing = await createTestUser()
+
+      const kept = await provisionVerifiedClerkUser({
+        clerkId: 'clerk_old_notice',
+        email: existing.email,
+        emailVerificationStatus: 'verified',
+        fromNotice: true,
+      })
+
+      expect(kept).toMatchObject({
+        id: existing.id,
+        clerkId: existing.clerkId,
+      })
+      expect(await db.user.count()).toBe(1)
+
+      const created = await provisionVerifiedClerkUser({
+        clerkId: 'clerk_new_notice',
+        email: 'fresh@example.test',
+        emailVerificationStatus: 'verified',
+        fromNotice: true,
+      })
+      expect(created.clerkId).toBe('clerk_new_notice')
+    },
+  )
+
   it('预览环境：⛔ 抢正式库里已有邮箱的行；新邮箱照常建号', async () => {
     vi.stubEnv('VERCEL_ENV', 'preview')
     const existing = await createTestUser()
@@ -585,6 +614,7 @@ describe('listPublicCreatorUsernames', () => {
     await creator('zed')
     await creator('amy')
     await creator('hidden', false)
+    vi.stubEnv('VERCEL_ENV', 'production')
     await closeUserAccount((await creator('gone')).clerkId)
     const quiet = await db.user.create({
       data: { clerkId: 'clerk_quiet', email: 'q@e.test', username: 'quiet' },
@@ -642,7 +672,27 @@ describe('refreshAvatarFromClerk / closeUserAccount', () => {
     ).toBeNull()
   })
 
+  it.each(['', 'preview'])(
+    '不在正式站（VERCEL_ENV=%j）：注销不受理，这一行原样留着',
+    async (vercelEnv) => {
+      vi.stubEnv('VERCEL_ENV', vercelEnv)
+      const me = await createTestUser()
+      const work = await seedGeneration(me.id, { isPublic: true })
+
+      await closeUserAccount(me.clerkId)
+
+      expect(
+        await db.user.findUniqueOrThrow({ where: { id: me.id } }),
+      ).toMatchObject({ isDeleted: false, email: me.email })
+      expect(
+        (await db.generation.findUniqueOrThrow({ where: { id: work.id } }))
+          .isPublic,
+      ).toBe(true)
+    },
+  )
+
   it('注销：作品下架、密钥与资料清空；没这个人就跳过', async () => {
+    vi.stubEnv('VERCEL_ENV', 'production')
     const me = await createTestUser()
     const email = `${me.clerkId}@example.test`
     await db.user.update({

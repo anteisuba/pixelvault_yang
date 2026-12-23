@@ -68,6 +68,8 @@ beforeEach(async () => {
   stored.clear()
   await resetDatabase()
   me = await createTestUser()
+  // 注销只在正式站受理。
+  vi.stubEnv('VERCEL_ENV', 'production')
 })
 afterEach(() => {
   wall.splice(0, wall.length, ...originalWall)

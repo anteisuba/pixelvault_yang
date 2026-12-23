@@ -79,6 +79,7 @@ export async function POST(request: Request) {
       displayName,
       // has_image false = Clerk 在替他画默认头像，⛔ 不当真头像存（lib/account-avatar.ts）。
       avatarUrl: clerkAvatarToStore(image_url, has_image),
+      fromNotice: true,
     })
     logger.info('User provisioned via Clerk webhook', {
       clerkId: id,

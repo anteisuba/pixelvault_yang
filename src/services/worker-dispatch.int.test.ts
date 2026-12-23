@@ -195,12 +195,27 @@ describe('建任务 / 派发（真库，假 Worker）', () => {
     })
   })
 
-  it('送到了、回执没记上：算送到，任务照跑；租约过期后对账补记', async () => {
+  it('送到了、回执第一次没记上：当场再写一次就记上了，不再送第二遍', async () => {
     const job = await seedJob()
     const outbox = await seedOutbox(job.id)
     vi.spyOn(db.executionOutbox, 'update').mockRejectedValueOnce(
       new Error('database hiccup'),
     )
+
+    expect(await dispatchWorkerRunDurably(runContext(job.id))).toEqual({
+      delivered: true,
+      workflowInstanceId: job.id,
+    })
+    expect((await outboxOf(outbox.id)).status).toBe('COMPLETED')
+    expect(worker.requests).toHaveLength(1)
+  })
+
+  it('送到了、回执两次都没记上：算送到，任务照跑；租约过期后对账补记', async () => {
+    const job = await seedJob()
+    const outbox = await seedOutbox(job.id)
+    vi.spyOn(db.executionOutbox, 'update')
+      .mockRejectedValueOnce(new Error('database hiccup'))
+      .mockRejectedValueOnce(new Error('database hiccup'))
 
     expect(await dispatchWorkerRunDurably(runContext(job.id))).toEqual({
       delivered: true,
@@ -212,6 +227,28 @@ describe('建任务 / 派发（真库，假 Worker）', () => {
     await db.executionOutbox.update({
       where: { id: outbox.id },
       data: { leaseExpiresAt: ago(1_000) },
+    })
+    expect(await reconcileWorkerDispatch(await jobOf(job.id))).toBeNull()
+    expect((await outboxOf(outbox.id)).status).toBe('COMPLETED')
+    expect((await jobOf(job.id)).status).toBe('RUNNING')
+  })
+
+  it('租约没抢上（库一时不通）：这一趟不送也不判失败，下一趟照送', async () => {
+    const job = await seedJob()
+    const outbox = await seedOutbox(job.id)
+    vi.spyOn(db.executionOutbox, 'updateMany').mockRejectedValueOnce(
+      new Error('database hiccup'),
+    )
+
+    expect(await dispatchWorkerRunDurably(runContext(job.id))).toEqual({
+      delivered: false,
+    })
+    expect(worker.requests).toHaveLength(0)
+    expect((await outboxOf(outbox.id)).status).toBe('PENDING')
+
+    await db.executionOutbox.update({
+      where: { id: outbox.id },
+      data: { updatedAt: ago(WORKER_DISPATCH_OUTBOX.REDELIVERY_DELAY_MS + 1) },
     })
     expect(await reconcileWorkerDispatch(await jobOf(job.id))).toBeNull()
     expect((await outboxOf(outbox.id)).status).toBe('COMPLETED')

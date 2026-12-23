@@ -79,6 +79,13 @@ export function getImageReferenceCapability(
 const VIDEO_MODEL_REFERENCE_OVERRIDES: Partial<
   Record<string, ReferenceImageCapability>
 > = {
+  [AI_MODELS.KLING_45_PREVIEW]: {
+    kind: 'flexible',
+    min: 0,
+    max: 2,
+    defaultRole: 'general',
+    mode: 'native',
+  },
   // fal-ai/kling-video/v3/pro/image-to-video takes one start image plus an
   // optional element image set with `reference_image_urls` capped at 1-3.
   [AI_MODELS.KLING_V3_PRO]: {

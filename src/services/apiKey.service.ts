@@ -27,6 +27,7 @@ import { logger } from '@/lib/logger'
 import { safeFetch } from '@/lib/url-guard'
 import { ProviderConfigSchema } from '@/types'
 import { elevenLabsAdapter } from '@/services/providers/elevenlabs.adapter'
+import { klingAdapter } from '@/services/providers/kling.adapter'
 import { ideogramAdapter } from '@/services/providers/ideogram.adapter'
 import { pixAiAdapter } from '@/services/providers/pixai.adapter'
 import type {
@@ -422,10 +423,12 @@ async function verifyAdapterKey(
     switch (adapterType) {
       case AI_ADAPTER_TYPES.IDEOGRAM:
       case AI_ADAPTER_TYPES.ELEVENLABS:
+      case AI_ADAPTER_TYPES.KLING:
       case AI_ADAPTER_TYPES.PIXAI: {
         const adapter = {
           [AI_ADAPTER_TYPES.IDEOGRAM]: ideogramAdapter,
           [AI_ADAPTER_TYPES.ELEVENLABS]: elevenLabsAdapter,
+          [AI_ADAPTER_TYPES.KLING]: klingAdapter,
           [AI_ADAPTER_TYPES.PIXAI]: pixAiAdapter,
         }[adapterType]
         const health = await adapter.healthCheck?.({

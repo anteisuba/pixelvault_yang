@@ -18,6 +18,7 @@ import {
   NovelAiSceneTextDraftsSchema,
 } from '@/types/novelai'
 import { TagChipListSchema } from '@/types/tag-composer'
+import { VideoLoraStackSchema } from '@/types/video-lora'
 import {
   AdvancedParamsSchema,
   CharacterImagePickSchema,
@@ -98,7 +99,18 @@ const StudioDraftSchema = z.object({
     .catch(undefined),
 })
 
-export type StudioDraft = z.infer<typeof StudioDraftSchema>
+// 视频草稿允许零权重并保存名字和轮次，图片草稿继续按原来的 LoRA 契约校验。
+const VideoDraftSchema = StudioDraftSchema.extend({
+  advancedParams: StudioDraftSchema.shape.advancedParams
+    .unwrap()
+    .extend({
+      loras: VideoLoraStackSchema.optional(),
+    })
+    .default({}),
+})
+export type StudioDraft =
+  | z.infer<typeof StudioDraftSchema>
+  | z.infer<typeof VideoDraftSchema>
 export type StudioDraftCharacters = NonNullable<StudioDraft['characters']>
 /** 角色那份 state 是只读的（`useCharacterCards`），存进草稿时拷一份。 */
 interface StudioDraftCharactersInput {
@@ -180,11 +192,15 @@ function saveDraft(key: string, draft: StudioDraft): void {
   }
 }
 
-function loadDraft(key: string): StudioDraft | undefined {
+function loadDraft(
+  key: string,
+  workspace: StudioDraftWorkspace,
+): StudioDraft | undefined {
   try {
     const raw = localStorage.getItem(key)
     if (!raw) return undefined
-    const parsed = StudioDraftSchema.safeParse({
+    const schema = workspace === 'video' ? VideoDraftSchema : StudioDraftSchema
+    const parsed = schema.safeParse({
       ...JSON.parse(raw),
       searchGrounding: sessionStorage.getItem(`${key}:search`) === 'true',
     })
@@ -244,6 +260,7 @@ export function useStudioDraft({
         initial &&
         (draft.prompt ||
           draft.advancedParams.negativePrompt ||
+          (workspace === 'video' && draft.advancedParams.loras?.length) ||
           draft.referenceImages.length ||
           (draft.advancedParams.novelAi?.preciseReferences?.length ?? 0) > 0)
       ) {
@@ -252,7 +269,7 @@ export function useStudioDraft({
       } else {
         const restored =
           drafts.current.get(key) ??
-          (userId ? loadDraft(key) : undefined) ??
+          (userId ? loadDraft(key, workspace) : undefined) ??
           EMPTY_STUDIO_DRAFT
         drafts.current.set(key, restored)
         onRestore(

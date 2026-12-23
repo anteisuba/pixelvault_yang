@@ -20,6 +20,7 @@ import { WORKFLOW_IDS } from '@/constants/workflows'
 import { encryptApiKey } from '@/lib/crypto'
 import { db } from '@/lib/db'
 import { submitVideoGeneration } from '@/services/generate-video.service'
+import { seedGeneration } from '@/test/int/seed-generation'
 import { createTestUser, resetDatabase, seedAssistantKey } from '@/test/int/db'
 import {
   installFakeExecutionWorker,
@@ -81,6 +82,161 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+describe('Kling 4.5 官方直连', () => {
+  const modelId = AI_MODELS.KLING_45_PREVIEW
+  const key = () =>
+    db.userApiKey.create({
+      data: {
+        userId: me.id,
+        adapterType: AI_ADAPTER_TYPES.KLING,
+        modelId,
+        providerConfig: {
+          label: 'Kling AI',
+          baseUrl: AI_PROVIDER_ENDPOINTS.KLING,
+        },
+        label: 'Official Kling',
+        encryptedKey: encryptApiKey('kling-private-key'),
+        maskedKey: '****',
+        isActive: true,
+      },
+    })
+  it('45 秒和精准模式随专属 key 派发，无明文，草稿入配方', async () => {
+    const apiKeyId = (await key()).id
+    await submitVideoGeneration(
+      me.clerkId,
+      request({
+        modelId,
+        apiKeyId,
+        duration: 45,
+        resolution: '480p',
+        klingPromptMode: 'precision',
+      }),
+    )
+    expect(dispatched()).toMatchObject({
+      providerId: 'kling',
+      apiKeyId,
+      providerInput: {
+        externalModelId: 'kling-4.5-preview',
+        duration: 45,
+        resolution: '480p',
+        klingPromptMode: 'precision',
+      },
+    })
+    expect(JSON.stringify(dispatched())).not.toContain('kling-private-key')
+    expect(metaOf(await onlyJob()).recipe).toMatchObject({
+      duration: 45,
+      resolution: '480p',
+      klingPromptMode: 'precision',
+    })
+  })
+  it('图生视频先拒绝小图，合规首尾帧按顺序派发并跟随首帧画幅', async () => {
+    const apiKeyId = (await key()).id
+    const start = 'https://cdn.example.com/start.png'
+    const end = 'https://cdn.example.com/end.jpeg'
+    const frame = (width: number, height: number) =>
+      sharp({ create: { width, height, channels: 3, background: '#000000' } })
+    fakeBucket.remote.set(start, {
+      buffer: await frame(299, 460).png().toBuffer(),
+      mimeType: 'image/png',
+    })
+    const submit = (referenceImages: string[]) =>
+      submitVideoGeneration(
+        me.clerkId,
+        request({
+          modelId,
+          apiKeyId,
+          referenceImages,
+          aspectRatio: '16:9',
+          resolution: '1080p',
+        }),
+      )
+    await expect(submit([start])).rejects.toMatchObject({ status: 400 })
+    expect(worker.requests).toHaveLength(0)
+
+    const first = await frame(540, 960).png().toBuffer()
+    const last = await frame(540, 960).jpeg().toBuffer()
+    fakeBucket.remote.set(start, { buffer: first, mimeType: 'image/png' })
+    fakeBucket.remote.set(end, { buffer: last, mimeType: 'image/jpeg' })
+    await submit([start, end])
+    const input = dispatched().providerInput
+    expect(input).toMatchObject({ width: 1080, height: 1920 })
+    const refs = input.referenceImages as string[]
+    expect(
+      refs.map((url) => fakeBucket.objects.get(url.slice(FAKE_CDN.length + 1))),
+    ).toEqual([first, last])
+  })
+  it('升清复用原密钥和视频 ID，拒绝换密钥、过期及跨用户', async () => {
+    const apiKeyId = (await key()).id
+    const draft = async (userId: string, offset: number) =>
+      seedGeneration(userId, {
+        model: modelId,
+        provider: 'Kling AI',
+        outputType: 'VIDEO',
+        prompt: 'original',
+        recipe: { resolution: '480p', duration: 20, aspectRatio: '9:16' },
+        snapshot: {
+          executionCallback: {
+            providerMetadata: {
+              klingDraft: {
+                id: 'output-1',
+                apiKeyId,
+                expiresAt: new Date(Date.now() + offset).toISOString(),
+              },
+            },
+          },
+        },
+      })
+    const parent = await draft(me.id, 86400000)
+    const expired = await draft(me.id, -86400000)
+    const other = await draft((await createTestUser()).id, 86400000)
+    const finish = (id: string, selectedKey?: string) =>
+      submitVideoGeneration(
+        me.clerkId,
+        request({
+          modelId,
+          klingDraftGenerationId: id,
+          apiKeyId: selectedKey,
+          duration: 3,
+          prompt: 'changed',
+        }),
+      )
+    await expect(finish(parent.id, falKeyId)).rejects.toMatchObject({
+      status: 400,
+    })
+    await expect(finish(other.id)).rejects.toMatchObject({ status: 404 })
+    await expect(finish(expired.id)).rejects.toMatchObject({ status: 410 })
+    expect(worker.requests).toHaveLength(0)
+    await finish(parent.id)
+    expect(dispatched()).toMatchObject({
+      apiKeyId,
+      providerId: 'kling',
+      providerInput: {
+        klingDraftId: 'output-1',
+        prompt: 'original',
+        resolution: '1080p',
+        duration: 20,
+        aspectRatio: '9:16',
+      },
+    })
+  })
+  it('不接受 fal 密钥、非整数时长、过长中文或损坏的图片', async () => {
+    const apiKeyId = (await key()).id
+    for (const override of [
+      { apiKeyId: falKeyId },
+      { duration: 45.5 },
+      { prompt: '镜'.repeat(22001) },
+      { referenceImage: REF_DATA_URL },
+    ]) {
+      await expect(
+        submitVideoGeneration(
+          me.clerkId,
+          request({ modelId, apiKeyId, ...override }),
+        ),
+      ).rejects.toThrow()
+    }
+    expect(worker.requests).toHaveLength(0)
+  })
+})
 describe('submitVideoGeneration · 派发', () => {
   it('派给 Worker 的 fal 队列：签名、回调地址、key id（⛔ 明文），参考图先转存', async () => {
     const result = await submitVideoGeneration(

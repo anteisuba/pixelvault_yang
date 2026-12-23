@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { VideoLoraStackSchema } from '@/types/video-lora'
 
 import {
   NODE_ASSISTANT_ADD_INTENTS,
@@ -49,6 +50,7 @@ import {
   EditClipSchema,
   EditProjectSchema,
   EditTextClipSchema,
+  NodeH3ContinuationSchema,
   NodeV4NovelAiRefOverrideSchema,
   NodeV4ShotRefSchema,
   NodeWorkflowShotlistSchema,
@@ -626,6 +628,8 @@ export const NodeAssistantSetParamsV4OpSchema = z.object({
   op: z.literal(NODE_ASSISTANT_OP_V4_IDS.setParams),
   target: NodeAssistantOpTargetSchema,
   params: z.object({
+    h3Continuation: NodeH3ContinuationSchema.optional(),
+    loras: VideoLoraStackSchema.optional(),
     aspectRatio: z
       .string()
       .trim()

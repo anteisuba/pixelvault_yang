@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-Hans"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline';img-src 'self' file:;media-src 'self' file:;base-uri 'none'">
+<title>ANTEI · 本机作品与提示词</title>
+<style>
+*{box-sizing:border-box}body{background:#151617;color:#ededed;margin:auto;padding:24px max(4vw,15px);font:15px/1.7 system-ui,"Microsoft YaHei",sans-serif;max-width:1550px}h1{font-size:28px;margin:14px 0 0;letter-spacing:-1px}small,.info{color:#b3b7bc;font-size:13px}a{color:#a5dac2;text-decoration:none}a:hover{text-decoration:underline}.line{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:14px 0}input,button,select,textarea{font:inherit;color:inherit;background:#24272a;border:1px solid #414448;border-radius:9px;padding:8px 13px;min-width:0;max-width:100%}button,select{cursor:pointer}button:hover{background:#363b40}button:disabled{opacity:.5}input{flex:1 1 190px}section{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:26px;margin:24px 0;border-block:1px solid #33373b;padding:20px 0}video,figure img{width:100%;max-height:55vh;object-fit:contain;border-radius:10px;background:#0c0d0d}figure{margin:0;min-width:0}article{overflow-wrap:anywhere;min-width:0}h2{margin-top:0;font-size:20px}textarea{width:100%;resize:vertical;display:block;min-height:200px;font-size:14px}.works{display:grid;grid-template-columns:repeat(auto-fill,minmax(195px,1fr));gap:18px}.works button{text-align:left;overflow:hidden;padding:0 0 10px;background:transparent;border:none}.works button[aria-pressed=true]{outline:2px solid #9acfb3;outline-offset:5px}.works img,.empty{display:grid;place-content:center;width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:8px;background:#242628;margin-bottom:6px}.works b,.works small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.works b{font-weight:500}p{font-size:14px}summary{cursor:pointer}strong{color:#a5dac2}@media(max-width:750px){section{grid-template-columns:minmax(0,1fr);gap:12px}.works{grid-template-columns:repeat(2,minmax(0,1fr))}button,select,input{min-height:44px}textarea{font-size:16px}}
+</style>
+<header><strong>ANTEI　/　本机私有库</strong><h1>作品与提示词</h1><div id="stats" class="info"></div></header>
+<div class="line"><select id="model" aria-label="型号"></select><select id="kind" aria-label="资料范围"><option value="media">有本地文件</option><option value="both">视频和提示文本</option><option value="fight">打斗相关视频</option><option value="image">图片或预览图</option><option value="all">全部记录含待查</option></select><input type="search" id="search" placeholder="搜作者、内容、提示词或编号" aria-label="搜索"></div>
+<div id="found" class="info" aria-live="polite"></div>
+<section id="viewer"><figure><div id="visual"></div><div class="line" id="assets"></div><div class="info" id="credit"></div></figure>
+<article><h2 id="title"></h2><div class="line"><select id="text" aria-label="查看提示词"></select><a id="original" target="_blank" rel="noreferrer">原文文件</a></div><div class="info" id="quality"></div><textarea id="draft" rows="8" aria-label="编辑副本"></textarea>
+<div class="line"><button id="copy">复制改写</button><button id="save">保存为文本</button><button id="reset">还原</button><span id="feedback" class="info"></span></div>
+<details><summary>跟做练习 · 原创示范</summary><div class="line"><select id="lesson" aria-label="练习"></select></div><div id="steps"></div><p class="info">练习与上方作者的作品相互独立，未实际复现。</p></details></article></section>
+<div class="works" id="grid"></div><div class="line"><button id="prev">上页</button><span id="page"></span><button id="next">下页</button><a href="missing.json">查看下载异常</a><a href="stats.json">分模型统计</a></div>
+<small>同一型号下相同编号的 X 帖已合并。打斗按关键词筛选，可能包含误判。图片含封面与预览，不代表原始输入。请核对作者、权利和版本后再复用。关闭页面前请保存改写。</small>
+<script type="application/json" id="data"><!--DATA--></script>
+<script>
+const $=id=>document.getElementById(id),d=JSON.parse($('data').textContent),s=d.stats,cache=new Map()
+$('stats').textContent=s.works+' 组记录　·　'+s.videos+' 个视频　·　'+s.images+' 张图片　·　'+(s.audio||0)+' 段音频　·　'+(s.meshes||0)+' 件三维模型　·　'+(s.bytes/1e9).toFixed(2)+' GB'
+const opt=(sel,k,v)=>sel.add(new Option(v,k))
+opt($('model'),'','所有型号')
+Object.keys(s.models).sort().forEach(m=>opt($('model'),m,m+' · '+s.models[m].works))
+if(s.models['kling-4-5-preview'])$('model').value='kling-4-5-preview'
+const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n}
+const anchor=(path,text)=>{const a=node('a',text);a.href=path;a.target='_blank';a.rel='noopener noreferrer';return a}
+let results=[],page=0,focusRow,currentKey
+const size=20,role=k=>k.startsWith('videoInput')?'参考视频':k.startsWith('video')?'成片':k.startsWith('poster')?'封面':k==='preview'?'预览':k.startsWith('reference')?'参考图':k==='firstFrame'?'首帧':k==='lastFrame'?'尾帧':'图片'
+const preview=r=>r.files.find(f=>/\.(png|jpg|webp|gif|avif)$/.test(f[1]))?.[1]
+function draw(){
+ const batch=results.slice(page*size,(page+1)*size)
+ $('grid').replaceChildren()
+ for(const r of batch){
+  const b=node('button',''),u=preview(r)
+  if(u){const im=new Image();im.alt='';im.loading='lazy';im.src=u;b.append(im)}
+  else{const e=node('span',r.movie?'▷ 视频':r.files.length?'查看文件':'待补材料');e.className='empty';b.append(e)}
+  b.append(node('b',r.title),node('small',(r.movie?'▷ ':'')+(r.author||r.model)))
+  b.onclick=()=>{select(r);$('viewer').scrollIntoView({block:'start'})}
+  $('grid').append(b)
+ }
+ $('page').textContent=(page+1)+' / '+Math.max(1,Math.ceil(results.length/size))
+ $('prev').disabled=page===0;$('next').disabled=(page+1)*size>=results.length
+ $('viewer').style.display=batch.length?'':'none'
+ if(batch.length)select(batch[0])
+}
+function select(r){
+ focusRow=r
+ Array.from($('grid').children).forEach((b,i)=>b.setAttribute('aria-pressed',String(r===results[page*size+i])))
+ $('title').textContent=r.title;$('assets').replaceChildren()
+ $('credit').replaceChildren(node('span',r.model+' · '+r.author+'　'))
+ if(/^https:\/\//.test(r.source))$('credit').append(anchor(r.source,'原帖 ↗　'))
+ $('credit').append(anchor(r.refs[0],'本地记录'))
+ function view(file){
+  if(file[1].endsWith('.glb')){$('visual').replaceChildren(anchor(file[1],'打开三维模型文件 · GLB'));return}
+  if(/\.(mp3|wav)$/.test(file[1])){const a=document.createElement('audio');a.controls=true;a.src=file[1];$('visual').replaceChildren(a);return}
+  const v=file[0].startsWith('video')
+  const media=document.createElement(v?'video':'img')
+  if(v){media.controls=true;media.playsInline=true;media.preload='metadata';if(preview(r))media.poster=preview(r)}else media.alt=r.title
+  media.src=file[1];$('visual').replaceChildren(media)
+ }
+ $('visual').textContent='没有取得媒体文件。'
+ if(r.files.length)view(r.files.find(f=>f[0].startsWith('video'))||r.files[0])
+ for(const file of r.files){const b=node('button',file[1].endsWith('.glb')?'三维模型':/\.(mp3|wav)$/.test(file[1])?'音频':role(file[0]));b.onclick=()=>view(file);$('assets').append(b,anchor(file[1],'打开文件'))}
+ $('text').replaceChildren()
+ r.texts.forEach((a,i)=>opt($('text'),i,a[0]+' · '+(i+1)))
+ showText()
+}
+function showText(){
+ const a=focusRow.texts[Number($('text').value)]||['','','','暂无提示文本']
+ currentKey=a[2]||focusRow.refs[0]
+ $('draft').value=cache.get(currentKey)??a[1];$('original').hidden=!a[2];$('original').href=a[2];$('quality').textContent=a[3];$('feedback').textContent=''
+}
+$('text').onchange=showText
+$('draft').oninput=()=>{cache.set(currentKey,$('draft').value);$('feedback').textContent='已改动'}
+$('reset').onclick=()=>{cache.delete(currentKey);showText()}
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('draft').value);$('feedback').textContent='已复制'}catch{$('draft').select();$('feedback').textContent='已选中，请复制'}}
+$('save').onclick=()=>{const a=node('a','');a.href=URL.createObjectURL(new Blob([$('draft').value],{type:'text/plain;charset=utf-8'}));a.download='ANTEI-prompt.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+for(const [k,l]of Object.entries(d.lessons))opt($('lesson'),k,l.title)
+function learn(){const k=$('lesson').value,l=d.lessons[k];$('steps').replaceChildren(...[l.input,l.step,l.fix,d.prompts[k]].filter(Boolean).map(t=>node('p',t)))}
+$('lesson').onchange=learn;learn()
+function scan(){
+ const model=$('model').value,q=$('search').value.trim().toLowerCase(),k=$('kind').value
+ results=d.rows.filter(r=>(!model||model===r.model)&&(k==='all'||k==='media'&&r.files.length||k==='both'&&r.movie&&r.prompt||k==='fight'&&r.movie&&r.tags.length||k==='image'&&preview(r))&&(!q||[r.author,r.title,...r.refs,...r.texts.map(x=>x[1])].join(' ').toLowerCase().includes(q)))
+ $('found').textContent='找到 '+results.length+' 组记录';page=0;draw()
+}
+$('model').onchange=scan;$('kind').onchange=scan;let timer;$('search').oninput=()=>{clearTimeout(timer);timer=setTimeout(scan,150)}
+$('prev').onclick=()=>{page--;draw();$('viewer').scrollIntoView()};$('next').onclick=()=>{page++;draw();$('viewer').scrollIntoView()}
+scan()
+</script></html>

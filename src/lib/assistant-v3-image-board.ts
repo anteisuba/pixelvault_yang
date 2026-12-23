@@ -1,3 +1,4 @@
+import { describeVideoLoras } from '@/lib/video-lora'
 import {
   ASSISTANT_V3_LORA_ITEM_IDS,
   ASSISTANT_V3_PRECISE_REFERENCE_PREFIX,
@@ -342,6 +343,10 @@ export function renderAssistantV3ImageBoard(input: {
     snapshot.negativePrompt === undefined
       ? 'Negative: this model has no negative prompt.'
       : `Negative: ${quote(snapshot.negativePrompt, BOARD_NEGATIVE_CHARS)}`,
+    snapshot.videoLoras
+      ? 'H3 LoRAs (max 4): ' +
+        (describeVideoLoras(snapshot.videoLoras) || 'none')
+      : null,
     video ? videoSpecsLine(snapshot) : specsLine(snapshot),
     ...(snapshot.count
       ? [

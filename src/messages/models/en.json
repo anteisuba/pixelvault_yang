@@ -318,19 +318,19 @@
     },
     "minimaxH3PrismRunner": {
       "label": "MiniMax H3 PRISM",
-      "description": "Freer motion and framing, stereo audio, works with LoRAs. Draft in 480p, then refine to 1080p."
+      "description": "Freer motion and framing, stereo audio, works with LoRAs. Draft in 480p, then refine to 1080p. Write @Name to use a character’s voice."
     },
     "minimaxH3PrismRunnerReference": {
       "label": "MiniMax H3 PRISM (Reference)",
-      "description": "Up to 9 reference images, natural motion with character details kept, stereo audio, works with H3 LoRAs."
+      "description": "Up to 9 reference images and 3 voice samples, natural motion with character details kept, works with H3 LoRAs."
     },
     "minimaxH3OfficialRunner": {
       "label": "MiniMax H3 Ref2VA",
-      "description": "Faithful style and lighting, stereo audio, works with LoRAs. Draft in 480p, then refine to 1080p."
+      "description": "Faithful style and lighting, stereo audio, works with LoRAs. Draft in 480p, then refine to 1080p. Write @Name to use a character’s voice."
     },
     "minimaxH3OfficialRunnerReference": {
       "label": "MiniMax H3 Ref2VA (Reference)",
-      "description": "Up to 9 reference images, holds the original brushwork and framing, works with H3 LoRAs."
+      "description": "Up to 9 reference images and 3 voice samples, holds the original brushwork and framing, works with H3 LoRAs."
     },
     "minimaxH3": {
       "label": "MiniMax H3",
@@ -347,6 +347,10 @@
     "minimaxH3ReferenceCn": {
       "label": "MiniMax H3 (Reference, CN)",
       "description": "Generate video from references via the China API. Uses a separate account and key from the global API."
+    },
+    "kling45Preview": {
+      "label": "Kling 4.5 Preview",
+      "description": "Official API · 3–45s with native sound. Optional first and last frames. Finish a 480p draft at 1080p."
     },
     "magi2": {
       "label": "MAGI-2",

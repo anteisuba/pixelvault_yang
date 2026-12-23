@@ -9,7 +9,9 @@ import type { AspectRatio } from '@/constants/config'
 import {
   getModelById,
   getModelFamily,
+  isH3RunnerModel,
   supportsSearchGrounding,
+  AI_MODELS,
 } from '@/constants/models'
 import { AI_ADAPTER_TYPES } from '@/constants/providers'
 import {
@@ -17,6 +19,7 @@ import {
   getReferenceCapabilityMax,
 } from '@/constants/reference-image-capabilities'
 import { isVideoResolution } from '@/constants/video-options'
+import { videoLoraInputs } from '@/lib/video-lora'
 import {
   getVideoModelParameterOptions,
   getVideoModelSendContract,
@@ -34,6 +37,10 @@ import {
 } from '@/contexts/studio-context'
 import { useStudioModeModelOptions } from '@/features/studio/hooks'
 import { useStudioRunModels } from '@/hooks/use-studio-run-models'
+import {
+  mentionedCharacters,
+  stripCharacterMentionMarks,
+} from '@/lib/node-character-mentions'
 import { useModelChannelGate } from '@/hooks/use-model-channel-gate'
 import { isRunnableModelOption } from '@/hooks/use-split-model-options'
 import {
@@ -312,7 +319,11 @@ export function useStudioGenerateAction() {
         // 全部参考图（含停用的）—— 与素材排、助手快照同一份，收不收由这份计划判。
         references: imageUpload.referenceEntries.map((entry) => entry.url),
         videos: state.videoReferenceVideos,
-        audios: state.videoAudioRefs.length,
+        audios:
+          isH3RunnerModel(selectedModel.modelId) &&
+          state.videoGenerateAudio === false
+            ? 0
+            : state.videoAudioRefs.length,
       },
     )
     const sendModelId = plan.modelId
@@ -323,9 +334,15 @@ export function useStudioGenerateAction() {
     const sentAudioRefs = state.videoAudioRefs.slice(0, plan.audioCount)
     const videoAudioUrls = sentAudioRefs.map((ref) => ref.url)
 
-    // ⚠ 视频档不带角色：角色的视频出口（卡片总线 ⑦）还没做。原来只有卡片模式会把角色
-    //   提示词拼到前面，卡片模式 2026-10-22 下线（角色①），快速模式一直不带。
-    const finalPrompt = composePrompt(state.prompt) ?? ''
+    // 视频台没有在场角色栏。和画布同样只读这一镜明确 @ 的角色，
+    // 不把切换前图片台仍选中的角色和声音带进来。
+    const cast = isH3RunnerModel(sendModelId)
+      ? mentionedCharacters(state.prompt, characters.cards)
+      : []
+    const finalPrompt = stripCharacterMentionMarks(
+      composePrompt(state.prompt) ?? '',
+      cast,
+    )
     const selectedWorkflow = getWorkflowById(state.selectedWorkflowId)
     const videoWorkflowId =
       selectedWorkflow?.mediaGroup === WORKFLOW_MEDIA_GROUPS.VIDEO
@@ -358,13 +375,23 @@ export function useStudioGenerateAction() {
     return {
       prompt: finalPrompt,
       modelId: sendModelId,
+      ...(cast.length
+        ? { characterCardIds: cast.map(({ card }) => card.id) }
+        : {}),
       apiKeyId: selectedModel.keyId,
       aspectRatio: state.aspectRatio as '1:1' | '16:9' | '9:16' | '4:3' | '3:4',
       duration,
       referenceImage: firstRef,
       ...(videoMax > 1 && refs.length > 0 ? { referenceImages: refs } : {}),
       ...(videoRefUrls.length > 0 ? { videoUrls: videoRefUrls } : {}),
-      negativePrompt: state.advancedParams.negativePrompt ?? undefined,
+      negativePrompt:
+        sendModelId === AI_MODELS.KLING_45_PREVIEW
+          ? undefined
+          : (state.advancedParams.negativePrompt ?? undefined),
+      ...(sendModelId === AI_MODELS.KLING_45_PREVIEW &&
+      state.advancedParams.klingPromptMode
+        ? { klingPromptMode: state.advancedParams.klingPromptMode }
+        : {}),
       resolution:
         resolution && isVideoResolution(resolution) ? resolution : undefined,
       ...(videoWorkflowId ? { workflowId: videoWorkflowId } : {}),
@@ -373,7 +400,8 @@ export function useStudioGenerateAction() {
        * `videoDefaults.generateAudio`。发一个 `false` 与「没设过」在目录默认为 true
        * 的模型上结果相反，所以必须区分三态，不能 `?? false`。
        */
-      ...(state.videoGenerateAudio === null
+      ...(sendModelId === AI_MODELS.KLING_45_PREVIEW ||
+      state.videoGenerateAudio === null
         ? {}
         : { generateAudio: state.videoGenerateAudio }),
       ...(videoAudioUrls.length > 0
@@ -389,10 +417,7 @@ export function useStudioGenerateAction() {
       state.advancedParams.loras &&
       state.advancedParams.loras.length > 0
         ? {
-            loras: state.advancedParams.loras.map((lora) => ({
-              url: lora.url,
-              ...(typeof lora.scale === 'number' ? { scale: lora.scale } : {}),
-            })),
+            loras: videoLoraInputs(state.advancedParams.loras),
           }
         : {}),
     }
@@ -405,8 +430,10 @@ export function useStudioGenerateAction() {
     state.videoResolution,
     state.advancedParams.negativePrompt,
     state.advancedParams.loras,
+    state.advancedParams.klingPromptMode,
     state.videoAudioRefs,
     state.videoGenerateAudio,
+    characters.cards,
     composePrompt,
     imageUpload.referenceEntries,
     state.videoFrameSlots,

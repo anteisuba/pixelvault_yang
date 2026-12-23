@@ -296,7 +296,9 @@ function RetakeBarBody({
               >
                 {t('failed', { n: nextTake, reason: composer.failureMessage })}
               </p>
-            ) : null
+            ) : (
+              composer.continuationRow
+            )
           }
           // 与卡上同一条：挂了东西才占这一行（⛔ 空着也留一行白）。
           leadingRow={
@@ -353,7 +355,11 @@ function RetakeBarBody({
           }
           mentionOptions={composer.mentionOptions}
           renderValue={composer.renderPromptValue}
-          chips={[composer.paramsChip, composer.modelChip]}
+          chips={[
+            composer.paramsChip,
+            composer.modelControls,
+            composer.modelChip,
+          ].filter(Boolean)}
           {...(composer.audioToggle ? { trailing: composer.audioToggle } : {})}
         />
       </motion.div>

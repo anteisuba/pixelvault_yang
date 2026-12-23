@@ -47,6 +47,10 @@ import type { EditChange } from '@/features/assistant/tools'
 
 /** 画布上 `edit` 能用的改法（改库、改设置、记忆那几种照旧任何台都能用）。 */
 export const CANVAS_OPS: readonly AssistantNextEditOp[] = [
+  OP.addLora,
+  OP.replaceLora,
+  OP.loraWeight,
+  OP.removeLora,
   OP.prompt,
   OP.addCard,
   OP.setCard,

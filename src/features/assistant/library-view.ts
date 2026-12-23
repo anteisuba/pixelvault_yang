@@ -15,6 +15,8 @@ export const LIBRARY_VIEW_LABELS: Record<
   AssistantLibraryView['library'],
   string
 > = {
+  tutorials:
+    'creative tutorials (look "技能·创作教程" for model-specific guidance)',
   lora: 'LoRA library',
   tavern: 'Chub character-card library',
   tags: 'Danbooru tag library',

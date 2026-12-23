@@ -11,7 +11,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { Check, Settings2 } from '@/components/icons'
+import { BookOpen, Check, Settings2 } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 
 import type { StudioModelOption } from '@/types/model-option'
@@ -27,6 +27,7 @@ import {
 } from '@/constants/audio-options'
 import { CANVAS_SHELL_SAFE_LEFT_DEFAULT_PX } from '@/constants/canvas-shell'
 import { MODEL_PICKER_DEFAULT_SCOPE } from '@/constants/model-picker'
+import { studioLibraryPath } from '@/constants/studio-shell'
 import {
   CHIP_POPOVER,
   DURATION,
@@ -41,6 +42,7 @@ import { getModelUnitPriceByStringId } from '@/constants/models/unit-prices'
 import { useApiKeysContext } from '@/contexts/api-keys-context'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useModelPickerMemory } from '@/hooks/use-model-picker-memory'
+import { Link } from '@/i18n/navigation'
 import {
   isFreeModelOption,
   isMissingKeyModelOption,
@@ -71,6 +73,7 @@ import { resolveModelChannel } from '@/lib/resolve-model-channel'
 import { isTouchPrimary } from '@/lib/touch'
 import { cn } from '@/lib/utils'
 import { BlurSwap } from '@/components/ui/blur-swap'
+import { Button } from '@/components/ui/button'
 import { SearchField } from '@/components/ui/search-field'
 import { Skeleton } from '@/components/ui/skeleton'
 
@@ -366,6 +369,7 @@ export function ModelPickerPopover({
   const t = useTranslations('ModelPicker')
   const tCommon = useTranslations('Common')
   const tModels = useTranslations('Models')
+  const tTutorials = useTranslations('Tutorials')
   /**
    * 缺 key 的那一条：**就地**开通用配置弹窗（`QuickSetupDialog`），配好就是选中它
    * （owner 2026-10-07：缺 key 只在选模型时出现，一律就地弹窗，⛔ 跳 /settings/keys）。
@@ -1216,13 +1220,31 @@ export function ModelPickerPopover({
       <div
         className={cn(canvasCompact ? 'flex min-h-0 flex-1 flex-col' : 'p-1.5')}
       >
-        <SearchField
-          value={search}
-          onChange={setSearch}
-          label={searchPlaceholder ?? t('searchPlaceholder')}
-          placeholder={searchPlaceholder ?? t('searchPlaceholder')}
-          className={cn(canvasCompact && 'mx-2 mt-2 mb-1 shrink-0')}
-        />
+        <div
+          className={cn(
+            'flex items-center gap-1',
+            canvasCompact && 'mx-2 mt-2 mb-1 shrink-0',
+          )}
+        >
+          <SearchField
+            value={search}
+            onChange={setSearch}
+            label={searchPlaceholder ?? t('searchPlaceholder')}
+            placeholder={searchPlaceholder ?? t('searchPlaceholder')}
+            className="flex-1"
+          />
+          {value && getModelById(value) ? (
+            <Button asChild variant="ghost" size="sm" className="shrink-0">
+              <Link
+                href={`${studioLibraryPath('tutorials')}?model=${encodeURIComponent(value)}`}
+                onClick={() => setOpen(false)}
+              >
+                <BookOpen aria-hidden />
+                {tTutorials('picker')}
+              </Link>
+            </Button>
+          ) : null}
+        </div>
 
         <div
           role="listbox"

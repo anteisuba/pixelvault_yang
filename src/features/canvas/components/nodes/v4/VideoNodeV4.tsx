@@ -245,10 +245,12 @@ export function VideoNodeV4({ id, data, selected }: NodeProps) {
     railItems,
     canvasCandidates,
     paramsChip,
-    loraChip,
+    modelControls,
     modelChip,
+    continuationRow,
     canRefineH3,
-    refineH3,
+    canFinishKling,
+    finishVideo,
     audioToggle,
     mentionOptions,
     characterMentions,
@@ -440,11 +442,12 @@ export function VideoNodeV4({ id, data, selected }: NodeProps) {
   const reportCaptureFailure = (reasonKey: string) =>
     toast.error(tCapture(`captureReason.${reasonKey}` as never))
 
-  /** 续拍：抓这一段的末帧 → 落成一张图 → 当下一段的首帧（与剪辑台同一个动作）。 */
+  /** 整镜续拍优先使用当前版 H3 潜变量，剪辑台仍按出点截取。 */
   const runContinue = async () => {
     if (!videoData.url) return
     await continueVideo({
       nodeId: id,
+      source: videoData,
       subtype: videoData.subtype,
       url: videoData.url,
       displayName,
@@ -605,16 +608,17 @@ export function VideoNodeV4({ id, data, selected }: NodeProps) {
         disabled: !videoData.url || frames.grabbing !== null,
         onSelect: () => void runContinue(),
       },
-      // 画法 1（owner 定）：仅当当前版本是未过期的 MiniMax H3 Pass 1 快抽时，
-      // 紧贴「续拍」右侧出现「精修」，一键二采 1080p 落为本卡新版本。
-      ...(canRefineH3
+      // 只对当前版本有效的草稿提供升清，生成新版本。
+      ...(canFinishKling || canRefineH3
         ? [
             {
               id: 'refine',
-              label: tVideo('toolbar.refine'),
+              label: canFinishKling
+                ? tVideo('toolbar.finishKling')
+                : tVideo('toolbar.refine'),
               icon: Sparkles,
               disabled: generating || !videoData.url,
-              onSelect: () => void refineH3(),
+              onSelect: () => void finishVideo(),
             },
           ]
         : []),
@@ -1377,14 +1381,15 @@ export function VideoNodeV4({ id, data, selected }: NodeProps) {
             }
             // 挂 / 摘参考换了端点、档被吸走：chip 已写发出去的值，这一行说为什么变。
             slotRow={
-              sendAdjustNote ? (
+              continuationRow ??
+              (sendAdjustNote ? (
                 <p
                   data-video-send-adjust
                   className="px-1 text-2xs text-muted-foreground"
                 >
                   {sendAdjustNote}
                 </p>
-              ) : null
+              ) : null)
             }
             value={draft}
             onValueChange={setDraft}
@@ -1439,7 +1444,7 @@ export function VideoNodeV4({ id, data, selected }: NodeProps) {
               recipeSlash.pick(option.id)?.compiledPrompt
             }
             renderValue={renderPromptValue}
-            chips={[paramsChip, loraChip, modelChip].filter(Boolean)}
+            chips={[paramsChip, modelControls, modelChip].filter(Boolean)}
             // chip 与发送钮之间那颗声音开关（画板「画布提示词栏 · 结果」）。
             // ⛔ 不当第三颗 chip：出不出声是这一枪的开关，不是规格。
             {...(audioToggle ? { trailing: audioToggle } : {})}

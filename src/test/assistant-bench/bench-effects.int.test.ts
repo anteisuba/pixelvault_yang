@@ -12,6 +12,7 @@
  *  4. 助手**下一步**读到的台面（`read_state`）里看得到这次改动。
  */
 import { beforeEach, describe, expect, it } from 'vitest'
+import { AI_MODELS } from '@/constants/models'
 
 import {
   ASSISTANT_OPERATOR_MUTATING_TOOLS,
@@ -283,6 +284,27 @@ const BENCH_EFFECTS: Record<
           items: [{ assetId: ASSET.assetId, url: ASSET.url, label: '红狐' }],
           limit: 4,
         },
+      },
+    },
+  ),
+  [T.setVideoLoras]: video(
+    { action: 'weight', name: 'Rain', pass: 'pass2', weight: 0.45 },
+    ['videoLoras'],
+    'Rain [pass2] ×0.45',
+    {
+      snapshot: {
+        ...VIDEO,
+        model: { id: AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER, label: 'H3' },
+        availableModels: [
+          { id: AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER, label: 'H3' },
+        ],
+        videoLoras: [
+          {
+            url: 'https://cdn.test/rain.safetensors',
+            name: 'Rain',
+            scale: 0.75,
+          },
+        ],
       },
     },
   ),

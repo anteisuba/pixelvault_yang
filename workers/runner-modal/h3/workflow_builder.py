@@ -11,12 +11,18 @@ from typing import Any
 from .catalog import (
     DEFAULT_AUDIO_VAE_FILENAME,
     DEFAULT_CLIP_FILENAME,
+    DEFAULT_PH3_CLIP_FILENAME,
+    DEFAULT_PH3_UNET_FILENAME,
+    DEFAULT_PH3_VAE_FILENAME,
     DEFAULT_UPSCALER_3D_FILENAME,
     DEFAULT_VIDEO_VAE_FILENAME,
     H3_CHECKPOINT_RECIPES,
     H3_FPS,
     H3_VALID_CONTEXT_LENGTHS,
+    PH3_ASPECT_PRESETS_4MP,
+    PH3_DEFAULT_SIGMAS,
     resolve_h3_dimensions,
+    snap_h3_dim,
     snap_h3_frames,
 )
 
@@ -33,11 +39,40 @@ class BuiltH3Workflow:
     metadata: dict[str, Any]
 
 
+@dataclass(frozen=True)
+class BuiltPH3Workflow:
+    workflow: dict[str, dict[str, Any]]
+    image_node_id: str
+    node_phases: dict[str, str]
+    metadata: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class BuiltRefModExtractWorkflow:
+    workflow: dict[str, dict[str, Any]]
+    extract_node_id: str
+    node_phases: dict[str, str]
+    metadata: dict[str, Any]
+
+
 def _normalize_seed(seed: int | None) -> int:
     if seed is None:
         return 42
     val = int(seed)
     return max(0, min(0xFFFFFFFFFFFFFFFF, val))
+
+
+def validate_ref_regions(regions: Any, count: int) -> None:
+    """Each entry selects one view from a sheet or keeps the whole picture."""
+    if not isinstance(regions, list) or len(regions) != count or not count:
+        raise ValueError("Expected one region per reference image")
+    for region in regions:
+        if region is None:
+            continue
+        if (not isinstance(region, list) or len(region) != 4
+                or any(type(v) is not int for v in region)
+                or min(region[:2]) < 0 or min(region[2:]) < 1):
+            raise ValueError("Reference regions must be [x, y, width, height] in pixels or null")
 
 
 def _chain_loras(
@@ -90,6 +125,10 @@ def build_h3_workflow(spec: dict[str, Any]) -> BuiltH3Workflow:
       - job_prefix (str, default "h3_job"): prefix for ComfyUI output files
       - loras (list[dict]): [{filename, strength, pass?: "both"|"pass1"|"pass2"}]
       - ref_image_files (list[str]): basenames in /comfyui/input/ for <Picture i>
+      - ref_image_regions (list, optional): one [x, y, width, height] or null per picture
+      - ref_video_files (list[str]): basenames in /comfyui/input/ for <Video k> (max 3)
+      - ref_audio_files (list[str]): standalone <Audio j> clips after video soundtracks (max 3)
+      - use_ref_video_audio (bool, default True): also wire paired <Audio j> soundtrack from ref_video_files
       - first_frame_file (str, optional): basename in /comfyui/input/ anchored at frame 0
       - last_frame_file (str, optional): basename in /comfyui/input/ anchored at frame -1
       - parent_pass1_latent_file (str, optional): basename in /comfyui/input/
@@ -115,6 +154,7 @@ def build_h3_workflow(spec: dict[str, Any]) -> BuiltH3Workflow:
 
     (p1_w, p1_h), (p2_w, p2_h) = resolve_h3_dimensions(
         str(spec.get("aspect_ratio") or "16:9"),
+        resolution=str(spec.get("resolution") or "standard"),
         pass1_width=spec.get("pass1_width"),
         pass1_height=spec.get("pass1_height"),
         pass2_width=spec.get("pass2_width"),
@@ -141,6 +181,12 @@ def build_h3_workflow(spec: dict[str, Any]) -> BuiltH3Workflow:
     job_prefix = str(spec.get("job_prefix") or "h3_job").strip("/")
     loras = list(spec.get("loras") or [])
     ref_image_files = [str(f) for f in (spec.get("ref_image_files") or []) if f]
+    ref_video_files = [str(f) for f in (spec.get("ref_video_files") or []) if f]
+    ref_audio_files = spec.get("ref_audio_files") or []
+    if (not isinstance(ref_audio_files, list) or len(ref_audio_files) > 3
+            or any(not isinstance(f, str) or not f.strip() for f in ref_audio_files)):
+        raise ValueError("ref_audio_files must contain up to three audio filenames")
+    use_ref_video_audio = bool(spec.get("use_ref_video_audio", True))
     first_frame_file = spec.get("first_frame_file") or None
     last_frame_file = spec.get("last_frame_file") or None
     parent_p1_file = spec.get("parent_pass1_latent_file") or None
@@ -220,15 +266,39 @@ def build_h3_workflow(spec: dict[str, Any]) -> BuiltH3Workflow:
     )
     base_model = [shift_id, 0]
 
+    attention_backend = (
+        spec["attention_backend"]
+        if "attention_backend" in spec
+        else recipe.attention_backend
+    )
+    if attention_backend:
+        attn_id = add_node(
+            "ModelAttentionBackend",
+            {
+                "model": base_model,
+                "attention": str(attention_backend),
+            },
+            phase="loading_models",
+        )
+        base_model = [attn_id, 0]
+
     if use_sparse_attention:
+        sparse_tau = float(
+            spec["sparse_tau"] if spec.get("sparse_tau") is not None else recipe.sparse_tau
+        )
+        sparse_end_percent = float(
+            spec["sparse_end_percent"]
+            if spec.get("sparse_end_percent") is not None
+            else recipe.sparse_end_percent
+        )
         sparse_id = add_node(
             "BlockSparseAttention",
             {
                 "model": base_model,
                 "selection": "sol-attn",
-                "selection.tau": recipe.sparse_tau,
+                "selection.tau": sparse_tau,
                 "start_percent": 0.2,
-                "end_percent": 1.0,
+                "end_percent": sparse_end_percent,
                 "dense_blocks": "0-2,-1",
                 "min_tokens": 12288,
                 "extra_tokens": 256,
@@ -241,9 +311,41 @@ def build_h3_workflow(spec: dict[str, Any]) -> BuiltH3Workflow:
 
     # ── 3. Shared Reference Media Loaders ───────────────────────────
     ref_image_refs: list[list[Any]] = []
-    for filename in ref_image_files[:9]:
+    regions = spec.get("ref_image_regions")
+    if regions is not None:
+        validate_ref_regions(regions, len(ref_image_files))
+    for index, filename in enumerate(ref_image_files[:9]):
         img_id = add_node("LoadImage", {"image": filename}, phase="encoding_prompt")
+        if regions is not None and regions[index] is not None:
+            x, y, width, height = regions[index]
+            box_id = add_node(
+                "PrimitiveBoundingBox", {"x": x, "y": y, "width": width, "height": height},
+                phase="encoding_prompt",
+            )
+            img_id = add_node(
+                "ImageCropV2", {"image": [img_id, 0], "crop_region": [box_id, 0]},
+                phase="encoding_prompt",
+            )
         ref_image_refs.append([img_id, 0])
+
+    # LoadVideo -> GetVideoComponents extracts 24fps IMAGE frames [0] + AUDIO [1]
+    # required by MiniMaxH3ReferenceToVideo's ref_videos / ref_video_audios slots.
+    ref_video_refs: list[tuple[list[Any], list[Any]]] = []
+    for filename in ref_video_files[:3]:
+        vid_id = add_node("LoadVideo", {"file": filename}, phase="encoding_prompt")
+        comp_id = add_node(
+            "GetVideoComponents",
+            {"video": [vid_id, 0]},
+            phase="encoding_prompt",
+        )
+        ref_video_refs.append(([comp_id, 0], [comp_id, 1]))
+
+    # Standalone voice references are conditioning only. They do not replace
+    # the continuation's audio context or the final generated soundtrack.
+    ref_audio_refs = [
+        [add_node("LoadAudio", {"audio": filename}, phase="encoding_prompt"), 0]
+        for filename in ref_audio_files
+    ]
 
     first_frame_ref = (
         [add_node("LoadImage", {"image": first_frame_file}, phase="encoding_prompt"), 0]
@@ -260,6 +362,71 @@ def build_h3_workflow(spec: dict[str, Any]) -> BuiltH3Workflow:
     if ref_image_size not in ("match", "max"):
         raise ValueError(f"Invalid ref_image_size {ref_image_size!r}; expected 'match' or 'max'")
 
+    # Optional ComfyUI-MiniMaxH3Mod (RefMod) loader (up to 8 slots)
+    raw_refmods = spec.get("refmods") or []
+    refmods: list[dict[str, Any]] = [
+        r for r in raw_refmods if isinstance(r, dict) and str(r.get("name") or "").strip()
+    ][:8]
+    refmod_default_ret = float(spec.get("refmod_retention", 1.0))
+    refmod_ret_p1 = float(spec.get("refmod_retention_pass1", refmod_default_ret))
+    refmod_ret_p2 = float(spec.get("refmod_retention_pass2", refmod_default_ret))
+    refmod_max_tokens = int(spec.get("refmod_max_total_tokens") or 0)
+    refmod_active = bool(refmods) and (
+        (mode in ("pass1", "two_pass") and refmod_ret_p1 > 0.0)
+        or (mode in ("two_pass", "pass2_refine") and refmod_ret_p2 > 0.0)
+    )
+    refmod_loader_id: str | None = None
+    if refmod_active:
+        loader_inputs: dict[str, Any] = {
+            "show_info": True,
+            "max_total_tokens": refmod_max_tokens,
+        }
+        for slot_idx in range(1, 9):
+            if slot_idx <= len(refmods):
+                entry = refmods[slot_idx - 1]
+                loader_inputs[f"mod_{slot_idx}"] = str(entry["name"]).strip()
+                loader_inputs[f"strength_{slot_idx}"] = float(entry.get("strength", 1.0))
+                loader_inputs[f"copies_{slot_idx}"] = max(1, min(10, int(entry.get("copies", 1))))
+                loader_inputs[f"components_{slot_idx}"] = str(entry.get("components") or "All")
+                loader_inputs[f"visual_strength_{slot_idx}"] = float(entry.get("visual_strength", 1.0))
+                loader_inputs[f"audio_strength_{slot_idx}"] = float(entry.get("audio_strength", 1.0))
+            else:
+                loader_inputs[f"mod_{slot_idx}"] = "(none)"
+                loader_inputs[f"strength_{slot_idx}"] = 1.0
+                loader_inputs[f"copies_{slot_idx}"] = 1
+                loader_inputs[f"components_{slot_idx}"] = "All"
+                loader_inputs[f"visual_strength_{slot_idx}"] = 1.0
+                loader_inputs[f"audio_strength_{slot_idx}"] = 1.0
+        refmod_loader_id = add_node(
+            "MiniMaxH3RefModsLoader",
+            loader_inputs,
+            phase="loading_models",
+        )
+
+    def apply_refmods(positive_ref: list[Any], retention_val: float, phase: str) -> list[Any]:
+        if refmod_loader_id is None or float(retention_val) <= 0.0:
+            return positive_ref
+        apply_id = add_node(
+            "MiniMaxH3RefModApply",
+            {
+                "conditioning": positive_ref,
+                "mods": [refmod_loader_id, 0],
+                "override": bool(spec.get("refmod_override", False)),
+                "retention": max(0.0, min(1.0, float(retention_val))),
+                "curve_direction": str(spec.get("refmod_curve_direction") or "constant"),
+                "scramble_seed": int(spec.get("refmod_scramble_seed", -1)),
+                "curve_shape": str(spec.get("refmod_curve_shape") or "linear"),
+                "curve_value": max(0.0, min(1.0, float(spec.get("refmod_curve_value", 1.0)))),
+                "graph_preset": "(none)",
+                "scramble_mode": "shuffle",
+                "scramble_keep": 1,
+                "max_total_tokens": refmod_max_tokens,
+                "save_preset_as": "",
+            },
+            phase=phase,
+        )
+        return [apply_id, 0]
+
     def build_conditioning(width: int, height: int) -> tuple[list[Any], list[Any]]:
         r2v_inputs: dict[str, Any] = {
             "clip": [clip_id, 0],
@@ -273,6 +440,12 @@ def build_h3_workflow(spec: dict[str, Any]) -> BuiltH3Workflow:
         }
         for idx, ref in enumerate(ref_image_refs):
             r2v_inputs[f"ref_images.ref_image_{idx}"] = ref
+        for idx, (vid_frames_ref, vid_audio_ref) in enumerate(ref_video_refs):
+            r2v_inputs[f"ref_videos.ref_video_{idx}"] = vid_frames_ref
+            if use_ref_video_audio:
+                r2v_inputs[f"ref_video_audios.ref_video_audio_{idx}"] = vid_audio_ref
+        for idx, ref in enumerate(ref_audio_refs):
+            r2v_inputs[f"ref_audios.ref_audio_{idx}"] = ref
 
         r2v_id = add_node("MiniMaxH3ReferenceToVideo", r2v_inputs, phase="encoding_prompt")
         positive: list[Any] = [r2v_id, 0]
@@ -333,12 +506,15 @@ def build_h3_workflow(spec: dict[str, Any]) -> BuiltH3Workflow:
 
     # ── 5. Pass 1 Sampling (for pass1 & two_pass) ───────────────────
     pass1_final_latent: list[Any]
+    pass1_base_positive_for_reuse: list[Any] | None = None
     pass1_positive_for_reuse: list[Any] | None = None
     final_trim_frames: int | list[Any] = 0
 
     if mode in ("pass1", "two_pass"):
         p1_model = _chain_loras(add_node, base_model, loras, "pass1", phase="pass1_sampling")
-        p1_positive, p1_empty_latent = build_conditioning(p1_w, p1_h)
+        p1_base_positive, p1_empty_latent = build_conditioning(p1_w, p1_h)
+        pass1_base_positive_for_reuse = p1_base_positive
+        p1_positive = apply_refmods(p1_base_positive, refmod_ret_p1, phase="encoding_prompt")
         pass1_positive_for_reuse = p1_positive
 
         p1_loaded_ctx: list[Any] | None = None
@@ -451,14 +627,21 @@ def build_h3_workflow(spec: dict[str, Any]) -> BuiltH3Workflow:
         # that SecondPassPrepare validates against Pass 2 dimensions, so rebuild
         # conditioning at Pass 2 size whenever keyframe guides are attached.
         needs_p2_reencode = (
-            pass1_positive_for_reuse is None
+            pass1_base_positive_for_reuse is None
             or first_frame_ref is not None
             or last_frame_ref is not None
         )
         if not needs_p2_reencode:
-            p2_positive = pass1_positive_for_reuse
+            if refmod_loader_id is not None and refmod_ret_p2 != refmod_ret_p1:
+                p2_positive = apply_refmods(
+                    pass1_base_positive_for_reuse, refmod_ret_p2, phase="upscaling_3d"
+                )
+            else:
+                assert pass1_positive_for_reuse is not None
+                p2_positive = pass1_positive_for_reuse
         else:
-            p2_positive, _ = build_conditioning(p2_w, p2_h)
+            p2_base_positive, _ = build_conditioning(p2_w, p2_h)
+            p2_positive = apply_refmods(p2_base_positive, refmod_ret_p2, phase="upscaling_3d")
 
         p2_loaded_ctx: list[Any] | None = None
         p2_trim_frames: int | list[Any] = 0
@@ -626,5 +809,256 @@ def build_h3_workflow(spec: dict[str, Any]) -> BuiltH3Workflow:
                 parent_p2_file if mode in ("two_pass", "pass2_refine") else parent_p1_file
             ),
             "overlapFrames": int(overlap_str),
+            "refmodCount": len(refmods),
+            "refmodNames": [str(r["name"]).strip() for r in refmods],
+        },
+    )
+
+
+def build_ph3_image_workflow(spec: dict[str, Any]) -> BuiltPH3Workflow:
+    """Build a deterministic ComfyUI API workflow for PrunaAI P-H3-Image (P-Image-OSS).
+
+    Uses only native ComfyUI v0.46.3 nodes (UNETLoader -> MiniMaxH3SigmaShift(1,1)
+    -> ModelAttentionBackend -> PH3ImageConditioning -> ManualSigmas 8-step grid
+    -> SamplerCustomAdvanced -> VAEDecode -> SaveImage).
+
+    Note: PH3ImageConditioning uses 1-indexed autogrow slots (`images.image_1` ..
+    `images.image_9`) and passes prompts starting with `subject_definitions:` or
+    `Edit <Picture N>` verbatim without prepending `Edit <Picture 1>. `.
+    """
+    prompt = str(spec.get("prompt") or "").strip()
+    if not prompt:
+        raise ValueError("PH3 workflow requires a non-empty prompt")
+
+    aspect_ratio = str(spec.get("aspect_ratio") or "9:16")
+    preset_w, preset_h = PH3_ASPECT_PRESETS_4MP.get(aspect_ratio, PH3_ASPECT_PRESETS_4MP["9:16"])
+    width = snap_h3_dim(int(spec["width"])) if spec.get("width") else preset_w
+    height = snap_h3_dim(int(spec["height"])) if spec.get("height") else preset_h
+    seed = _normalize_seed(spec.get("seed"))
+    job_prefix = str(spec.get("job_prefix") or "ph3_job").strip("/")
+    ref_image_files = [str(f) for f in (spec.get("ref_image_files") or []) if f]
+    sigmas = str(spec.get("sigmas") or PH3_DEFAULT_SIGMAS)
+    attention_backend = (
+        spec["attention_backend"]
+        if "attention_backend" in spec
+        else "comfy kitchen attention"
+    )
+
+    workflow: dict[str, dict[str, Any]] = {}
+    node_phases: dict[str, str] = {}
+    seq = 0
+
+    def add_node(class_type: str, inputs: dict[str, Any], *, phase: str) -> str:
+        nonlocal seq
+        seq += 1
+        nid = str(seq)
+        workflow[nid] = {"class_type": class_type, "inputs": inputs}
+        node_phases[nid] = phase
+        return nid
+
+    unet_id = add_node(
+        "UNETLoader",
+        {
+            "unet_name": str(spec.get("unet_filename") or DEFAULT_PH3_UNET_FILENAME),
+            "weight_dtype": "default",
+        },
+        phase="loading_models",
+    )
+    clip_id = add_node(
+        "CLIPLoader",
+        {
+            "clip_name": str(spec.get("clip_filename") or DEFAULT_PH3_CLIP_FILENAME),
+            "type": "minimax",
+            "device": "default",
+        },
+        phase="loading_models",
+    )
+    vae_id = add_node(
+        "VAELoader",
+        {"vae_name": str(spec.get("vae_filename") or DEFAULT_PH3_VAE_FILENAME)},
+        phase="loading_models",
+    )
+
+    # P-H3-Image requires ModelSamplingMiniMaxH3 at shift_video=1.0, shift_audio=1.0
+    model_ref: list[Any] = [
+        add_node(
+            "MiniMaxH3SigmaShift",
+            {"model": [unet_id, 0], "shift_video": 1.0, "shift_audio": 1.0},
+            phase="loading_models",
+        ),
+        0,
+    ]
+    if attention_backend:
+        model_ref = [
+            add_node(
+                "ModelAttentionBackend",
+                {"model": model_ref, "attention": str(attention_backend)},
+                phase="loading_models",
+            ),
+            0,
+        ]
+
+    cond_inputs: dict[str, Any] = {
+        "clip": [clip_id, 0],
+        "vae": [vae_id, 0],
+        "prompt": prompt,
+        "width": width,
+        "height": height,
+    }
+    for idx, filename in enumerate(ref_image_files[:9], start=1):
+        img_id = add_node("LoadImage", {"image": filename}, phase="encoding_prompt")
+        cond_inputs[f"images.image_{idx}"] = [img_id, 0]
+
+    cond_id = add_node("PH3ImageConditioning", cond_inputs, phase="encoding_prompt")
+    sigmas_id = add_node("ManualSigmas", {"sigmas": sigmas}, phase="sampling")
+    sampler_id = add_node("KSamplerSelect", {"sampler_name": "euler"}, phase="sampling")
+    guider_id = add_node(
+        "BasicGuider",
+        {"model": model_ref, "conditioning": [cond_id, 0]},
+        phase="sampling",
+    )
+    noise_id = add_node("RandomNoise", {"noise_seed": seed}, phase="sampling")
+    sampled_id = add_node(
+        "SamplerCustomAdvanced",
+        {
+            "noise": [noise_id, 0],
+            "guider": [guider_id, 0],
+            "sampler": [sampler_id, 0],
+            "sigmas": [sigmas_id, 0],
+            "latent_image": [cond_id, 1],
+        },
+        phase="sampling",
+    )
+    decode_id = add_node(
+        "VAEDecode",
+        {"samples": [sampled_id, 0], "vae": [vae_id, 0]},
+        phase="decoding_image",
+    )
+    save_id = add_node(
+        "SaveImage",
+        {"images": [decode_id, 0], "filename_prefix": f"{job_prefix}/ph3"},
+        phase="saving_image",
+    )
+
+    return BuiltPH3Workflow(
+        workflow=workflow,
+        image_node_id=save_id,
+        node_phases=node_phases,
+        metadata={
+            "model": "p-h3-image",
+            "width": width,
+            "height": height,
+            "seed": seed,
+            "refImageCount": min(len(ref_image_files), 9),
+        },
+    )
+
+
+def build_refmod_extract_workflow(spec: dict[str, Any]) -> BuiltRefModExtractWorkflow:
+    """Build a headless ComfyUI workflow to extract a MiniMax H3 RefMod (.safetensors).
+
+    Uses only the H3 Video VAE + MiniMaxH3RefModExtract (no diffusion model loaded),
+    saving the extracted reference latent directly into ComfyUI's registered refmods root.
+    """
+    name = str(spec.get("name") or "").strip()
+    if not name:
+        raise ValueError("RefMod extract workflow requires a non-empty 'name'")
+
+    ref_image_files = [str(f) for f in (spec.get("ref_image_files") or []) if f]
+    ref_video_files = [str(f) for f in (spec.get("ref_video_files") or []) if f]
+    if not ref_image_files and not ref_video_files:
+        raise ValueError("RefMod extract workflow requires at least one ref_image_files or ref_video_files entry")
+
+    mode = str(spec.get("mode") or "Full Reference")
+    if mode not in ("Full Reference", "Compressed Reference", "encode", "training"):
+        raise ValueError(f"Unsupported RefMod extract mode {mode!r}")
+
+    concept_type = str(spec.get("concept_type") or "identity")
+    ref_resolution = int(spec.get("ref_resolution", 1024))
+    pool_h = int(spec.get("pool_h", 16))
+    pool_w = int(spec.get("pool_w", 16))
+    latent_frames = int(spec.get("latent_frames", 22))
+    identity_steps = int(spec.get("identity", 0 if mode in ("Full Reference", "encode") else 500))
+    merge = bool(spec.get("merge", False))
+    motion_only = bool(spec.get("motion_only", False))
+    multiplier = max(1, min(10, int(spec.get("multiplier", 1))))
+    max_tokens = max(0, int(spec.get("max_tokens", 0)))
+    image_refs = str(spec.get("image_refs") or "separate")
+    if image_refs not in ("separate", "stack"):
+        raise ValueError(f"Invalid image_refs {image_refs!r}; expected 'separate' or 'stack'")
+    subfolder = str(spec.get("subfolder") or "").strip()
+    description = str(spec.get("description") or "").strip()
+    save = bool(spec.get("save", True))
+
+    workflow: dict[str, dict[str, Any]] = {}
+    node_phases: dict[str, str] = {}
+    seq = 0
+
+    def add_node(class_type: str, inputs: dict[str, Any], *, phase: str) -> str:
+        nonlocal seq
+        seq += 1
+        nid = str(seq)
+        workflow[nid] = {"class_type": class_type, "inputs": inputs}
+        node_phases[nid] = phase
+        return nid
+
+    vae_id = add_node(
+        "VAELoader",
+        {"vae_name": str(spec.get("video_vae_filename") or DEFAULT_VIDEO_VAE_FILENAME)},
+        phase="loading_models",
+    )
+
+    extract_inputs: dict[str, Any] = {
+        "name": name,
+        "mode": mode,
+        "concept_type": concept_type,
+        "background_retention": float(spec.get("background_retention", 0.0)),
+        "vae": [vae_id, 0],
+        "ref_resolution": ref_resolution,
+        "pool_h": pool_h,
+        "pool_w": pool_w,
+        "latent_frames": latent_frames,
+        "identity": identity_steps,
+        "merge": merge,
+        "motion_only": motion_only,
+        "multiplier": multiplier,
+        "max_tokens": max_tokens,
+        "extraction_preset": str(spec.get("extraction_preset") or "manual"),
+        "subfolder": subfolder,
+        "description": description,
+        "save": save,
+        "budget_policy": str(spec.get("budget_policy") or "truncate"),
+        "image_refs": image_refs,
+    }
+
+    for idx, filename in enumerate(ref_image_files[:16], start=1):
+        img_id = add_node("LoadImage", {"image": filename}, phase="encoding_refmod")
+        extract_inputs[f"refs_image.ref_image_{idx}"] = [img_id, 0]
+
+    for idx, filename in enumerate(ref_video_files[:8], start=1):
+        vid_id = add_node("LoadVideo", {"file": filename}, phase="encoding_refmod")
+        comp_id = add_node(
+            "GetVideoComponents",
+            {"video": [vid_id, 0]},
+            phase="encoding_refmod",
+        )
+        extract_inputs[f"refs_video.ref_video_{idx}"] = [comp_id, 0]
+
+    extract_id = add_node("MiniMaxH3RefModExtract", extract_inputs, phase="encoding_refmod")
+
+    return BuiltRefModExtractWorkflow(
+        workflow=workflow,
+        extract_node_id=extract_id,
+        node_phases=node_phases,
+        metadata={
+            "name": name,
+            "subfolder": subfolder,
+            "mode": mode,
+            "conceptType": concept_type,
+            "refResolution": ref_resolution,
+            "latentFrames": latent_frames,
+            "imageRefs": image_refs,
+            "refImageCount": min(len(ref_image_files), 16),
+            "refVideoCount": min(len(ref_video_files), 8),
         },
     )

@@ -12,6 +12,36 @@ const buildVideoRequest = () => ({
 })
 
 describe('video reference request limits', () => {
+  it('accepts an H3 continuation by generation ID and excludes simultaneous refinement', () => {
+    const request = {
+      ...buildVideoRequest(),
+      modelId: AI_MODELS.MINIMAX_H3_PRISM_RUNNER,
+      h3ContinueParentGenerationId: 'clip-1',
+    }
+    expect(GenerateVideoRequestSchema.safeParse(request)).toMatchObject({
+      success: true,
+      data: { h3ContinueParentGenerationId: 'clip-1' },
+    })
+    expect(
+      GenerateVideoRequestSchema.safeParse({
+        ...request,
+        h3RefineParentGenerationId: 'clip-2',
+      }).success,
+    ).toBe(false)
+  })
+
+  it('rejects an unknown H3 LoRA pass instead of mounting it on both', () => {
+    expect(
+      GenerateVideoRequestSchema.safeParse({
+        ...buildVideoRequest(),
+        modelId: AI_MODELS.MINIMAX_H3_PRISM_RUNNER,
+        loras: [
+          { url: 'https://civitai.com/api/download/models/123', pass: 'pass3' },
+        ],
+      }).success,
+    ).toBe(false)
+  })
+
   it('accepts the H3 Max Turbo 50,000-character prompt ceiling with both keyframes', () => {
     const request = {
       modelId: AI_MODELS.MINIMAX_H3_MAX_TURBO,

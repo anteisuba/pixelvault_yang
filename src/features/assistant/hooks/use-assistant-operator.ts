@@ -142,6 +142,7 @@ import {
   requestLibraryShow,
 } from '@/hooks/use-library-view'
 import { readVoiceBenchView } from '@/hooks/use-voice-bench-view'
+import { localTutorialMatches } from '@/features/tutorials/hooks'
 import {
   getOperatorVoicePrefs,
   speakOperatorReply,
@@ -1448,6 +1449,13 @@ export function useAssistantOperator(
               : undefined,
           )
           const libraryView = readLibraryView()
+          const tutorialReferences = localTutorialMatches(
+            latestMessage ?? '',
+            snapshot.model?.catalogId ?? snapshot.model?.id,
+            libraryView?.library === 'tutorials'
+              ? libraryView.screen?.scope
+              : undefined,
+          )
           const voiceBench = readVoiceBenchView()
           const authoredByAssistant = buildAuthoredByAssistant(
             entries,
@@ -1545,6 +1553,7 @@ export function useAssistantOperator(
                 : {}),
               /** 库开着时报一句开着哪个库、点开了谁（`readLibraryView`）：「这个角色」才认得出。 */
               ...(libraryView ? { libraryView } : {}),
+              ...(tutorialReferences.length ? { tutorialReferences } : {}),
               /** 配音台开着时报一句台词框 / 嗓子 / 档 / 语速 / 最近几句（`readVoiceBenchView`，11-17）。 */
               ...(voiceBench ? { voiceBench } : {}),
               /**

@@ -144,6 +144,7 @@ export enum AI_MODELS {
    */
   WAN_30 = 'wan-3.0',
   WAN_30_REFERENCE = 'wan-3.0-reference',
+  KLING_45_PREVIEW = 'kling-4-5-preview',
   KLING_V3_PRO = 'kling-v3-pro',
   /** Kling VIDEO 3.0 Omni Pro — element/video reference heavy workflows. */
   KLING_O3_PRO = 'kling-o3-pro',

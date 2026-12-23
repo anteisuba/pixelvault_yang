@@ -183,6 +183,21 @@ export const VIDEO_MODEL_OPTIONS: ModelOption[] = [
     },
   },
   {
+    id: AI_MODELS.KLING_45_PREVIEW,
+    cost: 6,
+    adapterType: AI_ADAPTER_TYPES.KLING,
+    providerConfig: getDefaultProviderConfig(AI_ADAPTER_TYPES.KLING),
+    externalModelId: 'kling-4.5-preview',
+    outputType: 'VIDEO',
+    available: true,
+    officialUrl:
+      'https://kling.ai/document-api/api/video/4-5-preview/text-to-video',
+    timeoutMs: 600_000,
+    qualityTier: 'premium',
+    maxPromptChars: 52000,
+    videoDefaults: { resolution: '1080p' },
+  },
+  {
     id: AI_MODELS.KLING_V3_PRO,
     cost: 6,
     adapterType: AI_ADAPTER_TYPES.FAL,
@@ -632,7 +647,6 @@ export const VIDEO_MODEL_OPTIONS: ModelOption[] = [
     outputType: 'VIDEO',
     available: FEATURE_FLAGS.comfyRunner,
     supportsLora: true,
-    requiresReferenceImage: true,
     timeoutMs: RUNNER_H3_VIDEO_TIMEOUT_MS,
     qualityTier: 'premium',
     videoDefaults: {
@@ -665,7 +679,6 @@ export const VIDEO_MODEL_OPTIONS: ModelOption[] = [
     outputType: 'VIDEO',
     available: FEATURE_FLAGS.comfyRunner,
     supportsLora: true,
-    requiresReferenceImage: true,
     timeoutMs: RUNNER_H3_VIDEO_TIMEOUT_MS,
     qualityTier: 'premium',
     videoDefaults: {

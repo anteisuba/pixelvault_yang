@@ -85,6 +85,7 @@ export const MODEL_MESSAGE_KEYS: Record<string, string> = {
   [AI_MODELS.HAPPYHORSE_10]: 'happyhorse10',
   [AI_MODELS.WAN_30]: 'wan30',
   [AI_MODELS.WAN_30_REFERENCE]: 'wan30Reference',
+  [AI_MODELS.KLING_45_PREVIEW]: 'kling45Preview',
   [AI_MODELS.KLING_V3_PRO]: 'klingV3Pro',
   [AI_MODELS.KLING_O3_PRO]: 'klingO3Pro',
   [AI_MODELS.KLING_O3_STANDARD_V2V_EDIT]: 'klingO3StandardV2vEdit',
@@ -277,6 +278,7 @@ export const MODEL_FAMILIES: Record<string, string> = {
   [AI_MODELS.Z_IMAGE_TURBO_RUNNER]: 'Z-Image',
   [AI_MODELS.KREA2_TURBO_RUNNER]: 'Krea 2',
   [AI_MODELS.MOSS_IMAGE_SFT_RUNNER]: 'MOSS Image',
+  [AI_MODELS.KLING_45_PREVIEW]: 'Kling',
   [AI_MODELS.KLING_V3_PRO]: 'Kling',
   [AI_MODELS.KLING_O3_PRO]: 'Kling',
   [AI_MODELS.KLING_O3_STANDARD_V2V_EDIT]: 'Kling',
@@ -416,6 +418,7 @@ export const MODEL_VARIANTS: Record<string, string> = {
   // Kling：两个生成型号各一条；O3 的编辑端点按**档位**归型号 —— pro edit 与
   // pro 生成同属 `kling-o3-pro`（同一档的另一个端点，与 Seedance base/reference
   // 同构），standard 档我们只有编辑端点，自成一个型号。
+  [AI_MODELS.KLING_45_PREVIEW]: 'kling-4-5-preview',
   [AI_MODELS.KLING_V3_PRO]: 'kling-v3-pro',
   [AI_MODELS.KLING_O3_PRO]: 'kling-o3-pro',
   [AI_MODELS.KLING_O3_PRO_V2V_EDIT]: 'kling-o3-pro',
@@ -516,6 +519,7 @@ const VIDEO_MODEL_PRIORITY: Partial<Record<AI_MODELS, number>> = {
   [AI_MODELS.HAPPYHORSE_10]: 3,
   [AI_MODELS.WAN_30]: 3.5,
   [AI_MODELS.VEO_31]: 4,
+  [AI_MODELS.KLING_45_PREVIEW]: 4.5,
   [AI_MODELS.KLING_V3_PRO]: 5,
   [AI_MODELS.KLING_O3_PRO]: 5.5,
   // 编辑端点（`videoKind: 'edit'`）不进生成选择器；这里排在 Kling 组尾，只为
@@ -598,6 +602,7 @@ export type ProviderGroup =
   | 'anthropic'
   | 'xai'
   | 'minimax'
+  | 'kling'
   | 'sand_ai'
   | 'runner'
   | 'pixai'
@@ -616,6 +621,7 @@ export const PROVIDER_GROUP_ORDER: ProviderGroup[] = [
   'volcengine',
   'byteplus',
   'minimax',
+  'kling',
   'sand_ai',
   'fish_audio',
   'elevenlabs',
@@ -669,6 +675,8 @@ export function getProviderGroup(adapterType: AI_ADAPTER_TYPES): ProviderGroup {
     case AI_ADAPTER_TYPES.MINIMAX:
     case AI_ADAPTER_TYPES.MINIMAX_CN:
       return 'minimax'
+    case AI_ADAPTER_TYPES.KLING:
+      return 'kling'
     case AI_ADAPTER_TYPES.SAND_AI:
       return 'sand_ai'
     case AI_ADAPTER_TYPES.RUNNER:

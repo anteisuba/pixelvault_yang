@@ -1,3 +1,4 @@
+import { pollKlingQueue, submitKlingQueue } from './kling/video'
 import {
   isWorkerVideoProviderId,
   type WorkerVideoProviderId,
@@ -85,6 +86,11 @@ const volcEngineQueueDriver: QueueDriver = {
   cancel: (queue, apiKey) => cancelArkTaskIfQueued(queue.statusUrl, apiKey),
 }
 
+const klingQueueDriver: QueueDriver = {
+  submit: submitKlingQueue,
+  poll: pollKlingQueue,
+}
+
 const sandAiQueueDriver: QueueDriver = {
   submit: submitSandAiQueue,
   poll: (queue, apiKey, context) =>
@@ -137,6 +143,7 @@ const VIDEO_QUEUE_DRIVERS: Record<WorkerVideoProviderId, QueueDriver> = {
   minimax_cn: miniMaxQueueDriver,
   volcengine: volcEngineQueueDriver,
   byteplus: volcEngineQueueDriver,
+  kling: klingQueueDriver,
   sand_ai: sandAiQueueDriver,
   runner: runnerVideoQueueDriver,
 }
@@ -207,7 +214,8 @@ export function buildQueueMediaDriver(
     },
     submitStep: {
       retries: {
-        limit: isGemini ? 0 : 2,
+        // A timed-out submission can already be billable. Never resubmit it on Kling.
+        limit: isGemini || context.providerId === 'kling' ? 0 : 2,
         delay: '5 seconds',
         backoff: 'exponential',
       },

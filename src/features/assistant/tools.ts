@@ -1,5 +1,6 @@
 import { jsonSchema, tool } from 'ai'
 import { z } from 'zod'
+import { H3LoraPassSchema } from '@/types/video-lora'
 
 import {
   ASSISTANT_SETTINGS_WRITE_KEYS,
@@ -393,16 +394,27 @@ export const EditChangeSchema = z.object({
     .describe(
       'prompt_blocks (tag bench): the full list of reusable decoupled prompt blocks. Put artist/style strings in a fixed prefix block so style stays decoupled from the base prompt scene; keep any existing blocks you want preserved or set enabled: false to mute conflicting ones; [] clears all blocks.',
     ),
+  pass: H3LoraPassSchema.nullish().describe(
+    'H3 LoRA scope. pass1 = draft, pass2 = refinement. On a both mount, changing one pass leaves the other intact.',
+  ),
+  replacement: z
+    .string()
+    .nullish()
+    .describe(
+      'replace_lora: the new H3 LoRA by library name. lora names the mounted one.',
+    ),
   lora: z
     .string()
     .nullish()
     .describe(
-      'lora_weight / remove_lora: the mounted LoRA, by handle or name. add_lora / lora_to_character / favorite_lora / lora_cover: a LoRA by name ("LoRA·<name>" or its title).',
+      'lora_weight / replace_lora / remove_lora: the mounted LoRA, by handle or name. add_lora / lora_to_character / favorite_lora / lora_cover: a LoRA by name ("LoRA·<name>" or its title).',
     ),
   weight: z
     .number()
     .nullish()
-    .describe('lora_weight / add_lora (null = its recommended weight).'),
+    .describe(
+      'lora_weight / add_lora / replace_lora. H3 allows 0–2. Omit for the recommended weight on add or to keep the old weight on replace.',
+    ),
   character: z
     .string()
     .nullish()

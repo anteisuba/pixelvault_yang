@@ -318,19 +318,19 @@
     },
     "minimaxH3PrismRunner": {
       "label": "MiniMax H3 PRISM",
-      "description": "动作和构图更自由，带立体声，能用 LoRA。先出 480p 草稿，再精修到 1080p。"
+      "description": "动作和构图更自由，带立体声，能用 LoRA。先出 480p 草稿，再精修到 1080p。写 @角色名 就用她的音色。"
     },
     "minimaxH3PrismRunnerReference": {
       "label": "MiniMax H3 PRISM（参考）",
-      "description": "最多 9 张参考图，动作自然、保留角色细节，带立体声，能用 H3 LoRA。"
+      "description": "最多 9 张参考图、3 段参考音频，动作自然、保留角色细节，能用 H3 LoRA。"
     },
     "minimaxH3OfficialRunner": {
       "label": "MiniMax H3 官方原版",
-      "description": "忠实还原画风与光影，带立体声，能用 LoRA。先出 480p 草稿，再精修到 1080p。"
+      "description": "忠实还原画风与光影，带立体声，能用 LoRA。先出 480p 草稿，再精修到 1080p。写 @角色名 就用她的音色。"
     },
     "minimaxH3OfficialRunnerReference": {
       "label": "MiniMax H3 官方原版（参考）",
-      "description": "最多 9 张参考图，锁定原画的笔触与构图，能用 H3 LoRA。"
+      "description": "最多 9 张参考图、3 段参考音频，锁定原画的笔触与构图，能用 H3 LoRA。"
     },
     "minimaxH3": {
       "label": "MiniMax H3",
@@ -347,6 +347,10 @@
     "minimaxH3ReferenceCn": {
       "label": "MiniMax H3（参考，国内）",
       "description": "参考生视频，走国内站 — 账号与密钥和国际站互相独立"
+    },
+    "kling45Preview": {
+      "label": "可灵 4.5 Preview",
+      "description": "官方直连，3–45 秒，原生音画。可选首帧或首尾帧，480p 草稿支持升至 1080p"
     },
     "magi2": {
       "label": "MAGI-2",

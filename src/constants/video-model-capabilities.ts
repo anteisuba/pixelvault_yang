@@ -71,6 +71,14 @@ export interface VideoModelCapabilities {
   audio?: VideoAudioCapability
 }
 
+// H3 snaps the requested length to 17k+5 frames. With the 22-frame overlap
+// removed, 6s and 9s give 119 and 187 new frames at 24 fps, respectively.
+const H3_RUNNER_CAPABILITIES = {
+  supportedDurations: [3, 5, 6, 7, 9, 10],
+  supportedResolutions: ['480p', '1080p'],
+  supportedAspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4'],
+} as const satisfies VideoModelCapabilities
+
 export const DEFAULT_VIDEO_MODEL_CAPABILITIES = {
   supportedDurations: DEFAULT_VIDEO_DURATIONS,
   // DEFAULT_VIDEO_RESOLUTIONS, not VIDEO_RESOLUTIONS — a model must opt into
@@ -206,6 +214,11 @@ export const VIDEO_MODEL_CAPABILITIES: Partial<
     // `reference_audio_urls` takes up to 5 clips totalling ≤15s.
     audio: { mode: 'reference', maxReferences: 5 },
   },
+  [AI_MODELS.KLING_45_PREVIEW]: {
+    supportedDurations: Array.from({ length: 43 }, (_, i) => i + 3),
+    supportedResolutions: ['480p', '1080p'],
+    supportedAspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4'],
+  },
   // Kling 按分辨率选择 pro / 4k 端点，请求 body 不带 resolution。
   [AI_MODELS.KLING_V3_PRO]: {
     supportedDurations: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
@@ -337,28 +350,15 @@ export const VIDEO_MODEL_CAPABILITIES: Partial<
     supportedResolutions: ['480p', '768p', '1080p'],
     supportedAspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4'],
   },
-  // Self-hosted MiniMax H3 (Modal H200 Runner): 480p = single-pass fast draft
-  // (~10s), 1080p = two-pass 3D-upscaled refine (~53s). Frame count snaps to
-  // 17k+5 on the runner (`catalog.py`), covering 3s / 5s / 7s / 10s cleanly.
-  [AI_MODELS.MINIMAX_H3_PRISM_RUNNER]: {
-    supportedDurations: [3, 5, 7, 10],
-    supportedResolutions: ['480p', '1080p'],
-    supportedAspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4'],
-  },
+  [AI_MODELS.MINIMAX_H3_PRISM_RUNNER]: H3_RUNNER_CAPABILITIES,
   [AI_MODELS.MINIMAX_H3_PRISM_RUNNER_REFERENCE]: {
-    supportedDurations: [3, 5, 7, 10],
-    supportedResolutions: ['480p', '1080p'],
-    supportedAspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4'],
+    ...H3_RUNNER_CAPABILITIES,
+    audio: { mode: 'reference', maxReferences: 3 },
   },
-  [AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER]: {
-    supportedDurations: [3, 5, 7, 10],
-    supportedResolutions: ['480p', '1080p'],
-    supportedAspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4'],
-  },
+  [AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER]: H3_RUNNER_CAPABILITIES,
   [AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER_REFERENCE]: {
-    supportedDurations: [3, 5, 7, 10],
-    supportedResolutions: ['480p', '1080p'],
-    supportedAspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4'],
+    ...H3_RUNNER_CAPABILITIES,
+    audio: { mode: 'reference', maxReferences: 3 },
   },
   // Sand AI MAGI-2 — fixed 1080p, integer 4–30s (same range as Seedance 2.5).
   // Also accepts 21:9 upstream; the five ratios below are ANTEI's intersection.

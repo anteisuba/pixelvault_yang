@@ -31,7 +31,7 @@ import { getCapabilityConfig } from '@/constants/provider-capabilities'
 import { isTagDialectAdapter } from '@/constants/prompt-dialects'
 import { VARIANT_MAX_SEED } from '@/constants/studio'
 import { getRunCapabilityChips } from '@/lib/model-capability-chips'
-import { getModelById } from '@/constants/models'
+import { getModelById, isH3RunnerModel } from '@/constants/models'
 import {
   getNovelAiCharacterLayoutMode,
   getNovelAiMaxCharacters,
@@ -712,6 +712,9 @@ export function buildVideoOperatorSnapshot({
         }
       : null,
     availableModels,
+    ...(isH3RunnerModel(selectedModel?.modelId)
+      ? { videoLoras: form.advancedParams.loras ?? [] }
+      : {}),
     // ⛔ 视频档**没有** `specs` / `count` 这两节：前者形状不同（走 `videoSpecs`），
     //    后者是图片概念（视频恒单条）。缺席即拒，那正是它们该有的行为。
     ...(hasAnySpecOption || selectedModel
@@ -732,7 +735,7 @@ export function buildVideoOperatorSnapshot({
                 : null,
             durationOptions: [...params.durations].slice(
               0,
-              ASSISTANT_OPERATOR_LIMITS.maxSpecOptions,
+              ASSISTANT_OPERATOR_LIMITS.maxVideoDurationOptions,
             ),
             aspectRatioOptions: aspectRatioOptions.slice(
               0,

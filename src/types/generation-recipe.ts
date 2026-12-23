@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { VideoLoraSchema, MAX_VIDEO_LORAS } from '@/types/video-lora'
+import { isH3ReferenceRegions, type H3ReferenceRegions } from '@/lib/h3-latents'
 
 /**
  * 生成配方（`p-auto-recipe`，设计见 docs/design/prompt-save.md）。
@@ -65,13 +67,26 @@ export type ImageGenerationRecipe = z.infer<typeof ImageGenerationRecipeSchema>
 
 export const VideoGenerationRecipeSchema = RecipeBaseSchema.extend({
   kind: z.literal('video'),
+  loras: z.array(VideoLoraSchema).max(MAX_VIDEO_LORAS).optional(),
   workflowId: z.string().optional(),
   aspectRatio: z.string().optional(),
   duration: z.union([z.number(), z.literal('auto')]).optional(),
   resolution: z.string().optional(),
   generateAudio: z.boolean().optional(),
+  klingPromptMode: z.enum(['director', 'precision']).optional(),
   videoUrls: z.array(z.string()).optional(),
   audioUrls: z.array(z.string()).optional(),
+  h3ReferenceRegions: z
+    .custom<H3ReferenceRegions>(isH3ReferenceRegions)
+    .optional(),
+  audioBindings: z
+    .array(
+      z.object({
+        url: z.string(),
+        characterName: z.string().optional(),
+      }),
+    )
+    .optional(),
 })
 export type VideoGenerationRecipe = z.infer<typeof VideoGenerationRecipeSchema>
 

@@ -12,6 +12,29 @@
 
 export const H3_MODES = ['pass1', 'two_pass', 'pass2_refine'] as const
 export type H3Mode = (typeof H3_MODES)[number]
+export const H3_FPS = 24
+
+/** Per-reference pixel crop after EXIF orientation, or the entire image. */
+export type H3ReferenceRegions = Array<[number, number, number, number] | null>
+
+export function isH3ReferenceRegions(
+  value: unknown,
+): value is H3ReferenceRegions {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.length <= 9 &&
+    value.every(
+      (region) =>
+        region === null ||
+        (Array.isArray(region) &&
+          region.length === 4 &&
+          region.every(
+            (n, i) => Number.isSafeInteger(n) && n >= (i < 2 ? 0 : 1),
+          )),
+    )
+  )
+}
 
 export const H3_CHECKPOINT_IDS = [
   'prism_uncensored',
@@ -136,7 +159,8 @@ export function isH3Pass1Refinable(
 ): boolean {
   if (!latents) return false
   if (latents.mode !== 'pass1') return false
-  if (!latents.pass1Key) return false
+  // Refinement needs the original length for both the graph and quota.
+  if (!latents.pass1Key || !latents.frames) return false
   const expiresMs = Date.parse(latents.expiresAt)
   if (!Number.isFinite(expiresMs)) return false
   return expiresMs > nowMs

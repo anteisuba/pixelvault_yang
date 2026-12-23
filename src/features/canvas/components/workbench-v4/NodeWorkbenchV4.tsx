@@ -323,6 +323,7 @@ function mintEditId(prefix: string): string {
 }
 
 const OP_FAILURE_KEYS: Readonly<Record<string, string>> = {
+  h3ContinuationLocked: 'video.h3Locked',
   unknownNode: 'connectRejected.unknownNode',
   unknownSlot: 'connectRejected.unknownSlot',
   unknownEdge: 'connectRejected.unknownNode',
@@ -989,6 +990,15 @@ function NodeWorkbenchV4Inner() {
                 graph.setMedia(nodeId, {
                   url: result.mediaUrl,
                   generationId: result.generation.id,
+                  ...(result.generation.klingDraftExpiresAt
+                    ? {
+                        klingDraftExpiresAt:
+                          result.generation.klingDraftExpiresAt,
+                      }
+                    : {}),
+                  ...(result.generation.h3Latents
+                    ? { h3Latents: result.generation.h3Latents }
+                    : {}),
                   ...settledJobPatch(shot),
                   imageSource: NODE_STUDIO_IMAGE_OUTPUT_SOURCE_IDS.generated,
                   ...(result.thumbnailUrl

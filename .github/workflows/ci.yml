@@ -334,9 +334,13 @@ jobs:
           # 本目录没有 package.json；测试是 node:test，直接 import ./index.ts。
           - worker: civitai-image-proxy
             test: node --experimental-strip-types --test src/index.test.mjs
-          # Modal 应用没有单测；真正的回归在 Modal 上跑（runner.md），这里只防语法坏掉。
+          # H3 离线构图、文件处理与探针测试。远端调用均用替身，不需要 Modal 凭据。
           - worker: runner-modal
-            test: python3 -m py_compile app.py
+            test: |
+              python3 -m py_compile app.py h3_app.py
+              python3 -m venv "$RUNNER_TEMP/h3-tests"
+              "$RUNNER_TEMP/h3-tests/bin/pip" install --quiet "modal>=1.6,<2" requests pillow
+              "$RUNNER_TEMP/h3-tests/bin/python" -m unittest discover -s . -p "test_h3*.py"
     defaults:
       run:
         working-directory: workers/${{ matrix.worker }}

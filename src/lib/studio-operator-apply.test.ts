@@ -1087,6 +1087,36 @@ describe('revertOperatorStep', () => {
   )
 
   // ── 视频域（P4-A）──────────────────────────────────────────────
+  it('H3 edits and undo keep the two passes and unrelated parameters intact', () => {
+    const original = {
+      name: 'A',
+      url: 'https://cdn.test/a',
+      pass: 'both',
+      scale: 0.8,
+    } as const
+    const { ctx, state } = makeContext({
+      advancedParams: { seed: 88, loras: [original] },
+    })
+    const step = {
+      ...BASE,
+      tool: ASSISTANT_OPERATOR_TOOL_IDS.setVideoLoras,
+      verb: 'apply',
+      payload: {
+        items: [
+          { ...original, pass: 'pass1' },
+          { ...original, pass: 'pass2', scale: 0 },
+        ],
+      },
+      inverse: { items: [original] },
+    } satisfies AssistantOperatorAppliedStep
+    expect(applyOperatorStep(step, ctx)).toBe(STUDIO_OPERATOR_FIELD_IDS.loras)
+    expect(state.advancedParams).toEqual({
+      seed: 88,
+      loras: step.payload.items,
+    })
+    expect(revertOperatorStep(step, ctx)).toBe(true)
+    expect(state.advancedParams).toEqual({ seed: 88, loras: [original] })
+  })
   it('set_video_specs 三格一起落，且各走各的收窄谓词（不复用图片那张 auto/1K/2K 表）', () => {
     const { ctx, dispatched } = makeContext()
     const step = {

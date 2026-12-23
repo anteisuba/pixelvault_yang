@@ -225,6 +225,7 @@ import {
   turnFactsSection,
   worldNotesSection,
 } from '@/features/assistant/prompt'
+import { tutorialContext } from '@/features/tutorials/core'
 import {
   BUILTIN_SKILLS,
   renderCalledSkills,
@@ -1300,6 +1301,7 @@ async function* runNextTurn(
           ...turnContext,
           bench,
           priorFindsText(priorFinds),
+          tutorialContext(request.tutorialReferences),
           called,
           // ⭐ 创作者这一句由内核统一贴在这里（与上面的 splitAssistantV3History 成对）：
           // ⛔ 散落到各台板子渲染器里，之前首页（#502）与画布都因此把用户刚发的话整句弄丢。

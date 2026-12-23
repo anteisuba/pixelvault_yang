@@ -152,6 +152,28 @@
 - Music 使用同步 service → ElevenLabs adapter 的 `/v1/music` 路径，不走 Execution Worker；BYOK 与归档方式不变。未核实 v2.5 独立价格，不推算新费率。
 - 官方依据：[Music Compose API](https://elevenlabs.io/docs/api-reference/music/compose)。
 
+### 可灵 4.5 Preview 官方直连
+
+- 使用国际站 [API Key](https://kling.ai/dev/api-key) 和 [Bearer 鉴权](https://kling.ai/document-api/api/get-started/authentication)，固定请求 `https://api-singapore.klingai.com`。设置页用 `POST /tasks` 查最近一分钟的任务，最多一条。验钥成功只说明可以查询，无法证明已获模型或精准模式权限。
+- `kling-4-5-preview` 走独立的 `kling` 渠道。Worker 调用 [文生视频](https://kling.ai/document-api/api/video/4-5-preview/text-to-video) 或 [图生视频](https://kling.ai/document-api/api/video/4-5-preview/image-to-video)，外部型号为 `kling-4.5-preview`。默认导演模式，仅在显式选择精准模式时传 `settings.prompt_mode=precision`。精准模式需要企业白名单，错误 1103 提示权限不足，不自动换模式重发。
+- 图生视频按首帧、可选尾帧顺序组成 `contents`，跟随首帧画幅。JPEG 或 PNG 每张最大 30 MB，短边至少 300 px，宽高比从 2:5 到 5:2。轮询 `GET /tasks?task_ids=…` 后归档视频。
+- [草稿升清](https://kling.ai/document-api/api/video/4-5-preview/draft-to-video) 使用草稿输出的 `outputs[].id`。应用按站内作品 ID 核对所有者、完成状态、480p 配方、原密钥和 `expires_at`。有效期以服务端返回为准，缺少视频 ID 或截止时间时不提供入口。升清仅提交 `draft_id` 和 1080p 设置，不重新读取参考素材，按[官方定价](https://kling.ai/document-api/pricing/base/video)单独计费。
+
+### 自建 MiniMax H3 视频
+
+2026-12-20 核对 [MiniMax H3 模型卡](https://huggingface.co/MiniMaxAI/MiniMax-H3) 与 [Modal GPU 价格](https://modal.com/pricing)。以下是本项目自建工作流的约定，托管 API 的规格另见 [MiniMax 官方目录](https://platform.minimax.io/docs/api-reference/api-overview)。
+
+- [视频服务](../../src/services/generate-video.service.ts) 接受作品 ID。精修用 `h3RefineParentGenerationId`，续拍用 `h3ContinueParentGenerationId`，二者互斥。服务端校验本人已完成的 H3 视频、底模、潜空间文件所属路径、有效期和 R2 对象，签名链接只下发给执行端。找不到本人作品返回 404，潜空间缺失或失效返回 410。
+- 精修沿用一采的帧数和文件到期时间，按二采计额。续拍沿用原片底模、配方画幅和两轮尺寸，按新片时长计额并另存潜空间。快抽续拍只需一采，双采片或精修片续拍必须有两轮文件。已有作品缺必要记录时无法走潜空间续拍。
+- [执行 Worker](../../workers/execution/src/providers/runner/h3-video.ts) 的 `h3_spec.resolution` 指向 [配对尺寸表](../../workers/runner-modal/h3/catalog.py) 的 `1080p` 档。快抽停在一采，双采跑完整组。该档按画幅对齐 32 像素，例如竖屏为 544×960 → 1088×1920，横屏为 864×480 → 1728×960。回传按实际像素记录，尺寸字段用 `pass1Width` 等驼峰名称。
+- 请求的 `loras[].pass` 支持 `both`（默认）、`pass1`、`pass2`。仅为当前执行的轮次准备非零权重，保留文件来源及上游提供的 SHA-256。同文件可在两轮使用不同强度。工作台和画布的 [LoRA 控件](../../src/components/business/studio-shared/video/VideoLoraChip.tsx) 逐条选择全程、仅一采或仅二采，权重范围为 0 到 2，每镜最多四条。同一文件在不同轮次分别设权重时计两条，同一轮不能重复挂载。480p 快抽跳过仅二采的挂载，基于快抽的精修跳过仅一采的挂载。草稿保留整份设置，作品配方只记录本次生效的挂载及其原始来源。
+- [Modal 探针](../../workers/runner-modal/h3_app.py) 的 `single` 按指定底模生成一条，`compare` 对比两种底模并从第一条续拍。两者可按序传入参考图，续拍可单设 `--prompt-seg2`。可选的 `--ref-regions` 按图序指定像素范围，例如 `[[0,0,512,640],null]` 取第一张左上角的 512×640 区域、保留第二张全图。坐标按 EXIF 校正后的左上角计算。探针在上传前检查范围，执行时上传原文件，由 [ComfyUI 工作流](../../workers/runner-modal/h3/workflow_builder.py) 在参考编码前按 `ref_image_regions` 取景。耗时估价只按 H200 公开单价乘客户端耗时，实际账单还受冷启动、CPU、存储等影响。
+- 从已有探针结果续拍一条时，用 `single` 和 `--prompt`，把父片报告的 `probeFiles.pass1_latent`、`probeFiles.pass2_latent` 分别传给 `--parent-pass1-vol-rel`、`--parent-pass2-vol-rel`。两者须是不同的卷内相对路径。沿用父片底模、画幅和分辨率，探针只运行新片。两轮各恢复 22 帧，`--seconds` 包含重叠区。工作流在编码前裁掉重叠帧，拼接时不应重复裁剪。`compare` 只从本次生成的第一条续拍。
+- 站内自建 H3 官方版和 PRISM 版支持 3、5、6、7、9、10 秒。时长包含续拍重叠区。按 24 fps 对齐到 `17k+5` 帧后，6 秒和 9 秒续拍分别新增 119 帧和 187 帧。参考端点最多收九张图和三段独立音频，支持只传声音。可选的 `h3ReferenceRegions` 按最终图序传入，每项为校正 EXIF 后的像素坐标 `[x,y,width,height]` 或 `null`，包括角色卡追加的图。服务端检查数量和图像边界。
+- [卡片总线](../../src/features/cards/services/card-bus-video.service.ts) 按 `characterCardIds` 读取当前用户未删除角色和音色。先排本镜手动 `audioUrls`，按 URL 匹配 `audioBindings[].characterName`，再按角色顺序补默认样本。优先取音色卡的 `referenceAudioUrl`，其次取 `sampleAudioUrl`。只有服务商音色 ID 时不代调 TTS。外部样本按站内参考音频规则验证并转存。关闭原生声音或只做二采精修时不带音色。配方保存原文、音频归属和取景范围。
+- 工作台和画布在自建 H3 提示词中用 `@角色名` 引用角色。动作和台词分行，按发言顺序写 `@女工（画外）：谢谢`、`@厄什栗（画内）：还有几个人没出来？`。[对白处理](../../src/lib/h3-dialogue.ts) 也识别 `(off-screen)`、`(on-screen)` 和 `（画面外）`、`（画面内）`。全程只有画外台词的角色不自动带图。手动挂图仍会发送。画外发声要求可见角色闭口，画内只让当句角色开口。以上为生成提示，无法逐帧锁定嘴部。
+- `single` 和 `compare` 探针支持 `--ref-audio` 传入一段独立参考音频。站内执行 Worker 把样本按序写入 `ref_audio_files`，提示词用 `<Audio 1>` 等编号。Python 构图器通过 `LoadAudio` 连接 [MiniMaxH3ReferenceToVideo](https://github.com/Comfy-Org/ComfyUI/blob/cab5f4e13b83c58482cd514afb22ca925e117638/comfy_extras/nodes_minimax_h3.py#L236-L350) 的 `ref_audios`。若在 Python 工作流中同时提供参考视频原声，音频编号先计视频原声。独立参考保留续拍的父片音频上下文。
+
 ### H3 Max Turbo（verified 2026-10-01）
 
 - fal 专属变体，使用 `minimax/h3-max-turbo/text-to-video` 与 `minimax/h3-max-turbo/image-to-video`；不推定 MiniMax 原生 API 存在同名 ID，不替换已有 H3 2K 路径或视频默认值。

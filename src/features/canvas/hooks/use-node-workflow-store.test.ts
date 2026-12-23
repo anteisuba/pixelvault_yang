@@ -704,6 +704,32 @@ describe('useNodeWorkflowStore · 本地新建、服务端还没有行的项目�
     expect(view.result.current.currentProject.id).toBe('p_new')
   })
 
+  it('新浏览器进画布时那一块没取到：在空画布上接着做的建成自己的一行，没动就不建', async () => {
+    api.get.mockResolvedValue({ success: false, error: 'offline' })
+    api.create.mockResolvedValue(created('p_new', '未命名'))
+    const view = renderHook(() =>
+      useNodeWorkflowStore({ defaultProjectName: '未命名', clerkId: 'user_1' }),
+    )
+    await flush()
+    await flush()
+    expect(toastMock.error).toHaveBeenCalledWith('projectOpenFailed')
+    expect(api.create).not.toHaveBeenCalled()
+
+    act(() => {
+      view.result.current.commitCurrentProjectState(() => stateWith('接着做的'))
+    })
+    await flush()
+    await flush()
+
+    expect(api.create).toHaveBeenCalledTimes(1)
+    expect(api.create.mock.calls[0]?.[0]).toMatchObject({
+      state: stateWith('接着做的'),
+    })
+    expect(view.result.current.currentProject.id).toBe('p_new')
+    // 名单上那一块一个字都没写。
+    expect(api.update).not.toHaveBeenCalled()
+  })
+
   it('建行失败：常驻提示带「重试」，点了再建一次；成功后撤掉提示', async () => {
     const view = await renderHydratedStore()
     api.create.mockResolvedValueOnce({ success: false, error: 'boom' })

@@ -8,16 +8,6 @@ import {
   StudioOperatorThoughtReceipt,
 } from './StudioOperatorThinkingRow'
 
-/**
- * 等第一个字时那一行（2026-10-14 设计方案 §9.1）的回归闸。
- *
- *  ① 发送后一秒内**不露字**（只留一行高）—— 一秒内回话的那一轮⛔ 不闪；
- *  ② 之后：呼吸点 + 扫光「正在想…」+ 已等秒数；
- *  ③ 超过 6 秒多一句慢提示；
- *  ④ 画布接力那一跳写「正在画布上落地…」；
- *  ⑤ 「想了 N 秒」回执：不到露字门槛的那一轮不画。
- */
-
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: string, values?: Record<string, unknown>) =>
     values ? `${key}:${Object.values(values).join(',')}` : key,
@@ -40,28 +30,27 @@ const advance = (ms: number) =>
   })
 
 describe('StudioOperatorThinkingRow', () => {
-  it('一秒内只留一行高，⛔ 不露字', () => {
+  it('300ms 内只留一行高，⛔ 不露字', () => {
     render(<StudioOperatorThinkingRow since={START} />)
     const row = screen.getByTestId('operator-message-pending')
     expect(row.dataset.revealed).toBe('false')
     expect(row.textContent).toBe('')
     expect(row.className).toContain('h-6')
-    advance(STUDIO_OPERATOR_STREAMING.thinkingRevealMs - 500)
+    advance(STUDIO_OPERATOR_STREAMING.waitRevealMs - 1)
     expect(row.textContent).toBe('')
   })
 
-  it('过了一秒：呼吸点 + 扫光字 + 秒数', () => {
+  it('300ms 后显示玫瑰、扫光字和计时', () => {
     render(<StudioOperatorThinkingRow since={START} />)
-    advance(STUDIO_OPERATOR_STREAMING.thinkingRevealMs)
+    advance(STUDIO_OPERATOR_STREAMING.waitRevealMs)
     const row = screen.getByTestId('operator-message-pending')
     expect(row.dataset.revealed).toBe('true')
     expect(row.textContent).toContain('thinking')
     expect(row.querySelector('.assistant-shimmer-text')).toBeTruthy()
-    expect(row.querySelector('.animate-assistant-breathe')).toBeTruthy()
-    // ⚠ 减少动效：呼吸点静止。
-    expect(
-      row.querySelector('.animate-assistant-breathe')?.className,
-    ).toContain('motion-reduce:animate-none')
+    expect(row.querySelector('canvas')?.getAttribute('aria-hidden')).toBe(
+      'true',
+    )
+    advance(1000 - STUDIO_OPERATOR_STREAMING.waitRevealMs)
     expect(
       screen.getByTestId('operator-message-pending-seconds').textContent,
     ).toBe('seconds:1')

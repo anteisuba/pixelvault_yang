@@ -1454,6 +1454,24 @@ describe('StudioOperatorPanel · 正文与加载态', () => {
     expect(thread.className).toContain('overflow-y-auto')
   })
 
+  it('上滚时保留阅读位置，按跳到最新后恢复跟随', () => {
+    store.finalizeOperatorMessage('run:msg-0', '新回复')
+    renderPanel()
+    const thread = screen.getByTestId('operator-thread')
+    Object.defineProperties(thread, {
+      clientHeight: { value: 300 },
+      scrollHeight: { value: 900 },
+    })
+    thread.scrollTop = 600
+    fireEvent.scroll(thread)
+    thread.scrollTop = 550
+    fireEvent.scroll(thread)
+    act(() => store.finalizeOperatorMessage('run:msg-1', '尾声'))
+    expect(thread.scrollTop).toBe(550)
+    fireEvent.click(screen.getByRole('button', { name: 'latest' }))
+    expect(thread.scrollTop).toBe(900)
+  })
+
   it('空正文 + streaming = 占位行（头像那一档 + 三点脉冲），⛔ 不是一行空白', () => {
     store.appendOperatorPending('run-1:msg-0')
     renderPanel()

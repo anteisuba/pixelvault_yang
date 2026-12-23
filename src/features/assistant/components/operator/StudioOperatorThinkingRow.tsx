@@ -1,26 +1,12 @@
 'use client'
 
-/**
- * **等第一个字时那一行**（2026-10-14 设计方案 §9.1 · 附录 F）。
- *
- * ── 一行的四个阶段 ─────────────────────────────────────────────
- *  · 发送后 `< thinkingRevealMs`：**什么都不画**（只留一行高）—— 一秒内就回话的那一轮
- *    ⛔ 不闪一下「正在想…」。行本身（头像那一格）照旧发送即落，那是「收到了」的凭证。
- *  · 之后：一颗呼吸点 + 扫光字「正在想…」+ 已等秒数。
- *  · `≥ thinkingSlowMs`：下面多一句慢提示（「比平时久一点」）—— 让人知道不是卡死了。
- *  · 画布接力那一跳（`landing`）：字换成「正在画布上落地…」。
- *  · 思考摘要流过来时 ⛔ 露小标题（11-11 助手思考过程 C 取代 10-27 的「足迹」：想的时候只有
- *    「正在想 · N 秒」，⛔ 露任何一句过程）；摘要只在答完后点开「想了 N 秒」时看。
- *
- * ⚠ 秒数是**本地计时**（`since` 由 store 在占位行挂上那一刻写下）：⛔ 不进 store、
- *   ⛔ 不每半秒 emit 一次整份状态 —— 只有这一行在跳。
- * ⚠ `since` 缺席（老条目 / 单测直接造的占位行）= 立刻露字、不带秒数。
- * ⚠ 减少动效：呼吸点静止（`motion-reduce:animate-none`），扫光退回静态灰字
- *   （`.assistant-shimmer-text` 自带的 reduced-motion 分支）。
- */
-
-import { useEffect, useMemo, useState } from 'react'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { useEffect, useMemo, useState, useRef } from 'react'
+import {
+  AnimatePresence,
+  motion,
+  useReducedMotion,
+  useIsPresent,
+} from 'motion/react'
 import { useTranslations } from 'next-intl'
 
 import { DURATION, EASE_STANDARD } from '@/constants/motion'
@@ -31,6 +17,7 @@ import {
   operatorThoughtSteps,
   type OperatorThoughtStep,
 } from '@/lib/studio-operator-timeline'
+import { scheduleFrame } from '@/lib/stream-text'
 import { cn } from '@/lib/utils'
 
 /** 一排短线最多画几道：想了十几步也只占一小截，多出的从左边挤掉。 */
@@ -77,16 +64,26 @@ export function ThoughtTrail({
  * 从 `since` 起已等多少 ms（本地计时，同 `StudioOperatorThinkingRow` 头注）；`since` 缺席 = `null`。
  * ⚠ 合并那一行（`StudioOperatorToolGroup`）也用它：工具步之后那一跳在想时，秒数写在同一行上。
  */
-export function useElapsedSince(since: number | undefined): number | null {
+export function useElapsedSince(
+  since: number | undefined,
+  paused = false,
+): number | null {
   const [now, setNow] = useState(since ?? 0)
   useEffect(() => {
-    if (since === undefined) return
+    if (since === undefined || paused) return
+    const show = window.setTimeout(
+      () => setNow(Date.now()),
+      Math.max(0, since + STUDIO_OPERATOR_STREAMING.waitRevealMs - Date.now()),
+    )
     const timer = setInterval(
       () => setNow(Date.now()),
       STUDIO_OPERATOR_STREAMING.thinkingTickMs,
     )
-    return () => clearInterval(timer)
-  }, [since])
+    return () => {
+      clearInterval(timer)
+      clearTimeout(show)
+    }
+  }, [since, paused])
   return since === undefined ? null : Math.max(0, now - since)
 }
 
@@ -108,6 +105,74 @@ export function turnElapsedSeconds(
   return Math.floor((elapsed + before) / 1000)
 }
 
+/**
+ * 等第一个字时那枚小图案：一条三瓣玫瑰线，亮的一截沿线走。颜色取当前文字色，减少动效时画整条静止的。
+ */
+function Rose() {
+  const ref = useRef<HTMLCanvasElement>(null)
+  const reduced = useReducedMotion()
+  useEffect(() => {
+    const canvas = ref.current
+    if (!canvas || typeof CanvasRenderingContext2D === 'undefined') return
+    const density = Math.min(3, Math.max(2, Math.ceil(window.devicePixelRatio)))
+    canvas.width = canvas.height = Math.round(
+      canvas.getBoundingClientRect().width * density,
+    )
+    const brush = canvas.getContext('2d')
+    if (!brush) return
+    brush.scale(canvas.width / 64, canvas.height / 64)
+    brush.lineCap = 'round'
+    brush.lineJoin = 'round'
+    const point = (t: number) => {
+      const r = 26 * Math.cos(3 * t)
+      return [32 + r * Math.cos(t), 32 + r * Math.sin(t)] as const
+    }
+    let cancel: (() => void) | undefined
+    const draw = (time: number) => {
+      brush.clearRect(0, 0, 64, 64)
+      brush.strokeStyle = getComputedStyle(canvas).color
+      brush.lineWidth = 2.4
+      brush.globalAlpha = reduced ? 1 : 0.18
+      brush.beginPath()
+      for (let i = 0; i <= 180; i++) brush.lineTo(...point((i * Math.PI) / 180))
+      brush.stroke()
+      if (reduced) return
+      const tail = time / 500 - 1.6
+      for (let i = 1; i <= 80; i++) {
+        const s = i / 80
+        brush.globalAlpha = s ** 1.8
+        brush.lineWidth = 0.4 + 7 * s ** 0.9
+        brush.beginPath()
+        brush.moveTo(...point(tail + (i - 1) * 0.02))
+        brush.lineTo(...point(tail + i * 0.02))
+        brush.stroke()
+      }
+      cancel = scheduleFrame(draw)
+    }
+    draw(performance.now())
+    if (reduced) {
+      const observer = new MutationObserver(() => draw(0))
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['class'],
+      })
+      return () => observer.disconnect()
+    }
+    return () => cancel?.()
+  }, [reduced])
+  return (
+    <canvas
+      ref={ref}
+      aria-hidden="true"
+      className="operator-rose shrink-0 text-foreground"
+    />
+  )
+}
+
+/**
+ * **等回答时那一行**：先不画（`waitRevealMs`），之后玫瑰线 +「正在想…」+ 整轮已等秒数，太久多一句慢提示、
+ * 再久给「换个更快的模型」。第一个字一到就淡出让位（`StudioOperatorMessageBody`）。
+ */
 export function StudioOperatorThinkingRow({
   since,
   turnSince,
@@ -131,9 +196,15 @@ export function StudioOperatorThinkingRow({
    * ⚠ 初值取 `since` 而不是 `Date.now()`：渲染期⛔ 不读时钟（同一份输入要画出同一行）。
    * 代价是重新挂载后最多晚半秒才露字 —— 比一次闪烁便宜。
    */
-  const elapsed = useElapsedSince(since)
+  const elapsed = useElapsedSince(since, !useIsPresent())
   const revealed =
-    elapsed === null || elapsed >= STUDIO_OPERATOR_STREAMING.thinkingRevealMs
+    elapsed === null ||
+    elapsed >=
+      (landing
+        ? STUDIO_OPERATOR_STREAMING.thinkingRevealMs
+        : STUDIO_OPERATOR_STREAMING.waitRevealMs)
+  /** ⛔ 不写「0 秒」：满一秒才报数。 */
+  const seconds = turnElapsedSeconds(elapsed, since, turnSince) ?? 0
   const slow =
     elapsed !== null && elapsed >= STUDIO_OPERATOR_STREAMING.thinkingSlowMs
   const offerSwitch =
@@ -151,25 +222,27 @@ export function StudioOperatorThinkingRow({
         className="flex h-6 items-center gap-2 text-2xs"
       >
         {revealed ? (
-          <>
-            <span
-              aria-hidden
-              className="size-1.5 shrink-0 rounded-full bg-foreground animate-assistant-breathe motion-reduce:animate-none"
-            />
+          <span className="operator-wait inline-flex items-center gap-2">
+            {landing ? (
+              <span
+                aria-hidden
+                className="size-1.5 shrink-0 rounded-full bg-foreground animate-assistant-breathe motion-reduce:animate-none"
+              />
+            ) : (
+              <Rose />
+            )}
             <span className="assistant-shimmer-text">
               {landing ? t('landing') : t('thinking')}
             </span>
-            {elapsed !== null ? (
+            {seconds > 0 ? (
               <span
                 data-testid="operator-message-pending-seconds"
                 className="font-mono tabular-nums text-muted-foreground"
               >
-                {t('seconds', {
-                  count: turnElapsedSeconds(elapsed, since, turnSince) ?? 0,
-                })}
+                {t('seconds', { count: seconds })}
               </span>
             ) : null}
-          </>
+          </span>
         ) : null}
       </p>
       {slow ? (

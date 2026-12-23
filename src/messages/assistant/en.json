@@ -889,6 +889,7 @@
       "collapse": "Show less"
     },
     "streaming": {
+      "latest": "Jump to latest",
       "pending": "The assistant is thinking",
       "thinking": "Thinking…",
       "landing": "Applying the change…",

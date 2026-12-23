@@ -32,19 +32,6 @@
   overflow: hidden;
 }
 
-/* ── 她在聊天时的气泡（②c-2，用户 10-26 定样件 F）：先三点「正在输入」，
-   再整条一次弹出（往上 6px、淡入），⛔ 一个字一个字打。减少动效时不动。 */
-.operator-chat-bubble-in {
-  animation: operator-chat-bubble-in 220ms ease-out both;
-}
-
-@keyframes operator-chat-bubble-in {
-  from {
-    opacity: 0.3;
-    transform: translateY(6px);
-  }
-}
-
 /* 她发的表情包（4d，owner 10-29 定 A）：裸图，弹一下出现（略转、回弹）。减少动效时不动。 */
 .operator-chat-sticker-in {
   animation: operator-chat-sticker-in 450ms cubic-bezier(0.3, 1.4, 0.5, 1) both;
@@ -57,34 +44,67 @@
   }
 }
 
-.operator-chat-typing > i {
-  animation: operator-chat-typing 1s infinite both;
-}
-
-.operator-chat-typing > i:nth-child(2) {
-  animation-delay: 0.15s;
-}
-
-.operator-chat-typing > i:nth-child(3) {
-  animation-delay: 0.3s;
-}
-
-@keyframes operator-chat-typing {
-  0%,
-  100% {
-    opacity: 0.25;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .operator-chat-bubble-in,
-  .operator-chat-sticker-in,
-  .operator-chat-typing > i {
+  .operator-chat-sticker-in {
     animation: none;
   }
+}
+
+.operator-rose {
+  width: 1.5em;
+  height: 1.5em;
+}
+
+.operator-wait .assistant-shimmer-text {
+  animation-duration: 1.6s;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .operator-wait {
+    transform-origin: left center;
+    animation: operator-wait-in 280ms cubic-bezier(0, 0, 0.2, 1) both;
+  }
+  .operator-after-stream {
+    animation: operator-actions-in 200ms ease-out both;
+  }
+}
+
+@keyframes operator-wait-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
+@keyframes operator-actions-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.operator-answer:has([data-writing]) .operator-after-stream,
+.operator-answer:has([data-writing]) + .operator-after-stream,
+.operator-after-stream[hidden] {
+  display: none;
+}
+
+[data-substitute] {
+  position: relative;
+  color: transparent;
+}
+
+[data-substitute]::after {
+  display: grid;
+  place-items: center;
+  line-height: 1;
+  content: attr(data-substitute) / '';
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  text-align: center;
+  color: var(--highlight);
+  opacity: var(--strength);
+  pointer-events: none;
 }
 
 /* ── 消息 Markdown 排版配方（.message-md）─────────────────────────
@@ -277,6 +297,16 @@
 
   .message-md th {
     font-weight: 600;
+  }
+
+  /* 代码块着色：底色交给外面那张卡，暗房用同一次算好的深色那套。 */
+  .message-md .shiki {
+    background-color: transparent !important;
+  }
+
+  .dark .message-md .shiki,
+  .dark .message-md .shiki span {
+    color: var(--shiki-dark) !important;
   }
 
   .message-md img {

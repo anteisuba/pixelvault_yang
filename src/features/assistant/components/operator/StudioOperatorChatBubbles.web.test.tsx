@@ -1,8 +1,6 @@
 import { act, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { chatBubblePauseMs } from '@/hooks/use-chat-bubble-reveal'
-
 import { StudioOperatorChatBubbles } from './StudioOperatorChatBubbles'
 
 vi.mock('motion/react', () => ({ useReducedMotion: () => false }))
@@ -17,29 +15,43 @@ beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
 
 describe('StudioOperatorChatBubbles（②c-2，出场照样件 F）', () => {
-  it('还在写的那一行不露面：先三点，写完整条一次弹出，后一条等停顿', () => {
+  it('换行之前就显示文字，收尾 300ms 内交付后续气泡', () => {
     const { rerender } = render(
       <StudioOperatorChatBubbles text="又熬夜" streaming />,
     )
     expect(shown()).toEqual([])
-    expect(typing()).not.toBeNull()
-
-    rerender(<StudioOperatorChatBubbles text={'又熬夜了吧\n图先'} streaming />)
-    expect(shown()).toEqual(['又熬夜了吧'])
-    expect(typing()).not.toBeNull()
-
+    act(() => vi.advanceTimersByTime(100))
+    expect(shown()).toEqual(['又熬夜'])
     rerender(
       <StudioOperatorChatBubbles
         text={'又熬夜了吧\n图先放着嘛'}
         streaming={false}
       />,
     )
-    expect(shown()).toEqual(['又熬夜了吧'])
-    act(() => {
-      vi.advanceTimersByTime(chatBubblePauseMs('又熬夜了吧'))
-    })
+    act(() => vi.advanceTimersByTime(300))
     expect(shown()).toEqual(['又熬夜了吧', '图先放着嘛'])
-    expect(typing()).toBeNull()
+    act(() => vi.advanceTimersByTime(450))
+    expect(
+      screen
+        .getByTestId('operator-chat-bubbles')
+        .querySelector('[data-stream]'),
+    ).toBeNull()
+  })
+
+  it('未收到完整的语气和表情标记时不露出内部文本', () => {
+    const { rerender } = render(
+      <StudioOperatorChatBubbles text="你好 [hap" streaming />,
+    )
+    act(() => vi.advanceTimersByTime(250))
+    expect(shown().join('').trim()).toBe('你好')
+    rerender(
+      <StudioOperatorChatBubbles text={'你好\n![表情](http'} streaming />,
+    )
+    act(() => vi.advanceTimersByTime(250))
+    expect(shown()).toEqual(['你好'])
+    rerender(<StudioOperatorChatBubbles text="你好*微笑*再见" streaming />)
+    act(() => vi.advanceTimersByTime(250))
+    expect(shown()).toEqual(['你好再见'])
   })
 
   it('翻历史：整段直接摆出来，不等、没有三点', () => {

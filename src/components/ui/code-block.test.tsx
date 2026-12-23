@@ -79,6 +79,12 @@ describe('CodeBlockCode', () => {
       })
 
       expect(container.querySelector('code')?.textContent).toBe(code)
+      expect(codeToHtml).toHaveBeenCalledWith(
+        code,
+        expect.objectContaining({
+          themes: { light: 'github-light', dark: 'github-dark' },
+        }),
+      )
       expect(logger.warn).not.toHaveBeenCalled()
     },
   )
@@ -113,9 +119,7 @@ describe('CodeBlockCode', () => {
       )
       await waitFor(() => expect(codeToHtml).toHaveBeenCalledTimes(1))
 
-      rerender(
-        <CodeBlockCode code="new content" language="js" theme="github-dark" />,
-      )
+      rerender(<CodeBlockCode code="new content" language="js" />)
       await waitFor(() => expect(codeToHtml).toHaveBeenCalledTimes(2))
 
       await act(async () => {

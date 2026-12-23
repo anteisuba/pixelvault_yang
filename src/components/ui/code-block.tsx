@@ -10,6 +10,9 @@ import { cn } from '@/lib/utils'
 /** 「已复制」停留多久再换回复制图标。 */
 const COPIED_RESET_MS = 1500
 
+/** 素 / 暗房各一套着色；一次出两套颜色，换档由 CSS 挑（`styles/assistant.css` 的 `.shiki`）。 */
+const HIGHLIGHT_THEMES = { light: 'github-light', dark: 'github-dark' } as const
+
 export type CodeBlockProps = {
   children?: React.ReactNode
   className?: string
@@ -32,21 +35,24 @@ function CodeBlock({ children, className, ...props }: CodeBlockProps) {
 
 export type CodeBlockCodeProps = {
   code: string
+  /** 还在往外写的那一版：直接画它，写完再着色。 */
+  preview?: React.ReactNode
   language?: string
-  theme?: string
   className?: string
 } & React.HTMLProps<HTMLDivElement>
 
 function CodeBlockCode({
   code,
+  preview,
   language = 'tsx',
-  theme = 'github-light',
   className,
   ...props
 }: CodeBlockCodeProps) {
   const [highlightedHtml, setHighlightedHtml] = useState<string | null>(null)
 
+  const streaming = preview !== undefined
   useEffect(() => {
+    if (streaming) return
     let isCancelled = false
     setHighlightedHtml(null)
 
@@ -68,7 +74,10 @@ function CodeBlockCode({
           return
         }
 
-        const html = await codeToHtml(code, { lang: language, theme })
+        const html = await codeToHtml(code, {
+          lang: language,
+          themes: HIGHLIGHT_THEMES,
+        })
         if (!isCancelled) {
           setHighlightedHtml(html)
         }
@@ -76,7 +85,6 @@ function CodeBlockCode({
         if (!isCancelled) {
           logger.warn('Code block highlighting failed; rendering plain text', {
             language,
-            theme,
             error,
           })
           setHighlightedHtml(null)
@@ -89,7 +97,7 @@ function CodeBlockCode({
     return () => {
       isCancelled = true
     }
-  }, [code, language, theme])
+  }, [code, language, streaming])
 
   const classNames = cn(
     'w-full overflow-x-auto text-2sm [&>pre]:px-4 [&>pre]:py-4',
@@ -97,7 +105,7 @@ function CodeBlockCode({
   )
 
   // SSR fallback: render plain code if not hydrated yet
-  return highlightedHtml ? (
+  return !streaming && highlightedHtml ? (
     <div
       className={classNames}
       dangerouslySetInnerHTML={{ __html: highlightedHtml }}
@@ -106,7 +114,7 @@ function CodeBlockCode({
   ) : (
     <div className={classNames} {...props}>
       <pre>
-        <code>{code}</code>
+        <code>{preview ?? code}</code>
       </pre>
     </div>
   )

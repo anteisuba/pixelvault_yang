@@ -5,16 +5,6 @@
  */
 
 /**
- * 像发消息一样（10-26「更像真人」F）：后一个气泡前「正在输入…」停一会儿，前一个越长停得越久（封顶）。
- * 10-26 用户定（样件 F）：500ms + 每字 70ms；封顶只防一行写成一大段时干等。
- */
-export const CHAT_BUBBLE_PAUSE = {
-  baseMs: 500,
-  perCharMs: 70,
-  maxMs: 4000,
-} as const
-
-/**
  * Fish Drama 3 认的成对标签：只改包在里面的那几个字（念出来的语气）。
  */
 export const DRAMA_PAIRED_TAGS = [

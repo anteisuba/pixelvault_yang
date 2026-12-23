@@ -889,6 +889,7 @@
       "collapse": "折りたたむ"
     },
     "streaming": {
+      "latest": "最新へ移動",
       "pending": "アシスタントが考えています",
       "thinking": "考えています…",
       "landing": "変更を反映しています…",

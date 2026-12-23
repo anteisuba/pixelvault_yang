@@ -122,6 +122,8 @@ export interface RateLimitOptions {
 interface RateLimitResult {
   success: boolean
   remaining: number
+  /** 不是超了上限，是 Redis 不可用而被 `failClosed` 拒绝：调用方别说成「请求太多」。 */
+  unavailable?: true
 }
 
 /**
@@ -155,7 +157,7 @@ export async function rateLimit(
     }
     if (failClosed && process.env.NODE_ENV === 'production') {
       logger.error('Redis rate limit unavailable, request refused', context)
-      return { success: false, remaining: 0 }
+      return { success: false, remaining: 0, unavailable: true }
     }
     // Redis down — fall back to in-memory (still better than no limiting)
     logger.warn(

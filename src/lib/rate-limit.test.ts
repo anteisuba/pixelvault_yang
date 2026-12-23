@@ -138,6 +138,7 @@ describe('failClosed：花平台钱的动作', () => {
     await expect(rateLimit('paid-action', config)).resolves.toEqual({
       success: false,
       remaining: 0,
+      unavailable: true,
     })
   })
 

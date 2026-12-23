@@ -1,14 +1,10 @@
 # ANTEI Execution Worker
 
-This workspace hosts the execution-plane Worker for Phase 3. It still keeps the
-original pipe-check endpoints:
+This workspace hosts the execution-plane Worker. Everything except the health
+check only accepts requests signed with the shared callback secret:
 
 - `GET /health`
-- `POST /echo`
-
-It now also exposes the Wave 1 Cinematic Short Video dispatch endpoint:
-
-- `POST /workflows/cinematic-short-video`
+- `POST /workflows/cinematic-short-video` (and the other `/workflows/*` paths)
 
 The Worker does not store provider API keys. A Workflow resolves a key just in
 time through Next.js `POST /api/internal/execution/resolve-key`, submits/polls
@@ -73,14 +69,6 @@ the provider, and posts a signed result callback to
 
    ```bash
    curl http://127.0.0.1:8787/health
-   ```
-
-7. Check the echo callback pipe:
-
-   ```bash
-   curl -X POST http://127.0.0.1:8787/echo \
-     -H "Content-Type: application/json" \
-     -d '{"runId":"local-ping","kind":"ping","data":{"source":"curl"}}'
    ```
 
 ## Resolve-Key Smoke

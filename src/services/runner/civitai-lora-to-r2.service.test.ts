@@ -23,7 +23,6 @@ import {
   ensureCivitaiLoraInR2,
   ensureHuggingFaceLoraInR2,
   ensureOwnedR2LoraInR2,
-  extractCivitaiModelVersionId,
   parseHuggingFaceLoraReference,
   parseOwnedRunnerLoraReference,
   prepareRunnerLoras,
@@ -90,8 +89,6 @@ describe('civitai-lora-to-r2.service', () => {
     expect(deriveRunnerLoraFilename(3118200)).toBe(
       'civitai-3118200.safetensors',
     )
-    expect(extractCivitaiModelVersionId(URL_3118200)).toBe(3118200)
-    expect(extractCivitaiModelVersionId('https://example.com/x')).toBeNull()
     expect(parseHuggingFaceLoraReference(HF_URL)).toEqual({
       repoId: 'example/anima-style',
       revision: 'abc123',

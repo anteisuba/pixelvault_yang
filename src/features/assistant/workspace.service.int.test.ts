@@ -173,7 +173,10 @@ describe('按编号打开', () => {
         displayName: 'Mika',
       },
     })
-    const theirs = await picture({ isPublic: true }, someone.id)
+    const theirs = await picture(
+      { isPublic: true, isPromptPublic: true },
+      someone.id,
+    )
     const opened = await openWorkspaceHandle(
       owner,
       parseWorkspaceHandle(`画廊·${theirs.id}`)!,
@@ -183,6 +186,22 @@ describe('按编号打开', () => {
     ])
     expect(opened?.text).toContain(`画廊·${theirs.id} · by Mika`)
     expect(opened?.text).toContain('1girl, malfoid')
+  })
+
+  it('画廊里别人的图、作者没公开提示词：看得到图，⛔ 不给提示词原文', async () => {
+    const someone = await createTestUser()
+    const theirs = await picture(
+      { isPublic: true, isPromptPublic: false },
+      someone.id,
+    )
+    const opened = await openWorkspaceHandle(
+      owner,
+      parseWorkspaceHandle(`画廊·${theirs.id}`)!,
+    )
+    expect(opened?.pictures).toHaveLength(1)
+    expect(opened?.text).toContain('kept the prompt private')
+    expect(opened?.text).not.toContain('malfoid')
+    expect(opened?.text).not.toContain('Negative prompt')
   })
 
   it('画廊里不公开、也不是她的：打不开', async () => {

@@ -9,6 +9,7 @@ import {
 import { db } from '@/lib/db'
 import { logger } from '@/lib/logger'
 import { getSystemCivitaiToken } from '@/lib/platform-keys'
+import { parseCivitaiVersionIdFromDownloadUrl } from '@/features/lora/core'
 import { fetchCivitaiModelFileSha256s } from '@/features/lora/server'
 import {
   createPresignedR2GetUrl,
@@ -28,8 +29,6 @@ import type { RunnerLoraSpec } from '@/types'
 const RUNNER_LORA_R2_PREFIX = 'runner-loras/'
 /** 自训 / 本地上传的 LoRA 落在 `lora-weights/<userId>/<file>.safetensors`，直接复用对象免二次搬运。 */
 const OWNED_LORA_R2_PREFIX = 'lora-weights/'
-const CIVITAI_DOWNLOAD_VERSION_PATTERN =
-  /civitai\.com\/api\/download\/models\/(\d+)/
 // Civitai 前面是 Cloudflare，不带 UA 容易被 403（与 workers/runner-modal/app.py 保持一致）。
 const CIVITAI_DOWNLOAD_USER_AGENT = 'pixelvault-runner/1.0'
 
@@ -217,13 +216,6 @@ export function deriveRunnerLoraFilename(versionId: number): string {
   return `civitai-${versionId}.safetensors`
 }
 
-export function extractCivitaiModelVersionId(url: string): number | null {
-  const match = url.match(CIVITAI_DOWNLOAD_VERSION_PATTERN)
-  if (!match) return null
-  const id = Number(match[1])
-  return Number.isFinite(id) ? id : null
-}
-
 /**
  * Parse the canonical HF model-file URL emitted by the LoRA browser. `blob`
  * URLs are accepted as an import convenience and resolve to the same file;
@@ -305,7 +297,7 @@ export async function ensureCivitaiLoraInR2(
   loraDownloadUrl: string,
   preferredToken?: string | null,
 ): Promise<EnsuredRunnerLora> {
-  const versionId = extractCivitaiModelVersionId(loraDownloadUrl)
+  const versionId = parseCivitaiVersionIdFromDownloadUrl(loraDownloadUrl)
   if (versionId == null) {
     throw new RunnerLoraR2Error(
       `Not a Civitai model-download URL: ${loraDownloadUrl}`,
@@ -613,7 +605,7 @@ export async function ensureRunnerLoraInR2(
   preferredCivitaiToken?: string | null,
   options?: RunnerLoraAccessOptions,
 ): Promise<EnsuredRunnerLora> {
-  if (extractCivitaiModelVersionId(loraDownloadUrl) !== null) {
+  if (parseCivitaiVersionIdFromDownloadUrl(loraDownloadUrl) !== null) {
     return ensureCivitaiLoraInR2(loraDownloadUrl, preferredCivitaiToken)
   }
   if (parseHuggingFaceLoraReference(loraDownloadUrl)) {
@@ -652,7 +644,7 @@ async function prepareSingleRunnerLora(
     typeof lora.clipScale === 'number' && Number.isFinite(lora.clipScale)
       ? { clipScale: lora.clipScale }
       : {}
-  const civitaiVersionId = extractCivitaiModelVersionId(lora.url)
+  const civitaiVersionId = parseCivitaiVersionIdFromDownloadUrl(lora.url)
   if (civitaiVersionId !== null) {
     const filename = deriveRunnerLoraFilename(civitaiVersionId)
     const r2Key = `${RUNNER_LORA_R2_PREFIX}${filename}`

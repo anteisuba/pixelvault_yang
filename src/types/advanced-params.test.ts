@@ -186,6 +186,21 @@ describe('OpenAI input fidelity', () => {
   it('strips a stored input fidelity instead of sending it on', () => {
     expect(AdvancedParamsSchema.parse({ inputFidelity: 'high' })).toEqual({})
   })
+
+  it('服务端给 Runner 补的下载规格不收客户端的', () => {
+    const url = 'https://example.com/weights.safetensors'
+    expect(
+      AdvancedParamsSchema.parse({
+        steps: 20,
+        runnerLoras: [
+          { filename: 'a.safetensors', downloadUrl: url, scale: 1 },
+        ],
+        runnerCheckpoint: { filename: 'b.safetensors', downloadUrl: url },
+        runnerCheckpointApproximate: true,
+        runnerOutputUploadUrl: url,
+      }),
+    ).toEqual({ steps: 20 })
+  })
 })
 
 describe('VolcEngine layer decomposition contract', () => {

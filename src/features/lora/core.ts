@@ -21,6 +21,7 @@ export {
   civitaiDisplayImageUrl,
   proxyCivitaiImageUrl,
 } from './lib/civitai-image-url'
+export { parseCivitaiVersionIdFromDownloadUrl } from './lib/civitai-lora-url'
 export {
   buildLoraDialectRule,
   buildLoraDialectSection,

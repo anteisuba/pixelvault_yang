@@ -1,156 +1,50 @@
 import 'server-only'
 
 import { db } from '@/lib/db'
-import type { Prisma } from '@/lib/generated/prisma/client'
 import { logger } from '@/lib/logger'
 import { CACHE_TAGS, cacheableFn } from '@/lib/cache-tags'
-import {
-  HOME_V6_WALL,
-  HOME_V6_WALL_BLOCKLIST,
-  HOME_V6_WALL_FALLBACK,
-  HOME_V6_WALL_PINNED,
-  type HomeV6WallShot,
-} from '@/constants/homepage-v6'
+import { HOME_V6_WALL, type HomeV6WallShot } from '@/constants/homepage-v6'
 
-/** 兜底墙：库里取不到数或数量不足时用它补齐。 */
-const STATIC_SHOTS = HOME_V6_WALL_FALLBACK
-
-/** 墙至少要这么多张。 */
-const MIN_TOTAL = HOME_V6_WALL.MIN_TOTAL
-
-/**
- * 上墙的最低门槛，自动选片与人工置顶都要过：公开、图片、已完成、有缩略图。
- * 这四条是**公开性/可渲染性**，不是审美 —— 所以置顶也绕不过去。
- */
-const SHOWCASE_WHERE = {
-  isPublic: true,
-  outputType: 'IMAGE',
-  status: 'COMPLETED',
-  thumbnailUrl: { not: null },
-} satisfies Prisma.GenerationWhereInput
-
-const SHOWCASE_SELECT = {
-  id: true,
-  thumbnailUrl: true,
-  width: true,
-  height: true,
-} satisfies Prisma.GenerationSelect
-
-type ShowcaseRow = {
-  id: string
-  thumbnailUrl: string | null
-  width: number
-  height: number
-}
-
-/**
- * 墙上的格子是 3:4 竖版 `cover` 裁切：横图塞进去两侧被切掉大半，
- * 所以自动选片只收「高 ≥ 宽」的作品。人工置顶不走这条。
- */
-function isPortrait(row: ShowcaseRow): boolean {
-  return row.height >= row.width
-}
-
-function toShot(row: ShowcaseRow): HomeV6WallShot | null {
-  if (!row.thumbnailUrl) return null
-  return { id: row.id, src: row.thumbnailUrl, w: row.width, h: row.height }
-}
-
-/**
- * 按 id 数组给出的顺序排序 —— 置顶列表的书写顺序就是它在墙上的顺序，
- * 而 `findMany({ id: { in } })` 不保证顺序。
- */
-function orderByIds<T extends { id: string }>(
-  rows: readonly T[],
-  ids: readonly string[],
-): T[] {
+async function fetchWall(): Promise<HomeV6WallShot[]> {
+  const ids = HOME_V6_WALL.filter((item) => typeof item === 'string')
+  // 挑进名单的作品之后仍可能被作者撤下来：公开、图片、已完成、有缩略图，四条照查。
+  const rows = await db.generation.findMany({
+    where: {
+      id: { in: ids },
+      isPublic: true,
+      outputType: 'IMAGE',
+      status: 'COMPLETED',
+      thumbnailUrl: { not: null },
+    },
+    select: { id: true, thumbnailUrl: true, width: true, height: true },
+  })
   const byId = new Map(rows.map((row) => [row.id, row]))
-  return ids.flatMap((id) => {
-    const row = byId.get(id)
-    return row ? [row] : []
+
+  return HOME_V6_WALL.flatMap((item) => {
+    if (typeof item !== 'string') return [item]
+    const row = byId.get(item)
+    if (!row?.thumbnailUrl) return []
+    return [{ id: row.id, src: row.thumbnailUrl, w: row.width, h: row.height }]
   })
 }
 
-async function fetchShowcaseShots(): Promise<HomeV6WallShot[]> {
-  const blocked = new Set(HOME_V6_WALL_BLOCKLIST)
-
-  /* 置顶单独查：被 pin 的作品可能早已滑出「最新 N 条」的窗口，
-     从最新一批里筛是筛不到的。默认空数组时这一路完全不查库。 */
-  const pinnedIds = HOME_V6_WALL_PINNED.filter((id) => !blocked.has(id))
-
-  const [pinnedRows, latestRows] = await Promise.all([
-    pinnedIds.length > 0
-      ? db.generation.findMany({
-          where: { ...SHOWCASE_WHERE, id: { in: pinnedIds } },
-          select: SHOWCASE_SELECT,
-        })
-      : Promise.resolve([]),
-    db.generation.findMany({
-      where: SHOWCASE_WHERE,
-      select: SHOWCASE_SELECT,
-      orderBy: { createdAt: 'desc' },
-      take: HOME_V6_WALL.QUERY_LIMIT,
-    }),
-  ])
-
-  const pinned = orderByIds(pinnedRows, pinnedIds)
-    .map(toShot)
-    .filter((shot): shot is HomeV6WallShot => shot !== null)
-
-  const pinnedSrc = new Set(pinned.map((shot) => shot.src))
-  const latest = latestRows
-    .filter((row) => !blocked.has(row.id) && isPortrait(row))
-    .map(toShot)
-    .filter((shot): shot is HomeV6WallShot => shot !== null)
-    .filter((shot) => !pinnedSrc.has(shot.src))
-
-  return [...pinned, ...latest].slice(0, HOME_V6_WALL.POOL_LIMIT)
-}
+const cachedWall = cacheableFn(fetchWall, ['home:showcase:v3'], {
+  tags: [CACHE_TAGS.galleryPublic],
+  revalidate: 300,
+})
 
 /**
- * 用静态兜底图把墙补满。库里合格作品不足十张时（新库、或公开作品大多是横图）
- * 首屏依然是满的，只是后几格是自带素材。
- */
-function padWithStatics(shots: HomeV6WallShot[]): HomeV6WallShot[] {
-  if (shots.length >= MIN_TOTAL) return shots
-
-  const seen = new Set(shots.map((shot) => shot.src))
-  const padded = [...shots]
-  for (const fallback of STATIC_SHOTS) {
-    if (padded.length >= MIN_TOTAL) break
-    if (seen.has(fallback.src)) continue
-    seen.add(fallback.src)
-    padded.push(fallback)
-  }
-  return padded
-}
-
-const cachedShowcaseShots = cacheableFn(
-  fetchShowcaseShots,
-  ['home:showcase:v2'],
-  { tags: [CACHE_TAGS.galleryPublic], revalidate: 300 },
-)
-
-/**
- * 首页开场作品墙的图源 —— 公开画廊里最新的公开图片，叠一层人工白名单。
+ * 首页第一屏那面墙：照 `HOME_V6_WALL` 的名单和顺序，画廊里那几张取缩略图，被撤下来的就跳过。
  *
- * 口径：`isPublic` + `IMAGE` + `COMPLETED` + 有缩略图，按 `createdAt desc`
- * （走 `@@index([outputType, isPublic, createdAt desc])`），服务端筛掉横图，
- * 再按 `HOME_V6_WALL_PINNED` 置顶、`HOME_V6_WALL_BLOCKLIST` 剔除。
- * 至少 `HOME_V6_WALL.MIN_TOTAL` 张，作品墙整组排两遍。
- *
- * ⚠ 首页有 `generateStaticParams`，这个函数会在**构建期**被调用：库连不上、
- * 查询超时、合格作品不足，都必须还给调用方一面完整的墙而不是抛错。所以整条
- * 链路包在 try/catch 里，兜底与补齐都收在这一层 —— `HomeV6Stage` 只负责
- * 演出，不认识「取数失败」这件事。
+ * ⚠ 首页有 `generateStaticParams`，这里会在**构建期**被调用：库连不上时只用自带图，⛔ 抛错。
  */
 export async function getHomeV6WallShots(): Promise<HomeV6WallShot[]> {
   try {
-    return padWithStatics(await cachedShowcaseShots())
+    return await cachedWall()
   } catch (error) {
-    logger.warn('Home showcase query failed, falling back to static strip', {
+    logger.warn('Home showcase query failed, showing bundled images only', {
       error: error instanceof Error ? error.message : String(error),
     })
-    return [...STATIC_SHOTS]
+    return HOME_V6_WALL.filter((item) => typeof item !== 'string')
   }
 }

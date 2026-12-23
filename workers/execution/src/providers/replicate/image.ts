@@ -13,6 +13,7 @@ import {
   getImageReferenceInputs,
   getStandardImageDimensions,
   injectCivitaiToken,
+  isCivitaiUrl,
   invertReferenceStrength,
   R2_WORKER_BASE,
   readAdvancedRecord,
@@ -56,7 +57,7 @@ export async function resolveReplicateCivitaiUrl(
   url: string,
   civitaiToken: string | null,
 ): Promise<string> {
-  if (!url.includes('civitai.com/api/download')) return url
+  if (!isCivitaiUrl(url)) return url
 
   if (civitaiToken) {
     try {

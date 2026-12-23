@@ -4,6 +4,7 @@ import type {
   WorkerModel3DRunContext,
   WorkerVideoRunContext,
 } from '../index'
+import { storableMimeTypeOr } from '../../../../src/lib/storable-mime'
 import { buildR2PublicUrl, R2_OBJECT_CACHE_CONTROL } from './image-io'
 
 export async function downloadAndUploadModel3DArtifact(
@@ -24,7 +25,7 @@ export async function downloadAndUploadModel3DArtifact(
 
   await env.GENERATION_BUCKET.put(glbR2Key, buffer, {
     httpMetadata: {
-      contentType: mimeType,
+      contentType: storableMimeTypeOr(mimeType, 'model/gltf-binary'),
       cacheControl: R2_OBJECT_CACHE_CONTROL,
     },
   })
@@ -56,7 +57,7 @@ export async function downloadAndUploadAudioArtifact(
 
   await env.GENERATION_BUCKET.put(audioR2Key, audioBytes, {
     httpMetadata: {
-      contentType: mimeType,
+      contentType: storableMimeTypeOr(mimeType, 'audio/mpeg'),
       cacheControl: R2_OBJECT_CACHE_CONTROL,
     },
   })
@@ -117,7 +118,7 @@ export async function downloadAndUploadVideoArtifactToKey(
 
   await env.GENERATION_BUCKET.put(videoR2Key, videoBytes, {
     httpMetadata: {
-      contentType: mimeType,
+      contentType: storableMimeTypeOr(mimeType, 'video/mp4'),
       cacheControl: R2_OBJECT_CACHE_CONTROL,
     },
   })

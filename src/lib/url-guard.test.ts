@@ -55,6 +55,7 @@ describe('url-guard', () => {
   describe('blocked hostnames', () => {
     it.each([
       'https://localhost/x',
+      'https://localhost./x',
       'https://localhost.localdomain/x',
       'https://metadata.google.internal/computeMetadata/v1/',
     ])('rejects %s', (url) => {
@@ -85,8 +86,24 @@ describe('url-guard', () => {
       'https://[fc00::1]/',
       'https://[fd12:3456:789a::1]/',
       'https://[fe80::1]/',
+      // 同一个内网地址换成 IPv6 的写法
+      'https://[::ffff:127.0.0.1]/',
+      'https://[::ffff:a9fe:a9fe]/latest/meta-data/',
+      'https://[::ffff:10.0.0.5]/',
+      'https://[64:ff9b::7f00:1]/',
+      'https://[2002:7f00:1::]/',
+      'https://[64:ff9b:1::7f00:1]/',
+      'https://[2001:0:4136:e378:8000:63bf:80ff:fffe]/',
     ])('rejects %s', (url) => {
       expect(() => assertSafeUrl(url)).toThrow(/private/i)
+    })
+    it.each([
+      'https://[2606:4700:4700::1111]/',
+      'https://[2001:4860:4860::8888]/',
+      'https://[::ffff:8.8.8.8]/',
+      'https://[64:ff9b::808:808]/',
+    ])('allows public %s', (url) => {
+      expect(() => assertSafeUrl(url)).not.toThrow()
     })
   })
 

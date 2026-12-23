@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { POST } from './route'
 import {
   provisionVerifiedClerkUser,
-  softDeleteUser,
+  closeUserAccount,
 } from '@/services/user.service'
 import { logger } from '@/lib/logger'
 
@@ -24,7 +24,7 @@ vi.mock('svix', () => ({
 }))
 vi.mock('@/services/user.service', () => ({
   provisionVerifiedClerkUser: vi.fn(),
-  softDeleteUser: vi.fn(),
+  closeUserAccount: vi.fn(),
 }))
 vi.mock('@/lib/logger', () => ({
   logger: {
@@ -236,7 +236,7 @@ describe('POST /api/webhooks/clerk', () => {
     expect(provisionVerifiedClerkUser).not.toHaveBeenCalled()
   })
 
-  it('handles user.deleted and calls softDeleteUser', async () => {
+  it('handles user.deleted and calls closeUserAccount', async () => {
     mockHeaders()
     mockWebhookVerify({
       type: 'user.deleted',
@@ -246,7 +246,7 @@ describe('POST /api/webhooks/clerk', () => {
     const res = await POST(makeFakeRequest({}))
 
     expect(res.status).toBe(200)
-    expect(softDeleteUser).toHaveBeenCalledWith('clerk_abc')
+    expect(closeUserAccount).toHaveBeenCalledWith('clerk_abc')
   })
 
   it('returns 200 and ignores unknown event types', async () => {
@@ -257,7 +257,7 @@ describe('POST /api/webhooks/clerk', () => {
 
     expect(res.status).toBe(200)
     expect(provisionVerifiedClerkUser).not.toHaveBeenCalled()
-    expect(softDeleteUser).not.toHaveBeenCalled()
+    expect(closeUserAccount).not.toHaveBeenCalled()
     expect(logger.info).toHaveBeenCalledWith(
       'Unhandled Clerk webhook event ignored',
       { eventType: 'session.created' },

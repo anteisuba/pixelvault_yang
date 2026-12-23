@@ -27,6 +27,17 @@ describe('parseCivitaiVersionIdFromDownloadUrl', () => {
     ).toBeNull()
   })
 
+  it.each([
+    'https://notcivitai.com/api/download/models/135867',
+    'https://civitai.com.example.com/api/download/models/135867',
+    'https://example.com/civitai.com/api/download/models/135867',
+    'https://example.com/?u=civitai.com/api/download/models/135867',
+    'https://civitai.com@example.com/api/download/models/135867',
+    'http://civitai.com/api/download/models/135867',
+  ])('rejects look-alike %s', (url) => {
+    expect(parseCivitaiVersionIdFromDownloadUrl(url)).toBeNull()
+  })
+
   it('rejects malformed and non-download URLs', () => {
     expect(parseCivitaiVersionIdFromDownloadUrl('')).toBeNull()
     expect(parseCivitaiVersionIdFromDownloadUrl('not a url')).toBeNull()

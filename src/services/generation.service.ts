@@ -12,6 +12,7 @@ import {
 } from '@/lib/cache-tags'
 import { getPublishBlockedErrorCode } from '@/lib/content-safety'
 import { buildGenerationDisplayName } from '@/lib/generation-name'
+import { redactHiddenPrompt } from '@/lib/hidden-prompt'
 import { normalizeReferenceImages } from '@/lib/reference-image-compat'
 import { matchesAnyWord } from '@/lib/search-words'
 import {
@@ -313,15 +314,6 @@ function getTimeRangeStart(timeRange?: GalleryTimeRange): Date | null {
   }
   start.setMonth(0, 1)
   return start
-}
-
-/** Redact prompt fields for generations where isPromptPublic is false. */
-export function redactPrompts(
-  generations: GenerationRecord[],
-): GenerationRecord[] {
-  return generations.map((g) =>
-    g.isPromptPublic ? g : { ...g, prompt: '', negativePrompt: null },
-  )
 }
 
 async function buildGalleryWhere(options: {
@@ -928,7 +920,7 @@ async function getPublicGenerationSlice({
         isLiked: viewerUserId ? (likes?.length ?? 0) > 0 : undefined,
       }
     })
-    return userId ? mapped : redactPrompts(mapped)
+    return userId ? mapped : mapped.map(redactHiddenPrompt)
   }
 
   if (promptPublic) {
@@ -1277,16 +1269,13 @@ export async function getPublicGenerationById(
     : null
 
   // No snapshot column was loaded — `normalizeGenerationReferenceImages`
-  // would just fall back to `referenceImageUrl`. Apply the prompt-redaction
-  // path that the public list query uses so private prompts stay hidden in
-  // detail view too.
-  const normalized = normalizeGenerationReferenceImages({
-    ...(generation as unknown as GenerationRecord),
-    creator,
-  })
-  return normalized.isPromptPublic
-    ? normalized
-    : { ...normalized, prompt: '', negativePrompt: null }
+  // would just fall back to `referenceImageUrl`.
+  return redactHiddenPrompt(
+    normalizeGenerationReferenceImages({
+      ...(generation as unknown as GenerationRecord),
+      creator,
+    }),
+  )
 }
 
 /** Fields that can be toggled on a generation */

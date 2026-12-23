@@ -1,40 +1,48 @@
 import 'server-only'
 
 import { promises as dns } from 'node:dns'
-import { isIP } from 'node:net'
+import { BlockList, isIP } from 'node:net'
 
-const PRIVATE_IPV4_PATTERNS: RegExp[] = [
-  /^10\./,
-  /^127\./,
-  /^169\.254\./,
-  /^172\.(1[6-9]|2\d|3[01])\./,
-  /^192\.168\./,
-  /^0\./,
-  /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./,
-  /^192\.0\.0\./,
-  /^198\.(1[89])\./,
+/** IANA 特殊用途地址里不该从服务端访问的那些：内网、环回、链路本地、组播、保留段。 */
+const BLOCKED_IPV4_SUBNETS: readonly (readonly [string, number])[] = [
+  ['0.0.0.0', 8],
+  ['10.0.0.0', 8],
+  ['100.64.0.0', 10],
+  ['127.0.0.0', 8],
+  ['169.254.0.0', 16],
+  ['172.16.0.0', 12],
+  ['192.0.0.0', 24],
+  ['192.168.0.0', 16],
+  ['198.18.0.0', 15],
+  ['224.0.0.0', 4],
+  ['240.0.0.0', 4],
 ]
 
-function isPrivateIPv4(addr: string): boolean {
-  return PRIVATE_IPV4_PATTERNS.some((rx) => rx.test(addr))
-}
+const BLOCKED_IPV6_SUBNETS: readonly (readonly [string, number])[] = [
+  ['::', 96],
+  ['64:ff9b:1::', 48],
+  ['2001::', 23],
+  ['2002::', 16],
+  ['fc00::', 7],
+  ['fe80::', 10],
+  ['fec0::', 10],
+  ['ff00::', 8],
+]
 
-function isPrivateIPv6(addr: string): boolean {
-  const lower = addr.toLowerCase()
-  if (lower === '::1' || lower === '::') return true
-  if (lower.startsWith('fc') || lower.startsWith('fd')) return true
-  if (
-    lower.startsWith('fe80:') ||
-    lower.startsWith('fe9') ||
-    lower.startsWith('fea') ||
-    lower.startsWith('feb')
-  )
-    return true
-  if (lower.startsWith('::ffff:')) {
-    const v4 = lower.slice(7)
-    if (isIP(v4) === 4 && isPrivateIPv4(v4)) return true
-  }
-  return false
+/** `64:ff9b::/96` 的后 32 位就是一个 IPv4（NAT64），按那个 IPv4 判，⛔ 整段拦：DNS64 网络里公网域名也解析成它。 */
+const NAT64_PREFIX = '64:ff9b::'
+
+/**
+ * 交给 `net.BlockList` 比对而不是自己拆字符串：同一个地址有多种写法（`new URL()` 会把
+ * `::ffff:127.0.0.1` 改写成 `::ffff:7f00:1`），它按二进制比，映射进 IPv6 的 IPv4 也认得。
+ */
+const BLOCKED_ADDRESSES = new BlockList()
+for (const [net, prefix] of BLOCKED_IPV4_SUBNETS) {
+  BLOCKED_ADDRESSES.addSubnet(net, prefix, 'ipv4')
+  BLOCKED_ADDRESSES.addSubnet(`${NAT64_PREFIX}${net}`, 96 + prefix, 'ipv6')
+}
+for (const [net, prefix] of BLOCKED_IPV6_SUBNETS) {
+  BLOCKED_ADDRESSES.addSubnet(net, prefix, 'ipv6')
 }
 
 /**
@@ -43,12 +51,12 @@ function isPrivateIPv6(addr: string): boolean {
  */
 function assertSafeAddress(address: string, source?: string): void {
   const from = source && source !== address ? ` (resolved from ${source})` : ''
-  const ipKind = isIP(address)
-  if (ipKind === 4 && isPrivateIPv4(address)) {
-    throw new Error(`Blocked private IPv4: ${address}${from}`)
-  }
-  if (ipKind === 6 && isPrivateIPv6(address)) {
-    throw new Error(`Blocked private IPv6: ${address}${from}`)
+  const version = isIP(address)
+  if (
+    version !== 0 &&
+    BLOCKED_ADDRESSES.check(address, version === 4 ? 'ipv4' : 'ipv6')
+  ) {
+    throw new Error(`Blocked private IPv${version}: ${address}${from}`)
   }
 }
 
@@ -83,8 +91,11 @@ export function assertSafeUrl(
   if (!allowedProtocols.includes(parsed.protocol as 'http:' | 'https:')) {
     throw new Error(`Disallowed protocol: ${parsed.protocol}`)
   }
-  const hostname = parsed.hostname.toLowerCase()
-  const bareHost = hostname.replace(/^\[|\]$/g, '')
+  // 末尾的点是合法写法（`localhost.`），指的是同一台主机。
+  const bareHost = parsed.hostname
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.$/, '')
   if (BLOCKED_HOSTNAMES.has(bareHost)) {
     throw new Error(`Blocked hostname: ${bareHost}`)
   }

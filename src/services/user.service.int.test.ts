@@ -33,7 +33,7 @@ import {
   listPublicCreatorUsernames,
   provisionVerifiedClerkUser,
   refreshAvatarFromClerk,
-  softDeleteUser,
+  closeUserAccount,
   updateProfile,
   uploadAvatar,
   validateUsername,
@@ -124,8 +124,24 @@ describe('ensureUser', () => {
       id: row.id,
       displayName: 'Old Timer',
       avatarUrl: 'https://img.test/old.png',
-      username: 'oldtimer',
     })
+    expect(user.username).toMatch(/^user-[0-9a-f]{8}$/)
+  })
+
+  it('有用户名、没名字的人（邮箱验证码注册）：⛔ 每次都去问 Clerk', async () => {
+    const row = await db.user.create({
+      data: {
+        clerkId: 'clerk_code',
+        email: 'code@example.test',
+        username: 'user-1234abcd',
+      },
+    })
+
+    expect(await ensureUser('clerk_code')).toMatchObject({
+      id: row.id,
+      displayName: null,
+    })
+    expect(clerk.calls).toBe(0)
   })
 
   it('首登：按 Clerk 资料建号，用户名取 Clerk 用户名并规整', async () => {
@@ -392,6 +408,7 @@ describe('getCreatorProfile', () => {
       isPublic: true,
       isPromptPublic: false,
       prompt: 'secret prompt',
+      referenceImageUrl: 'https://example.com/secret-ref.png',
     })
     await seedGeneration(owner.id, { isPublic: false })
     await db.userLike.createMany({
@@ -426,6 +443,7 @@ describe('getCreatorProfile', () => {
     expect(generations[0]).toMatchObject({
       id: shown.id,
       prompt: '',
+      referenceImageUrl: null,
       likeCount: 2,
       isLiked: true,
       creator: { username: owner.username },
@@ -469,28 +487,33 @@ describe('getCreatorProfile', () => {
 })
 
 describe('listPublicCreatorUsernames', () => {
-  it('只列公开、没注销的用户名，按字母排', async () => {
-    const a = await db.user.create({
-      data: { clerkId: 'c1', email: '1@e.test', username: 'zed' },
+  it('只列发过公开作品、主页公开、没注销的人，按字母排', async () => {
+    const creator = async (username: string, isPublic = true) => {
+      const user = await db.user.create({
+        data: {
+          clerkId: `clerk_${username}`,
+          email: `${username}@e.test`,
+          username,
+          isPublic,
+        },
+      })
+      await seedGeneration(user.id, { isPublic: true })
+      return user
+    }
+    await creator('zed')
+    await creator('amy')
+    await creator('hidden', false)
+    await closeUserAccount((await creator('gone')).clerkId)
+    const quiet = await db.user.create({
+      data: { clerkId: 'clerk_quiet', email: 'q@e.test', username: 'quiet' },
     })
-    await db.user.create({
-      data: { clerkId: 'c2', email: '2@e.test', username: 'amy' },
-    })
-    await db.user.create({
-      data: {
-        clerkId: 'c3',
-        email: '3@e.test',
-        username: 'hidden',
-        isPublic: false,
-      },
-    })
-    await softDeleteUser(a.clerkId)
+    await seedGeneration(quiet.id)
 
-    expect(await listPublicCreatorUsernames()).toEqual(['amy'])
+    expect(await listPublicCreatorUsernames()).toEqual(['amy', 'zed'])
   })
 })
 
-describe('refreshAvatarFromClerk / softDeleteUser', () => {
+describe('refreshAvatarFromClerk / closeUserAccount', () => {
   it('Clerk 那边换了头像：同步到用户行', async () => {
     const me = await createTestUser()
     clerkUser(me.clerkId, { imageUrl: 'https://img.test/latest.png' })
@@ -521,14 +544,68 @@ describe('refreshAvatarFromClerk / softDeleteUser', () => {
     ).toBeNull()
   })
 
-  it('注销：标记已删并设为不公开；没这个人就跳过', async () => {
+  it('注销：作品下架、密钥与资料清空；没这个人就跳过', async () => {
     const me = await createTestUser()
+    const email = `${me.clerkId}@example.test`
+    await db.user.update({
+      where: { id: me.id },
+      data: {
+        email,
+        bio: '我',
+        civitaiToken: 'encrypted',
+        avatarUrl: `${FAKE_CDN}/avatar.png`,
+        avatarStorageKey: 'avatar.png',
+      },
+    })
+    const work = await seedGeneration(me.id, {
+      isPublic: true,
+      isPromptPublic: true,
+    })
+    await db.userApiKey.create({
+      data: {
+        userId: me.id,
+        modelId: 'm',
+        adapterType: 'openai',
+        providerConfig: {},
+        label: 'key',
+        encryptedKey: 'encrypted',
+      },
+    })
+    await db.mcpToken.create({
+      data: { userId: me.id, name: 't', tokenHash: 'hash', last4: '0000' },
+    })
 
-    await softDeleteUser(me.clerkId)
-    await softDeleteUser('missing-clerk')
+    fakeBucket.objects.set('avatar.png', Buffer.from('face'))
+
+    await closeUserAccount(me.clerkId)
+    await closeUserAccount('missing-clerk')
 
     expect(
       await db.user.findUniqueOrThrow({ where: { id: me.id } }),
-    ).toMatchObject({ isDeleted: true, isPublic: false })
+    ).toMatchObject({
+      isDeleted: true,
+      isPublic: false,
+      username: null,
+      displayName: null,
+      bio: null,
+      avatarUrl: null,
+      avatarStorageKey: null,
+      civitaiToken: null,
+    })
+    expect(
+      await db.generation.findUniqueOrThrow({ where: { id: work.id } }),
+    ).toMatchObject({ isPublic: false, isPromptPublic: false })
+    expect(await db.userApiKey.count({ where: { userId: me.id } })).toBe(0)
+    expect(await db.mcpToken.count({ where: { userId: me.id } })).toBe(0)
+    expect(fakeBucket.objects.has('avatar.png')).toBe(false)
+
+    // 同一个邮箱回来：新号，⛔ 接回旧资料。
+    const returned = await provisionVerifiedClerkUser({
+      clerkId: 'clerk_returned',
+      email,
+      emailVerificationStatus: 'verified',
+    })
+    expect(returned.id).not.toBe(me.id)
+    expect(returned.isDeleted).toBe(false)
   })
 })

@@ -13,6 +13,7 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { z } from 'zod'
 import { readImageHeader } from '@/lib/image-header'
 import { logger } from '@/lib/logger'
+import { storableMimeType } from '@/lib/storable-mime'
 import { withRetry } from '@/lib/with-retry'
 import { EXECUTION_WORKER } from '@/constants/execution'
 import { createInternalExecutionHeaders } from '@/lib/signature-verifiers/internal-execution'
@@ -250,6 +251,7 @@ export async function uploadToR2(params: {
   key: string
   mimeType: string
 }): Promise<string> {
+  const mimeType = storableMimeType(params.mimeType)
   await withRetry(
     () =>
       r2.send(
@@ -257,14 +259,14 @@ export async function uploadToR2(params: {
           Bucket: process.env.R2_BUCKET_NAME!,
           Key: params.key,
           Body: params.data,
-          ContentType: params.mimeType,
+          ContentType: mimeType,
           CacheControl: 'public, max-age=31536000, immutable',
         }),
       ),
     { maxAttempts: 3, baseDelayMs: 500, label: 'r2.upload' },
   )
 
-  logger.info('Uploaded to R2', { key: params.key, mimeType: params.mimeType })
+  logger.info('Uploaded to R2', { key: params.key, mimeType })
   return `${process.env.NEXT_PUBLIC_STORAGE_BASE_URL}/${params.key}`
 }
 
@@ -277,6 +279,10 @@ export function getR2PublicUrl(key: string): string {
   return `${baseUrl.replace(/\/$/, '')}/${key}`
 }
 
+/**
+ * 直传链接。`Content-Type` 签进链接里：上传的一方必须原样发 `mimeType`，换一个类型 R2 回 403。
+ * ⚠ SDK 默认不签这个头（`ContentType` 只写在命令里拦不住任何人），所以要点名。
+ */
 export async function createPresignedR2PutUrl(params: {
   key: string
   mimeType: string
@@ -288,11 +294,14 @@ export async function createPresignedR2PutUrl(params: {
     new PutObjectCommand({
       Bucket: process.env.R2_BUCKET_NAME!,
       Key: params.key,
-      ContentType: params.mimeType,
+      ContentType: storableMimeType(params.mimeType),
       ...(params.cacheControl ? { CacheControl: params.cacheControl } : {}),
       IfNoneMatch: '*',
     }),
-    { expiresIn: params.expiresInSeconds },
+    {
+      expiresIn: params.expiresInSeconds,
+      signableHeaders: new Set(['content-type']),
+    },
   )
 }
 
@@ -722,6 +731,7 @@ export async function streamUploadToR2(params: {
   partSizeBytes?: number
 }): Promise<{ publicUrl: string; sizeBytes: number }> {
   assertSafeUrl(params.sourceUrl, { allowedProtocols: ['http:', 'https:'] })
+  const mimeType = storableMimeType(params.mimeType)
 
   // Wrap entire fetch+upload in retry — stream can't be partially retried,
   // so we retry the full operation on transient failures
@@ -746,7 +756,7 @@ export async function streamUploadToR2(params: {
           Bucket: process.env.R2_BUCKET_NAME!,
           Key: params.key,
           Body: response.body as ReadableStream,
-          ContentType: params.mimeType,
+          ContentType: mimeType,
           CacheControl: 'public, max-age=31536000, immutable',
         },
         queueSize: params.concurrency ?? 1,
@@ -767,7 +777,7 @@ export async function streamUploadToR2(params: {
       logger.info('Stream uploaded to R2', {
         key: params.key,
         sizeBytes: totalHint,
-        mimeType: params.mimeType,
+        mimeType,
       })
 
       return {
@@ -813,7 +823,9 @@ export async function uploadFromHttpToR2(params: {
         )
       }
 
-      const mimeType = response.headers.get('content-type') ?? 'image/png'
+      const mimeType = storableMimeType(
+        response.headers.get('content-type') ?? 'image/png',
+      )
 
       const upload = new Upload({
         client: r2,
@@ -971,10 +983,11 @@ export async function uploadVerifiedHttpToR2(params: {
           },
         }),
       )
-      const mimeType =
+      const mimeType = storableMimeType(
         params.mimeType ??
-        response.headers.get('content-type') ??
-        'application/octet-stream'
+          response.headers.get('content-type') ??
+          'application/octet-stream',
+      )
 
       await new Upload({
         client: r2,

@@ -7,8 +7,15 @@ import { clerkClient } from '@clerk/nextjs/server'
 import { db } from '@/lib/db'
 import { logger } from '@/lib/logger'
 import { clerkAvatarToStore } from '@/lib/account-avatar'
+import { invalidatePublicGalleryCache } from '@/lib/cache-tags'
+import { redactHiddenPrompt } from '@/lib/hidden-prompt'
 import { PAGINATION, PROFILE } from '@/constants/config'
-import { fetchAsBuffer, uploadToR2, deleteFromR2 } from '@/services/storage/r2'
+import {
+  deleteFromR2,
+  deleteManyFromR2,
+  fetchAsBuffer,
+  uploadToR2,
+} from '@/services/storage/r2'
 import type { User } from '@/lib/generated/prisma/client'
 import type {
   CreatorProfileWithImages,
@@ -110,15 +117,13 @@ function buildCreatorProfileCursorWhere(
 }
 
 /**
- * Derive a username from Clerk data (username or email prefix).
+ * Derive a username from the Clerk username, or make up a neutral one.
  * Appends random 4-digit suffix on collision.
+ *
+ * ⛔ 别拿邮箱前缀凑：用户名是公开的（主页地址、作者署名），邮箱不是。
  */
-async function deriveUsername(
-  clerkUsername: string | null,
-  email: string,
-): Promise<string> {
-  // Start with Clerk username or email prefix
-  let base = (clerkUsername ?? email.split('@')[0])
+async function deriveUsername(clerkUsername: string | null): Promise<string> {
+  let base = (clerkUsername ?? `user-${randomBytes(4).toString('hex')}`)
     .toLowerCase()
     .replace(/[^a-z0-9-]/g, '')
 
@@ -259,8 +264,9 @@ export const ensureUser = cache(async (clerkId: string): Promise<User> => {
   const existing = await db.user.findUnique({ where: { clerkId } })
 
   if (existing) {
-    // If profile fields are already synced, return as-is
-    if (existing.username && existing.displayName !== null) return existing
+    // 有用户名 = 已经同步过一次。⛔ 别再等 displayName 也有：邮箱验证码注册的人在 Clerk
+    // 那边没有名字，那样他每个请求都要问一次 Clerk、写一次库。之后改名走 webhook。
+    if (existing.username) return existing
 
     // Sync missing fields from Clerk
     const client = await clerkClient()
@@ -268,14 +274,8 @@ export const ensureUser = cache(async (clerkId: string): Promise<User> => {
 
     const updates: Partial<
       Pick<User, 'username' | 'displayName' | 'avatarUrl'>
-    > = {}
+    > = { username: await deriveUsername(clerkUser.username) }
 
-    if (!existing.username) {
-      updates.username = await deriveUsername(
-        clerkUser.username,
-        existing.email,
-      )
-    }
     if (existing.displayName === null) {
       updates.displayName =
         clerkUser.fullName ?? clerkUser.firstName ?? clerkUser.username ?? null
@@ -287,14 +287,7 @@ export const ensureUser = cache(async (clerkId: string): Promise<User> => {
       )
     }
 
-    if (Object.keys(updates).length > 0) {
-      return db.user.update({
-        where: { id: existing.id },
-        data: updates,
-      })
-    }
-
-    return existing
+    return db.user.update({ where: { id: existing.id }, data: updates })
   }
 
   // New user — create with Clerk data
@@ -318,10 +311,7 @@ export const ensureUser = cache(async (clerkId: string): Promise<User> => {
     {}
 
   if (!provisionedUser.username) {
-    updates.username = await deriveUsername(
-      clerkUser.username,
-      provisionedUser.email,
-    )
+    updates.username = await deriveUsername(clerkUser.username)
   }
   if (provisionedUser.displayName === null) {
     updates.displayName =
@@ -609,42 +599,41 @@ export async function getCreatorProfile(
     isFollowing = !!follow
   }
 
-  const mappedGenerations = pageGenerations.map((g) => ({
-    id: g.id,
-    createdAt: g.createdAt,
-    outputType: g.outputType,
-    status: g.status,
-    url: g.url,
-    storageKey: g.storageKey,
-    mimeType: g.mimeType,
-    thumbnailUrl: g.thumbnailUrl,
-    thumbnailStorageKey: g.thumbnailStorageKey,
-    previewUrl: g.previewUrl,
-    previewStorageKey: g.previewStorageKey,
-    width: g.width,
-    height: g.height,
-    duration: g.duration,
-    referenceImageUrl: g.referenceImageUrl,
-    // Honour the per-row prompt-privacy flag the owner toggled on the
-    // gallery detail page. The detail route already redacts; this list
-    // route used to leak the full prompt anyway.
-    prompt: g.isPromptPublic ? g.prompt : '',
-    negativePrompt: g.isPromptPublic ? g.negativePrompt : null,
-    model: g.model,
-    provider: g.provider,
-    requestCount: g.requestCount,
-    isPublic: g.isPublic,
-    isPromptPublic: g.isPromptPublic,
-    userId: g.userId,
-    likeCount: g._count.likes,
-    isLiked: 'likes' in g ? (g.likes as { id: string }[]).length > 0 : false,
-    isFeatured: g.isFeatured,
-    creator: {
-      username: user.username!,
-      displayName: user.displayName,
-      avatarUrl: user.avatarUrl,
-    },
-  })) as CreatorProfileWithImages['generations']
+  const mappedGenerations = pageGenerations.map((g) =>
+    redactHiddenPrompt({
+      id: g.id,
+      createdAt: g.createdAt,
+      outputType: g.outputType,
+      status: g.status,
+      url: g.url,
+      storageKey: g.storageKey,
+      mimeType: g.mimeType,
+      thumbnailUrl: g.thumbnailUrl,
+      thumbnailStorageKey: g.thumbnailStorageKey,
+      previewUrl: g.previewUrl,
+      previewStorageKey: g.previewStorageKey,
+      width: g.width,
+      height: g.height,
+      duration: g.duration,
+      referenceImageUrl: g.referenceImageUrl,
+      prompt: g.prompt,
+      negativePrompt: g.negativePrompt,
+      model: g.model,
+      provider: g.provider,
+      requestCount: g.requestCount,
+      isPublic: g.isPublic,
+      isPromptPublic: g.isPromptPublic,
+      userId: g.userId,
+      likeCount: g._count.likes,
+      isLiked: 'likes' in g ? (g.likes as { id: string }[]).length > 0 : false,
+      isFeatured: g.isFeatured,
+      creator: {
+        username: user.username!,
+        displayName: user.displayName,
+        avatarUrl: user.avatarUrl,
+      },
+    }),
+  ) as CreatorProfileWithImages['generations']
 
   return {
     userId: user.id,
@@ -673,6 +662,8 @@ export async function getCreatorProfile(
 /**
  * List usernames of public, non-deleted creators for sitemap generation.
  * Username-only select, offset-paginated — no profile or generation data.
+ *
+ * 只列真的公开过作品的人：没发过东西的主页是空页，也没有理由替他登到搜索引擎里。
  */
 export async function listPublicCreatorUsernames({
   page = PAGINATION.DEFAULT_PAGE,
@@ -682,7 +673,12 @@ export async function listPublicCreatorUsernames({
   limit?: number
 } = {}): Promise<string[]> {
   const users = await db.user.findMany({
-    where: { isPublic: true, isDeleted: false, username: { not: null } },
+    where: {
+      isPublic: true,
+      isDeleted: false,
+      username: { not: null },
+      generations: { some: { isPublic: true } },
+    },
     select: { username: true },
     orderBy: { username: 'asc' },
     skip: (page - 1) * limit,
@@ -722,26 +718,57 @@ export async function refreshAvatarFromClerk(
 }
 
 /**
- * Mark a user as deleted after Clerk sends user.deleted.
- * Keeps generated assets and relational history intact while hiding the profile.
+ * 账号在 Clerk 那边关掉之后（`user.deleted`）：作品全部下架，密钥与连接作废，公开资料与邮箱清空。
+ * 行留着只为外键；邮箱换成占位，他以后用同一个邮箱回来是一个全新的号，⛔ 接回旧资料。
  */
-export async function softDeleteUser(clerkId: string): Promise<void> {
+export async function closeUserAccount(clerkId: string): Promise<void> {
   const user = await db.user.findUnique({
     where: { clerkId },
-    select: { id: true },
+    select: { id: true, avatarStorageKey: true, bannerStorageKey: true },
   })
 
   if (!user) {
-    logger.warn('softDeleteUser: user not found, skipping', { clerkId })
+    logger.warn('closeUserAccount: user not found, skipping', { clerkId })
     return
   }
 
-  await db.user.update({
-    where: { id: user.id },
-    data: { isDeleted: true, isPublic: false },
-  })
+  const owned = { userId: user.id }
+  await db.$transaction([
+    db.user.update({
+      where: { id: user.id },
+      data: {
+        isDeleted: true,
+        isPublic: false,
+        email: `closed-${user.id}@closed.invalid`,
+        username: null,
+        displayName: null,
+        bio: null,
+        avatarUrl: null,
+        avatarStorageKey: null,
+        bannerUrl: null,
+        bannerStorageKey: null,
+        civitaiToken: null,
+      },
+    }),
+    db.generation.updateMany({
+      where: { ...owned, OR: [{ isPublic: true }, { isPromptPublic: true }] },
+      data: { isPublic: false, isPromptPublic: false },
+    }),
+    db.loraAsset.updateMany({
+      where: { ...owned, isPublic: true },
+      data: { isPublic: false },
+    }),
+    db.userApiKey.deleteMany({ where: owned }),
+    db.mcpToken.deleteMany({ where: owned }),
+  ])
+  invalidatePublicGalleryCache()
 
-  logger.info('User soft-deleted via Clerk webhook', {
+  const profileImages = [user.avatarStorageKey, user.bannerStorageKey].filter(
+    (key): key is string => key !== null,
+  )
+  await deleteManyFromR2(profileImages)
+
+  logger.info('User account closed via Clerk webhook', {
     clerkId,
     userId: user.id,
   })

@@ -24,6 +24,7 @@ import type {
   ImageStatusResponseData,
   ImageSubmitResponseData,
   MultiViewGeneratedAngle,
+  RunnerDispatchParams,
   SearchGroundingResult,
   WorkerRunContext,
 } from '@/types'
@@ -428,7 +429,8 @@ export async function submitImageGeneration(
     // LoRA 确保进 R2 + 生成预签名下载链，注入 advancedParams.runnerLoras 供 Worker →
     // Modal runner。非 runner 原样透传。⚠ 下载同步跑在本请求里：边下边传、几把并行，
     // 每把 240 s 截止；入口路由的 maxDuration 因此是 300（2026-10-21 撞过 60 s 与内存上限）。
-    let runnerAdvancedParams = workerAdvancedParams
+    let runnerAdvancedParams: RunnerDispatchParams | undefined =
+      workerAdvancedParams
     if (route.adapterType === AI_ADAPTER_TYPES.RUNNER) {
       // 为 Modal 直写 R2 成图预签 PUT（1h 有效，不写入 DB metadata），避免几十 MB base64 经过 128MB CF Worker。
       const runnerOutputUploadUrl = await createPresignedR2PutUrl({

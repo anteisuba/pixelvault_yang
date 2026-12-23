@@ -20,6 +20,10 @@ import {
   SEEDANCE_25_CONTROL_RULES,
 } from '@/constants/seedance-prompt-plan'
 
+// ANTEI syntax consumed by src/lib/h3-dialogue.ts before the native H3 prompt.
+const H3_CAST_HINT =
+  'ANTEI accepts up to 9 pictures (<Picture 1>) and 3 voice samples (<Audio 1>). Preserve @character names. For dialogue, put each turn on its own line as Name (on-screen): words or Name (off-screen): words, keeping actions on separate lines. Leave audio numbers out unless the user supplied them.'
+
 /* ── Seedance ──────────────────────────────────────────────────────────────
  * https://www.volcengine.com/docs/82379/2607689
  * 2.0 cuts on the 镜头N label and ignores seconds; 2.5 reads whole-second
@@ -229,6 +233,13 @@ export const MEDIA_MODEL_STRENGTHS: Partial<Record<AI_MODELS, ModelStrength>> =
     [AI_MODELS.SEEDANCE_25_BYTEPLUS]: seedance(SEEDANCE_25_ARK_HINT),
     [AI_MODELS.SEEDANCE_25_REFERENCE_BYTEPLUS]: seedance(SEEDANCE_25_ARK_HINT),
     // ── Kling ───────────────────────────────────────────────────────────
+    [AI_MODELS.KLING_45_PREVIEW]: {
+      bestFor: ['long-clip', 'native-audio', 'cinematic', 'motion-quality'],
+      promptStyle: 'natural-language',
+      enhanceHint:
+        'Kling 4.5 Preview. Write a 3–45 second sequence in natural language. Describe the camera, action, spoken lines and sound in order. Use the first frame as the starting composition and the optional final frame as the destination. Put exclusions in the prompt.',
+      negativePrompt: 'unsupported',
+    },
     [AI_MODELS.KLING_V3_PRO]: kling(),
     [AI_MODELS.KLING_O3_PRO]: klingO3(),
     // 视频编辑端点：改写的是**已有的那段镜头**，方言与生成端不同 —— 说清楚改
@@ -291,22 +302,19 @@ export const MEDIA_MODEL_STRENGTHS: Partial<Record<AI_MODELS, ModelStrength>> =
     [AI_MODELS.MINIMAX_H3_PRISM_RUNNER]: {
       bestFor: ['general', 'motion-quality', 'native-audio', 'quick-iteration'],
       promptStyle: 'natural-language',
-      enhanceHint:
-        'Self-hosted MiniMax H3 PRISM Uncensored (Modal H200). Frees pose and framing while keeping crisp dynamic range and synchronized stereo audio. 480p runs fast Pass 1 draft (~10s, refineable to 1080p); 1080p runs two-pass 3D-upscaled refine. Supports optional first/last frame guides and H3 LoRAs. Describe subject, action, camera movement, and audio in natural language.',
+      enhanceHint: `Self-hosted MiniMax H3 PRISM Uncensored (Modal H200). Describe subject, motion, camera and stereo audio in natural language. Supports 480p draft, 1080p two-pass refine, optional first/last frame guides and H3 LoRAs. ${H3_CAST_HINT}`,
       negativePrompt: 'unsupported',
     },
     [AI_MODELS.MINIMAX_H3_PRISM_RUNNER_REFERENCE]: {
       bestFor: ['reference-driven', 'motion-quality', 'native-audio'],
       promptStyle: 'natural-language',
-      enhanceHint:
-        'Self-hosted MiniMax H3 PRISM Ref2VA (Modal H200). Accepts 1–9 reference images using <Picture 1>, <Picture 2>, etc. Breaks free from static reference poses for expressive motion while locking subject identity and outfits. Supports H3 LoRAs and 480p draft → 1080p refine.',
+      enhanceHint: `Self-hosted MiniMax H3 PRISM Ref2VA (Modal H200). Describe motion, identity and outfits. Supports H3 LoRAs and 480p draft → 1080p refine. ${H3_CAST_HINT}`,
       negativePrompt: 'unsupported',
     },
     [AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER]: {
       bestFor: ['general', 'motion-quality', 'native-audio'],
       promptStyle: 'natural-language',
-      enhanceHint:
-        'Self-hosted MiniMax H3 Official Ref2VA int8 checkpoint (Modal H200). Faithful lighting, framing, and style preservation with synchronized native audio. 480p fast Pass 1 draft or 1080p two-pass refine; supports optional first/last frame guides and H3 LoRAs.',
+      enhanceHint: `Self-hosted MiniMax H3 Official Ref2VA int8 checkpoint (Modal H200). Describe lighting, framing, style and synchronized native audio. Supports 480p draft, 1080p two-pass refine, optional first/last frame guides and H3 LoRAs. ${H3_CAST_HINT}`,
       negativePrompt: 'unsupported',
     },
     [AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER_REFERENCE]: {
@@ -317,8 +325,7 @@ export const MEDIA_MODEL_STRENGTHS: Partial<Record<AI_MODELS, ModelStrength>> =
         'native-audio',
       ],
       promptStyle: 'natural-language',
-      enhanceHint:
-        'Self-hosted MiniMax H3 Official Ref2VA (Modal H200). Accepts 1–9 reference images using <Picture 1>, <Picture 2>, etc. Ultra-faithful to reference art style, shading, and framing with synchronized audio and optional H3 LoRAs.',
+      enhanceHint: `Self-hosted MiniMax H3 Official Ref2VA (Modal H200). Describe reference art style, shading and framing, with synchronized audio and optional H3 LoRAs. ${H3_CAST_HINT}`,
       negativePrompt: 'unsupported',
     },
     // ── Sand AI MAGI-2 ──────────────────────────────────────────────────

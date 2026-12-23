@@ -116,6 +116,7 @@ const LIBRARY_LABEL: Record<AssistantLibraryShow['library'], string> = {
   assets: 'their asset library',
   cards: 'their character library',
   prompts: 'their saved-prompt library',
+  tutorials: 'the creative tutorial library',
   lora: 'their LoRA library',
   tavern: 'the character-card library',
   tags: 'the tag library',

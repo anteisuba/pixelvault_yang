@@ -21,8 +21,9 @@ import {
   SAMPLE_PROMPT_KEYS,
   SAMPLE_PROMPT_STORAGE_KEY,
 } from '@/constants/sample-prompts'
-import { getModelById, isH3RunnerModel } from '@/constants/models'
+import { AI_MODELS, getModelById, isH3RunnerModel } from '@/constants/models'
 import { getVideoModelSendContract } from '@/constants/video-model-send-plan'
+import { KlingModeChip } from '@/components/business/studio-shared/video/KlingModeChip'
 import { VideoLoraChip } from '@/components/business/studio-shared/video/VideoLoraChip'
 import { H3QuotaBadge } from '@/components/business/studio-shared/video/H3QuotaBadge'
 import {
@@ -563,8 +564,25 @@ export const StudioPromptArea = memo(function StudioPromptArea({
                       assets={videoAssets}
                       disabled={isGenerating}
                     />
+                    {videoAssets.send?.modelId ===
+                    AI_MODELS.KLING_45_PREVIEW ? (
+                      <KlingModeChip
+                        mode={state.advancedParams.klingPromptMode}
+                        disabled={isGenerating}
+                        onChange={(klingPromptMode) =>
+                          dispatch({
+                            type: 'SET_ADVANCED_PARAMS',
+                            payload: {
+                              ...state.advancedParams,
+                              klingPromptMode,
+                            },
+                          })
+                        }
+                      />
+                    ) : null}
                     {videoSupportsLora ? (
                       <VideoLoraChip
+                        draft={state.videoResolution === '480p'}
                         loras={state.advancedParams.loras ?? []}
                         disabled={isGenerating}
                         onChange={(nextLoras) =>

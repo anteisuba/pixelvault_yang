@@ -27,6 +27,7 @@
       "runner": "ANTEI Runner",
       "hyper3d": "Hyper3D",
       "byteplus": "BytePlus",
+      "kling": "Kling AI",
       "sand_ai": "Sand AI"
     },
     "styleGroups": {
@@ -142,6 +143,387 @@
     "create": "Create",
     "close": "Close"
   },
+  "Tutorials": {
+    "styleBook": {
+      "title": "Style cards",
+      "styles": "Anime styles",
+      "works": "Popular works",
+      "filter": "Find a style, palette or texture",
+      "back": "Back to gallery",
+      "prev": "Previous",
+      "next": "Next",
+      "all": "All",
+      "anime": "Anime",
+      "action": "Action",
+      "graphic": "Graphics",
+      "print": "Print",
+      "craft": "Handmade",
+      "volume": "3D & pixels",
+      "empty": "No matching styles. Try another search.",
+      "intro": "Pick an image and compare how four models describe catching a paper plane.",
+      "source": "Higgsfield preset preview",
+      "study": "One fight in three styles",
+      "notice": "The image illustrates the preset. The ANTEI exercises below have not been run on the four models.",
+      "write": "My draft",
+      "model": "Model",
+      "global": "Base prompt",
+      "character": "Character 1",
+      "negative": "Undesired content",
+      "copy": "Copy",
+      "copied": "Copied",
+      "manual": "Selected. Copy manually.",
+      "reset": "Reset example",
+      "nai": "NAI 5 / 4.5 · Edit the second field to change the character. Keep style tags in the base prompt and exclusions separate.",
+      "gpt": "GPT Image · Keep the composition in paragraph one and change the treatment in paragraph two.",
+      "kling": "Kling 4.5 Preview · Optionally start with your own frame. Edit the action and check the follow-through.",
+      "seedance": "Seedance 2.0 / 2.5 · Timing is illustrative. Assign character and style references according to the selected mode.",
+      "sample": "A selection from local cases and public posts, sorted by X post views at collection time. These are post metrics. Style links are visual comparisons only.",
+      "views": "Post views",
+      "likes": "Likes",
+      "reposts": "Reposts",
+      "post": "Original post",
+      "related": "Related style",
+      "prompt": "Prompt from the post",
+      "excerpt": "Adapted from post",
+      "starter": "Storyboard starter from the poster",
+      "rewrite": "Full prompt unavailable · ANTEI reconstruction, untested",
+      "preview": "Preview",
+      "rally": "Table tennis serve",
+      "rice": "Katsudon",
+      "blade": "Duel on the grass",
+      "arcade": "Side-view duel",
+      "market": "Market alley action",
+      "city": "Night duel",
+      "skate": "Desktop skateboarder",
+      "dragon": "Dragon hunt after rain",
+      "shrine": "Shrine swordplay",
+      "portrait": "Portrait diptych"
+    },
+    "nai": {
+      "version": "My version",
+      "station": "Editable tags",
+      "actual": "Current work",
+      "trio": "Three characters",
+      "paint": "Watercolor light",
+      "trioTitle": "How do I keep hair and outfits separate?",
+      "paintTitle": "Paint the light by the window",
+      "practice": "Illustrative study · untested",
+      "global": "Overall",
+      "character": "Character",
+      "negative": "Undesired content",
+      "scene": "Setting",
+      "outfit": "Outfit",
+      "action": "Action",
+      "style": "Style and weights",
+      "subject": "Subject",
+      "medium": "Medium",
+      "light": "Light",
+      "change": "Try one change",
+      "preview": "Preview draft",
+      "note": "Edits stay here. Your workspace is unchanged.",
+      "sample": "Example",
+      "source": "Source text",
+      "origin": "Source",
+      "local": "Local file",
+      "close": "Back to editing",
+      "copy": "Copy draft",
+      "save": "Save text",
+      "reset": "Reset field",
+      "copied": "Copied",
+      "select": "Select the text below to copy",
+      "manual": "Editorial groups. See source for exact syntax.",
+      "anchor": "Pins indicate requested positions and may differ from the result.",
+      "globalTip": "Set the count, location and shared action here. Give each character separate hair and clothing.",
+      "characterTip": "Change this character only. Check hair, accessories and gestures against the others.",
+      "negativeTip": "Use this field for unwanted features. Check for anything you actually want to keep.",
+      "singleTip": "Identify the subject, action and medium. Change one tag, preserving weights and groups.",
+      "problem": "Attributes on the wrong character?",
+      "fix": "Move personal traits out of Overall and remove duplicate traits from the other character fields.",
+      "singleProblem": "Did the whole picture change?",
+      "singleFix": "Reset this field, retain the weight delimiters and replace tags one at a time.",
+      "trioProblem": "Glasses on the wrong face?",
+      "trioFix": "Remove glasses from Overall and keep the tag only with character 2.",
+      "paintProblem": "Do the colors look muddy?",
+      "paintFix": "Keep the subject and medium. Try sunlight, bright and remove conflicting low-light tags.",
+      "t0": "Set the scene",
+      "t1": "Red hair on the left",
+      "t2": "Glasses in the middle",
+      "t3": "Ponytail on the right",
+      "h1": "Keep red hair and the red tracksuit together. Change hair color here.",
+      "h2": "Keep silver hair, glasses and cardigan here. Change the cardigan color independently.",
+      "h3": "Black hair and a white hoodie identify the third character. Keep the hoodie when changing the hairstyle.",
+      "subjectTip": "Start with a quiet action and leave space for the window and book.",
+      "mediumTip": "Combine watercolor with paper texture. Change just the medium.",
+      "lightTip": "Use warm, muted colors and reserve highlights for the window.",
+      "sceneTip": "Change the location while keeping the weight and closing delimiters.",
+      "outfitTip": "Keep plaid_scarf while replacing the scarf color.",
+      "actionTip": "Connect cup, grip and steam. Adjust the action when changing props.",
+      "styleTip": "Swap the coloring technique first. The weights shown belong to this example."
+    },
+    "allTopics": "All topics",
+    "topics": {
+      "2d": "2D animation",
+      "3d": "3D animation",
+      "toon": "Toon shading",
+      "views": "Turnarounds",
+      "style": "Art styles"
+    },
+    "connect": "Open local cases",
+    "folder": "Select the paired folder. The assistant receives relevant prompt excerpts and sources only. Media stays on this device.",
+    "invalid": "Choose the paired folder containing cases.json and media.",
+    "unsupported": "Connect in Chrome or Edge on desktop, or open paired/index.html locally.",
+    "loadingFile": "Reading…",
+    "missingFile": "Cannot read the file. Reconnect your local folder.",
+    "collection": "Cases and prompts",
+    "practice": "Guided exercises",
+    "disconnect": "Disconnect folder",
+    "allModels": "All models",
+    "kind": "Media type",
+    "both": "Images and videos",
+    "video": "Video",
+    "image": "Image",
+    "preview": "Output preview",
+    "action": "Action candidates",
+    "search": "Search cases, prompts or authors",
+    "notFound": "That case is missing from the local collection.",
+    "noPairs": "No paired cases match. Try another model or keyword.",
+    "prompt": "Prompt text",
+    "rewrite": "Reconstructed prompt",
+    "tags": "Visible tags",
+    "origin": "Source",
+    "previous": "Previous",
+    "next": "Next",
+    "caseNote": "Media and text from the same record. Results have not been reproduced. Edits stay on this page. The assistant can use excerpts and sources from the original.",
+    "picker": "Model guide",
+    "model": "Select model",
+    "follow": "Follow along",
+    "input": "What you need",
+    "step": "Try this",
+    "fix": "Troubleshooting",
+    "edit": "Make it yours",
+    "copy": "Copy prompt",
+    "copied": "Copied",
+    "reset": "Reset",
+    "guide": "Official guide",
+    "web": "Web only · not available in ANTEI",
+    "untested": "Original exercise · untested",
+    "source": "See source example",
+    "placeholder": "Paste or edit the practice prompt",
+    "retained": "Edits stay on this page while you switch exercises.",
+    "examples": "Examples",
+    "openLocal": "Open local media",
+    "localHelp": "Preview a saved video or image on this page only.",
+    "referenceOnly": "This model is for reference only.",
+    "intro": "Exercises never start a generation automatically.",
+    "frames": "First and last frames",
+    "omni": "Omni Reference",
+    "lessons": {
+      "turnaround": {
+        "title": "Character turnaround",
+        "input": "Start with a front view or define a job, silhouette, palette and one asymmetric prop.",
+        "step": "Approve the front first. Use it as the identity reference for three equal columns. Align crown, belt and soles. Replace the mechanic and pouch with your design.",
+        "fix": "If both eyes show in profile, redo that view with overlapping shoulders and one visible eye. Check the pouch stays on the character’s right."
+      },
+      "styleRecipe": {
+        "title": "Describe a style in five choices",
+        "input": "Pick a drawing. Fix the subject, viewpoint and composition in one sentence.",
+        "step": "Specify line, medium, shadow edges, palette and texture placement. Replace graphite with dip pen first, then vary the gouache or palette.",
+        "fix": "Keep paper grain on the pavement if the image gets muddy. Use the first result for framing and change one variable at a time."
+      },
+      "repairView": {
+        "title": "Repair just the profile",
+        "input": "Use the previous sheet and identify one inconsistency.",
+        "step": "Name the editable area first, give a visible test such as overlapping shoulders, then list what must stay fixed.",
+        "fix": "If the other views drift, edit a crop of the middle panel and place it back at the original belt line."
+      },
+      "faceGrid": {
+        "title": "Six expressions, one face",
+        "input": "Use a neutral portrait and list six emotions.",
+        "step": "Keep jaw, eye spacing, fringe and earrings fixed. Assign an expression to each cell and move just brows, lids and lips.",
+        "fix": "Replace repeated emotions with physical cues such as a raised right brow or tucked lower lip."
+      },
+      "riso": {
+        "title": "Two-ink night ferry",
+        "input": "Choose a bold silhouette, two inks and a paper color.",
+        "step": "Use dark ink for outlines, bright ink for reflections and bare paper for the moon. Offset only the hull and screen the water.",
+        "fix": "Assign each ink a specific region and remove gradients and glow if extra colors appear."
+      },
+      "cutPaper": {
+        "title": "Five-layer paper theater",
+        "input": "Split the scene into five planes from foreground to sky.",
+        "step": "Assign one shape to each plane. Describe the cut edges, gaps and a shared shadow direction.",
+        "fix": "Reveal paper edges and narrow cast shadows if the scene reads as flat paint."
+      },
+      "blueprint": {
+        "title": "Prop views and exploded detail",
+        "input": "List parts, counts and connections.",
+        "step": "Use front, side and top at one scale. Add a separate assembly sequence.",
+        "fix": "Count windows and align pivots. Verify dimensions independently before fabrication."
+      },
+      "sprite": {
+        "title": "Four-pose pixel walk",
+        "input": "Start with a wind-up beetle silhouette.",
+        "step": "Alternate contact and passing poses. Lock the shell size, baseline and six colors.",
+        "fix": "Overlay the silhouettes, then crop and align the cells before testing the loop."
+      },
+      "ceramic": {
+        "title": "Handmade ceramic station",
+        "input": "Choose one material and an object that conveys scale.",
+        "step": "Place thumbprints, pooled glaze and raw clay. Light the grooves from the side.",
+        "fix": "Restrict reflections to glazed tiles if the clay looks plastic."
+      },
+      "storyboard": {
+        "title": "Silent storyboard",
+        "input": "Describe the event and its final change.",
+        "step": "Assign a wide, medium, close and wide shot. Keep the projector on the right as the amber light fades.",
+        "fix": "Specify a different end pose in every panel if the action stalls."
+      },
+      "keypose": {
+        "title": "2D duel with readable contact",
+        "input": "Separate two fencers by color with space between them.",
+        "step": "Lock a side view. Write crouch, thrust, block, recoil. Add a white impact shape and let cloth settle last.",
+        "fix": "Remove particles and camera moves to isolate the parry."
+      },
+      "orbit": {
+        "title": "3D parallax and weight",
+        "input": "Place a clay crab between a spool and shelves.",
+        "step": "Plant the feet before a low quarter orbit. Move the near spool faster than the shelves and hold the light fixed.",
+        "fix": "Reduce the arc and check occlusion, contact shadows and bead inertia."
+      },
+      "inkTags": {
+        "title": "NAI line studies",
+        "input": "Separate subject tags from medium tags.",
+        "step": "Hold composition fixed and compare ink hatching with pencil sketch. Reuse the seed when possible.",
+        "fix": "Remove competing media before restoring hatching."
+      },
+      "paletteTags": {
+        "title": "NAI palette study",
+        "input": "Start with a seaside lighthouse.",
+        "step": "Keep the composition. Swap orange evening for pink dawn, then compare watercolor with impasto.",
+        "fix": "Attach color to an object and remove conflicting global hues."
+      },
+      "matchCut": {
+        "title": "Umbrella wipe",
+        "input": "Plan a street and a platform. In reference mode attach the courier in yellow.",
+        "step": "Walk left to right. Cover the lens with an umbrella and finish the stride on the platform. Keep the scarf color, pace and direction.",
+        "fix": "If the courier turns around, make two shots moving the same way and join them at full occlusion."
+      },
+      "follow": {
+        "title": "Kitten in pursuit",
+        "input": "Use a white kitten and one orange butterfly. In reference mode choose a plain backdrop and a clear outline.",
+        "step": "Track alongside at ground level. Let the cat and camera stop, then shift focus to the butterfly landing. Keep that order when replacing the subject.",
+        "fix": "Increase contrast if the butterfly disappears. If the shot cuts, remove the focus pull and check the tracking first."
+      },
+      "dialogue": {
+        "title": "The last train",
+        "input": "Clerk on the left, traveler on the right. In reference mode show both positions in one image.",
+        "step": "Only the clerk asks “Last train?” Leave a pause, then have the traveler nod and pass a map. Check who speaks.",
+        "fix": "If both speak, frame the clerk alone and cut to the traveler’s hands. Dub separately if the output is silent."
+      },
+      "frames": {
+        "title": "Opening an umbrella",
+        "input": "Two views from one position, umbrella closed then open.",
+        "step": "Choose Keyframes on the web. Add both frames, then describe opening, stepping and holding. No intermediate frames in 4.5 Preview.",
+        "fix": "Align the hand and handle first. Split the motion if the canopy warps."
+      },
+      "fight": {
+        "title": "Rain alley duel",
+        "input": "A full-body two-shot with a shallow puddle between the fighters.",
+        "step": "Establish screen direction. Give the feint, dodge, counter and recovery one beat each. Cloth and water react after contact.",
+        "fix": "If sides flip, use a locked side view. Check footwork without cuts or effects."
+      },
+      "anime": {
+        "title": "2D head turn",
+        "input": "A clean, waist-up character drawing.",
+        "step": "Describe the outlines and flat colors, then anticipation, turn and hold. Delay the scarf.",
+        "fix": "If realism creeps in, reduce the turn. Keep the camera still and use one shadow tone."
+      },
+      "volume": {
+        "title": "3D camera orbit",
+        "input": "A render with ground shadows and clear depth.",
+        "step": "Lock materials and lighting. Try a small orbit. Keep the mesh and rig in the 3D project. The output is video.",
+        "fix": "If it looks flat, compare a nearby railing against a distant sign."
+      },
+      "toon": {
+        "title": "Cel-shaded 3D tracking shot",
+        "input": "Prepare cel-shaded endpoints. Keep the blockout project for precise control.",
+        "step": "In Blender EEVEE, use Shader to RGB and a constant color ramp. Feed rendered endpoints to 4.5. Separate motion video needs 4.0.",
+        "fix": "Check occlusion before outlines and shadow edges. Use the original render for exact motion."
+      },
+      "omni": {
+        "title": "Split reference roles",
+        "input": "One character image, one street image and a walking clip.",
+        "step": "Choose 4.0 Omni Reference on the web. Specify each asset’s job using its assigned ID. 4.5 Preview lacks this mode.",
+        "fix": "If the clip changes the outfit, remove the scene and take clothing from the character image alone."
+      },
+      "tags": {
+        "input": "Start with one tag each for subject, clothing and prop.",
+        "title": "Rainy-night character",
+        "step": "Choose subject, clothing and framing. Put essential tags first. Use separate character fields where available.",
+        "fix": "Remove conflicting pose tags before restoring background details."
+      },
+      "poster": {
+        "input": "One short headline, a key color and one product.",
+        "title": "Rainwear poster",
+        "step": "Specify the layout and subject first. Reserve space and quote the exact headline.",
+        "fix": "Keep one headline and change just that line on the next pass."
+      },
+      "edit": {
+        "input": "Choose a source image and identify the area to change.",
+        "title": "Recolor a coat",
+        "step": "Start from a clear source. Identify the edit region and what must remain fixed.",
+        "fix": "If color spills, narrow the region and edit the collar separately."
+      },
+      "still": {
+        "input": "Choose a place, time of day and a focal prop.",
+        "title": "Corner shop",
+        "step": "Start with one subject, a light source and a foreground detail. Add materials and color.",
+        "fix": "Remove the crowd if the main subject gets lost."
+      },
+      "walk": {
+        "input": "Plan a route and a recognizable wardrobe detail.",
+        "title": "Tracking a rainy street",
+        "step": "Use one character and one continuous action. Set the camera direction before adding reactions.",
+        "fix": "Reduce camera travel if feet slide. Check that splashes follow contact."
+      },
+      "ref": {
+        "input": "Use a character image. Add a motion clip only where supported.",
+        "title": "Follow a reference",
+        "step": "Attach supported assets and assign appearance or motion to each. Use the actual asset labels.",
+        "fix": "If identity drifts, reduce references and conflicting clothing instructions."
+      },
+      "vEdit": {
+        "input": "Prepare the clip and note the people and camera moves to preserve.",
+        "title": "Change the weather",
+        "step": "Supply a source video. Change the weather while preserving timing, subject and camera path.",
+        "fix": "Compare the endpoints and remove new camera directions if framing drifts."
+      },
+      "mesh": {
+        "input": "Frame one complete object. For image input use a plain background.",
+        "title": "Model a lantern",
+        "step": "Upload a single object with a complete silhouette. Use the text below to prepare that image.",
+        "fix": "Rotate to check the base and handle. Retry with a slightly elevated three-quarter view."
+      },
+      "speech": {
+        "input": "Select an available voice and two short lines.",
+        "title": "A rainy-night line",
+        "step": "Choose a voice and test the pause between two short sentences.",
+        "fix": "Use punctuation to slow the pace before adding ambience."
+      },
+      "music": {
+        "input": "Pick a tempo, a lead instrument and a change in mood.",
+        "title": "After-rain credits",
+        "step": "Set instrumentation, tempo and emotional arc. Start with an instrumental passage.",
+        "fix": "Remove percussion if the melody feels crowded."
+      },
+      "sfx": {
+        "input": "Name the object, its material and its distance.",
+        "title": "Folding an umbrella",
+        "step": "Describe the source, order and distance of each sound.",
+        "fix": "Isolate the nearest sound if the mix gets muddy."
+      }
+    }
+  },
   "Navbar": {
     "brand": "ANTEI",
     "signIn": "Sign In",
@@ -162,6 +544,7 @@
       "profile": "My Page",
       "tags": "Tag library",
       "tavern": "Tavern",
+      "tutorials": "Creative tutorials",
       "loraModels": "LoRA models"
     },
     "groupLabel": "Go to"
@@ -393,6 +776,7 @@
       "provider_overloaded": "This model is at capacity right now. Try another model.",
       "invalid_api_key": "The provider API key is invalid or expired. Update it in Settings and try again.",
       "content_filtered": "The provider declined this content. Review your prompt and references against its content policy before submitting again.",
+      "kling_permission_denied": "Your Kling account lacks access to the selected model or mode. Precision mode requires enterprise approval. Switch to Director mode or contact Kling for access.",
       "model_unavailable": "This model is temporarily unavailable. Try again later or choose another model.",
       "provider_no_output": "The provider did not return usable media",
       "callback_timeout": "The result has not arrived yet. Check your generation history before deciding whether to retry.",

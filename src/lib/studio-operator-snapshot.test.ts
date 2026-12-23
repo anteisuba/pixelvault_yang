@@ -135,6 +135,37 @@ function buildVideo(
 }
 
 describe('buildVideoOperatorSnapshot', () => {
+  it('可灵 4.5 允许助手挑到 45 秒，带首帧时自动定画幅', () => {
+    const shot = buildVideo(option(AI_MODELS.KLING_45_PREVIEW), {
+      videoDurationSeconds: 45,
+    })
+    expect(shot.videoSpecs).toMatchObject({
+      durationSeconds: 45,
+      aspectRatioLock: 'adaptive',
+      resolutionOptions: ['480p', '1080p'],
+    })
+    expect(shot.videoSpecs?.durationOptions).toEqual(
+      Array.from({ length: 43 }, (_, i) => i + 3),
+    )
+    expect(shot.sound).toBeUndefined()
+  })
+  it('H3 工作台快照交给助手逐轮挂载，托管视频不暴露该控件', () => {
+    const loras = [
+      {
+        url: 'https://cdn.test/rain.safetensors',
+        name: 'Rain',
+        pass: 'pass2' as const,
+        scale: 0.45,
+      },
+    ]
+    const form = { advancedParams: { loras } }
+    expect(
+      buildVideo(option(AI_MODELS.MINIMAX_H3_PRISM_RUNNER), form).videoLoras,
+    ).toEqual(loras)
+    expect(
+      buildVideo(option(AI_MODELS.MINIMAX_H3), form).videoLoras,
+    ).toBeUndefined()
+  })
   const ON_BYTEPLUS = option('seedance-2.5-byteplus', {
     optionId: 'workspace:seedance-2.5-byteplus',
     displayLabel: 'Seedance 2.5',

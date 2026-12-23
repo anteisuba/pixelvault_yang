@@ -2,6 +2,7 @@ import type { Edge, Node } from '@xyflow/react'
 import { z } from 'zod'
 
 import { H3_MODES } from '@/lib/h3-latents'
+import { VideoLoraStackSchema } from '@/types/video-lora'
 import { AI_ADAPTER_TYPES, type ProviderConfig } from '@/constants/providers'
 import {
   NODE_STUDIO_CANVAS_APPEARANCE_FITS,
@@ -931,6 +932,7 @@ const NodeV4MediaFactsShape = {
    * `NodeWorkflowImageOutputSourceSchema`（`existing` / `generated`）。
    */
   imageSource: NodeWorkflowImageOutputSourceSchema.optional().catch(undefined),
+  klingDraftExpiresAt: z.iso.datetime().optional(),
   /** MiniMax H3 Runner latent metadata (per-version; enables Pass 2 1080p refine). */
   h3Latents: z
     .object({
@@ -969,7 +971,16 @@ export type NodeV4NovelAiRefOverride = z.infer<
   typeof NodeV4NovelAiRefOverrideSchema
 >
 
+/** 锁定续拍时选中的作品，不跟着来源卡当前版本变化。潜变量由服务端按作品鉴权。 */
+export const NodeH3ContinuationSchema = z.object({
+  sourceNodeId: z.string().trim().min(1),
+  generationId: z.string().trim().min(1),
+  expiresAt: z.string().trim().min(1),
+})
+
 const NodeV4GenerationParamsShape = z.object({
+  h3Continuation: NodeH3ContinuationSchema.optional(),
+  klingPromptMode: z.enum(['director', 'precision']).optional(),
   aspectRatio: z.string().trim().min(1).max(20).optional(),
   resolution: z.string().trim().min(1).max(20).optional(),
   duration: z.string().trim().min(1).max(20).optional(),
@@ -1018,17 +1029,7 @@ const NodeV4GenerationParamsShape = z.object({
   /** 是否允许正文 `@角色卡` 造型图在 NovelAI 型号下注入精确参考（默认关，防静默烧 Anlas）。 */
   novelAiCardPreciseRef: z.boolean().optional().catch(undefined),
   /** LoRAs attached to LoRA-capable video nodes (e.g. MiniMax H3 Runner). */
-  loras: z
-    .array(
-      z.object({
-        url: z.string().trim().min(1).max(2000),
-        scale: z.number().min(0).max(2).optional(),
-        name: z.string().trim().min(1).max(200).optional(),
-      }),
-    )
-    .max(4)
-    .optional()
-    .catch(undefined),
+  loras: VideoLoraStackSchema.optional().catch(undefined),
 })
 
 /**

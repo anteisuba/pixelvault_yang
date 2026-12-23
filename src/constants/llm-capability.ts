@@ -131,6 +131,7 @@ const ADAPTER_CAPABILITIES: Record<
   // only reason the adapter exists.
   [AI_ADAPTER_TYPES.MINIMAX]: [],
   [AI_ADAPTER_TYPES.MINIMAX_CN]: [],
+  [AI_ADAPTER_TYPES.KLING]: [],
   // Sand AI (MAGI-2) is video-only — no text/LLM capability.
   [AI_ADAPTER_TYPES.SAND_AI]: [],
   [AI_ADAPTER_TYPES.HUGGINGFACE]: [],

@@ -1,4 +1,6 @@
 import 'server-only'
+import { planVideoLoras } from './assistant-video-lora.service'
+import type { VideoLoraChange } from '@/types/video-lora'
 
 import {
   ASSISTANT_OPERATOR_TOOL_ARGS_SCHEMAS,
@@ -285,6 +287,8 @@ export async function planTool(
         run,
         parsed.data as { aspectRatio: string; resolution: string },
       )
+    case TOOL.setVideoLoras:
+      return planVideoLoras(run, parsed.data as VideoLoraChange)
     case TOOL.setVideoSpecs:
       return planSetVideoSpecs(
         run,

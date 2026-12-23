@@ -318,19 +318,19 @@
     },
     "minimaxH3PrismRunner": {
       "label": "MiniMax H3 PRISM（Runner）",
-      "description": "自前 H200 Runner（PRISM Uncensored）— 動き・構図の自由度が高く、ステレオ音声・LoRA・480p ドラフト→1080p 精細化に対応。"
+      "description": "自前 H200 PRISM は自由な動きや構図、LoRA、480p ドラフトの高精細化に対応。@キャラ名 で声を読み込み、セリフごとに画面内か画面外かを指定できます。"
     },
     "minimaxH3PrismRunnerReference": {
       "label": "MiniMax H3 PRISM（参照・Runner）",
-      "description": "自前 H200 参照動画生成（PRISM）— 最大 9 枚の参照画像、自然な動きとキャラ保持、ステレオ音声・H3 LoRA に対応。"
+      "description": "自前 H200 PRISM は参照画像 9 枚、音声サンプル 3 件までと H3 LoRA に対応。手動で割り当てた声がキャラクターの既定の声より優先されます。"
     },
     "minimaxH3OfficialRunner": {
       "label": "MiniMax H3 Ref2VA（Runner）",
-      "description": "自前 H200 Runner（公式 Ref2VA 原版）— 画風と光影を忠実に再現、ステレオ音声・LoRA・480p ドラフト→1080p 精細化に対応。"
+      "description": "自前 H200 公式 Ref2VA は画風と光影を保ち、LoRA と 480p ドラフトの高精細化に対応。@キャラ名 で声を読み込み、セリフごとに画面内か画面外かを指定できます。"
     },
     "minimaxH3OfficialRunnerReference": {
       "label": "MiniMax H3 Ref2VA（参照・Runner）",
-      "description": "自前 H200 参照動画生成（公式 Ref2VA）— 最大 9 枚の参照画像で画風と構図を高忠実に固定、H3 LoRA に対応。"
+      "description": "自前 H200 公式 Ref2VA は参照画像 9 枚、音声サンプル 3 件までと H3 LoRA に対応。手動で割り当てた声がキャラクターの既定の声より優先されます。"
     },
     "minimaxH3": {
       "label": "MiniMax H3",
@@ -347,6 +347,10 @@
     "minimaxH3ReferenceCn": {
       "label": "MiniMax H3（参照・中国）",
       "description": "参照から動画生成、中国サイト経由 — アカウントと API キーはグローバル版と別。"
+    },
+    "kling45Preview": {
+      "label": "Kling 4.5 Preview",
+      "description": "公式 API・3〜45 秒、音声付き。開始フレームと終了フレームに対応。480p の下書きから 1080p を生成できます。"
     },
     "magi2": {
       "label": "MAGI-2",

@@ -18,6 +18,7 @@ import {
   NovelAiSceneTextDraftsSchema,
 } from '@/types/novelai'
 import { TagChipListSchema } from '@/types/tag-composer'
+import { VideoLoraStackSchema } from '@/types/video-lora'
 import {
   AdvancedParamsSchema,
   CharacterImagePickSchema,
@@ -99,7 +100,18 @@ const StudioDraftSchema = z.object({
     .catch(undefined),
 })
 
-export type StudioDraft = z.infer<typeof StudioDraftSchema>
+// 视频草稿允许零权重并保存名字和轮次，图片草稿继续按原来的 LoRA 契约校验。
+const VideoDraftSchema = StudioDraftSchema.extend({
+  advancedParams: StudioDraftSchema.shape.advancedParams
+    .unwrap()
+    .extend({
+      loras: VideoLoraStackSchema.optional(),
+    })
+    .default({}),
+})
+export type StudioDraft =
+  | z.infer<typeof StudioDraftSchema>
+  | z.infer<typeof VideoDraftSchema>
 export type StudioDraftCharacters = NonNullable<StudioDraft['characters']>
 /** 角色那份 state 是只读的（`useCharacterCards`），存进草稿时拷一份。 */
 interface StudioDraftCharactersInput {
@@ -221,6 +233,7 @@ export function useStudioDraft({
         initial &&
         (draft.prompt ||
           draft.advancedParams.negativePrompt ||
+          (workspace === 'video' && draft.advancedParams.loras?.length) ||
           draft.referenceImages.length ||
           (draft.advancedParams.novelAi?.preciseReferences?.length ?? 0) > 0)
       ) {
@@ -231,9 +244,9 @@ export function useStudioDraft({
         if (!restored && userId) {
           try {
             const raw = sessionStorage.getItem(key)
-            const parsed = raw
-              ? StudioDraftSchema.safeParse(JSON.parse(raw))
-              : null
+            const schema =
+              workspace === 'video' ? VideoDraftSchema : StudioDraftSchema
+            const parsed = raw ? schema.safeParse(JSON.parse(raw)) : null
             if (parsed?.success) restored = parsed.data
           } catch (error) {
             logger.warn('Studio draft restore failed', {

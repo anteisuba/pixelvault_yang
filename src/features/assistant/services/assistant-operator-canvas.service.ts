@@ -33,7 +33,7 @@ import type { NodeAssistantOpV4 } from '@/types/node-assistant-ops'
 import { NODE_SCRIPT_PROJECTION_MODE_IDS } from '@/constants/node-script'
 import { NODE_SLOT_IDS } from '@/constants/node-slots'
 import { NODE_MEDIA_KIND_IDS } from '@/constants/node-types'
-import { resolveAdapterType } from '@/constants/models'
+import { isH3RunnerModel, resolveAdapterType } from '@/constants/models'
 import { ApiRequestError } from '@/lib/errors'
 import { buildCanvasGenerationRequest } from '@/lib/studio-operator-canvas-snapshot'
 import { getPromptDialect } from '@/constants/prompt-dialects'
@@ -814,6 +814,15 @@ export async function planCanvasApply(
     }
     for (const [key, value] of Object.entries(op.params)) {
       if (value === undefined) continue
+      if (
+        key === 'loras' &&
+        node.kind === 'video' &&
+        isH3RunnerModel(node.model) &&
+        run.canvasVideoLoras
+          ?.get(op.target)
+          ?.some((items) => JSON.stringify(items) === JSON.stringify(value))
+      )
+        continue
       const allowed = parameters.options[key as keyof typeof parameters.options]
       if (allowed === true && key === 'seed') continue
       if (!Array.isArray(allowed) || allowed.length === 0) {

@@ -1,4 +1,9 @@
 import { z } from 'zod'
+import {
+  H3LoraPassSchema,
+  MAX_VIDEO_LORAS,
+  VideoLoraSchema,
+} from '@/types/video-lora'
 
 import {
   CharacterImagePickSchema,
@@ -79,7 +84,12 @@ import {
   NOVELAI_SAMPLER_OPTIONS,
 } from '@/constants/novelai'
 import { PIXAI_SIZES, PIXAI_TSUBAKI_MODES } from '@/constants/pixai'
-import { H3_MODES, type H3LatentsMetadata } from '@/lib/h3-latents'
+import {
+  H3_MODES,
+  isH3ReferenceRegions,
+  type H3ReferenceRegions,
+  type H3LatentsMetadata,
+} from '@/lib/h3-latents'
 import { AI_ADAPTER_TYPES, type ProviderConfig } from '@/constants/providers'
 import {
   NOVELAI_QUALITY_TOGGLE_OPTIONS,
@@ -294,6 +304,8 @@ const NovelAiDimensionSchema = z
 
 /** Zod schema for provider-specific advanced parameters */
 export const AdvancedParamsSchema = z.object({
+  /** Studio only sends this on Kling 4.5 video requests. */
+  klingPromptMode: z.enum(['director', 'precision']).optional(),
   novelAiLayout: NovelAiCharacterLayoutSchema.optional(),
   /** NovelAI 自定义/预设目标宽高（成对提供、64 的倍数；总像素上限在服务端校验）。 */
   novelAiWidth: NovelAiDimensionSchema.optional(),
@@ -802,9 +814,7 @@ const GenerateVideoRequestObjectSchema = z.object({
     .max(VIDEO_REFERENCE_LIMITS.IMAGES)
     .optional(),
   /**
-   * Reference audio URLs (mp3/wav, up to 15s each). Only
-   * consumed by video models whose audio.mode === 'reference' (currently
-   * the Seedance 2.0 reference-to-video endpoints). Other models ignore.
+   * Reference clips in slot order. Model-specific caps are enforced on submission.
    */
   audioUrls: z
     .array(z.string().trim().min(1))
@@ -816,7 +826,8 @@ const GenerateVideoRequestObjectSchema = z.object({
    * character node. The Seedance Reference builder uses these to label
    * `@AudioN` tokens as `"{Name} (@AudioN)"` so multi-character scenes
    * tell the model whose voice is whose. When omitted, falls back to
-   * unlabeled tokens derived from `audioUrls`.
+   * unlabeled tokens derived from `audioUrls`. Self-hosted H3 binds these to
+   * <Audio N> and fills missing character voices from the card bus.
    */
   audioBindings: z
     .array(
@@ -862,24 +873,35 @@ const GenerateVideoRequestObjectSchema = z.object({
   displayLabel: z.string().trim().min(1).max(160).optional(),
   conversationId: GenerationConversationIdSchema.optional(),
   /** Optional LoRAs for LoRA-capable video models (e.g. self-hosted MiniMax H3 Runner). */
-  loras: z
-    .array(
-      z.object({
-        url: z.string().trim().min(1).max(2000),
-        scale: z.number().min(0).max(2).optional(),
-      }),
-    )
-    .max(4)
-    .optional(),
+  loras: z.array(VideoLoraSchema).max(MAX_VIDEO_LORAS).optional(),
+  /** Owned draft generation. The provider output ID never comes from the client. */
+  klingDraftGenerationId: z.string().trim().min(1).max(160).optional(),
+  klingPromptMode: z.enum(['director', 'precision']).optional(),
   /**
    * Optional parent Pass 1 H3 generation ID for one-click Pass 2 1080p refine.
    * Reuses the parent clip's `pass1_latent.safetensors` to lock motion & framing.
    */
   h3RefineParentGenerationId: z.string().trim().min(1).max(160).optional(),
+  /** Start a new segment from the previous clip's motion context. */
+  h3ContinueParentGenerationId: z.string().trim().min(1).max(160).optional(),
+  h3ReferenceRegions: z
+    .custom<H3ReferenceRegions>(isH3ReferenceRegions)
+    .optional(),
 })
 
 export const GenerateVideoRequestSchema =
   GenerateVideoRequestObjectSchema.check((ctx) => {
+    if (
+      ctx.value.h3RefineParentGenerationId &&
+      ctx.value.h3ContinueParentGenerationId
+    ) {
+      ctx.issues.push({
+        code: 'custom',
+        message: 'Choose either refinement or continuation',
+        path: ['h3ContinueParentGenerationId'],
+        input: ctx.value.h3ContinueParentGenerationId,
+      })
+    }
     if (
       VIDEO_EDIT_MODEL_IDS.has(ctx.value.modelId) &&
       !ctx.value.videoUrls?.[0]
@@ -2100,6 +2122,9 @@ const WorkerH3UploadTargetSchema = z.object({
 
 const WorkerH3RunnerInputSchema = z.object({
   mode: z.enum(H3_MODES),
+  referenceRegions: z
+    .custom<H3ReferenceRegions>(isH3ReferenceRegions)
+    .optional(),
   checkpointId: z.string().trim().min(1).optional(),
   outputUploads: z.object({
     video: WorkerH3UploadTargetSchema,
@@ -2111,6 +2136,8 @@ const WorkerH3RunnerInputSchema = z.object({
   pass1LatentKey: z.string().trim().min(1).optional(),
   pass2LatentKey: z.string().trim().min(1).optional(),
   parentPass1LatentUrl: z.string().trim().url().optional(),
+  parentPass2LatentUrl: z.string().trim().url().optional(),
+  pass1ExpiresAt: z.iso.datetime().optional(),
   frames: z.number().int().positive().optional(),
   pass1Width: z.number().int().positive().optional(),
   pass1Height: z.number().int().positive().optional(),
@@ -2123,15 +2150,17 @@ const WorkerH3RunnerInputSchema = z.object({
         url: z.string().trim().url(),
         source: z.enum(['r2', 'civitai', 'huggingface']),
         strength: z.number().min(-2).max(2),
-        sha256: z.string().trim().min(1).optional(),
-        pass: z.enum(['both', 'pass1', 'pass2']).optional(),
+        sha256: RunnerLoraSpecSchema.shape.sha256,
+        pass: H3LoraPassSchema.optional(),
       }),
     )
-    .max(4)
+    .max(MAX_VIDEO_LORAS)
     .optional(),
 })
 
 const WorkerVideoProviderInputSchema = z.object({
+  klingDraftId: z.string().trim().min(1).max(200).optional(),
+  klingPromptMode: z.enum(['director', 'precision']).optional(),
   prompt: z.string().min(1),
   modelId: z.string().min(1),
   externalModelId: z.string().min(1),
@@ -2149,11 +2178,10 @@ const WorkerVideoProviderInputSchema = z.object({
     .array(z.string())
     .max(VIDEO_REFERENCE_LIMITS.IMAGES)
     .optional(),
-  /** Reference audio clips for Seedance reference-to-video voice cloning. */
+  /** Reference audio clips in provider slot order. */
   audioUrls: z.array(z.string()).max(VIDEO_REFERENCE_LIMITS.AUDIO).optional(),
   /**
-   * Optional binding labels (character name per clip) for Seedance Reference.
-   * When present, the worker builder emits "{Name} (@AudioN)" tokens.
+   * Optional character name per clip for Seedance Reference and self-hosted H3.
    */
   audioBindings: z
     .array(
@@ -2465,6 +2493,7 @@ export interface GenerationRecord {
   } | null
   /** B0: Full input parameter snapshot — parse with GenerationSnapshotSchema */
   snapshot?: unknown
+  klingDraftExpiresAt?: string
   /**
    * Compact MiniMax H3 Runner latent metadata (extracted from snapshot so video
    * status polling & UI cards can offer one-click Pass 2 refine without fetching

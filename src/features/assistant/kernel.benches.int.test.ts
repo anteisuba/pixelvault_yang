@@ -22,6 +22,7 @@ vi.mock('@ai-sdk/openai', async (importOriginal) =>
 )
 
 import type { AssistantOperatorRequest } from '@/types/assistant-operator'
+import { AI_MODELS } from '@/constants/models'
 import { db } from '@/lib/db'
 import type { Prisma } from '@/lib/generated/prisma/client'
 import {
@@ -143,6 +144,82 @@ function picture(
 }
 
 describe('第 4 步：各台的改法', () => {
+  it('H3 工作台挂全程、只换二采并调权，不提交生成', async () => {
+    const model = {
+      id: 'opt_h3',
+      catalogId: AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER,
+      label: 'H3',
+    }
+    for (const name of ['Rain', 'Light']) {
+      await db.loraAsset.create({
+        data: {
+          userId: user.id,
+          name,
+          styleCode: 'code-' + name,
+          loraUrl: 'https://cdn.test/' + name + '.safetensors',
+          baseModelFamily: name === 'Rain' ? 'minimax-h3' : 'MiniMax H3',
+          triggerWord: name,
+        },
+      })
+    }
+    fakeModels.main = scriptedModel([
+      toolTurn({
+        id: 'edit_h3',
+        name: 'edit',
+        input: {
+          changes: [
+            { op: 'add_lora', lora: 'Rain', pass: 'both', weight: 0.7 },
+            {
+              op: 'replace_lora',
+              lora: 'Rain',
+              replacement: 'Light',
+              pass: 'pass2',
+            },
+            { op: 'lora_weight', lora: 'Light', pass: 'pass2', weight: 0.45 },
+          ],
+        },
+      }),
+      textTurn('已修改。'),
+    ])
+    const events = await run(
+      imageRequest('一采保留 Rain，二采换成 Light 并调到 0.45', {
+        domain: 'video',
+        workspaceKey: 'video',
+        snapshot: {
+          prompt: 'rain',
+          model,
+          availableModels: [model],
+          videoLoras: [],
+          videoSpecs: {
+            durationSeconds: 5,
+            aspectRatio: '16:9',
+            resolution: '1080p',
+            durationOptions: [5],
+            aspectRatioOptions: ['16:9'],
+            resolutionOptions: ['1080p'],
+          },
+        },
+      } as Partial<AssistantOperatorRequest>),
+    )
+    const steps = doneSteps(events)
+    expect(steps.map((s) => s.tool)).toEqual([
+      'set_video_loras',
+      'set_video_loras',
+      'set_video_loras',
+    ])
+    expect(payloadOf(steps[1]!)).toMatchObject({
+      items: [
+        { name: 'Rain', pass: 'pass1', scale: 0.7 },
+        { name: 'Light', pass: 'pass2', scale: 0.7 },
+      ],
+    })
+    expect(payloadOf(steps[2]!)).toMatchObject({
+      items: [
+        { name: 'Rain', pass: 'pass1', scale: 0.7 },
+        { name: 'Light', pass: 'pass2', scale: 0.45 },
+      ],
+    })
+  })
   it('LoRA 台 add_lora：按名字搜一遍（不出过程行），挑名字对得上的那把挂上', async () => {
     civitaiNames = ['malfoid style', 'Malfoid']
     fakeModels.main = scriptedModel([

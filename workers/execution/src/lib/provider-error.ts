@@ -7,6 +7,7 @@ export const WORKER_GENERATION_ERROR_CODES = {
   INVALID_API_KEY: 'invalid_api_key',
   CONTENT_FILTERED: 'content_filtered',
   MODEL_UNAVAILABLE: 'model_unavailable',
+  KLING_PERMISSION_DENIED: 'kling_permission_denied',
   PROVIDER_NO_OUTPUT: 'provider_no_output',
   PROVIDER_INSUFFICIENT_BALANCE: 'provider_insufficient_balance',
   /** 我们的 worker 等满自己的预算先停手；provider 可能还在跑、可能已计费。 */

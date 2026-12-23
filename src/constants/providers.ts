@@ -37,6 +37,8 @@ export enum AI_ADAPTER_TYPES {
    * versa. Key storage is keyed by adapterType, so one type per station.
    */
   MINIMAX_CN = 'minimax_cn',
+  /** Global Kling API with a single Bearer key. */
+  KLING = 'kling',
   /**
    * Sand AI (MAGI-2) — official direct BYOK video endpoint via Ark-compatible
    * API (`https://api.sand.ai/compatible/ark/api/v3`). Dedicated adapter rather
@@ -98,6 +100,7 @@ export const AI_ADAPTER_TYPE_OPTIONS = [
   AI_ADAPTER_TYPES.ELEVENLABS,
   AI_ADAPTER_TYPES.MINIMAX,
   AI_ADAPTER_TYPES.MINIMAX_CN,
+  AI_ADAPTER_TYPES.KLING,
   AI_ADAPTER_TYPES.SAND_AI,
   AI_ADAPTER_TYPES.ANTHROPIC,
   AI_ADAPTER_TYPES.XAI,
@@ -180,6 +183,10 @@ export const DEFAULT_PROVIDER_CONFIGS: Record<
     label: 'MiniMax China',
     baseUrl: AI_PROVIDER_ENDPOINTS.MINIMAX_CN,
   },
+  [AI_ADAPTER_TYPES.KLING]: {
+    label: 'Kling AI',
+    baseUrl: AI_PROVIDER_ENDPOINTS.KLING,
+  },
   [AI_ADAPTER_TYPES.SAND_AI]: {
     label: 'Sand AI',
     baseUrl: AI_PROVIDER_ENDPOINTS.SAND_AI,
@@ -223,6 +230,7 @@ export const ADAPTER_KEY_HINTS: Record<AI_ADAPTER_TYPES, string> = {
   // MiniMax issues long JWT-shaped keys on both stations.
   [AI_ADAPTER_TYPES.MINIMAX]: 'eyJhbGci...',
   [AI_ADAPTER_TYPES.MINIMAX_CN]: 'eyJhbGci...',
+  [AI_ADAPTER_TYPES.KLING]: 'API Key',
   // Sand AI docs do not specify a fixed prefix — display hint only; real check is verifyAdapterKey.
   [AI_ADAPTER_TYPES.SAND_AI]: 'API key',
   [AI_ADAPTER_TYPES.ANTHROPIC]: 'sk-ant-...',
@@ -257,6 +265,8 @@ export const ADAPTER_DEFAULT_COSTS: Record<AI_ADAPTER_TYPES, number> = {
   // the premium video tier (6).
   [AI_ADAPTER_TYPES.MINIMAX]: 5,
   [AI_ADAPTER_TYPES.MINIMAX_CN]: 5,
+  // Internal tier aligned with Kling 3.0. The official API bills in units.
+  [AI_ADAPTER_TYPES.KLING]: 6,
   // 1080p video at $0.08/s official direct — same internal tier as MiniMax H3.
   [AI_ADAPTER_TYPES.SAND_AI]: 5,
   // Same tier as OPENAI — both premium-priced text/reasoning routes.
@@ -286,6 +296,7 @@ export const ADAPTER_CUSTOM_MODEL_EXAMPLES: Record<AI_ADAPTER_TYPES, string> = {
   [AI_ADAPTER_TYPES.ELEVENLABS]: 'eleven_v3',
   [AI_ADAPTER_TYPES.MINIMAX]: 'MiniMax-H3',
   [AI_ADAPTER_TYPES.MINIMAX_CN]: 'MiniMax-H3',
+  [AI_ADAPTER_TYPES.KLING]: 'kling-4.5-preview',
   [AI_ADAPTER_TYPES.SAND_AI]: 'magi-2',
   [AI_ADAPTER_TYPES.ANTHROPIC]: 'claude-opus-5-5',
   [AI_ADAPTER_TYPES.XAI]: 'grok-4.7',
@@ -446,6 +457,11 @@ export const ADAPTER_API_GUIDES: Record<AI_ADAPTER_TYPES, ProviderGuide> = {
     url: 'https://platform.minimaxi.com/user-center/basic-information/interface-key',
     steps:
       'Sign in (国内站 minimaxi.com，域名多一个 i) → 用户中心 → 接口密钥 → 创建密钥. ⚠ 国内站密钥打国际站地址会被拒，反之亦然。',
+  },
+  [AI_ADAPTER_TYPES.KLING]: {
+    url: 'https://kling.ai/dev/api-key',
+    steps:
+      'Kling AI Developer Platform → API Keys → Create a new API Key. Use the API Key for all models.',
   },
   [AI_ADAPTER_TYPES.SAND_AI]: {
     url: 'https://platform.sandai.cn/app/keys/',

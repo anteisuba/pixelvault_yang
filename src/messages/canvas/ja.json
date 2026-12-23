@@ -1509,6 +1509,7 @@
         "toolbar": {
           "label": "動画の操作",
           "continue": "続きを撮る",
+          "finishKling": "1080p に仕上げる（別料金）",
           "refine": "精細化",
           "trim": "トリム",
           "extract": "フレーム抽出",
@@ -1559,6 +1560,12 @@
         "promptPlaceholder": "このカットを説明…",
         "promptLabel": "カットのプロンプト",
         "tailFrameName": "{name} の最終フレーム",
+        "h3Locked": "潜在変数で続きから生成 · モデル、縦横比、解像度は固定",
+        "h3UseTail": "最終フレームに切り替え",
+        "h3Fallback": "潜在変数が期限切れまたは不完全なため、前のショットの最終フレームを使います",
+        "h3MissingTail": "元のバージョンの最終フレームを取得できません。前のショットを確認するか、開始フレームを手動で指定してください",
+        "h3Unlink": "前のショットとの連携を解除",
+        "h3Unavailable": "このアカウントでは前のショットの H3 モデルを使用できません",
         "mode": {
           "omniReference": "マルチモーダル参照",
           "firstLastFrame": "開始・終了フレーム",

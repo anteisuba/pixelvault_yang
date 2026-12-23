@@ -133,7 +133,8 @@ export function validateVideoGenerationInput({
   }
   if (
     sendContract.referenceMode === 'multimodal-reference' &&
-    !hasVisualReference
+    !hasVisualReference &&
+    !(audioCount > 0 && sendContract.slots.audioRequiresVisual === false)
   ) {
     throw new GenerateImageServiceError(
       'VALIDATION_ERROR',

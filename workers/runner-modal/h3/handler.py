@@ -21,7 +21,14 @@ import uuid
 
 import requests
 
-from .workflow_builder import BuiltH3Workflow, build_h3_workflow
+from .workflow_builder import (
+    BuiltH3Workflow,
+    BuiltPH3Workflow,
+    BuiltRefModExtractWorkflow,
+    build_h3_workflow,
+    build_ph3_image_workflow,
+    build_refmod_extract_workflow,
+)
 
 COMFY_HOST = os.environ.get("COMFY_HOST", "127.0.0.1:8188")
 COMFY_INPUT_DIR = os.environ.get("RUNNER_COMFY_INPUT_DIR", "/comfyui/input")
@@ -251,10 +258,11 @@ def _rewrite_spec_inputs(h3_spec: dict[str, Any], staged_map: dict[str, str]) ->
         val = updated.get(key)
         if isinstance(val, str) and val in staged_map:
             updated[key] = staged_map[val]
-    if isinstance(updated.get("ref_image_files"), list):
-        updated["ref_image_files"] = [
-            staged_map.get(str(f), str(f)) for f in updated["ref_image_files"]
-        ]
+    for list_key in ("ref_image_files", "ref_video_files", "ref_audio_files"):
+        if isinstance(updated.get(list_key), list):
+            updated[list_key] = [
+                staged_map.get(str(f), str(f)) for f in updated[list_key]
+            ]
     return updated
 
 
@@ -377,10 +385,13 @@ def execute_comfy_prompt(
     """Submit a ComfyUI workflow, stream WebSocket progress, and return (prompt_id, history_entry)."""
     client_id = uuid.uuid4().hex
     ws = None
+    read_timeouts = (TimeoutError,)
     if ws_factory is None:
         try:
             import websocket as websocket_client  # type: ignore
 
+            # The first model load can stay silent longer than the socket read timeout.
+            read_timeouts += (websocket_client.WebSocketTimeoutException,)
             ws_factory = lambda url: websocket_client.create_connection(url, timeout=30)
         except ImportError:
             ws_factory = None
@@ -414,7 +425,7 @@ def execute_comfy_prompt(
             while time.monotonic() < deadline:
                 try:
                     raw_msg = ws.recv()
-                except TimeoutError:
+                except read_timeouts:
                     # Check /history in case the completion message was missed
                     hist = _fetch_history_entry(comfy_host, prompt_id, http_get=http_get)
                     if hist is not None:
@@ -453,10 +464,6 @@ def execute_comfy_prompt(
         while time.monotonic() < deadline:
             hist = _fetch_history_entry(comfy_host, prompt_id, http_get=http_get)
             if hist is not None:
-                status_info = hist.get("status") or {}
-                if status_info.get("status_str") == "error":
-                    messages = status_info.get("messages") or []
-                    raise RuntimeError(f"ComfyUI execution failed: {str(messages)[:800]}")
                 return prompt_id, hist
             time.sleep(1.0)
 
@@ -474,7 +481,13 @@ def _fetch_history_entry(comfy_host: str, prompt_id: str, *, http_get=requests.g
     resp.raise_for_status()
     data = resp.json()
     entry = data.get(prompt_id) if isinstance(data, dict) else None
-    return entry if isinstance(entry, dict) else None
+    if not isinstance(entry, dict):
+        return None
+    status_info = entry.get("status") or {}
+    if status_info.get("status_str") == "error":
+        messages = status_info.get("messages") or []
+        raise RuntimeError(f"ComfyUI execution failed: {str(messages)[:800]}")
+    return entry
 
 
 def run_h3_job(
@@ -663,3 +676,261 @@ def run_h3_job(
         job_out_dir = out_dir / job_prefix
         if job_out_dir.exists():
             shutil.rmtree(job_out_dir, ignore_errors=True)
+
+
+def run_ph3_image_job(
+    job_input: dict[str, Any],
+    *,
+    progress_callback: Callable[[str], None] | None = None,
+    comfy_host: str = COMFY_HOST,
+    comfy_input_dir: Path | None = None,
+    comfy_output_dir: Path | None = None,
+    volume_root: Path | None = None,
+    wait_models_fn=None,
+    http_get=requests.get,
+    http_post=requests.post,
+    ws_factory=None,
+) -> dict[str, Any]:
+    """Execute one P-H3-Image (P-Image-OSS) generation/edit job inside the Modal container."""
+    t_start = time.monotonic()
+    in_dir = comfy_input_dir or Path(COMFY_INPUT_DIR)
+    out_dir = comfy_output_dir or Path(COMFY_OUTPUT_DIR)
+    vol_root = volume_root or Path(VOLUME_ROOT)
+
+    job_prefix = f"ph3_{uuid.uuid4().hex[:12]}"
+    staged_paths: list[Path] = []
+
+    try:
+        _emit_progress(progress_callback, "staging_inputs")
+        staged_map, staged_paths = stage_input_files(
+            job_prefix,
+            input_files_to_fetch=job_input.get("input_files_to_fetch"),
+            volume_input_files=job_input.get("volume_input_files"),
+            comfy_input_dir=in_dir,
+            volume_root=vol_root,
+            http_get=http_get,
+        )
+
+        raw_spec = job_input.get("ph3_spec")
+        if not isinstance(raw_spec, dict):
+            raise ValueError("PH3 job input requires a 'ph3_spec' dict")
+
+        spec = _rewrite_spec_inputs(raw_spec, staged_map)
+        spec["job_prefix"] = job_prefix
+        built: BuiltPH3Workflow = build_ph3_image_workflow(spec)
+        t_inputs_ready = time.monotonic()
+
+        _emit_progress(progress_callback, "waiting_for_models")
+        if wait_models_fn is None:
+            from comfy_models import wait_for_workflow_models
+
+            def _fetch_obj_info(class_type: str) -> dict[str, Any]:
+                r = http_get(f"http://{comfy_host}/object_info/{class_type}", timeout=15)
+                r.raise_for_status()
+                return r.json()
+
+            wait_for_workflow_models(
+                built.workflow,
+                _fetch_obj_info,
+                timeout_seconds=MODEL_VISIBILITY_TIMEOUT_SECONDS,
+                poll_interval_seconds=MODEL_VISIBILITY_POLL_SECONDS,
+                sleep=time.sleep,
+                monotonic=time.monotonic,
+            )
+        else:
+            wait_models_fn(built.workflow)
+        t_models_visible = time.monotonic()
+
+        _emit_progress(progress_callback, "generating")
+        prompt_id, history_entry = execute_comfy_prompt(
+            built.workflow,
+            comfy_host=comfy_host,
+            node_phases=built.node_phases,
+            progress_callback=progress_callback,
+            http_get=http_get,
+            http_post=http_post,
+            ws_factory=ws_factory,
+        )
+        t_sampled = time.monotonic()
+
+        outputs = history_entry.get("outputs") or {}
+        image_path = extract_history_file(
+            outputs, built.image_node_id, output_dir=out_dir, keys=("images",)
+        )
+        if image_path is None:
+            raise RuntimeError(
+                f"ComfyUI finished PH3 prompt {prompt_id} but image output was not found for node {built.image_node_id!r}"
+            )
+
+        width = built.metadata.get("width")
+        height = built.metadata.get("height")
+        try:
+            from PIL import Image
+
+            with Image.open(image_path) as im:
+                width, height = im.size
+        except Exception:
+            pass
+
+        probe_files: dict[str, str] = {}
+        save_probe_dir = job_input.get("save_probe_dir")
+        if save_probe_dir:
+            rel_dir = safe_relative_subpath(str(save_probe_dir))
+            probe_root = vol_root / "probe-outputs" / rel_dir
+            probe_root.mkdir(parents=True, exist_ok=True)
+            dst = probe_root / "output.png"
+            shutil.copy2(image_path, dst)
+            probe_files["image"] = str(Path("probe-outputs") / rel_dir / "output.png").replace("\\", "/")
+
+        t_end = time.monotonic()
+        return {
+            "promptId": prompt_id,
+            "width": width,
+            "height": height,
+            "sizeBytes": image_path.stat().st_size,
+            "probeFiles": probe_files,
+            "metadata": built.metadata,
+            "timings": {
+                "inputsSeconds": round(t_inputs_ready - t_start, 2),
+                "modelVisibilitySeconds": round(t_models_visible - t_inputs_ready, 2),
+                "comfyExecutionSeconds": round(t_sampled - t_models_visible, 2),
+                "saveSeconds": round(t_end - t_sampled, 2),
+                "totalSeconds": round(t_end - t_start, 2),
+            },
+        }
+    finally:
+        for p in staged_paths:
+            try:
+                p.unlink(missing_ok=True)
+            except OSError:
+                pass
+        job_out_dir = out_dir / job_prefix
+        if job_out_dir.exists():
+            shutil.rmtree(job_out_dir, ignore_errors=True)
+
+
+def run_refmod_extract_job(
+    job_input: dict[str, Any],
+    *,
+    progress_callback: Callable[[str], None] | None = None,
+    comfy_host: str = COMFY_HOST,
+    comfy_input_dir: Path | None = None,
+    volume_root: Path | None = None,
+    wait_models_fn=None,
+    http_get=requests.get,
+    http_post=requests.post,
+    ws_factory=None,
+) -> dict[str, Any]:
+    """Extract and persist a MiniMax H3 RefMod (.safetensors) using the H3 Video VAE."""
+    t_start = time.monotonic()
+    in_dir = comfy_input_dir or Path(COMFY_INPUT_DIR)
+    vol_root = volume_root or Path(VOLUME_ROOT)
+
+    job_prefix = f"refmod_{uuid.uuid4().hex[:12]}"
+    staged_paths: list[Path] = []
+
+    try:
+        _emit_progress(progress_callback, "staging_inputs")
+        staged_map, staged_paths = stage_input_files(
+            job_prefix,
+            input_files_to_fetch=job_input.get("input_files_to_fetch"),
+            volume_input_files=job_input.get("volume_input_files"),
+            comfy_input_dir=in_dir,
+            volume_root=vol_root,
+            http_get=http_get,
+        )
+
+        raw_spec = job_input.get("refmod_extract_spec")
+        if not isinstance(raw_spec, dict):
+            raise ValueError("RefMod extract job requires a 'refmod_extract_spec' dict")
+
+        spec = _rewrite_spec_inputs(raw_spec, staged_map)
+        built: BuiltRefModExtractWorkflow = build_refmod_extract_workflow(spec)
+        t_inputs_ready = time.monotonic()
+
+        _emit_progress(progress_callback, "waiting_for_models")
+        if wait_models_fn is None:
+            from comfy_models import wait_for_workflow_models
+
+            def _fetch_obj_info(class_type: str) -> dict[str, Any]:
+                r = http_get(f"http://{comfy_host}/object_info/{class_type}", timeout=15)
+                r.raise_for_status()
+                return r.json()
+
+            wait_for_workflow_models(
+                built.workflow,
+                _fetch_obj_info,
+                timeout_seconds=MODEL_VISIBILITY_TIMEOUT_SECONDS,
+                poll_interval_seconds=MODEL_VISIBILITY_POLL_SECONDS,
+                sleep=time.sleep,
+                monotonic=time.monotonic,
+            )
+        else:
+            wait_models_fn(built.workflow)
+        t_models_visible = time.monotonic()
+
+        _emit_progress(progress_callback, "encoding_refmod")
+        prompt_id, history_entry = execute_comfy_prompt(
+            built.workflow,
+            comfy_host=comfy_host,
+            node_phases=built.node_phases,
+            progress_callback=progress_callback,
+            http_get=http_get,
+            http_post=http_post,
+            ws_factory=ws_factory,
+        )
+        t_extracted = time.monotonic()
+
+        outputs = history_entry.get("outputs") or {}
+        node_out = outputs.get(str(built.extract_node_id)) or {}
+        text_list = node_out.get("text") if isinstance(node_out, dict) else None
+        raw_details = text_list[0] if isinstance(text_list, list) and text_list else ""
+        details: dict[str, Any] = {}
+        if isinstance(raw_details, str) and raw_details.strip():
+            try:
+                parsed = json.loads(raw_details)
+                if isinstance(parsed, dict):
+                    details = parsed
+            except ValueError:
+                details = {"raw": raw_details}
+
+        saved_paths = details.get("saved_paths") if isinstance(details.get("saved_paths"), list) else []
+        size_bytes = 0
+        probe_files: dict[str, str] = {}
+        first_saved = Path(saved_paths[0]) if saved_paths else None
+        if first_saved and first_saved.is_file():
+            size_bytes = first_saved.stat().st_size
+            save_probe_dir = job_input.get("save_probe_dir")
+            if save_probe_dir:
+                rel_dir = safe_relative_subpath(str(save_probe_dir))
+                probe_root = vol_root / "probe-outputs" / rel_dir
+                probe_root.mkdir(parents=True, exist_ok=True)
+                dst = probe_root / first_saved.name
+                shutil.copy2(first_saved, dst)
+                probe_files["refmod"] = str(Path("probe-outputs") / rel_dir / first_saved.name).replace("\\", "/")
+
+        subfolder = built.metadata.get("subfolder") or ""
+        mod_ref_name = f"{subfolder}/{built.metadata['name']}" if subfolder else built.metadata["name"]
+
+        t_end = time.monotonic()
+        return {
+            "promptId": prompt_id,
+            "modName": mod_ref_name,
+            "sizeBytes": size_bytes,
+            "details": details,
+            "probeFiles": probe_files,
+            "metadata": built.metadata,
+            "timings": {
+                "inputsSeconds": round(t_inputs_ready - t_start, 2),
+                "modelVisibilitySeconds": round(t_models_visible - t_inputs_ready, 2),
+                "comfyExecutionSeconds": round(t_extracted - t_models_visible, 2),
+                "saveSeconds": round(t_end - t_extracted, 2),
+                "totalSeconds": round(t_end - t_start, 2),
+            },
+        }
+    finally:
+        for p in staged_paths:
+            try:
+                p.unlink(missing_ok=True)
+            except OSError:
+                pass

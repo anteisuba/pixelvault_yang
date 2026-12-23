@@ -10,6 +10,7 @@ import {
   type AspectRatio,
 } from '@/constants/config'
 import type { VideoResolution } from '@/constants/video-options'
+import type { VideoLora } from '@/types/video-lora'
 import {
   checkAudioStatusAPI,
   checkImageGenerationStatusAPI,
@@ -93,9 +94,12 @@ interface NodeMediaGenerationInput {
   /** Reproducibility seed — only consumed by video kind (seed-capable endpoints). */
   seed?: number
   /** Optional LoRAs for LoRA-capable video models (e.g. MiniMax H3 Runner). */
-  loras?: Array<{ url: string; scale?: number }>
+  loras?: VideoLora[]
   /** Optional parent Pass 1 H3 generation ID for one-click Pass 2 1080p refine. */
   h3RefineParentGenerationId?: string
+  klingDraftGenerationId?: string
+  klingPromptMode?: 'director' | 'precision'
+  h3ContinueParentGenerationId?: string
   advancedParams?: AdvancedParams
   /**
    * 提示词里 @ 了的角色（画布用角色 ④ 第 2 片）与每位带哪几张。图片走卡片总线的
@@ -248,9 +252,20 @@ export function useNodeMediaGeneration(): UseNodeMediaGenerationValue {
             generateAudio: input.generateAudio,
             seed: input.seed,
             ...(input.loras?.length ? { loras: input.loras } : {}),
+            ...(input.klingDraftGenerationId
+              ? { klingDraftGenerationId: input.klingDraftGenerationId }
+              : {}),
+            ...(input.klingPromptMode
+              ? { klingPromptMode: input.klingPromptMode }
+              : {}),
             ...(input.h3RefineParentGenerationId
               ? { h3RefineParentGenerationId: input.h3RefineParentGenerationId }
-              : {}),
+              : input.h3ContinueParentGenerationId
+                ? {
+                    h3ContinueParentGenerationId:
+                      input.h3ContinueParentGenerationId,
+                  }
+                : {}),
             ...(input.characterCardIds?.length
               ? { characterCardIds: input.characterCardIds }
               : {}),

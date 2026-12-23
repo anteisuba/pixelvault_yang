@@ -1,0 +1,34 @@
+{
+  "focus": [
+    { "label": "Kling 4.5 Preview", "models": ["kling-4-5-preview"] },
+    { "label": "Seedance 2.5", "models": ["seedance-2-5"] },
+    { "label": "Seedance 2.0", "models": ["seedance-2-0"] },
+    {
+      "label": "NovelAI V5",
+      "models": [
+        "nai-diffusion-v5-full",
+        "nai-diffusion-v5-full-medium",
+        "nai-diffusion-v5-curated"
+      ]
+    },
+    {
+      "label": "NovelAI V4.5",
+      "models": ["nai-diffusion-v4-5-full", "nai-diffusion-v4-5-curated"]
+    },
+    { "label": "GPT Image", "models": ["gpt-image-2-6", "gpt-image-2"] }
+  ],
+  "sampleSize": 10,
+  "other": [
+    { "label": "Seedance 2.6", "models": ["seedance-2-6"] },
+    { "label": "Nano Banana 3", "models": ["nano-banana-3"] },
+    { "label": "Seedream 5.5", "models": ["seedream-5-5"] },
+    {
+      "label": "MiniMax H3",
+      "models": ["minimax-h3", "minimax-h3-max-turbo"]
+    },
+    { "label": "MAGI 2", "models": ["magi-2"] },
+    { "label": "Wan 3.0", "models": ["wan-3-0"] },
+    { "label": "HappyWan", "models": ["happywan"] },
+    { "label": "Gemini Omni 1.2", "models": ["gemini-omni-1-2-guide"] }
+  ]
+}

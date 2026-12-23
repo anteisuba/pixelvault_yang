@@ -62,6 +62,7 @@ import { CompareGrid } from '@/features/studio'
 import { SearchGroundingRail } from '@/components/business/studio-shared/search-grounding/SearchGroundingRail'
 import { StudioReferenceRail } from '@/components/business/studio-shared/chrome/StudioReferenceRail'
 import { snapVideoDuration } from '@/constants/video-model-capabilities'
+import { canFinishKlingDraft, readKlingDraft } from '@/lib/kling-draft'
 import { isH3Pass1Refinable, readH3LatentsFromSnapshot } from '@/lib/h3-latents'
 import { StudioVideoQueueStrip } from '@/components/business/studio-shared/chrome/StudioVideoQueueStrip'
 import { GenerationPreview } from '@/features/studio'
@@ -620,11 +621,15 @@ export const StudioCanvas = memo(function StudioCanvas({
     [onEdit],
   )
 
-  const handleRefineH3 = useCallback(
+  const handleFinishVideo = useCallback(
     (generation: GenerationRecord) => {
+      const isKlingDraft = canFinishKlingDraft(
+        generation.klingDraftExpiresAt ??
+          readKlingDraft(generation.snapshot)?.expiresAt,
+      )
       const latents =
         generation.h3Latents ?? readH3LatentsFromSnapshot(generation.snapshot)
-      if (!isH3Pass1Refinable(latents)) return
+      if (!isKlingDraft && !isH3Pass1Refinable(latents)) return
       const w = generation.width || latents?.pass1Width || 16
       const h = generation.height || latents?.pass1Height || 9
       const ratio = w / h
@@ -658,7 +663,9 @@ export const StudioCanvas = memo(function StudioCanvas({
           aspectRatio,
           duration,
           resolution: '1080p',
-          h3RefineParentGenerationId: generation.id,
+          ...(isKlingDraft
+            ? { klingDraftGenerationId: generation.id }
+            : { h3RefineParentGenerationId: generation.id }),
         },
       })
     },
@@ -896,7 +903,7 @@ export const StudioCanvas = memo(function StudioCanvas({
               onRemix={handleRemix}
               remixPending={remixingId !== null}
               onEdit={handleEdit}
-              onRefineH3={handleRefineH3}
+              onFinishVideo={handleFinishVideo}
               onSaveRecipe={handleSaveRecipe}
               onRetry={retry}
               fillStage={stageBoxFillsStage}

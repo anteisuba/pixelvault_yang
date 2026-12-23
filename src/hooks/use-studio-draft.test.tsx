@@ -32,6 +32,18 @@ function useHarness(
 }
 beforeEach(() => sessionStorage.clear())
 
+it('H3 视频草稿刷新后保留两轮的名字、独立权重和零权重', () => {
+  const url = 'https://cdn.test/rain.safetensors'
+  const loras = [
+    { url, name: 'Rain', pass: 'pass1' as const, scale: 0.75 },
+    { url, name: 'Rain', pass: 'pass2' as const, scale: 0 },
+  ]
+  const draft = { ...empty(), prompt: 'rain', advancedParams: { loras } }
+  writeStudioDraft('video', 'user-a', draft)
+  const reloaded = renderHook(() => useHarness('user-a', true, 'video'))
+  expect(reloaded.result.current.draft).toEqual(draft)
+})
+
 describe('Studio image draft', () => {
   it('首页「去图片台接着改」写下的草稿，那一台挂上时照它恢复（9g）', () => {
     writeStudioDraft('image-tags', 'user-a', saved)

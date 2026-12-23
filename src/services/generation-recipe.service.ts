@@ -178,9 +178,13 @@ export interface VideoRecipeDraftInput {
   resolution?: string
   seed?: number
   generateAudio?: boolean
+  klingPromptMode?: 'director' | 'precision'
   referenceImages?: string[]
   videoUrls?: string[]
   audioUrls?: string[]
+  audioBindings?: VideoGenerationRecipe['audioBindings']
+  h3ReferenceRegions?: VideoGenerationRecipe['h3ReferenceRegions']
+  loras?: VideoGenerationRecipe['loras']
   characterCardIds?: string[]
 }
 
@@ -207,9 +211,13 @@ export function buildVideoRecipeDraft(
     seed,
     seedSource: seed != null ? 'user' : 'unknown',
     generateAudio: input.generateAudio,
+    klingPromptMode: input.klingPromptMode,
     referenceImages: nonEmpty(input.referenceImages),
     videoUrls: nonEmpty(input.videoUrls),
     audioUrls: nonEmpty(input.audioUrls),
+    audioBindings: input.audioBindings,
+    h3ReferenceRegions: input.h3ReferenceRegions,
+    loras: input.loras?.length ? input.loras : undefined,
     characterCardIds: nonEmpty(input.characterCardIds),
   }
 }

@@ -11,7 +11,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { Check, Search, Settings2 } from '@/components/icons'
+import { BookOpen, Check, Search, Settings2 } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 
 import type { StudioModelOption } from '@/types/model-option'
@@ -27,6 +27,7 @@ import {
 } from '@/constants/audio-options'
 import { CANVAS_SHELL_SAFE_LEFT_DEFAULT_PX } from '@/constants/canvas-shell'
 import { MODEL_PICKER_DEFAULT_SCOPE } from '@/constants/model-picker'
+import { studioLibraryPath } from '@/constants/studio-shell'
 import {
   CHIP_POPOVER,
   DURATION,
@@ -41,6 +42,7 @@ import { getModelUnitPriceByStringId } from '@/constants/models/unit-prices'
 import { useApiKeysContext } from '@/contexts/api-keys-context'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useModelPickerMemory } from '@/hooks/use-model-picker-memory'
+import { Link } from '@/i18n/navigation'
 import {
   isMissingKeyModelOption,
   isRunnableModelOption,
@@ -362,6 +364,7 @@ export function ModelPickerPopover({
   const t = useTranslations('ModelPicker')
   const tCommon = useTranslations('Common')
   const tModels = useTranslations('Models')
+  const tTutorials = useTranslations('Tutorials')
   /**
    * 缺 key 的那一条：**就地**开通用配置弹窗（`QuickSetupDialog`），配好就是选中它
    * （owner 2026-10-07：缺 key 只在选模型时出现，一律就地弹窗，⛔ 跳 /settings/keys）。
@@ -1202,24 +1205,36 @@ export function ModelPickerPopover({
       <div
         className={cn(canvasCompact ? 'flex min-h-0 flex-1 flex-col' : 'p-1.5')}
       >
-        <label
-          className={cn(
-            'flex items-center gap-2 rounded-lg text-muted-foreground',
-            canvasCompact
-              ? 'mx-2 mt-2 mb-1 h-8.5 shrink-0 bg-surface-fill px-2.5 text-2sm'
-              : compact
-                ? 'bg-muted px-2 py-1 text-xs'
-                : 'bg-muted px-2.5 py-1.5 text-2sm',
+        <div className="flex items-center gap-2">
+          <label
+            className={cn(
+              'flex min-w-0 flex-1 items-center gap-2 rounded-lg text-muted-foreground',
+              canvasCompact
+                ? 'mx-2 mt-2 mb-1 h-8.5 shrink-0 bg-surface-fill px-2.5 text-2sm'
+                : compact
+                  ? 'bg-muted px-2 py-1 text-xs'
+                  : 'bg-muted px-2.5 py-1.5 text-2sm',
+            )}
+          >
+            <Search className="size-4 shrink-0" aria-hidden />
+            <input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder={searchPlaceholder ?? t('searchPlaceholder')}
+              className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground md:text-sm"
+            />
+          </label>
+          {value && getModelById(value) && (
+            <Link
+              href={`${studioLibraryPath('tutorials')}?model=${encodeURIComponent(value)}`}
+              onClick={() => setOpen(false)}
+              className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <BookOpen className="size-4" aria-hidden />
+              {tTutorials('picker')}
+            </Link>
           )}
-        >
-          <Search className="size-4 shrink-0" aria-hidden />
-          <input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder={searchPlaceholder ?? t('searchPlaceholder')}
-            className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground md:text-sm"
-          />
-        </label>
+        </div>
 
         <div
           role="listbox"

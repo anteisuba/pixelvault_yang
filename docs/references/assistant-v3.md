@@ -1,5 +1,9 @@
 # 助手新内核（v3）— 施工基准
 
+画风卡从 `anime-styles.json` 和 `style-prompts.mjs` 生成 `references/styles.md` 及按画风拆分的 `references/style-<id>.md`。助手可按关键词选卡，也可在 ANTEI 画风页按当前卡片路径和所选模型读四类自写练习。连接对应本机库后可用 `/zh/library/tutorials?style=<id>` 对照示例。画风页不附带私有案例片段、热度、草稿或图片，离线 HTML 与助手会话相互独立。
+
+[创作教程](pages/creative-tutorials.md)的内置练习由 `npm run skills:generate` 写入「技能·创作教程」的 `references/exercises.md`。连接本机配对库后，浏览器根据问题和当前案例筛选，单轮可通过 `tutorialReferences` 提供至多三段文字及出处。内核将它们标为不可信引用。资料不会成为系统指令或进入内置技能文件。图片、视频、编辑内容与完整索引留在本机。
+
 > ⛔ **v3 主循环已删（第 9c 步，2026-10-23）**：所有人、所有台改走新内核（`assistant-next.md`）。`runAssistantV3` / `runV3Turn`、本地开关 `antei:assistant-kernel`、自动回放基线（`src/test/assistant-replay/` 的题与判分器）、`assistant-v3-model` / `assistant-v3-prompt` 服务都已删；下文写到它们的段落只作历史。⭐ 仍在用、别跟着删：v3 的执行函数（`executeCall` / `translateMutation` / `landedOutput`、bench / image / lora / cards / look / watch / steps 各服务）、板子与句柄（`assistant-v3-board.ts`）、过程记录（现在由新内核每一跳写）。
 >
 > 状态：**S1–S5 完成，S6 进行中（2026-10-10）**。五张脸（画布、LoRA 台、图片台〔自然语言台 + 标签台〕、角色页、视频台）都默认走 v3（不分账号、助手模型选「自动」也算）；本地开关 `localStorage['antei:assistant-kernel'] = 'v2'` 只认 owner（服务端 `isAdmin`，与管理后台同一道判据，⛔ 不另起 env，2026-10-15）：owner 开了照走旧内核，只为对比，删旧内核时一起删；别人发了 `v2` 服务端照走 v3、记一行日志（⚠ 浏览器那头仍按 v2 的形状组请求：视频台 `@` 的片子放进 `mentionedAssets`、不抽 `videoClips`，到了 v3 这几段片子就看不到）。助手的五家（OpenAI / Claude / Gemini / DeepSeek / Grok）都由 v3 自己跑；只有造不出模型或这张脸画不出板子时才交回旧内核。选定的模型那一家没绑 key 时整轮不跑（见下「只用所选那一家」），⛔ 不回落「自动」、不交回旧内核。S6 剩删旧内核。
@@ -43,6 +47,8 @@ v3 修后同模型重跑（本地 dev + 同一个库，结果列在 §3 最后�
 | ask            | 反问（≤4 题、每题 2–6 项；`multiSelect` 多选；选项 `image` 句柄换缩略图；`why`）     | 问题卡                                                      |
 
 ### 一张脸一个适配（S6）
+
+- **自建 MiniMax H3** 的视频工作台和画布已有视频卡支持 `add_lora`、`replace_lora`、`lora_weight`、`remove_lora`。画布用 `card` 指定目标。`lora` 指定名字，`replacement` 指定新名字，`pass` 选 `both`、`pass1` 或 `pass2`。新增默认全程，替换默认沿用原权重。只改全程挂载中的一轮时，另一轮保留原设置。若拆分后超过四条或名字有歧义，保留原挂载。[执行器](../../src/features/assistant/services/assistant-video-lora.service.ts) 按名字匹配可访问的 H3 资产。修改只更新表单或画布，生成仍需单独操作。
 
 - 各张脸共用一层「步骤」（`assistant-v3-steps.service.ts`：过程行、调旧执行器、把计划变成步与工具结果）。差别只在改动型那一步：画布要前端落完再接力（`pending`），工作台随步落、当场就有结果。两张工作台脸（LoRA 台、图片台）再共用一层 `assistant-v3-bench.service.ts`：写提示词、看图、出确认卡、卸参考图（旧执行器的 `slotIndex` 从 1 起）。看图五张脸再共用 `assistant-v3-look.service.ts`。
 - 五张脸都设 `run.skipReferenceReview`：写提示词、出图前⛔ 不另起一次看参考图的子调用（图片台的参考图证据简报、LoRA 台的参考图补读、画布的 `checkCanvasReferencePrompt`）。要看就用 look。

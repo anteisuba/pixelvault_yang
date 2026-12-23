@@ -50,6 +50,7 @@ import {
 import { cn } from '@/lib/utils'
 import { downloadRemoteAsset } from '@/lib/api-client/generation'
 import { flyImageToComposer } from '@/lib/fly-to-composer'
+import { canFinishKlingDraft, readKlingDraft } from '@/lib/kling-draft'
 import { isH3Pass1Refinable, readH3LatentsFromSnapshot } from '@/lib/h3-latents'
 import { isGifMimeType } from '@/lib/gif-image'
 import { fileExtensionForMime, isSvgMimeType } from '@/lib/svg-image'
@@ -70,8 +71,8 @@ interface GenerationPreviewProps {
   /** 重混正在取配方：重混键转圈并禁用（点下去要等整行回来，几秒钟）。 */
   remixPending?: boolean
   onEdit?: (generation: GenerationRecord) => void
-  /** One-click Pass 2 1080p refine for Pass 1 MiniMax H3 Runner drafts. */
-  onRefineH3?: (generation: GenerationRecord) => void
+  /** Finish an eligible H3 or Kling draft at 1080p. */
+  onFinishVideo?: (generation: GenerationRecord) => void
   onSaveRecipe?: (generation: GenerationRecord) => void
   onRetry?: () => void
   /**
@@ -140,7 +141,7 @@ export const GenerationPreview = memo(function GenerationPreview({
   onRemix,
   remixPending = false,
   onEdit,
-  onRefineH3,
+  onFinishVideo,
   onSaveRecipe,
   onRetry,
   fillStage = false,
@@ -734,9 +735,15 @@ export const GenerationPreview = memo(function GenerationPreview({
 
   const isAudio = generation.outputType === 'AUDIO'
   const isVideo = generation.outputType === 'VIDEO'
+  const canFinishKling =
+    isVideo &&
+    canFinishKlingDraft(
+      generation.klingDraftExpiresAt ??
+        readKlingDraft(generation.snapshot)?.expiresAt,
+    )
   const canRefineH3 =
     isVideo &&
-    typeof onRefineH3 === 'function' &&
+    typeof onFinishVideo === 'function' &&
     isH3Pass1Refinable(
       generation.h3Latents ?? readH3LatentsFromSnapshot(generation.snapshot),
     )
@@ -784,11 +791,11 @@ export const GenerationPreview = memo(function GenerationPreview({
         }}
         variant={variant}
       />
-      {canRefineH3 && onRefineH3 ? (
+      {(canRefineH3 || canFinishKling) && onFinishVideo ? (
         <CanvasToolButton
           icon={Sparkles}
-          label={t('toolRefineH3')}
-          onClick={() => onRefineH3(generation)}
+          label={t(canFinishKling ? 'toolFinishKling' : 'toolRefineH3')}
+          onClick={() => onFinishVideo(generation)}
           variant={variant}
         />
       ) : null}
@@ -884,13 +891,13 @@ export const GenerationPreview = memo(function GenerationPreview({
         label: tMobile('actionOriginal'),
         onClick: () => setDetailOpen(true),
       },
-      ...(canRefineH3 && onRefineH3
+      ...((canRefineH3 || canFinishKling) && onFinishVideo
         ? [
             {
-              key: 'refineH3',
+              key: 'finishVideo',
               icon: Sparkles,
-              label: t('toolRefineH3'),
-              onClick: () => onRefineH3(generation),
+              label: t(canFinishKling ? 'toolFinishKling' : 'toolRefineH3'),
+              onClick: () => onFinishVideo(generation),
             },
           ]
         : []),

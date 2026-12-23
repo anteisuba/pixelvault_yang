@@ -281,6 +281,7 @@ export const ASSISTANT_OPERATOR_TOOL_IDS = {
    * ⛔ 不会撤出「5s 配 1080p 配 21:9」这种从没有过的三元组。
    */
   setVideoSpecs: 'set_video_specs',
+  setVideoLoras: 'set_video_loras',
   /**
    * 设一次出几张。值域 = 快照给的档位表（本仓 `IMAGE_BATCH_COUNTS` 是 1/2/4）。
    *
@@ -736,6 +737,7 @@ export const ASSISTANT_OPERATOR_TOOLS = [
   ASSISTANT_OPERATOR_TOOL_IDS.setNegative,
   ASSISTANT_OPERATOR_TOOL_IDS.setSpecs,
   ASSISTANT_OPERATOR_TOOL_IDS.setVideoSpecs,
+  ASSISTANT_OPERATOR_TOOL_IDS.setVideoLoras,
   ASSISTANT_OPERATOR_TOOL_IDS.setCount,
   ASSISTANT_OPERATOR_TOOL_IDS.setTagCharacters,
   ASSISTANT_OPERATOR_TOOL_IDS.setSceneTexts,
@@ -886,6 +888,7 @@ export const ASSISTANT_OPERATOR_MUTATING_TOOLS = [
   ASSISTANT_OPERATOR_TOOL_IDS.setNegative,
   ASSISTANT_OPERATOR_TOOL_IDS.setSpecs,
   ASSISTANT_OPERATOR_TOOL_IDS.setVideoSpecs,
+  ASSISTANT_OPERATOR_TOOL_IDS.setVideoLoras,
   ASSISTANT_OPERATOR_TOOL_IDS.setCount,
   /** ⚠ 角色构图也是改动型：`inverse` 里放改前的整份名单（`null` = 原本没有）。 */
   ASSISTANT_OPERATOR_TOOL_IDS.setTagCharacters,
@@ -1099,6 +1102,8 @@ export const ASSISTANT_OPERATOR_TOOL_VERBS: Record<
   [ASSISTANT_OPERATOR_TOOL_IDS.setNegative]: ASSISTANT_OPERATOR_VERB_IDS.apply,
   [ASSISTANT_OPERATOR_TOOL_IDS.setSpecs]: ASSISTANT_OPERATOR_VERB_IDS.apply,
   [ASSISTANT_OPERATOR_TOOL_IDS.setVideoSpecs]:
+    ASSISTANT_OPERATOR_VERB_IDS.apply,
+  [ASSISTANT_OPERATOR_TOOL_IDS.setVideoLoras]:
     ASSISTANT_OPERATOR_VERB_IDS.apply,
   [ASSISTANT_OPERATOR_TOOL_IDS.setCount]: ASSISTANT_OPERATOR_VERB_IDS.apply,
   [ASSISTANT_OPERATOR_TOOL_IDS.setTagCharacters]:
@@ -2018,6 +2023,7 @@ export const ASSISTANT_OPERATOR_TOOLS_BY_DOMAIN: Record<
     ASSISTANT_OPERATOR_TOOL_IDS.analyzeReferences,
     ...COMMON_DOMAIN_TOOLS,
     ASSISTANT_OPERATOR_TOOL_IDS.setVideoSpecs,
+    ASSISTANT_OPERATOR_TOOL_IDS.setVideoLoras,
     /**
      * ⚠ 视频档也列着它，而**今天的视频工作台上那一行 chip 不渲染**
      * （`StudioPromptArea` 只在图片档挂 `StudioModelCapabilityChips`）—— 所以
@@ -2407,6 +2413,7 @@ export const ASSISTANT_OPERATOR_LIMITS = {
   maxAvailableModels: 24,
   /** 一个档位（比例 / 清晰度）最多列几个可选值。 */
   maxSpecOptions: 24,
+  maxVideoDurationOptions: 45,
   /** 快照里已挂的参考图条数上限（纯载荷护栏，真上限由 `references.limit` 说了算）。 */
   maxSnapshotReferences: 16,
   /**
@@ -3225,6 +3232,8 @@ export const ASSISTANT_OPERATOR_TOOL_HINTS: Record<
    * 「a plain number」那句同理 —— 状态块里的档位印成 `4s, 5s` 时它会照抄成
    * `"10s"`，而那是个字符串。
    */
+  [ASSISTANT_OPERATOR_TOOL_IDS.setVideoLoras]:
+    'Edit one self-hosted H3 LoRA by library name. Choose action add, replace, weight or remove. pass may be both, pass1 or pass2. For replace provide replacement. Never supply URLs.',
   [ASSISTANT_OPERATOR_TOOL_IDS.setVideoSpecs]:
     'set the clip specs in ONE call. The argument names are exactly: durationSeconds (a plain number, no unit), aspectRatio, resolution. Send every one the state block lists options for; omit only the ones it says this model does not expose.',
   [ASSISTANT_OPERATOR_TOOL_IDS.setCount]:

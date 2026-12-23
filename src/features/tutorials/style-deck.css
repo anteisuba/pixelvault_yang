@@ -1,0 +1,285 @@
+.dark .sd-book {
+  color-scheme: dark;
+}
+.sd-book {
+  --sd-rule: color-mix(in srgb, currentColor 14%, transparent);
+  --sd-subtle: color-mix(in srgb, currentColor 5%, transparent);
+  --sd-muted: color-mix(in srgb, currentColor 68%, transparent);
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  outline: none;
+  font-size: 14px;
+  line-height: 1.55;
+  container-type: inline-size;
+}
+.sd-book * {
+  box-sizing: border-box;
+}
+.sd-content {
+  max-width: 1192px;
+  margin: auto;
+  padding: 24px clamp(14px, 4cqw, 42px) 60px;
+}
+.sd-book a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  font-size: 13px;
+}
+.sd-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.sd-top,
+.sd-nav,
+.sd-field > .sd-row,
+.sd-filter,
+.sd-full + .sd-row {
+  justify-content: space-between;
+}
+.sd-book button,
+.sd-book input,
+.sd-book textarea {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--sd-rule);
+  border-radius: 10px;
+  padding: 8px 13px;
+}
+.sd-book button {
+  cursor: pointer;
+  font-weight: 550;
+  min-height: 38px;
+  line-height: 1.4;
+}
+.sd-book button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.sd-book button:enabled:hover {
+  background: var(--sd-subtle);
+}
+.sd-book button[aria-pressed='true'],
+.sd-book button[aria-pressed='true']:hover,
+.sd-book .sd-copy:enabled {
+  background: light-dark(#202123, #bcdfcd);
+  color: light-dark(#fff, #111c17);
+  border-color: transparent;
+}
+.sd-book button:focus-visible,
+.sd-book input:focus-visible,
+.sd-book textarea:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.sd-top button,
+.sd-editor > .sd-row button {
+  border-radius: 22px;
+  padding-inline: 18px;
+}
+.sd-book .sd-note,
+.sd-meta,
+.sd-card span,
+.sd-metrics {
+  color: var(--sd-muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.sd-note {
+  margin: 12px 0 20px;
+}
+.sd-filter {
+  padding-top: 16px;
+  border-top: 1px solid var(--sd-rule);
+}
+.sd-filter button {
+  font-size: 13px;
+  min-height: 35px;
+  padding: 6px 11px;
+}
+.sd-filter input {
+  min-width: 0;
+  width: min(100%, 270px);
+  background: var(--sd-subtle);
+  font-size: 14px;
+}
+.sd-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr));
+  gap: 24px 16px;
+  margin: 24px 0 36px;
+}
+.sd-book .sd-card {
+  padding: 0;
+  text-align: left;
+  min-width: 0;
+  border: none;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+}
+.sd-book .sd-card:hover:enabled {
+  background: none;
+}
+.sd-art {
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--sd-subtle);
+}
+.sd-art img,
+.sd-art video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.sd-card strong,
+.sd-card span {
+  display: block;
+  padding-inline: 3px;
+}
+.sd-card strong {
+  margin: 10px 0 2px;
+  font-size: 15px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sd-art img {
+    transition: transform 0.2s ease;
+  }
+  .sd-card:hover .sd-art img {
+    transform: scale(1.045);
+  }
+}
+.sd-nav {
+  margin-bottom: 22px;
+}
+.sd-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.06fr);
+  gap: clamp(18px, 3cqw, 36px);
+  align-items: start;
+}
+.sd-detail h2 {
+  font-weight: 720;
+  font-size: clamp(21px, 3cqw, 28px);
+  margin: 4px 0 16px;
+  line-height: 1.24;
+}
+.sd-full {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 16px;
+  max-height: 58vh;
+  min-height: 150px;
+  background: #101010;
+  margin-bottom: 12px;
+}
+.sd-full img,
+.sd-full video {
+  display: block;
+  object-fit: contain;
+  width: 100%;
+  height: auto;
+  max-height: 58vh;
+}
+.sd-full > div {
+  width: 100%;
+  height: clamp(200px, 50vh, 480px);
+}
+.sd-full p {
+  color: #ddd;
+}
+.sd-art-note {
+  font-size: 15px;
+  line-height: 1.85;
+  margin: 16px 0 0;
+}
+.sd-editor {
+  background: var(--sd-subtle);
+  padding: clamp(12px, 2cqw, 22px);
+  border: 1px solid var(--sd-rule);
+  border-radius: 18px;
+}
+.sd-field {
+  margin-bottom: 12px;
+}
+.sd-field .sd-row {
+  flex-wrap: nowrap;
+  margin-bottom: 6px;
+}
+.sd-field .sd-copy {
+  min-height: 32px;
+  padding: 6px 12px;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+.sd-field textarea {
+  display: block;
+  resize: vertical;
+  width: 100%;
+  line-height: 1.72;
+  min-height: 72px;
+  background: light-dark(#fff, #191b1b);
+  padding: 10px 12px;
+}
+.sd-editor > .sd-field:only-child textarea {
+  min-height: 42vh;
+}
+.sd-metrics {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr 1fr;
+  gap: 10px;
+  border-top: 1px solid var(--sd-rule);
+  padding-top: 12px;
+  margin-top: 18px;
+}
+.sd-metrics strong {
+  display: block;
+  font-size: clamp(14px, 2.2cqw, 20px);
+  font-variant-numeric: tabular-nums;
+}
+.sd-cross {
+  margin: 0 8px 8px 0;
+}
+@container (max-width:740px) {
+  .sd-detail {
+    grid-template-columns: 100%;
+  }
+  .sd-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(45%, 150px), 1fr));
+    gap: 18px 12px;
+  }
+  .sd-full,
+  .sd-full img {
+    max-height: 42vh;
+  }
+  .sd-filter input {
+    width: 100%;
+  }
+  .sd-editor > .sd-row button,
+  .sd-top button {
+    padding-inline: 10px;
+  }
+  .sd-card strong {
+    font-size: 14px;
+  }
+  .sd-card span {
+    font-size: 12px;
+  }
+  .sd-row {
+    gap: 6px;
+  }
+  .sd-filter button,
+  .sd-nav button {
+    min-height: 40px;
+  }
+}

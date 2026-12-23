@@ -107,6 +107,15 @@ export function useNodeGenerateDraft({
               ...(buildMediaPatch?.(result) ?? {
                 url: result.mediaUrl,
                 generationId: result.generation.id,
+                ...(result.generation.klingDraftExpiresAt
+                  ? {
+                      klingDraftExpiresAt:
+                        result.generation.klingDraftExpiresAt,
+                    }
+                  : {}),
+                ...(result.generation.h3Latents
+                  ? { h3Latents: result.generation.h3Latents }
+                  : {}),
               }),
               ...settledJobPatch(shot),
             })

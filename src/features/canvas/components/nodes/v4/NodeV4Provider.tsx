@@ -50,6 +50,7 @@ import {
   NodeV4CanvasProvider,
   type NodeTextDeriveAction,
   type NodeV4CanvasContextValue,
+  type NodeV4MediaPatch,
   type VideoTrimHostApi,
 } from './NodeV4Context'
 
@@ -113,14 +114,23 @@ export function NodeV4Provider({
   // ⚠ 直接把引擎那颗 `dispatchBatch` 递出去：别名表（`add_node.ref`）与「一批 =
   // 一个撤销条目」都长在它身上，⛔ 不在这一层循环调 `dispatch` 重造一个。
   const dispatchBatch = engine.dispatchBatch
+  const dispatchBatchWithMedia = engine.dispatchBatchWithMedia
   const onApplyBatch = useCallback(
-    (ops: readonly NodeAssistantOpV4[]) => {
+    (
+      ops: readonly NodeAssistantOpV4[],
+      media?: readonly NodeV4MediaPatch[],
+    ) => {
       // 回执只透出 `createdNodeIds`（S6 抽帧要给刚建的图片卡回填 url）——
       // ⛔ 不把整份 `NodeGraphV4BatchResult` 摊到渲染层，那会让计数字段变成契约。
-      const result = dispatchBatch(ops)
+      const result = media?.length
+        ? dispatchBatchWithMedia(
+            ops,
+            media.map((patch) => ({ media: patch })),
+          )
+        : dispatchBatch(ops)
       return { createdNodeIds: result.createdNodeIds }
     },
-    [dispatchBatch],
+    [dispatchBatch, dispatchBatchWithMedia],
   )
 
   const onToggleExpanded = engine.toggleExpanded

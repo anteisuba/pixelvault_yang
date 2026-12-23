@@ -97,6 +97,7 @@ export const ASSISTANT_NEXT_EDIT_OP_IDS = {
   loraParam: 'lora_param',
   /** LoRA 台：直接挂一把（owner 10-22「助手可直接挂 LoRA 并挑权重」）。 */
   addLora: 'add_lora',
+  replaceLora: 'replace_lora',
   /** 视频台：参考声音、原声开关。 */
   addAudio: 'add_audio',
   sound: 'sound',

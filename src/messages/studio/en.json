@@ -702,6 +702,7 @@
     "remixFailed": "Couldn't load this image's recipe — try Remix again",
     "remixModelUnavailable": "{model} isn't available anymore, so the current model stays",
     "toolEdit": "Edit with AI",
+    "toolFinishKling": "Finish at 1080p (separate charge)",
     "toolRefineH3": "Refine 1080p",
     "toolAskAssistant": "Ask the assistant",
     "toolSaveRecipe": "Save as recipe",
@@ -1013,11 +1014,26 @@
     "aspectRatioLabel": "Aspect ratio",
     "imageResolutionLabel": "Size / resolution",
     "videoResolutionLabel": "Resolution",
+    "klingMode": {
+      "director": "Director",
+      "precision": "Precision · Enterprise",
+      "hint": "Switch between Director and Precision. Precision requires enterprise access from Kling."
+    },
     "h3Resolution": {
       "draft": "480p Draft",
       "refine": "1080p Refine"
     },
     "videoLora": {
+      "both": "Both",
+      "pass1": "Pass 1",
+      "pass2": "Pass 2",
+      "replace": "Replace",
+      "scope": "Passes for {name}",
+      "duplicate": "Each LoRA can only be mounted once per pass.",
+      "missing": "The mount changed. Select it again.",
+      "weight": "Use a weight from 0 to 2.",
+      "pickOne": "Select one LoRA to replace this mount.",
+      "draftHint": "Drafts run pass 1 only. Pass 2 LoRAs take effect during refinement.",
       "label": "LoRA",
       "title": "Video LoRAs",
       "empty": "Attach up to {max} LoRAs for this clip",

@@ -5,6 +5,29 @@ import { GenerateImageServiceError } from '@/services/image/generate-image.servi
 import { validateVideoGenerationInput } from '@/services/video-generation-validation.service'
 
 describe('video-generation-validation.service', () => {
+  it('accepts standalone sound only when the route allows it and still rejects empty references', () => {
+    const request = {
+      modelId: AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER_REFERENCE,
+      aspectRatio: '16:9',
+      duration: 9,
+    } as const
+    const audioUrls = ['https://cdn.test/voice.ogg']
+    expect(() =>
+      validateVideoGenerationInput({ ...request, audioUrls }),
+    ).not.toThrow()
+    expect(() => validateVideoGenerationInput(request)).toThrow(
+      GenerateImageServiceError,
+    )
+    expect(() =>
+      validateVideoGenerationInput({
+        ...request,
+        modelId: AI_MODELS.SEEDANCE_20_REFERENCE,
+        duration: 5,
+        audioUrls,
+      }),
+    ).toThrow(/requires at least one reference image/)
+  })
+
   it('accepts H3 Max Turbo keyframes at 768p while rejecting unsupported inputs', () => {
     const request = {
       modelId: AI_MODELS.MINIMAX_H3_MAX_TURBO,

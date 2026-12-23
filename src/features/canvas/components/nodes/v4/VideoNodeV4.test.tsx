@@ -83,6 +83,12 @@ vi.mock('@/lib/api-client/voices', async (importOriginal) => ({
 }))
 
 import { NODE_ASSISTANT_OP_V4_IDS } from '@/constants/node-assistant-ops'
+import { AI_MODELS } from '@/constants/models'
+import { AI_ADAPTER_TYPES } from '@/constants/providers'
+import { applyCanvasBatchV4 } from '@/lib/node-canvas-batch-v4'
+import { applyInverseV4 } from '@/lib/node-assistant-op-apply-v4'
+import { NodeWorkflowStateV4Schema } from '@/types/node-workflow'
+import type { NodeAssistantOpV4 } from '@/types/node-assistant-ops'
 import { NODE_SLOT_IDS } from '@/constants/node-slots'
 import {
   VIDEO_SEND_MODE_IDS,
@@ -327,6 +333,348 @@ const READY = {
 /** 档位和模型都齐、但还没出过片：再按生成就在本卡上出（有片的卡会长新卡，§1 第 18 条）。 */
 const READY_EMPTY = { params: READY.params, model: READY.model }
 
+describe('Kling 4.5 直连', () => {
+  const model = {
+    optionId: 'kling_key',
+    modelId: AI_MODELS.KLING_45_PREVIEW,
+    adapterType: AI_ADAPTER_TYPES.KLING,
+    providerConfig: {
+      label: 'Kling AI',
+      baseUrl: 'https://api-singapore.klingai.com',
+    },
+    sourceType: 'saved' as const,
+    apiKeyId: 'key_kling',
+    requestCount: 6,
+  }
+  const renderShot = (expiresAt?: string) =>
+    renderVideo(
+      harness(
+        [
+          videoNode('k1', {
+            ...(expiresAt ? READY : READY_EMPTY),
+            model,
+            prompt: 'pan slowly',
+            generationId: 'k_draft',
+            klingDraftExpiresAt: expiresAt,
+            params: {
+              resolution: '480p',
+              duration: '45',
+              aspectRatio: '9:16',
+              klingPromptMode: 'precision',
+            },
+          }),
+        ],
+        { modelOptionsByKind: { video: [model] } },
+      ),
+      'k1',
+      true,
+    )
+  it('带自备密钥发送 45 秒精准模式', async () => {
+    renderShot()
+    expect(screen.getByTestId('kling-mode')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'promptLabel' }), {
+      key: 'Enter',
+    })
+    await waitFor(() => expect(api.submitVideoAPI).toHaveBeenCalledTimes(1))
+    expect(api.submitVideoAPI.mock.calls[0]![0]).toMatchObject({
+      modelId: model.modelId,
+      apiKeyId: 'key_kling',
+      duration: 45,
+      resolution: '480p',
+      klingPromptMode: 'precision',
+    })
+  })
+  it('过期草稿无升清入口', () => {
+    renderShot(NOW)
+    expect(
+      screen
+        .getByTestId('flow-toolbar-top')
+        .querySelector('[data-toolbar-action="refine"]'),
+    ).toBeNull()
+  })
+  it('当前版本有效时只按站内作品 ID 升清', async () => {
+    renderShot(new Date(Date.now() + 3600000).toISOString())
+    fireEvent.click(
+      screen
+        .getByTestId('flow-toolbar-top')
+        .querySelector('[data-toolbar-action="refine"]') as HTMLElement,
+    )
+    await waitFor(() => expect(api.submitVideoAPI).toHaveBeenCalledTimes(1))
+    const sent = api.submitVideoAPI.mock.calls[0]![0]
+    expect(sent).toMatchObject({
+      modelId: model.modelId,
+      resolution: '1080p',
+      klingDraftGenerationId: 'k_draft',
+    })
+    expect(sent.klingPromptMode).toBeUndefined()
+    expect(sent.apiKeyId).toBeUndefined()
+    expect(sent.referenceImages).toBeUndefined()
+  })
+})
+
+describe('H3 整镜续拍', () => {
+  const runner = {
+    optionId: 'opt_prism',
+    modelId: AI_MODELS.MINIMAX_H3_PRISM_RUNNER,
+    adapterType: AI_ADAPTER_TYPES.RUNNER,
+    providerConfig: { label: 'Runner', baseUrl: 'https://runner.test' },
+    sourceType: 'workspace' as const,
+    requestCount: 0,
+  }
+  const pin = {
+    sourceNodeId: 'v_1',
+    generationId: 'gen_a',
+    expiresAt: new Date(Date.now() + 86400000).toISOString(),
+  }
+  const meta = {
+    checkpointId: 'prism_uncensored',
+    mode: 'two_pass',
+    pass1Key: 'private-a',
+    pass2Key: 'private-b',
+    pass1Width: 544,
+    pass1Height: 960,
+    pass2Width: 1088,
+    pass2Height: 1920,
+    expiresAt: pin.expiresAt,
+  }
+  const parent = (h3Latents = meta) =>
+    videoNode('v_1', {
+      ...READY,
+      generationId: pin.generationId,
+      h3Latents,
+    })
+  const child = (h3Continuation = pin) =>
+    videoNode('v_2', {
+      prompt: '她回头',
+      model: runner,
+      params: {
+        duration: '5',
+        resolution: '1080p',
+        aspectRatio: '9:16',
+        h3Continuation,
+      },
+    })
+  const start = () =>
+    fireEvent.click(
+      screen
+        .getByTestId('flow-toolbar-top')
+        .querySelector('[data-toolbar-action="continue"]') as HTMLElement,
+    )
+  const send = () =>
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'promptLabel' }), {
+      key: 'Enter',
+    })
+  const modelOptionsByKind = { video: [runner] }
+
+  it('从产物继承底模和画幅，整批可撤销，保存重载不丢父版，不自动取帧或生成', async () => {
+    const onApplyBatch = vi.fn(async (ops: readonly NodeAssistantOpV4[]) => {
+      let i = 0
+      const context = {
+        mintId: () => 'shot_' + ++i,
+        resolveModel: () => runner,
+      }
+      const batch = applyCanvasBatchV4(
+        { version: 4, nodes: [], edges: [] },
+        ops,
+        context,
+      )
+      return { ...batch, context }
+    })
+    renderVideo(
+      harness([parent()], { onApplyBatch, modelOptionsByKind }),
+      'v_1',
+      true,
+    )
+    start()
+    await waitFor(() => expect(onApplyBatch).toHaveBeenCalledTimes(1))
+    const batch = await onApplyBatch.mock.results[0]!.value
+    expect(batch.failures).toEqual([])
+    expect(batch.state.edges).toEqual([])
+    const reloaded = NodeWorkflowStateV4Schema.parse(
+      JSON.parse(JSON.stringify(batch.state)),
+    )
+    expect(reloaded.nodes).toHaveLength(1)
+    expect(reloaded.nodes[0]?.data).toMatchObject({
+      kind: 'video',
+      model: { modelId: runner.modelId },
+      params: { aspectRatio: '9:16', resolution: '1080p', h3Continuation: pin },
+    })
+    expect(JSON.stringify(reloaded)).not.toContain('private-')
+    expect(
+      applyInverseV4(reloaded, batch.inverse!, batch.context).nodes,
+    ).toHaveLength(0)
+    expect(api.uploadImageFileAPI).not.toHaveBeenCalled()
+    expect(api.submitVideoAPI).not.toHaveBeenCalled()
+  })
+
+  it('过期时直接取末帧，不给 H3 接参考视频，不再锁定参数', async () => {
+    const onApplyBatch = vi.fn()
+    renderVideo(
+      harness([parent({ ...meta, expiresAt: NOW })], {
+        onApplyBatch,
+        modelOptionsByKind,
+      }),
+      'v_1',
+      true,
+    )
+    start()
+    await waitFor(() => expect(onApplyBatch).toHaveBeenCalledTimes(1))
+    const [ops, media] = onApplyBatch.mock.calls[0]!
+    expect(media).toEqual([{ url: FRAME_URL }])
+    expect(ops.filter((op: NodeAssistantOpV4) => op.op === 'connect')).toEqual([
+      expect.objectContaining({ slot: NODE_SLOT_IDS.firstFrame }),
+    ])
+    expect(JSON.stringify(ops)).not.toContain('h3Continuation')
+    expect(api.submitVideoAPI).not.toHaveBeenCalled()
+  })
+
+  it('手动降级在原卡接首帧并解除锁定，媒体和参数同一批撤销', async () => {
+    const onApplyBatch = vi.fn()
+    renderVideo(
+      harness([parent(), child()], { onApplyBatch, modelOptionsByKind }),
+      'v_2',
+      true,
+    )
+    expect(screen.getByText('h3Locked')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'h3UseTail' }))
+    await waitFor(() =>
+      expect(onApplyBatch).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({ op: 'add_node', kind: 'image' }),
+          expect.objectContaining({
+            op: 'connect',
+            slot: NODE_SLOT_IDS.firstFrame,
+            target: 'v_2',
+          }),
+          {
+            op: 'set_params',
+            target: 'v_2',
+            params: { h3Continuation: undefined },
+          },
+        ],
+        [{ url: FRAME_URL }],
+      ),
+    )
+    expect(api.submitVideoAPI).not.toHaveBeenCalled()
+  })
+
+  it('续拍可单独传两轮权重，工作流存名字，提交只发本镜的挂载参数', async () => {
+    const url = 'https://cdn.test/rain.safetensors'
+    const loras = [
+      { url, scale: 0.85, pass: 'pass1' as const },
+      { url, scale: 0.4, pass: 'pass2' as const },
+    ]
+    const shot = child()
+    if (shot.data.kind !== 'video') throw new Error('expected video')
+    shot.data.params = {
+      ...shot.data.params,
+      loras: loras.map((item) => ({ ...item, name: 'Rain' })),
+    }
+    renderVideo(harness([parent(), shot], { modelOptionsByKind }), 'v_2', true)
+    expect(screen.getByTestId('video-lora-chip')).toBeInTheDocument()
+    send()
+    await waitFor(() => expect(api.submitVideoAPI).toHaveBeenCalledTimes(1))
+    expect(api.submitVideoAPI.mock.calls[0]![0]).toMatchObject({
+      h3ContinueParentGenerationId: pin.generationId,
+      loras,
+    })
+    expect(api.submitVideoAPI.mock.calls[0]![0].loras).toEqual(loras)
+  })
+
+  it('续拍只发送固定的父作品 ID，不发送私有键或视频地址', async () => {
+    renderVideo(
+      harness([parent(), child()], { modelOptionsByKind }),
+      'v_2',
+      true,
+    )
+    send()
+    await waitFor(() => expect(api.submitVideoAPI).toHaveBeenCalledTimes(1))
+    const request = api.submitVideoAPI.mock.calls[0]![0]
+    expect(request).toMatchObject({
+      h3ContinueParentGenerationId: pin.generationId,
+      modelId: runner.modelId,
+      aspectRatio: '9:16',
+      resolution: '1080p',
+      duration: 5,
+    })
+    expect(request.h3RefineParentGenerationId).toBeUndefined()
+    expect(request.videoUrls).toBeUndefined()
+    expect(JSON.stringify(request)).not.toContain('private-')
+    expect(api.uploadImageFileAPI).not.toHaveBeenCalled()
+  })
+
+  it('精修续拍出来的草稿，只发本镜的精修 ID，上一镜过期也不截帧', async () => {
+    const continuedDraft = videoNode('v_2', {
+      ...READY,
+      model: runner,
+      generationId: 'gen_draft_b',
+      prompt: '她回头',
+      h3Latents: { ...meta, mode: 'pass1', frames: 121, pass2Key: undefined },
+      params: {
+        resolution: '480p',
+        aspectRatio: '9:16',
+        h3Continuation: { ...pin, expiresAt: NOW },
+      },
+    })
+    renderVideo(
+      harness([parent(), continuedDraft], { modelOptionsByKind }),
+      'v_2',
+      true,
+    )
+    fireEvent.click(
+      screen
+        .getByTestId('flow-toolbar-top')
+        .querySelector('[data-toolbar-action="refine"]') as HTMLElement,
+    )
+    await waitFor(() => expect(api.submitVideoAPI).toHaveBeenCalledTimes(1))
+    const request = api.submitVideoAPI.mock.calls[0]![0]
+    expect(request.h3RefineParentGenerationId).toBe('gen_draft_b')
+    expect(request.resolution).toBe('1080p')
+    expect(request.h3ContinueParentGenerationId).toBeUndefined()
+    expect(api.uploadImageFileAPI).not.toHaveBeenCalled()
+  })
+
+  it('建卡后才过期且原卡已切版，发送时从原版本取帧', async () => {
+    const switched = videoNode('v_1', {
+      ...READY,
+      url: 'https://cdn.test/other.mp4',
+      generationId: 'gen_b',
+      outputs: {
+        cur: 1,
+        versions: [
+          {
+            id: 'a',
+            url: READY.url,
+            generationId: pin.generationId,
+            createdAt: NOW,
+          },
+          {
+            id: 'b',
+            url: 'https://cdn.test/other.mp4',
+            generationId: 'gen_b',
+            createdAt: NOW,
+          },
+        ],
+      },
+    })
+    renderVideo(
+      harness([switched, child({ ...pin, expiresAt: NOW })], {
+        modelOptionsByKind,
+      }),
+      'v_2',
+      true,
+    )
+    send()
+    await waitFor(() => expect(api.submitVideoAPI).toHaveBeenCalledTimes(1))
+    const request = api.submitVideoAPI.mock.calls[0]![0]
+    expect(request.referenceImages).toEqual([FRAME_URL])
+    expect(request.h3ContinueParentGenerationId).toBeUndefined()
+  })
+})
+
 /** 视频卡「裁剪」的落卡宿主（工作台给的那两样）。 */
 const TRIM_HOST = () => ({ projectId: 'proj_1', refresh: vi.fn() })
 
@@ -557,16 +905,10 @@ describe('选中：工具条与批操作', () => {
     ).toEqual(['continue', 'extract', 'expand', 'more'])
   })
 
-  it('续拍 = 抓末帧 + 一批四条（建末帧图 / 建下一段 / 落首帧 / 接续边），末帧图回填 url', async () => {
-    const onApplyBatch = vi.fn(
-      async (ops: readonly unknown[]) => (
-        void ops,
-        { createdNodeIds: ['img_new'] }
-      ),
-    )
-    const onSetMedia = vi.fn()
+  it('续拍 = 抓末帧 + 一批四条（建末帧图 / 建下一段 / 落首帧 / 接续边），末帧图随批落库', async () => {
+    const onApplyBatch = vi.fn()
     renderVideo(
-      harness([videoNode('v_1', READY)], { onApplyBatch, onSetMedia }),
+      harness([videoNode('v_1', READY)], { onApplyBatch }),
       'v_1',
       true,
     )
@@ -593,9 +935,7 @@ describe('选中：工具条与批操作', () => {
     expect(ops[2]).toMatchObject({ slot: NODE_SLOT_IDS.firstFrame })
     // 接续边从这一段的 `tailFrame` 出口出去 —— 画布上因此看得见「接着上一段」。
     expect(ops[3]).toMatchObject({ source: 'v_1', sourceHandle: 'tailFrame' })
-    await waitFor(() =>
-      expect(onSetMedia).toHaveBeenCalledWith('img_new', { url: FRAME_URL }),
-    )
+    expect(onApplyBatch.mock.calls[0]?.[1]).toEqual([{ url: FRAME_URL }])
   })
 
   it('抽帧 = 截当前画面落成图片卡，连线**指回**这一段的参考槽', async () => {

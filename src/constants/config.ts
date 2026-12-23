@@ -576,6 +576,7 @@ export const AI_PROVIDER_ENDPOINTS = {
   // 因此两条线各占一个 adapterType，各存各的 key。
   MINIMAX: 'https://api.minimax.io/v2',
   MINIMAX_CN: 'https://api.minimaxi.com/v2',
+  KLING: 'https://api-singapore.klingai.com',
   // Sand AI (MAGI-2) — official Volcengine Ark-compatible endpoints.
   // Global (`api.sand.ai`, $0.08/s) and China (`api.sandai.cn`, ¥0.5/s) use the
   // same protocol and model ID (`magi-2`), but accounts & keys are separate.
@@ -821,13 +822,13 @@ export const VIDEO_GENERATION = {
    * 线级**上限**，不是「某个模型的档位」——真正的逐档校验在
    * `video-generation-validation.service.ts`（按 `supportedDurations` 精确比对，
    * 不合法直接 400），worker 的各家 builder 还会各自再夹一次。这里只负责挡住
-   * 明显离谱的数字，所以取全目录里的最大值：Seedance 2.5 的 30 秒。
+   * 明显离谱的数字，所以取全目录里的最大值：可灵 4.5 Preview 的 45 秒。
    *
    * ⚠ 曾写死 15（Seedance 2.0 的上限）。2.5 GA 之后能力表给到 30、UI 滑条也能
    * 选到 30，但请求走到这条 Zod 就被 400 挡下 —— 卡在 15 等于让 2.5 的卖点发不
    * 出去。收窄它之前先确认目录里没有更长的模型。
    */
-  MAX_DURATION: 30,
+  MAX_DURATION: 45,
   DEFAULT_DURATION: 5,
   DURATION_OPTIONS: [3, 5, 10] as const,
   POLL_INTERVAL_MS: 3000,

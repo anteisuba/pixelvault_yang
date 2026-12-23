@@ -702,6 +702,7 @@
     "remixFailed": "没取到这张图的配方，请再点一次重混",
     "remixModelUnavailable": "原本用的 {model} 已不可用，保持当前模型",
     "toolEdit": "AI 编辑",
+    "toolFinishKling": "升至 1080p（另计费）",
     "toolRefineH3": "精修 1080p",
     "toolAskAssistant": "问助手",
     "toolSaveRecipe": "存为配方",
@@ -1013,11 +1014,26 @@
     "aspectRatioLabel": "比例",
     "imageResolutionLabel": "尺寸 / 清晰度",
     "videoResolutionLabel": "清晰度",
+    "klingMode": {
+      "director": "导演模式",
+      "precision": "精准模式 · 企业",
+      "hint": "切换导演或精准模式。精准模式仅限可灵企业白名单。"
+    },
     "h3Resolution": {
       "draft": "480p 快抽",
       "refine": "1080p 精修"
     },
     "videoLora": {
+      "both": "全程",
+      "pass1": "仅一采",
+      "pass2": "仅二采",
+      "replace": "替换",
+      "scope": "{name} 的生效轮次",
+      "duplicate": "同一把 LoRA 在每一轮只能挂载一次",
+      "missing": "原挂载已变更，请重新选择",
+      "weight": "权重需在 0 到 2 之间",
+      "pickOne": "替换时请选择一把 LoRA",
+      "draftHint": "快抽只跑一采。仅二采的 LoRA 将在精修时生效。",
       "label": "LoRA",
       "title": "视频 LoRA",
       "empty": "最多可挂载 {max} 把 LoRA",

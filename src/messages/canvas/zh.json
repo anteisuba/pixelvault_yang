@@ -1509,6 +1509,7 @@
         "toolbar": {
           "label": "视频操作",
           "continue": "续拍",
+          "finishKling": "升至 1080p（另计费）",
           "refine": "精修",
           "trim": "裁剪",
           "extract": "抽帧",
@@ -1559,6 +1560,12 @@
         "promptPlaceholder": "描述这个镜头……",
         "promptLabel": "镜头提示词",
         "tailFrameName": "{name} 末帧",
+        "h3Locked": "潜变量续拍 · 已锁定底模、画幅和分辨率",
+        "h3UseTail": "改用末帧续拍",
+        "h3Fallback": "潜变量已过期或不完整，将改用上一镜末帧",
+        "h3MissingTail": "无法读取原版本的末帧，请检查上一镜或手动指定首帧",
+        "h3Unlink": "解除续拍关联",
+        "h3Unavailable": "当前账号无法使用上一镜的 H3 底模",
         "mode": {
           "omniReference": "全能参考",
           "firstLastFrame": "首尾帧",

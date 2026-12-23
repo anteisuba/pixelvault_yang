@@ -318,19 +318,19 @@
     },
     "minimaxH3PrismRunner": {
       "label": "MiniMax H3 PRISM（自建）",
-      "description": "自建 H200 Runner（PRISM 无审查融合）— 动作构图更自由、立体声音频、支持 LoRA，480p 快抽后可一键 1080p 精修。"
+      "description": "自建 H200 PRISM，适合自由动作与构图，支持 LoRA 和 480p 快抽后精修。用 @角色名 带入角色音色，逐行标明画内或画外台词。"
     },
     "minimaxH3PrismRunnerReference": {
       "label": "MiniMax H3 PRISM（参考，自建）",
-      "description": "自建 H200 参考生视频（PRISM 无审查）— 最多 9 张参考图，摆脱静态束缚、保留角色细节，支持立体声与 H3 LoRA。"
+      "description": "自建 H200 PRISM 支持最多 9 张图和 3 段参考音频。手动指定的音色优先于角色默认样本，支持 H3 LoRA。"
     },
     "minimaxH3OfficialRunner": {
       "label": "MiniMax H3 官方原版（自建）",
-      "description": "自建 H200 Runner（官方 Ref2VA 原版）— 忠实还原画风与光影，支持立体声、LoRA 与 480p 快抽 → 1080p 精修。"
+      "description": "自建 H200 官方 Ref2VA，保留原画风与光影，支持 LoRA 和 480p 快抽后精修。用 @角色名 带入角色音色，逐行标明画内或画外台词。"
     },
     "minimaxH3OfficialRunnerReference": {
       "label": "MiniMax H3 官方原版（参考，自建）",
-      "description": "自建 H200 参考生视频（官方 Ref2VA 原版）— 最多 9 张参考图，高保真锁定原画笔触与构图，支持 H3 LoRA。"
+      "description": "自建 H200 官方 Ref2VA 支持最多 9 张图和 3 段参考音频。手动指定的音色优先于角色默认样本，支持 H3 LoRA。"
     },
     "minimaxH3": {
       "label": "MiniMax H3",
@@ -347,6 +347,10 @@
     "minimaxH3ReferenceCn": {
       "label": "MiniMax H3（参考，国内）",
       "description": "参考生视频，走国内站 — 账号与密钥和国际站互相独立"
+    },
+    "kling45Preview": {
+      "label": "可灵 4.5 Preview",
+      "description": "官方直连，3–45 秒，原生音画。可选首帧或首尾帧，480p 草稿支持升至 1080p"
     },
     "magi2": {
       "label": "MAGI-2",

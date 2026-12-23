@@ -15,6 +15,7 @@
  */
 
 import type { ReferenceVisualProfile } from '@/types/assistant-reference-analysis'
+import { describeVideoLoras } from '@/lib/video-lora'
 import { ASSISTANT_MENTION_LIMITS } from '@/constants/assistant-mention'
 import {
   WEB_VIDEO_PLATFORM_IDS,
@@ -229,6 +230,8 @@ export function describeOperatorStepDetail(
      * ⚠ 三格里**只印有值的那些**：`null` 的那格是「这个模型不吃这个参数」，
      * 印成 `null · 16:9 · null` 只会让人以为助手把它清掉了。
      */
+    case ASSISTANT_OPERATOR_TOOL_IDS.setVideoLoras:
+      return describeVideoLoras(step.payload.items) || null
     case ASSISTANT_OPERATOR_TOOL_IDS.setVideoSpecs:
       return (
         [

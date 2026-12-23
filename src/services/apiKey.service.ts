@@ -25,6 +25,7 @@ import {
 import { logger } from '@/lib/logger'
 import { safeFetch } from '@/lib/url-guard'
 import { ProviderConfigSchema } from '@/types'
+import { klingAdapter } from '@/services/providers/kling.adapter'
 import { ideogramAdapter } from '@/services/providers/ideogram.adapter'
 import type {
   ApiKeyVerifyResult,
@@ -407,6 +408,19 @@ async function verifyAdapterKey(
     let response: Response
 
     switch (adapterType) {
+      case AI_ADAPTER_TYPES.KLING: {
+        const check = await klingAdapter.healthCheck({
+          modelId: 'kling-4.5-preview',
+          apiKey,
+          baseUrl,
+          timeoutMs,
+        })
+        return {
+          ok: check.status === 'available',
+          latencyMs: check.latencyMs,
+          error: check.error,
+        }
+      }
       case AI_ADAPTER_TYPES.IDEOGRAM: {
         const health = await ideogramAdapter.healthCheck({
           modelId: 'ideogram-4-5',

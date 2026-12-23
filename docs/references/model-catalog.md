@@ -3,6 +3,11 @@
 > 定位：模型阵容的活文档——现役盘点 + 官方动态核验 + 添加/删除建议。**每月更新一次**；owner 点名（如 Seedream 5.0）随时插审。与每周 CI 分工：`model-doc-monitor` 查「接口还活着吗/文档漂移」，本文档管「阵容该怎么变」。
 > ⚠ 本文档不豁免 WORKFLOW 联网核验规则：改模型代码前仍须查官方一手资料；本文档的建议表只是审计快照。
 
+## 可灵 4.5 Preview 国际站（2026-12-21）
+
+- `KLING_45_PREVIEW` 使用官方渠道 `kling` 和用户自备的 API Key。现有 Kling V3 和 O3 继续走 fal。
+- 工作台、画布和助手共用 3 至 45 秒的整数档，提供 480p 草稿和 1080p 输出。文生视频开放 16:9、9:16、1:1、4:3、3:4，图生视频跟随首帧。工作台及画布可切换导演和精准模式，并对有效草稿另付费升清。详见[可灵直连契约](providers.md#可灵-45-preview-官方直连)。
+
 ## Sand AI MAGI-2 官方直连接入（2026-12-01）
 
 - 新增独立官方直连 BYOK 渠道 `AI_ADAPTER_TYPES.SAND_AI`（`https://api.sand.ai/compatible/ark/api/v3`）与双目录条目 `MAGI_2` / `MAGI_2_REFERENCE`（系列 `MAGI`，共用型号 `magi-2`，外部 ID `magi-2`）。

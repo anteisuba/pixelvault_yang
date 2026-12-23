@@ -6,6 +6,7 @@
  * 新接进来的数据在这里加一个键，⛔ 在 hook 里手写字符串键。
  */
 export const QUERY_KEYS = {
+  tutorialPairs: ['local-tutorial-pairs'],
   assistantPersona: ['assistant-persona'],
   myProfile: (userId: string | null) => ['my-profile', userId] as const,
   civitaiToken: ['civitai-token'],

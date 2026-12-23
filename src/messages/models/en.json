@@ -318,19 +318,19 @@
     },
     "minimaxH3PrismRunner": {
       "label": "MiniMax H3 PRISM (Runner)",
-      "description": "Self-hosted H200 Runner (PRISM Uncensored) — free pose/framing, crisp lighting, stereo audio, LoRAs, and 480p draft → 1080p refine."
+      "description": "Self-hosted H200 PRISM supports dynamic motion, LoRAs and 480p drafts with refinement. Use @Name for a character’s voice and mark each line on-screen or off-screen."
     },
     "minimaxH3PrismRunnerReference": {
       "label": "MiniMax H3 PRISM (Reference, Runner)",
-      "description": "Self-hosted H200 Ref2VA (PRISM Uncensored) — up to 9 reference images, dynamic motion, stereo audio, and H3 LoRAs."
+      "description": "Self-hosted H200 PRISM accepts up to 9 images, 3 voice samples and H3 LoRAs. A manually assigned sample overrides the character’s default."
     },
     "minimaxH3OfficialRunner": {
       "label": "MiniMax H3 Ref2VA (Runner)",
-      "description": "Self-hosted H200 Runner (Official Ref2VA int8) — faithful lighting & style, stereo audio, LoRAs, and 480p draft → 1080p refine."
+      "description": "Self-hosted H200 Official Ref2VA preserves lighting and style with LoRAs and 480p drafts. Use @Name for a character’s voice and mark each line on-screen or off-screen."
     },
     "minimaxH3OfficialRunnerReference": {
       "label": "MiniMax H3 Ref2VA (Reference, Runner)",
-      "description": "Self-hosted H200 Ref2VA (Official int8) — up to 9 reference images with ultra-faithful art & framing lock and H3 LoRAs."
+      "description": "Self-hosted H200 Official Ref2VA accepts up to 9 images, 3 voice samples and H3 LoRAs. A manually assigned sample overrides the character’s default."
     },
     "minimaxH3": {
       "label": "MiniMax H3",
@@ -347,6 +347,10 @@
     "minimaxH3ReferenceCn": {
       "label": "MiniMax H3 (Reference, CN)",
       "description": "Generate video from references via the China API. Uses a separate account and key from the global API."
+    },
+    "kling45Preview": {
+      "label": "Kling 4.5 Preview",
+      "description": "Official API · 3–45s with native sound. Optional first and last frames. Finish a 480p draft at 1080p."
     },
     "magi2": {
       "label": "MAGI-2",

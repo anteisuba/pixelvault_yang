@@ -278,6 +278,7 @@ function StudioLibraryFrame({
  * 导航死胡同。手机端原地画时统一包一层与 `SettingsShell` 同款的 `← <页名>` 顶栏，桌面不出现。
  */
 const MOBILE_ME_SUBPAGE_CATEGORIES = new Set<StudioShellOverlayId>([
+  'tutorials',
   'profile',
   'prompts',
   'lora',

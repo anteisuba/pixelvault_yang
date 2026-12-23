@@ -1,3 +1,4 @@
+import { describeVideoLoras } from '@/lib/video-lora'
 import { ASSISTANT_OPERATOR_CANVAS_LIMITS } from '@/constants/assistant-operator'
 import {
   ASSISTANT_V3_BOARD_TIERS,
@@ -189,7 +190,13 @@ function describeValues(
 ): string {
   return Object.entries(values)
     .filter(([, value]) => value !== undefined && value !== null)
-    .map(([key, value]) => `${key}=${String(value)}`)
+    .map(([key, value]) =>
+      key === 'loras'
+        ? 'LoRAs=' + (describeVideoLoras(values.loras ?? []) || 'none')
+        : key === 'h3Continuation'
+          ? 'H3 continuation'
+          : `${key}=${String(value)}`,
+    )
     .join(' ')
 }
 

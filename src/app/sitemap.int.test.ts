@@ -12,6 +12,7 @@ vi.mock('server-only', () => ({}))
 import { SITEMAP_MAX_URLS, SITEMAP_QUERY_BATCH_SIZE } from '@/constants/config'
 import { db } from '@/lib/db'
 import { createTestUser, resetDatabase } from '@/test/int/db'
+import { seedGeneration } from '@/test/int/seed-generation'
 import sitemap from './sitemap'
 
 const LOCALE_COUNT = 3
@@ -90,15 +91,23 @@ describe('sitemap', () => {
     }
   })
 
-  it('includes public creator profiles, ⛔ not private or deleted ones', async () => {
+  it('includes creators with public work, ⛔ not private, deleted or empty profiles', async () => {
     const alice = await createTestUser()
     const bob = await createTestUser()
     const hidden = await createTestUser()
     const gone = await createTestUser()
+    const empty = await createTestUser()
+    const draftsOnly = await createTestUser()
     await db.user.updateMany({
-      where: { id: { in: [alice.id, bob.id, gone.id] } },
+      where: {
+        id: { in: [alice.id, bob.id, gone.id, empty.id, draftsOnly.id] },
+      },
       data: { isPublic: true },
     })
+    for (const { id } of [alice, bob, hidden, gone]) {
+      await seedGeneration(id, { isPublic: true })
+    }
+    await seedGeneration(draftsOnly.id, { isPublic: false })
     await db.user.update({ where: { id: gone.id }, data: { isDeleted: true } })
     await db.user.update({
       where: { id: hidden.id },
@@ -109,12 +118,15 @@ describe('sitemap', () => {
     const creatorUrls = entries.filter((entry) => entry.url.includes('/u/'))
 
     expect(creatorUrls).toHaveLength(2 * LOCALE_COUNT)
-    expect(
-      creatorUrls.some((entry) => entry.url.endsWith(`/u/${alice.username}`)),
-    ).toBe(true)
-    expect(
-      creatorUrls.some((entry) => entry.url.endsWith(`/u/${hidden.username}`)),
-    ).toBe(false)
+    const listed = (user: typeof alice) =>
+      creatorUrls.some((entry) => entry.url.endsWith(`/u/${user.username}`))
+    expect([alice, bob].map(listed)).toEqual([true, true])
+    expect([hidden, gone, empty, draftsOnly].map(listed)).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ])
   })
 
   it('truncates at the single-file URL ceiling', async () => {

@@ -2,11 +2,12 @@ import type { WorkflowStep } from 'cloudflare:workers'
 
 import type { ExecutionProgressStage } from '../../../../src/constants/generation-progress'
 import type { ExecutionEnv } from '../index'
+// ⚠ 带 `.ts`：端到端的假 Worker 用 node 直接跑这个文件（e2e/fake-worker/server.ts），不经打包。
 import {
   buildWorkerFailureCallbackData,
   WORKER_GENERATION_ERROR_CODES,
   WorkerProviderError,
-} from './provider-error'
+} from './provider-error.ts'
 
 /**
  * Worker ↔ 应用的那座桥（o-worker 第 2 步，2026-11-01；docs/design/worker.md）：

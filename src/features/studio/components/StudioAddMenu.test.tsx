@@ -31,8 +31,8 @@ vi.mock('@/i18n/navigation', () => ({
 
 /** 参考图身体的标志：报挂了几张的那一行。 */
 const REFERENCE = () => text('ImageChip.referenceLabel')
-/** 素材菜单的标志：第一项「上传图片」（挑图格里那块名字前面还有一句拖拽说明）。 */
-const VIDEO_MENU = () => new RegExp(`^${text('StudioVideoSlots.uploadImage')}`)
+/** 素材菜单的标志：这里还没选型号，它只写一句「先选型号」。 */
+const VIDEO_MENU = () => text('StudioVideoSlots.menu.pickModel')
 
 const mockSelect = vi.fn()
 const ROWS: StudioAddMenuRow[] = [
@@ -79,7 +79,7 @@ describe('StudioAddMenu', () => {
     await openSheet()
 
     expect(screen.getByText(REFERENCE())).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: VIDEO_MENU() })).toBeNull()
+    expect(screen.queryByText(VIDEO_MENU())).toBeNull()
     expect(
       screen.getByTestId('studio-mobile-add-templates'),
     ).toBeInTheDocument()
@@ -128,9 +128,7 @@ describe('StudioAddMenu', () => {
   it('视频档：上半截是与桌面「素材」chip 同一份菜单', async () => {
     renderWithStudio(<VideoHost />)
     await openSheet()
-    expect(
-      screen.getByRole('button', { name: VIDEO_MENU() }),
-    ).toBeInTheDocument()
+    expect(screen.getByText(VIDEO_MENU())).toBeInTheDocument()
     expect(screen.queryByText(REFERENCE())).toBeNull()
   })
 })

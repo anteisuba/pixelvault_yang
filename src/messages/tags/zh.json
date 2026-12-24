@@ -100,7 +100,6 @@
       "title": "提示词积木",
       "hint": "支持固定 / 顺序 / 随机轮换与锁定；批量出图自动逐张展开",
       "addBlock": "新建积木",
-      "backToResults": "返回结果",
       "defaultName": "积木 {index}",
       "emptyTitle": "还没有提示词积木",
       "emptyDesc": "把画师串、服饰、表情、光影拆成独立积木，支持前置固定、顺序轮换或随机抽卡；抽中满意结果点锁定即可钉住，不影响主文本框。",
@@ -258,7 +257,6 @@
     "favoritesPanel": {
       "title": "收藏",
       "hint": "点一下加进整体，再点一下拿掉",
-      "close": "收起",
       "added": "已加入",
       "addLabel": "把 {tag} 加进提示词",
       "removeLabel": "从提示词拿掉 {tag}",
@@ -282,7 +280,6 @@
       "auto": "自动定位",
       "manual": "手动定位",
       "composition": "角色构图",
-      "backToResults": "返回结果",
       "textRendering": "画中文字",
       "seed": "种子 Seed",
       "randomSeed": "随机"
@@ -368,7 +365,6 @@
       "addArtist": "加入 {tag}",
       "artistAdded": "已加入",
       "backToList": "返回候选",
-      "backToResults": "返回结果",
       "refsCharacter": "常见特征",
       "refsWork": "出场角色"
     },

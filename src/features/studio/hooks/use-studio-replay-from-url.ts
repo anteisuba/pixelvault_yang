@@ -157,7 +157,7 @@ export function useStudioReplayFromUrl(): void {
     ]) {
       consumedUrl.searchParams.delete(key)
     }
-    window.history.replaceState(window.history.state, '', consumedUrl)
+    window.history.replaceState(null, '', consumedUrl)
 
     // ⚠ 推到下一拍再扣扳机：首帧 `useIsMobile()` 还是 false，挂着的是桌面输入框；
     // 量完视口才换成手机那颗。`REQUEST_GENERATE` 的执行端只认挂载之后的新请求，

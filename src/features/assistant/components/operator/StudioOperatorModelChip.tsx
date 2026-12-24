@@ -48,6 +48,7 @@ import {
 } from '@/constants/providers'
 import { QuickSetupDialog } from '@/components/business/studio-shared/setup/QuickSetupDialog'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
+import { MENU_ROW_TWO_LINE_CLASS } from '@/components/ui/menu-spec'
 import {
   ResponsivePopover,
   ResponsivePopoverContent,
@@ -439,7 +440,8 @@ export function StudioOperatorModelChip({
                 data-testid="operator-model-option-auto"
                 onClick={handlePickAuto}
                 className={cn(
-                  'touch-target-y flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus',
+                  'touch-target-y flex items-center justify-between gap-2 rounded-md px-2.5 text-left hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus',
+                  MENU_ROW_TWO_LINE_CLASS,
                   selected === ASSISTANT_ROUTE_MODEL_AUTO && 'bg-muted',
                 )}
               >
@@ -497,7 +499,7 @@ export function StudioOperatorModelChip({
                       data-testid={`operator-model-option-${model.modelId}`}
                       onClick={() => handlePick(model)}
                       className={cn(
-                        'touch-target-y flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-2sm text-foreground hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus coarse:min-h-11',
+                        'touch-target-y flex items-center justify-between h-8 shrink-0 gap-2 rounded-md px-2.5 text-left text-2sm text-foreground hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus coarse:h-11',
                         isSelected && 'bg-muted font-semibold',
                       )}
                     >

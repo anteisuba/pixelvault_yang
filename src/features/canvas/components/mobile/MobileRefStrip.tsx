@@ -15,7 +15,7 @@
 import Image from 'next/image'
 import { useRef } from 'react'
 import { useTranslations } from 'next-intl'
-import { Film, ImageIcon, Plus } from '@/components/icons'
+import { AudioLines, Film, ImageIcon, Plus, Upload } from '@/components/icons'
 
 import {
   DropdownMenu,
@@ -36,6 +36,13 @@ import { NODE_SLOT_IDS } from '@/constants/node-slots'
 import { cn } from '@/lib/utils'
 
 import { useBrokenThumbs } from '../nodes/v4/chrome/NodeMediaMissing'
+
+/** 菜单里「画布上的卡」那几行按组给图标：每一行都有图标，⛔ 半列有半列没有。 */
+const GROUP_ICONS = {
+  [VIDEO_RAIL_GROUP_IDS.image]: ImageIcon,
+  [VIDEO_RAIL_GROUP_IDS.video]: Film,
+  [VIDEO_RAIL_GROUP_IDS.voice]: AudioLines,
+} as const
 
 export interface MobileRefStripProps {
   readonly items: readonly VideoRailEntry[]
@@ -207,37 +214,43 @@ export function MobileRefStrip({
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-56">
-          {VIDEO_RAIL_GROUPS.map((group, index) => (
-            <div key={group}>
-              {index > 0 ? <DropdownMenuSeparator /> : null}
-              <DropdownMenuLabel>
-                {tVideo(`rail.group.${group}`)}
-              </DropdownMenuLabel>
-              {candidatesOf(group)
-                .slice(0, 5)
-                .map((candidate) => (
-                  <DropdownMenuItem
-                    key={candidate.id}
-                    data-mobile-ref-candidate={candidate.id}
-                    onSelect={() => onPickFromCanvas(group, candidate.id)}
-                  >
-                    {candidate.name}
-                  </DropdownMenuItem>
-                ))}
-              <DropdownMenuItem
-                data-mobile-ref-upload={group}
-                onSelect={() => onUpload(group)}
-              >
-                {tRail('fromDevice')}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                data-mobile-ref-library={group}
-                onSelect={() => onLibrary(group)}
-              >
-                {tVideo('rail.library')}
-              </DropdownMenuItem>
-            </div>
-          ))}
+          {VIDEO_RAIL_GROUPS.map((group, index) => {
+            const GroupIcon = GROUP_ICONS[group]
+            return (
+              <div key={group}>
+                {index > 0 ? <DropdownMenuSeparator /> : null}
+                <DropdownMenuLabel>
+                  {tVideo(`rail.group.${group}`)}
+                </DropdownMenuLabel>
+                {candidatesOf(group)
+                  .slice(0, 5)
+                  .map((candidate) => (
+                    <DropdownMenuItem
+                      key={candidate.id}
+                      data-mobile-ref-candidate={candidate.id}
+                      onSelect={() => onPickFromCanvas(group, candidate.id)}
+                    >
+                      <GroupIcon aria-hidden className="size-4" />
+                      <span className="min-w-0 truncate">{candidate.name}</span>
+                    </DropdownMenuItem>
+                  ))}
+                <DropdownMenuItem
+                  data-mobile-ref-upload={group}
+                  onSelect={() => onUpload(group)}
+                >
+                  <Upload aria-hidden className="size-4" />
+                  {tRail('fromDevice')}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  data-mobile-ref-library={group}
+                  onSelect={() => onLibrary(group)}
+                >
+                  <ImageIcon aria-hidden className="size-4" />
+                  {tVideo('rail.library')}
+                </DropdownMenuItem>
+              </div>
+            )
+          })}
         </DropdownMenuContent>
       </DropdownMenu>
     </div>

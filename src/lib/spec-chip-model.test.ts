@@ -179,6 +179,27 @@ describe('buildVideoSpecChipModel', () => {
     expect(locked.summary).toBe('720p · 5s')
   })
 
+  it('秒数已经写在生成键上（手机）：摘要只写画面，只剩秒数可写时才写秒', () => {
+    const phone = buildVideoSpecChipModel({
+      ...seedance25,
+      aspectRatio: '16:9',
+      resolution: '720p',
+      durationSeconds: 5,
+      durationElsewhere: true,
+    })
+    expect(phone.summary).toBe('16:9 · 720p')
+
+    const secondsOnly = buildVideoSpecChipModel({
+      ...seedance25,
+      aspectRatio: '16:9',
+      resolution: null,
+      durationSeconds: 5,
+      aspectLocked: true,
+      durationElsewhere: true,
+    })
+    expect(secondsOnly.summary).toBe('5s')
+  })
+
   it('没有模型 = 三段全空，宿主整颗 chip 不渲染', () => {
     const model = buildVideoSpecChipModel({
       modelId: undefined,

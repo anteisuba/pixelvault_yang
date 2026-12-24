@@ -17,7 +17,6 @@ import {
 } from '@/constants/studio'
 import {
   STUDIO_MOBILE_COMPOSER_CLASS,
-  STUDIO_MOBILE_COMPOSER_VIDEO_CLASS,
   STUDIO_MOBILE_PROMPT_MAX_HEIGHT,
   STUDIO_PROMPT_SCROLL_ANCHOR_ID,
 } from '@/constants/studio-mobile'
@@ -49,6 +48,7 @@ import { StudioModelCapabilityChips } from '@/features/studio/components/StudioM
 import { StudioSpecChip } from '@/features/studio/components/StudioSpecChip'
 import { StudioDialectJumpHint } from '@/features/studio/components/tags/StudioDialectJumpHint'
 import { MainModelPicker } from '@/components/business/studio-shared/pickers/MainModelPicker'
+import { StudioMobileChipRow } from '@/components/business/studio-shared/chrome/StudioMobileChipRow'
 import { StudioVideoAssetRail } from '@/components/business/studio-shared/chrome/StudioVideoAssetRail'
 import { STUDIO_MOBILE_COMPOSER_CARD_CLASS } from '@/components/business/studio-shared/chrome/studio-composer-card'
 import { SearchGroundingSlot } from '@/components/business/studio-shared/search-grounding/SearchGroundingSlot'
@@ -63,8 +63,8 @@ import { useStudioSearchGrounding } from '@/features/studio/hooks/use-studio-sea
  * `＋ · 模型 ▾ · 规格 ▾ · 专属 ……… 生成`。参考图 / 模板 / 角色（视频：素材 / 剧本 /
  * 模板）收进「＋」（`StudioAddMenu`）；模型参数（专属）在规格旁边（owner
  * 2026-10-03）；写法切换挪到舞台左上角（`StudioWorkspaceUI` 的 `header`，与标签台
- * 手机同一位置）。视频档在卡上方多一行
- * mono 费用（`≈ $0.12`）。
+ * 手机同一位置）。视频档的费用（`约 $0.12`）写在生成键左边，⛔ 飘在卡外面；秒数只写在
+ * 生成键上，规格药丸不再写一遍。
  *
  * ⭐ **一个组件按模态分支，不是两份平行实现**（需求卡备注第 1 条）。分叉的代价
  * 在图片那轮已经付过一次：禁用判据、chip 值、按钮文案各写一遍必然漂。
@@ -216,17 +216,11 @@ export const StudioMobileComposer = memo(function StudioMobileComposer({
       id={STUDIO_PROMPT_SCROLL_ANCHOR_ID}
       className={cn(
         STUDIO_MOBILE_COMPOSER_CLASS,
-        isVideo && STUDIO_MOBILE_COMPOSER_VIDEO_CLASS,
         // 与 PC 一样上下两张卡（owner 2026-10-04）：底部一条地台灰，里面浮一张白卡。
         'keyboard-aware-bottom-padding fixed inset-x-0 bottom-0 z-40 flex flex-col gap-1.5 bg-surface-workbench px-2.5 pt-2.5',
       )}
     >
       {overlay}
-      {/* 费用行（视频档）—— 一行 mono：这一下大概多少钱。
-          ⚠ 与桌面参数栏底部那一叠共用 `StudioCostPreview`，不在这里另算一个数。 */}
-      {isVideo && selectedModel && videoCostBasis ? (
-        <StudioCostPreview models={[selectedModel]} basis={videoCostBasis} />
-      ) : null}
 
       <PromptInput
         isLoading={isGenerating}
@@ -322,8 +316,8 @@ export const StudioMobileComposer = memo(function StudioMobileComposer({
 
         {/* ＋ · 模型 · 规格 · 专属 ……… 生成。药丸与桌面、LoRA 台手机同一副浅灰底。 */}
         <StudioChipLookProvider value="outline">
-          <div className="flex items-center gap-2">
-            <div className="studio-mobile-chip-row flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+          <div className="@container flex items-center gap-2">
+            <StudioMobileChipRow className="flex-1 gap-1.5">
               <StudioAddMenu
                 disabled={isGenerating}
                 rows={addRows}
@@ -352,7 +346,9 @@ export const StudioMobileComposer = memo(function StudioMobileComposer({
                     disabled={isGenerating}
                     hideUnitPrice={videoCostBasis !== null}
                     // 有总价才让出单价；单价还在药丸上时多一截字，用它自己的 240 宽。
-                    className={videoCostBasis ? 'max-w-40' : undefined}
+                    className={
+                      videoCostBasis ? 'max-w-40 @lg:max-w-none' : undefined
+                    }
                   />
                 ) : (
                   <MainModelPicker
@@ -374,7 +370,8 @@ export const StudioMobileComposer = memo(function StudioMobileComposer({
                     popoverAlign="start"
                     contentClassName="w-80"
                     disabled={isGenerating}
-                    className="max-w-40"
+                    // 只在输入卡真窄的时候截名字（<512），窄窗口里整个名字都放得下。
+                    className="max-w-40 @lg:max-w-none"
                   />
                 )}
               </span>
@@ -382,6 +379,7 @@ export const StudioMobileComposer = memo(function StudioMobileComposer({
               <StudioSpecChip
                 disabled={isGenerating}
                 triggerClassName="shrink-0"
+                durationElsewhere
               />
               {/* 模型参数（专属）—— 规格旁边一颗（owner 2026-10-03），与桌面工具行
                 同一颗 chip、同一个弹层；这一轮没有可调项时整颗不渲染。视频档的专属
@@ -389,7 +387,17 @@ export const StudioMobileComposer = memo(function StudioMobileComposer({
               {!isVideo ? (
                 <StudioModelCapabilityChips iconOnly disabled={isGenerating} />
               ) : null}
-            </div>
+            </StudioMobileChipRow>
+            {/* 这一下大概多少钱（视频档）：挨着生成键。
+                ⚠ 与桌面参数栏底部那一叠共用 `StudioCostPreview`，不在这里另算一个数。 */}
+            {isVideo && selectedModel && videoCostBasis ? (
+              <div className="shrink-0">
+                <StudioCostPreview
+                  models={[selectedModel]}
+                  basis={videoCostBasis}
+                />
+              </div>
+            ) : null}
             {/* 正在跑 = 同一颗键变 ■，点一下停掉这一轮（与桌面、标签台手机一样）。 */}
             <button
               type="button"

@@ -170,11 +170,10 @@ function LibraryTagMenu({
             data-testid={`library-tag-${tag ?? 'all'}`}
             onSelect={() => pick(tag)}
           >
-            <Check
-              aria-hidden
-              className={cn(library.tag === tag ? 'opacity-100' : 'opacity-0')}
-            />
             {tag ?? t('libraryTagAll')}
+            {library.tag === tag ? (
+              <Check className="ml-auto size-4" aria-hidden />
+            ) : null}
           </ResponsiveMenuItem>
         ))}
       </ResponsiveMenuContent>
@@ -360,6 +359,7 @@ function LibraryDetail({
         data-testid="library-detail"
         className="gap-0 overflow-hidden p-0 sm:flex sm:max-h-9/10 sm:max-w-4xl"
         mobileBodyClassName="px-0 pt-0"
+        flushMobileBottom
       >
         <ChubImage
           card={current}
@@ -445,7 +445,7 @@ function LibraryDetail({
               </div>
             )}
           </div>
-          <div className="sticky bottom-0 flex items-center gap-3 border-t bg-background px-5 py-3 sm:px-6">
+          <div className="sticky bottom-0 flex items-center gap-3 border-t bg-background px-5 py-3 max-md:pb-safe-bottom sm:px-6">
             <a
               href={`${CHUB_LIBRARY.SITE_URL}/${current.fullPath}`}
               target="_blank"

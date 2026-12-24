@@ -125,9 +125,11 @@ export function LoraParamsChip({
   const t = useTranslations('LoraWorkbench')
   const chip = useStudioChipClasses()
   const [open, setOpen] = useState(false)
+  // 桌面这颗在工具行右端，往左展开；手机那颗跟在左边一串后面，左缘对齐自己。
+  const align = variant === 'micro' ? 'end' : 'start'
   const motion = useStudioChipPopoverMotion({
     side: 'top',
-    align: 'end',
+    align,
     sideOffset: 8,
   })
 
@@ -317,7 +319,7 @@ export function LoraParamsChip({
       <ResponsivePopoverContent
         label={t('generate.advanced.title')}
         side="top"
-        align="end"
+        align={align}
         sideOffset={8}
         collisionPadding={12}
         style={motion.style}

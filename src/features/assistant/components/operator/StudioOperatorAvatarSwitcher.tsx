@@ -203,7 +203,7 @@ export function StudioOperatorAvatarSwitcher({
   )
 }
 
-/** 菜单一行（ui-spec §9 菜单）：头像 32 + 名字；现在是谁，头像套一圈（㉗）。 */
+/** 菜单一行（ui-spec §9 菜单，行高 32）：头像 24 + 名字；现在是谁，头像套一圈（㉗）。 */
 function PickItem({
   value,
   label,
@@ -226,12 +226,12 @@ function PickItem({
       aria-current={current ? 'true' : undefined}
       data-testid={testId}
       onSelect={onSelect}
-      className="h-10 px-1.5 coarse:h-11"
+      className="px-1.5"
     >
       <span
         className={cn(
-          'size-8 shrink-0 rounded-full',
-          current && 'ring-2 ring-foreground ring-offset-2 ring-offset-popover',
+          'size-6 shrink-0 rounded-full',
+          current && 'ring-2 ring-foreground ring-offset-1 ring-offset-popover',
         )}
       >
         {children}

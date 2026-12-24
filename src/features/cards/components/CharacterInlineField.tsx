@@ -2,6 +2,7 @@
 
 import { forwardRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 
+import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 
 /**
@@ -32,6 +33,8 @@ export const CharacterInlineField = forwardRef<
     hint?: ReactNode
     /** 一出现就把光标放进来（「新角色」草稿的名字格）。 */
     autoFocus?: boolean
+    /** 画成共用的填字框（`Input`）：整页只有这一格要填时，⛔ 做成看不出能填的正文。 */
+    boxed?: boolean
     className?: string
   }
 >(function CharacterInlineField(
@@ -43,6 +46,7 @@ export const CharacterInlineField = forwardRef<
     multiline = false,
     hint,
     autoFocus,
+    boxed = false,
     className,
   },
   ref,
@@ -104,6 +108,8 @@ export const CharacterInlineField = forwardRef<
           {...shared}
           className={cn(SURFACE, 'field-sizing-content resize-none', className)}
         />
+      ) : boxed ? (
+        <Input type="text" {...shared} className={className} />
       ) : (
         <input type="text" {...shared} className={cn(SURFACE, className)} />
       )}

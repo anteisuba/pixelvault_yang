@@ -308,6 +308,8 @@ describe('ShellSidePanels · 六格（原型四格 + 角色 / 素材库）', () 
     expect(panel.dataset.panel).toBe('nodes')
     expect(screen.getByTestId('canvas-node-locator')).toBeTruthy()
     expect(panel.parentElement?.style.left).toBe('16px')
+    // 停在底栏上方：底栏顶 = 16 + 40，再留 8。
+    expect(panel.parentElement?.style.bottom).toBe('64px')
 
     fireEvent.click(screen.getByRole('button', { name: 'close' }))
     expect(props.onActivePanelChange).toHaveBeenLastCalledWith(null)

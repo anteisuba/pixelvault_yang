@@ -211,6 +211,18 @@ describe('MobileShell 工作台顶栏与侧栏打通', () => {
     ).not.toHaveAttribute('aria-current')
   })
 
+  it('667 高的屏上，人在台里工作台也先收着（历史要露得出三行），那一行写着在哪个台', async () => {
+    setWindowHeight(667)
+    nav.pathname = '/studio/image'
+    await openDrawer()
+    const studios = screen.getByTestId('studio-mobile-drawer-studios-toggle')
+    expect(studios).toHaveAttribute('aria-expanded', 'false')
+    expect(studios).toHaveTextContent('StudioTools.tools.image.label')
+    expect(
+      screen.getByTestId('studio-mobile-drawer-library-toggle'),
+    ).toHaveAttribute('aria-expanded', 'false')
+  })
+
   it('工作台里点正中台名拉起换台面板（列出七个台并高亮当前台）', () => {
     window.localStorage.setItem(MOBILE_NAV_LAST_TOOL_STORAGE_KEY, 'video')
     nav.pathname = '/studio/image'

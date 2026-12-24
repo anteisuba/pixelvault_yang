@@ -22,6 +22,7 @@ import { SHELL_MOTION } from '@/constants/motion'
 import {
   STUDIO_SHELL_BENCH_IDS,
   STUDIO_SHELL_SWIPE,
+  studioShellConversationWidth,
   type StudioShellBenchId,
 } from '@/constants/studio-shell'
 import { StudioOperatorCurrentAvatar } from '@/features/assistant'
@@ -33,7 +34,7 @@ import {
 } from '@/components/ui/tooltip'
 import { useStudioOperatorSelector } from '@/hooks/use-studio-operator-store'
 import { useRouter } from '@/i18n/navigation'
-import { shellEnter, shellLeave } from '@/lib/studio-shell-motion'
+import { shellEnter, shellLeave, shellReseat } from '@/lib/studio-shell-motion'
 import {
   studioBenchHref,
   studioConversationHref,
@@ -46,7 +47,7 @@ import {
 export const STUDIO_SHELL_BENCH_ITEMS: readonly ShellNavItem[] = SHELL_NAV_TOOLS
 
 /**
- * 左栏的台那几颗借台框里的「推 / 滑」（owner 11-04：台的入口搬进左栏）：左栏在台框外面，
+ * 左栏的台那几颗借台框里的「让 / 滑」（owner 11-04：台的入口搬进左栏）：左栏在台框外面，
  * 台框（`StudioShellStage`）挂上时把这两样登记进来；没登记（设置等页的左栏）就照常跳地址。
  */
 export interface StudioBenchNav {
@@ -66,9 +67,9 @@ export function activeBenchId(pathname: string): string | undefined {
 }
 
 /**
- * 台的「推」与「滑」（第 9f 步 9f-4）：
- * - 推：从只有对话到开着台，整一栏台从右边推进来；收台时先退出去再换地址（退的同时先把
- *   对话页取好，退完一换就到）。
+ * 台自己的进出与「滑」（第 9f 步 9f-4）：
+ * - 进出：从只有对话到开着台，台原地淡进来（让位的是对话栏，见 `useStudioConversationReseat`）；
+ *   收台时台淡掉、**同时**换地址。手机上没有并排，台从右边推进来盖满屏。
  * - 滑：换台时旧台往反方向滑走一小拍（`slideOutS`），**同时**换地址 —— 滑走和取新台并行，
  *   ⛔ 先滑完再去取（10-26 实测串行要多等一整段）。新台从它在台条上的方向滑进来（`slideS`）。
  *   地址不是从台条换的（后退、列表里点了别的对话）就只有进来那一段。
@@ -76,13 +77,14 @@ export function activeBenchId(pathname: string): string | undefined {
  */
 export function useStudioBenchMotion({
   bench,
+  sideBySide,
   activeId,
-  columnRef,
   contentRef,
 }: {
   bench: boolean
+  /** ≥768 对话和台并排；手机上台盖满屏。 */
+  sideBySide: boolean
   activeId: string | undefined
-  columnRef: RefObject<HTMLDivElement | null>
   contentRef: RefObject<HTMLDivElement | null>
 }) {
   const router = useRouter()
@@ -97,21 +99,17 @@ export function useStudioBenchMotion({
     const before = previous.current
     previous.current = { bench, id: activeId }
     leaving.current = false
-    const column = columnRef.current
     const content = contentRef.current
-    if (!before || !bench || !column || !content) return
+    if (!before || !bench || !content) return
     if (reduceMotion) {
-      column.style.transform = ''
       content.style.transform = ''
       content.style.opacity = ''
       return
     }
-    if (!before.bench) {
-      content.style.opacity = ''
-      content.style.transform = ''
-      shellEnter(column, { x: '100%' }, SHELL_MOTION.pushS)
-      return
-    }
+    if (!before.bench)
+      return sideBySide
+        ? fadeInOnceLoaded(content)
+        : shellEnter(content, { x: '100%' }, SHELL_MOTION.pushS)
     if (before.id === activeId) return
     const dir = benchIndex(activeId) >= benchIndex(before.id) ? 1 : -1
     shellEnter(
@@ -119,21 +117,19 @@ export function useStudioBenchMotion({
       { x: dir * SHELL_MOTION.slideOffsetPx, opacity: 0 },
       SHELL_MOTION.slideS,
     )
-  }, [activeId, bench, columnRef, contentRef, reduceMotion])
+  }, [activeId, bench, contentRef, reduceMotion, sideBySide])
 
-  /** 收台：先往右退出去，再回到只有对话。 */
+  /** 收台：台淡掉、同时换地址；对话栏在地址换好那一下长回整块白板。 */
   const closeBench = useCallback(async () => {
-    const column = columnRef.current
+    const content = contentRef.current
     if (leaving.current) return
     leaving.current = true
-    const href = studioConversationHref(sessionId)
-    router.prefetch(href)
-    if (column && !reduceMotion) {
-      await shellLeave(column, { x: '100%' }, SHELL_MOTION.pushS)
+    router.push(studioConversationHref(sessionId))
+    if (content && !reduceMotion) {
+      await shellLeave(content, { x: 0, opacity: 0 }, SHELL_MOTION.slideOutS)
     }
-    router.push(href)
-    restoreIfStuck(previous, { bench: true, id: activeId }, leaving, column)
-  }, [activeId, columnRef, reduceMotion, router, sessionId])
+    restoreIfStuck(previous, { bench: true, id: activeId }, leaving, content)
+  }, [activeId, contentRef, reduceMotion, router, sessionId])
 
   /** 换台：旧台往反方向滑走、同时换地址（新台进来那一段在上面的 effect 里）。 */
   const switchBench = useCallback(
@@ -157,6 +153,130 @@ export function useStudioBenchMotion({
   )
 
   return { closeBench, switchBench }
+}
+
+/** 台的代码还没到（`studio/loading.tsx` 挂的记号）就先空着等，到了那一刻才开始淡 —— ⛔ 对着空台淡完、再一帧跳出来。 */
+const BENCH_LOADING_SELECTOR = '[data-shell-loading]'
+
+function fadeInOnceLoaded(content: HTMLElement): () => void {
+  const fade = () =>
+    shellEnter(content, { x: 0, opacity: 0 }, SHELL_MOTION.benchFadeS)
+  if (!content.querySelector(BENCH_LOADING_SELECTOR)) return fade()
+  content.style.transform = ''
+  content.style.opacity = ''
+  let stop: (() => void) | undefined
+  const observer = new MutationObserver(() => {
+    if (content.querySelector(BENCH_LOADING_SELECTOR)) return
+    observer.disconnect()
+    stop = fade()
+  })
+  observer.observe(content, { childList: true, subtree: true })
+  return () => {
+    observer.disconnect()
+    stop?.()
+  }
+}
+
+/**
+ * 「让」：开台 / 收台那一下对话栏的宽滑过去（⛔ 一帧从整块白板跳成一窄栏）。
+ * 只在两头都看得见这一栏时演：手机（台盖满屏）、库叠着的时候直接到位；台上收着对话、
+ * 直接回首页的，没有宽可滑，整栏淡进来。
+ */
+export function useStudioConversationReseat({
+  bench,
+  collapsed,
+  covered,
+  conversationPx,
+  stageRef,
+  conversationRef,
+}: {
+  bench: boolean
+  /** 台上把对话收起来了。 */
+  collapsed: boolean
+  /** 这一栏此刻不归外壳摆：手机、库叠着。 */
+  covered: boolean
+  conversationPx: number
+  stageRef: RefObject<HTMLDivElement | null>
+  conversationRef: RefObject<HTMLElement | null>
+}) {
+  const reduceMotion = useReducedMotion()
+  const previous = useRef<{
+    bench: boolean
+    collapsed: boolean
+    covered: boolean
+  } | null>(null)
+  const playing = useRef<Animation | null>(null)
+
+  useLayoutEffect(() => {
+    const before = previous.current
+    previous.current = { bench, collapsed, covered }
+    const stage = stageRef.current
+    const section = conversationRef.current
+    if (!before || before.bench === bench || !stage || !section) return
+    // 上一段还没走完就掉头：从演到一半的那个宽接着走。
+    const midway =
+      playing.current?.playState === 'running' ? section.offsetWidth : null
+    playing.current?.cancel()
+    playing.current = null
+    if (covered || before.covered || reduceMotion) return
+    if (!bench && before.collapsed) {
+      shellEnter(section, { x: 0, opacity: 0 }, SHELL_MOTION.benchFadeS)
+      return
+    }
+    const boardPx = stage.clientWidth
+    const besidePx = studioShellConversationWidth(conversationPx, boardPx)
+    playing.current = shellReseat(section, {
+      fromPx: midway ?? (bench ? boardPx : besidePx),
+      toPx: bench ? besidePx : boardPx,
+    })
+  }, [
+    bench,
+    collapsed,
+    conversationPx,
+    conversationRef,
+    covered,
+    reduceMotion,
+    stageRef,
+  ])
+}
+
+/** 双栏台结果区里的起手屏（`StudioBenchColumns` + `StudioStarterState`）。 */
+const PULL_STARTER_SELECTOR = '.studio-bench-stage .studio-empty-state'
+
+/**
+ * 「拉」的时候双栏台的起手屏先让开：这一段里台按整宽排、整列平移，而它落定时在另一个宽里
+ * 换行（窄了还会从两栏变一栏），⛔ 让那排例子压着左边的卡滑过去、被白板右边切掉。
+ * 展开：一起步就淡掉，按并排的宽排好了再淡进来；收起：台已经排好，前一截不画，走到位时淡进来。
+ */
+export function useStudioPullStarterFade(
+  pulling: 'collapse' | 'expand' | null,
+  columnRef: RefObject<HTMLElement | null>,
+) {
+  const previous = useRef<typeof pulling>(null)
+
+  useLayoutEffect(() => {
+    const before = previous.current
+    previous.current = pulling
+    if (!pulling && before !== 'expand') return
+    const frames: Keyframe[] =
+      pulling === 'expand'
+        ? [{ opacity: 1 }, { opacity: 0, offset: 0.08 }, { opacity: 0 }]
+        : pulling === 'collapse'
+          ? [{ opacity: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 1 }]
+          : [{ opacity: 0 }, { opacity: 1 }]
+    const animations = Array.from(
+      columnRef.current?.querySelectorAll<HTMLElement>(PULL_STARTER_SELECTOR) ??
+        [],
+    )
+      .filter((starter) => typeof starter.animate === 'function')
+      .map((starter) =>
+        starter.animate(frames, {
+          duration: pulling ? SHELL_MOTION.pullMs : SHELL_MOTION.openingFadeMs,
+          fill: pulling ? 'forwards' : 'none',
+        }),
+      )
+    return () => animations.forEach((animation) => animation.cancel())
+  }, [columnRef, pulling])
 }
 
 /**

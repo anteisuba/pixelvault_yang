@@ -2,17 +2,24 @@
 
 import {
   useCallback,
-  useEffect,
   useLayoutEffect,
   useRef,
   useState,
+  type ReactNode,
+  type RefObject,
 } from 'react'
 import { useTranslations } from 'next-intl'
 
+import { StudioMobileChipRow } from '@/components/business/studio-shared/chrome/StudioMobileChipRow'
+import { StudioStageBackButton } from '@/components/business/studio-shared/chrome/StudioStageBackButton'
+import {
+  useStagePanelEscape,
+  useStagePanelHeading,
+} from '@/components/business/studio-shared/chrome/use-stage-panel'
 import { ImageEditSurface } from '@/components/business/studio-shared/editor/ImageEditSurface'
-import { ArrowLeft } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { useStudioData } from '@/contexts/studio-context'
+import { useIsMobile } from '@/hooks/use-mobile'
 import { cn } from '@/lib/utils'
 import type { CanvasDerivedImageOutput } from '@/types/canvas-image-edit'
 
@@ -23,16 +30,6 @@ import type { CanvasDerivedImageOutput } from '@/types/canvas-image-edit'
  * 两个宿主只差一处：结果落点 —— 这边**就地替换参考图槽位**（§6，owner
  * 2026-08-18 拍板），画布那边落派生节点。
  */
-
-/** 还开着、该先吃 Esc 的那几种层：对话框 / Radix 弹层与菜单 / vaul 抽屉。 */
-const OPEN_OVERLAY_SELECTOR = [
-  '[role="dialog"]',
-  '[role="alertdialog"]',
-  '[role="menu"]',
-  '[role="listbox"]',
-  '[data-radix-popper-content-wrapper]',
-  '[data-vaul-drawer]',
-].join(',')
 
 export interface StudioImageEditTarget {
   url: string
@@ -72,6 +69,44 @@ interface StudioImageEditStageProps {
   onRunStateChange?: (state: 'running' | 'success' | 'error') => void
   composerContainer?: HTMLElement | null
   active?: boolean
+}
+
+/**
+ * 改图的头一行，与舞台上别的面板同一副：标题 ……… 返回结果。中间放这一轮的编辑历史
+ * （有了才出现）和「换一张」。手机的收起键是标题左边那颗「‹」。
+ */
+export function ImageEditPanelHead({
+  headingRef,
+  onBack,
+  disabled,
+  children,
+}: {
+  headingRef: RefObject<HTMLHeadingElement | null>
+  onBack: () => void
+  disabled?: boolean
+  children?: ReactNode
+}) {
+  const t = useTranslations('StudioImageEdit')
+  const phone = useIsMobile()
+  return (
+    <div className="mb-3 flex min-h-9 shrink-0 items-center gap-2.5 max-md:gap-1.5">
+      {phone ? (
+        <StudioStageBackButton phone onClick={onBack} disabled={disabled} />
+      ) : null}
+      {/* ⚠ `outline-none`：打开时焦点被程序挪到这里（给读屏一个落点）。 */}
+      <h2
+        ref={headingRef}
+        tabIndex={-1}
+        className="shrink-0 text-md font-semibold outline-none"
+      >
+        {t('toolChip')}
+      </h2>
+      {children ?? <span className="flex-1" />}
+      {phone ? null : (
+        <StudioStageBackButton onClick={onBack} disabled={disabled} />
+      )}
+    </div>
+  )
 }
 
 export function StudioImageEditStage({
@@ -157,82 +192,48 @@ export function StudioImageEditStage({
     [adopt, target.url],
   )
 
-  /**
-   * Esc = 退出改图（11-19 真机走查：进了改图只剩「换一张」，没有直接回去的路）。
-   * 让位规则：别的层先吃 Esc —— 事件已被处理（工具面板那条 Esc 梯会 `preventDefault`）、
-   * 还有弹层 / 菜单 / 抽屉开着、或光标在输入框里（Esc 在那里是那个控件自己的事），都不退。
-   * 跑着的时候也不退（与「回到工作台」键同一条：编辑进行中不许走）。
-   */
-  useEffect(() => {
-    if (!active || isRunning) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented)
-        return
-      const target = event.target
-      if (
-        target instanceof HTMLElement &&
-        (target instanceof HTMLInputElement ||
-          target instanceof HTMLTextAreaElement ||
-          target.isContentEditable)
-      )
-        return
-      if (document.querySelector(OPEN_OVERLAY_SELECTOR)) return
-      onBack()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [active, isRunning, onBack])
+  // 光标在它自己的输入框里、跑着的时候 Esc 都不退（与「返回结果」键同一条）。
+  useStagePanelEscape(onBack, { enabled: active && !isRunning })
+  const panelRef = useRef<HTMLDivElement>(null)
+  const headingRef = useStagePanelHeading({ panelRef, enabled: active })
 
   /** 当前这张的上一步 —— 放大 / 修图结果用它做前后对比（动效样片 W）。 */
   const currentStep = history.findIndex((entry) => entry.url === target.url)
   const compareFromUrl = currentStep > 0 ? history[currentStep - 1].url : null
 
-  /**
-   * 舞台顶上一行：左端「← 回到工作台」+ 这一轮的编辑历史（有了才出现）+ 右端「换一张」。
-   * 由来：owner 10-03 撤了「← 回到工作台 · 画廊来源」那一行，让回去走台顶的「自然语言 /
-   * 标签」切换条；11-04 台顶切换条也撤了 —— 选好图之后就没有回去的路了（11-19 真机走查）。
-   * 回去的那颗与「换一张」同一行、同一种文字键，⛔ 不另起一行。
-   */
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="mb-3 flex min-h-8 shrink-0 items-center gap-2">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={isRunning}
-          onClick={onBack}
-        >
-          <ArrowLeft className="size-3.5" aria-hidden />
-          {t('stageBack')}
-        </Button>
+    <div ref={panelRef} className="flex min-h-0 flex-1 flex-col">
+      <ImageEditPanelHead
+        headingRef={headingRef}
+        onBack={onBack}
+        disabled={isRunning}
+      >
         {history.length > 1 ? (
-          <nav
-            aria-label={t('stageHistory')}
-            className="studio-mobile-chip-row flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto"
-          >
-            {history.map((step, index) => {
-              const current = step.url === target.url
-              return (
-                <button
-                  key={`${step.url}-${index}`}
-                  type="button"
-                  aria-current={current ? 'step' : undefined}
-                  onClick={() => adopt(step)}
-                  disabled={isRunning}
-                  className={cn(
-                    'touch-target-y max-w-56 shrink-0 truncate rounded-full border px-2.5 text-2xs transition-colors duration-fast ease-standard',
-                    current
-                      ? 'border-foreground/20 bg-foreground text-background'
-                      : 'border-border/70 text-muted-foreground hover:text-foreground',
-                  )}
-                >
-                  {index === 0
-                    ? step.summary
-                    : `${t('stageHistoryStep', { index })} · ${step.summary}`}
-                </button>
-              )
-            })}
+          <nav aria-label={t('stageHistory')} className="min-w-0 flex-1">
+            <StudioMobileChipRow className="gap-1.5">
+              {history.map((step, index) => {
+                const current = step.url === target.url
+                return (
+                  <button
+                    key={`${step.url}-${index}`}
+                    type="button"
+                    aria-current={current ? 'step' : undefined}
+                    onClick={() => adopt(step)}
+                    disabled={isRunning}
+                    className={cn(
+                      'touch-target-y max-w-56 shrink-0 truncate rounded-full border px-2.5 text-2xs transition-colors duration-fast ease-standard',
+                      current
+                        ? 'border-foreground/20 bg-foreground text-background'
+                        : 'border-border/70 text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {index === 0
+                      ? step.summary
+                      : `${t('stageHistoryStep', { index })} · ${step.summary}`}
+                  </button>
+                )
+              })}
+            </StudioMobileChipRow>
           </nav>
         ) : (
           <span className="flex-1" />
@@ -248,7 +249,7 @@ export function StudioImageEditStage({
             {t('changeSource')}
           </Button>
         ) : null}
-      </div>
+      </ImageEditPanelHead>
 
       <ImageEditSurface
         sourceUrl={target.url}

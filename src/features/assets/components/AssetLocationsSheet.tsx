@@ -118,7 +118,7 @@ function InlineFolderRename({
 /**
  * 手机素材位置与文件夹抽屉（Apple iOS Files S1 风格）：
  * 统一替代原先「破损下拉抽屉 + 左侧二次冲突文件夹栏」两层叠加结构。
- * 顶部导航栏提供「新建」与关闭；下方暖石面分两张纯白 Inset Grouped 圆角卡片：
+ * 一张白底，⛔ 灰底上再套白卡。顶上是「新文件夹」（只有这一处）与关闭；下面两组行：
  * 1. 智能视图（全部素材 · 收藏 · 未归档），统一 48px 行高与对齐计数；
  * 2. 文件夹树（支持展开/收起、行内新建改名、每行 ⋯ 锚定 UIMenu 管理）。
  */
@@ -262,7 +262,6 @@ export function AssetLocationsSheet({
       hasChildren?: boolean
       expanded?: boolean
       showPinBadge?: boolean
-      divider?: boolean
     },
   ) => {
     const selected = scope.kind === 'folder' && scope.id === folder.id
@@ -271,16 +270,9 @@ export function AssetLocationsSheet({
 
     return (
       <div key={folder.id} className="relative">
-        {opts.divider ? (
-          <div
-            aria-hidden
-            className="h-px bg-border/60"
-            style={{ marginLeft: 48 + opts.depth * 18 }}
-          />
-        ) : null}
         <div
           className={cn(
-            'flex min-h-12 items-center gap-1 pr-2 transition-colors duration-fast ease-standard',
+            'flex min-h-12 items-center gap-1 rounded-xl pr-2 transition-colors duration-fast ease-standard',
             selected ? 'bg-row-selected' : 'active:bg-muted',
           )}
           style={{ paddingLeft: 12 + opts.depth * 18 }}
@@ -408,7 +400,7 @@ export function AssetLocationsSheet({
     >
       <DrawerContent
         data-testid="assets-locations-sheet"
-        className="flex max-h-dvh flex-col bg-bubble dark:bg-background"
+        className="flex max-h-dvh flex-col bg-popover sm:mx-auto sm:max-w-lg"
         style={{ maxHeight: '82dvh' }}
       >
         {/* Apple iOS Modal Sheet Header：等宽左右槽确保标题精确居中 */}
@@ -446,53 +438,48 @@ export function AssetLocationsSheet({
           </div>
         </div>
 
-        {/* Scrollable Apple S1 Inset Grouped Sections */}
         <div
-          className="scrollbar-none min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4"
+          className="scrollbar-none min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-2"
           style={{
             paddingBottom: 'max(var(--keyboard-safe-area-bottom, 0px), 1.5rem)',
           }}
         >
           {/* Section 1：智能视图（全部素材 · 收藏 · 未归档） */}
-          <section className="overflow-hidden rounded-2xl bg-card shadow-ring">
-            {smartItems.map((item, idx) => {
+          <section>
+            {smartItems.map((item) => {
               const Icon = item.icon
               return (
-                <div key={item.key}>
-                  {idx > 0 ? (
-                    <div aria-hidden className="ml-13 h-px bg-border/60" />
-                  ) : null}
-                  <button
-                    type="button"
-                    onClick={item.onClick}
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={item.onClick}
+                  className={cn(
+                    'touch-target-y flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors duration-fast ease-standard',
+                    item.active ? 'bg-row-selected' : 'active:bg-muted',
+                  )}
+                >
+                  <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-muted text-foreground">
+                    <Icon className="size-4" aria-hidden />
+                  </span>
+                  <span
                     className={cn(
-                      'touch-target-y flex min-h-12 w-full items-center gap-3 px-3.5 py-2.5 text-left transition-colors duration-fast ease-standard',
-                      item.active ? 'bg-row-selected' : 'active:bg-muted',
+                      'min-w-0 flex-1 truncate text-md text-foreground',
+                      item.active && 'font-semibold',
                     )}
                   >
-                    <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-muted text-foreground">
-                      <Icon className="size-4" aria-hidden />
+                    {item.label}
+                  </span>
+                  {typeof item.count === 'number' ? (
+                    <span className="shrink-0 font-mono text-2xs text-muted-foreground tabular-nums">
+                      {item.count}
                     </span>
-                    <span
-                      className={cn(
-                        'min-w-0 flex-1 truncate text-md text-foreground',
-                        item.active && 'font-semibold',
-                      )}
-                    >
-                      {item.label}
-                    </span>
-                    {typeof item.count === 'number' ? (
-                      <span className="shrink-0 font-mono text-2xs text-muted-foreground tabular-nums">
-                        {item.count}
-                      </span>
+                  ) : null}
+                  <span className="grid w-4 shrink-0 place-items-center">
+                    {item.active ? (
+                      <Check className="size-4 text-foreground" aria-hidden />
                     ) : null}
-                    <span className="grid w-4 shrink-0 place-items-center">
-                      {item.active ? (
-                        <Check className="size-4 text-foreground" aria-hidden />
-                      ) : null}
-                    </span>
-                  </button>
-                </div>
+                  </span>
+                </button>
               )
             })}
           </section>
@@ -503,86 +490,70 @@ export function AssetLocationsSheet({
               <div className="px-3 pb-1.5 text-2xs font-semibold text-muted-foreground">
                 {t('folderPinnedGroup')}
               </div>
-              <div className="overflow-hidden rounded-2xl bg-card shadow-ring">
-                {pinned.map((folder, idx) =>
-                  renderFolderRow(folder, {
-                    depth: 0,
-                    showPinBadge: true,
-                    divider: idx > 0,
-                  }),
+              {pinned.map((folder) =>
+                renderFolderRow(folder, { depth: 0, showPinBadge: true }),
+              )}
+            </section>
+          ) : null}
+
+          {/* Section 3：文件夹树（一个夹都没有就不写这一组，新建在上面那颗键） */}
+          {folders.length > 0 ? (
+            <section>
+              <div className="flex items-center justify-between px-3 pb-1.5">
+                <span className="text-2xs font-semibold text-muted-foreground">
+                  {t('sidebarFolders')}
+                </span>
+                {folders.length >= 6 ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={t('folderSearchPlaceholder')}
+                    onClick={() => {
+                      setSearching((prev) => {
+                        if (prev) setQuery('')
+                        return !prev
+                      })
+                    }}
+                  >
+                    <Search className="size-3.5" aria-hidden />
+                  </Button>
+                ) : null}
+              </div>
+
+              {searching ? (
+                <SearchField
+                  value={query}
+                  onChange={setQuery}
+                  label={t('folderSearch')}
+                  placeholder={t('folderSearchPlaceholder')}
+                  className="mx-1 mb-2"
+                />
+              ) : null}
+
+              <div>
+                {query.trim() ? (
+                  matches.length > 0 ? (
+                    matches.map((folder) =>
+                      renderFolderRow(folder, { depth: 0 }),
+                    )
+                  ) : (
+                    <div className="px-4 py-6 text-center text-2sm text-muted-foreground">
+                      {t('emptySearchTitle')}
+                    </div>
+                  )
+                ) : (
+                  visibleTreeRows.map((row) =>
+                    renderFolderRow(row.folder, {
+                      depth: row.depth,
+                      hasChildren: row.hasChildren,
+                      expanded: row.expanded,
+                    }),
+                  )
                 )}
               </div>
             </section>
           ) : null}
-
-          {/* Section 3：文件夹树 */}
-          <section>
-            <div className="flex items-center justify-between px-3 pb-1.5">
-              <span className="text-2xs font-semibold text-muted-foreground">
-                {t('sidebarFolders')}
-              </span>
-              {folders.length >= 6 ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={t('folderSearchPlaceholder')}
-                  onClick={() => {
-                    setSearching((prev) => {
-                      if (prev) setQuery('')
-                      return !prev
-                    })
-                  }}
-                >
-                  <Search className="size-3.5" aria-hidden />
-                </Button>
-              ) : null}
-            </div>
-
-            {searching ? (
-              <SearchField
-                value={query}
-                onChange={setQuery}
-                label={t('folderSearch')}
-                placeholder={t('folderSearchPlaceholder')}
-                // 抽屉地台本身就是浅灰，框换成白的才看得见。
-                className="mb-2 bg-card shadow-ring"
-              />
-            ) : null}
-
-            <div className="overflow-hidden rounded-2xl bg-card shadow-ring">
-              {query.trim() ? (
-                matches.length > 0 ? (
-                  matches.map((folder, idx) =>
-                    renderFolderRow(folder, { depth: 0, divider: idx > 0 }),
-                  )
-                ) : (
-                  <div className="px-4 py-6 text-center text-2sm text-muted-foreground">
-                    {t('emptySearchTitle')}
-                  </div>
-                )
-              ) : visibleTreeRows.length > 0 ? (
-                visibleTreeRows.map((row, idx) =>
-                  renderFolderRow(row.folder, {
-                    depth: row.depth,
-                    hasChildren: row.hasChildren,
-                    expanded: row.expanded,
-                    divider: idx > 0,
-                  }),
-                )
-              ) : (
-                <button
-                  type="button"
-                  disabled={creating}
-                  onClick={() => void handleCreateFolder(null)}
-                  className="touch-target-y flex min-h-12 w-full items-center gap-3 px-4 py-3 text-left text-md text-muted-foreground active:bg-muted"
-                >
-                  <FolderPlus className="size-4.5" aria-hidden />
-                  <span>{t('folderNewName')}</span>
-                </button>
-              )}
-            </div>
-          </section>
         </div>
       </DrawerContent>
     </Drawer>

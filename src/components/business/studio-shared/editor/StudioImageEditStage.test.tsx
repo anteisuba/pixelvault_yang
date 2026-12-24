@@ -239,12 +239,14 @@ describe('StudioImageEditStage · 编辑历史', () => {
   })
 })
 
-describe('StudioImageEditStage · 回到工作台', () => {
-  it('与「换一张」同一行有一颗「回到工作台」，点了退出改图', async () => {
+describe('StudioImageEditStage · 返回结果', () => {
+  it('与「换一张」同一行有一颗「返回结果」，点了退出改图', async () => {
     const onBack = vi.fn()
     await renderStage([ORIGINAL], 1, onBack)
 
-    fireEvent.click(screen.getByRole('button', { name: T('stageBack') }))
+    fireEvent.click(
+      screen.getByRole('button', { name: text('StudioShell.backToResults') }),
+    )
     expect(onBack).toHaveBeenCalledTimes(1)
   })
 

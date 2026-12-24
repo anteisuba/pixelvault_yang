@@ -152,34 +152,32 @@ export function CharacterDraftBody({
 }) {
   const t = useTranslations('CharacterRoster')
   return (
-    <div className="h-full overflow-y-auto px-5 pb-12 pt-6 sm:px-8 sm:pt-7">
-      <section className="mb-7 flex h-5/12 min-h-60 flex-col gap-2.5">
-        <div className="flex items-center gap-2.5">
-          <h3 className="text-md font-semibold">{t('imagesTitle')}</h3>
-          <span className="font-mono text-2xs tabular-nums text-muted-foreground">
-            0
-          </span>
-        </div>
-        <div className="flex min-h-0 flex-1 pb-1.5">
+    // 左右各让出 12：名字格的焦点环不被滚动容器裁掉，左缘仍与「‹ 角色」同一条线。
+    <div className="-mx-3 flex h-full flex-col gap-7 overflow-y-auto px-3 pt-3 pb-12 max-md:mx-0">
+      <label className="flex max-w-sm shrink-0 flex-col gap-2 text-2sm font-semibold">
+        {t('fieldName')}
+        <CharacterInlineField
+          autoFocus
+          boxed
+          value=""
+          label={t('fieldName')}
+          placeholder={t('fieldName')}
+          onCommit={onCreate}
+          className="font-normal"
+        />
+      </label>
+      <section className="flex h-5/12 min-h-60 shrink-0 flex-col gap-2.5">
+        <h3 className="text-2sm font-semibold">{t('imagesTitle')}</h3>
+        <div className="flex min-h-0 flex-1">
           <div
             aria-disabled
-            className="flex aspect-4/5 h-full shrink-0 flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-border text-2sm text-muted-foreground opacity-60"
+            className="flex aspect-4/5 h-full shrink-0 flex-col items-center justify-center gap-1.5 rounded-xl bg-muted text-2sm text-muted-foreground opacity-50"
           >
             <Plus className="size-5" aria-hidden />
             {t('addImage')}
           </div>
         </div>
       </section>
-      <div className="flex max-w-3xl flex-col gap-1">
-        <CharacterInlineField
-          autoFocus
-          value=""
-          label={t('fieldName')}
-          placeholder={t('fieldName')}
-          onCommit={onCreate}
-          className="text-xl font-semibold tracking-tight"
-        />
-      </div>
     </div>
   )
 }
@@ -779,7 +777,7 @@ export function CharacterSettingModule({
   return (
     // 阅读态里 `{{char}}` / `{{user}}` 换成名字（编辑框里仍是原样的宏）。
     <CardMacroNamesProvider char={card.name}>
-      <section className="mb-8 flex flex-col gap-3 max-md:mb-0">
+      <section className="mb-8 flex flex-col gap-3 max-md:mb-3">
         <h3 className="text-md font-semibold max-md:px-1 max-md:text-2xs max-md:font-normal max-md:text-muted-foreground">
           {t('setting')}
         </h3>
@@ -1120,7 +1118,7 @@ function TagsModule({
       className={cn(
         'flex flex-col gap-4',
         !bare &&
-          'mb-8 border-t border-border pt-6 max-md:mb-0 max-md:rounded-2xl max-md:border-0 max-md:bg-card max-md:p-3.5 max-md:shadow-ring',
+          'mb-8 border-t border-border pt-6 max-md:mb-3 max-md:rounded-2xl max-md:border-0 max-md:bg-card max-md:p-3.5 max-md:shadow-ring',
       )}
     >
       <div className="flex flex-col gap-1.5">
@@ -1172,7 +1170,7 @@ function LorasModule({ card }: { card: CharacterCardRecord }) {
     return look ? lookLabel(look, card.looks, tLooks) : null
   }
   return (
-    <section className="mb-8 flex flex-col gap-3 border-t border-border pt-6 max-md:mb-0 max-md:rounded-2xl max-md:border-0 max-md:bg-card max-md:p-3.5 max-md:shadow-ring">
+    <section className="mb-8 flex flex-col gap-3 border-t border-border pt-6 max-md:mb-3 max-md:rounded-2xl max-md:border-0 max-md:bg-card max-md:p-3.5 max-md:shadow-ring">
       <p className="text-2xs text-muted-foreground">{t('fieldLoras')}</p>
       {isLoading && loras.length === 0 ? (
         <Spinner />

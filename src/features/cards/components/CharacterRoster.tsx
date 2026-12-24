@@ -97,6 +97,8 @@ const LAYER_LEAVE_MS = DURATION_MS.fast + DURATION_MS.fast
  * 把正在看的那一位写进地址栏（`?character=<id>`，11-17：详情可刷新、可后退）。
  * - 从总览打开：压一条历史（后退 = 回总览）；详情里换人：替换当前这条（⛔ 越压越多）。
  * - 关掉：这条是我们压的 → 后退一步；否则（刷新 / 深链进来的）原地去掉参数。
+ * ⚠ 第一个参数写 `null`：带着 Next 自己的历史状态（`__NA`）写进去，它当成内部导航放行，
+ *   `useSearchParams` 不更新，系统后退时详情就不跟着关。
  */
 function writeCharacterParam(id: string | null, pushed: { current: boolean }) {
   const url = new URL(window.location.href)
@@ -105,10 +107,10 @@ function writeCharacterParam(id: string | null, pushed: { current: boolean }) {
     if (current === id) return
     url.searchParams.set(STUDIO_CHARACTER_QUERY, id)
     if (current) {
-      window.history.replaceState(window.history.state, '', url)
+      window.history.replaceState(null, '', url)
       return
     }
-    window.history.pushState(window.history.state, '', url)
+    window.history.pushState(null, '', url)
     pushed.current = true
     return
   }
@@ -119,7 +121,7 @@ function writeCharacterParam(id: string | null, pushed: { current: boolean }) {
     return
   }
   url.searchParams.delete(STUDIO_CHARACTER_QUERY)
-  window.history.replaceState(window.history.state, '', url)
+  window.history.replaceState(null, '', url)
 }
 
 export function CharacterRoster() {

@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Check } from '@/components/icons'
 import { DURATION_MS } from '@/constants/motion'
 import { Button } from '@/components/ui/button'
+import { EdgeFadeRow } from '@/components/ui/edge-fade-row'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
 import { cn } from '@/lib/utils'
 import {
@@ -215,12 +216,12 @@ export function TagPane({
         </div>
         {addBar ? (
           <div className="flex shrink-0 flex-col gap-2.5 border-t border-border/60 pt-2.5">
-            <div className="-my-1 flex items-center gap-2.5 overflow-x-auto py-1">
+            <EdgeFadeRow className="-my-1 gap-2.5 py-1">
               <span className="shrink-0 text-2sm font-semibold text-foreground">
                 {texts.addTo}
               </span>
               {where}
-            </div>
+            </EdgeFadeRow>
             <LookupAddButton phone {...addBar.add} />
           </div>
         ) : null}
@@ -343,9 +344,7 @@ export function TagPane({
                 <span className="shrink-0 text-2sm font-semibold text-foreground">
                   {texts.addTo}
                 </span>
-                <div className="scrollbar-none -my-1 min-w-0 overflow-x-auto py-1">
-                  {where}
-                </div>
+                <EdgeFadeRow className="-my-1 py-1">{where}</EdgeFadeRow>
               </div>
               <LookupAddButton fullWidth {...addBar.add} />
             </div>

@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/feedback-button'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
+import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { useErrorText } from '@/hooks/use-error-text'
 
@@ -209,7 +210,7 @@ export const VoiceTrainer = memo(function VoiceTrainer({
     <div className="flex flex-col gap-4">
       {/* Voice name */}
       <div className="flex flex-col gap-1.5">
-        <label className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
+        <label className="text-2xs text-muted-foreground">
           {t('voiceTrainName')}
         </label>
         <Input
@@ -222,7 +223,7 @@ export const VoiceTrainer = memo(function VoiceTrainer({
 
       {/* Audio upload */}
       <div className="flex flex-col gap-1.5">
-        <label className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
+        <label className="text-2xs text-muted-foreground">
           {t('voiceTrainAudio')}
         </label>
 
@@ -280,11 +281,8 @@ export const VoiceTrainer = memo(function VoiceTrainer({
 
       {/* Optional transcript */}
       <div className="flex flex-col gap-1.5">
-        <label className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
-          {t('voiceTrainTranscript')}{' '}
-          <span className="normal-case tracking-normal text-muted-foreground">
-            ({t('voiceTrainOptional')})
-          </span>
+        <label className="text-2xs text-muted-foreground">
+          {t('voiceTrainTranscript')} ({t('voiceTrainOptional')})
         </label>
         <Textarea
           value={transcript}
@@ -307,33 +305,25 @@ export const VoiceTrainer = memo(function VoiceTrainer({
       </div>
 
       {/* Enhance toggle */}
-      <label className="flex items-center gap-2 cursor-pointer">
-        <input
-          type="checkbox"
-          checked={enhance}
-          onChange={(e) => setEnhance(e.target.checked)}
-          className="size-4 rounded-sm border-border accent-primary"
-        />
-        <span className="text-2sm text-foreground">
-          {t('voiceTrainEnhance')}
-        </span>
+      <label className="flex min-h-9 cursor-pointer items-center justify-between gap-2 text-2sm text-foreground">
+        {t('voiceTrainEnhance')}
+        <Switch checked={enhance} onCheckedChange={setEnhance} />
       </label>
 
       {/* Train button */}
       <Button
-        size="lg"
         onClick={handleTrain}
         disabled={!canTrain}
-        className="gap-2"
+        className="max-md:w-full md:self-end"
       >
         {trainStage === 'idle' ? (
           <>
-            <Plus className="size-4" />
+            <Plus aria-hidden />
             {t('voiceTrainCreate')}
           </>
         ) : (
           <>
-            <Spinner size="md" />
+            <Spinner size="sm" />
             {trainStage === 'uploading'
               ? t('voiceTrainStageUploading')
               : t('voiceTraining')}

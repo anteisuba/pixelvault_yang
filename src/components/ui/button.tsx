@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
  * 按钮（ui-spec.md §9「按钮」，照 Fish Audio）：一律药丸。
  *
  * · `default` 黑色实心、字加粗 —— 每块板只有这一颗主钮（生成、交给助手、弹窗里的确认）。
+ *   点不了时退成浅灰底灰字，和台上的生成键同一种；⛔ 半透明的黑（看着像能点）。
  * · `secondary` 白药丸：`raise` 底 + `soft` 影，其余按钮都是它；`size="icon-sm"`
  *   就是 32 的白圆图标键。
  * · `ghost` 不带底，只在悬停时叠一层灰。
@@ -23,7 +24,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          'bg-primary font-semibold text-primary-foreground hover:tint-hover',
+          'bg-primary font-semibold text-primary-foreground hover:tint-hover disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100',
         destructive:
           'bg-destructive font-semibold text-on-danger hover:tint-hover',
         secondary: 'bg-raise text-foreground shadow-soft hover:tint-hover',

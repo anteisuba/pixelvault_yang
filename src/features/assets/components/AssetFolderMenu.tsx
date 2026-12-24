@@ -79,37 +79,34 @@ export function AssetFolderMenu({
         align={align}
         sideOffset={6}
         aria-label={t('folderMenu')}
-        className={cn('w-50 rounded-2xl p-1.5', zoom.className)}
+        className={cn('w-50', zoom.className)}
         style={zoom.style}
         onCloseAutoFocus={(event) => event.preventDefault()}
       >
-        <DropdownMenuItem onSelect={onRename} className="rounded-xl">
+        <DropdownMenuItem onSelect={onRename}>
           <Pencil aria-hidden />
           {t('folderRename')}
           {showRenameShortcut ? (
             <DropdownMenuShortcut>F2</DropdownMenuShortcut>
           ) : null}
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onTogglePin} className="rounded-xl">
+        <DropdownMenuItem onSelect={onTogglePin}>
           <Pin aria-hidden />
           {folder.pinnedOrder === null ? t('folderPin') : t('folderUnpin')}
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onCreateChild} className="rounded-xl">
+        <DropdownMenuItem onSelect={onCreateChild}>
           <FolderPlus aria-hidden />
           {t('folderCreateChild')}
         </DropdownMenuItem>
         {moveTargets.length > 0 || !isTopLevel ? (
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger className="rounded-xl">
+            <DropdownMenuSubTrigger>
               <FolderInput aria-hidden />
               {t('folderMoveTo')}
             </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="max-h-80 w-50 overflow-y-auto rounded-2xl p-1.5">
+            <DropdownMenuSubContent className="max-h-80 w-50 overflow-y-auto">
               {!isTopLevel ? (
-                <DropdownMenuItem
-                  onSelect={() => onMove(null)}
-                  className="rounded-xl"
-                >
+                <DropdownMenuItem onSelect={() => onMove(null)}>
                   {t('folderMoveToTop')}
                 </DropdownMenuItem>
               ) : null}
@@ -117,7 +114,6 @@ export function AssetFolderMenu({
                 <DropdownMenuItem
                   key={target.id}
                   onSelect={() => onMove(target.id)}
-                  className="rounded-xl"
                   // 层深是算出来的数，只能走行内样式（见 FOLDER_TREE_INDENT）。
                   style={{ paddingLeft: folderIndentPx('menu', depth) }}
                 >
@@ -128,11 +124,7 @@ export function AssetFolderMenu({
           </DropdownMenuSub>
         ) : null}
         <DropdownMenuSeparator />
-        <DropdownMenuItem
-          variant="destructive"
-          onSelect={onDelete}
-          className="rounded-xl"
-        >
+        <DropdownMenuItem variant="destructive" onSelect={onDelete}>
           <Trash2 aria-hidden />
           {t('folderDelete')}
         </DropdownMenuItem>

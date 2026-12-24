@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 
-import { ChevronLeft, ChevronRight, Plus } from '@/components/icons'
+import { ChevronLeft, Plus } from '@/components/icons'
 import type { UseStudioVideoAssetsReturn } from '@/hooks/use-studio-video-assets'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -11,12 +11,15 @@ import {
   studioOutlineChipOpenClass,
   studioOutlineChipSetClass,
 } from '@/components/ui/chip'
-import { Switch } from '@/components/ui/switch'
 import {
   ReferenceImageCountLine,
   ReferenceImageLibraryDialog,
   ReferenceImagePickerBody,
 } from '@/features/studio/components/ReferenceImageChip'
+import {
+  StudioAddMenuItem,
+  StudioAddMenuToggle,
+} from '@/features/studio/components/StudioAddMenuRows'
 import {
   StudioVideoAssetLibraryDialog,
   StudioVideoAssetMenu,
@@ -87,7 +90,7 @@ interface StudioAddMenuProps {
  * 的工具行也用它（owner 2026-12-24）。
  *
  * - 上半截是「挂素材」本体：参考图（上传 · 最近素材 · 素材库），视频档 = 与桌面
- *   「素材」chip 同一份菜单（图 · 参考视频 · 音频）。
+ *   「素材」chip 同一份菜单（图 · 参考视频 · 音频；这个型号不收的不画）。
  * - 下半截一行一项，由宿主给（`rows`）。模型参数是规格旁边那颗 chip（owner
  *   2026-10-03），⛔ 不收进这里。
  *
@@ -124,6 +127,7 @@ export function StudioAddMenu({
         <StudioVideoAssetMenu
           assets={videoAssets}
           disabled={disabled}
+          bench={bench}
           onDone={close}
           onPickLibrary={setVideoPicker}
         />
@@ -146,7 +150,7 @@ export function StudioAddMenu({
           <div className="flex flex-col">
             {rows.map((row) =>
               row.toggle ? (
-                <AddSheetToggleRow
+                <StudioAddMenuToggle
                   key={row.key}
                   icon={row.icon}
                   label={row.label}
@@ -157,7 +161,7 @@ export function StudioAddMenu({
                   testId={`studio-mobile-add-${row.key}`}
                 />
               ) : (
-                <AddSheetRow
+                <StudioAddMenuItem
                   key={row.key}
                   icon={row.icon}
                   label={row.label}
@@ -229,7 +233,6 @@ export function StudioAddMenu({
           className={cn(
             studioToolPopoverMaxHeightClass,
             'overflow-y-auto',
-            bench && 'rounded-16',
             bench && (activePage ? 'p-3.5' : 'w-60 p-1.5'),
           )}
         >
@@ -274,107 +277,5 @@ export function StudioAddMenu({
         />
       ) : null}
     </>
-  )
-}
-
-function AddSheetRow({
-  icon,
-  label,
-  detail,
-  bench,
-  onClick,
-  disabled,
-  pushes,
-  testId,
-}: {
-  icon: ReactNode
-  label: string
-  detail?: string
-  bench: boolean
-  onClick: () => void
-  disabled?: boolean
-  /** 点下去是在抽屉里推进一页（带 ›），不是收起抽屉去别处。 */
-  pushes?: boolean
-  testId: string
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      data-testid={testId}
-      className={cn(
-        'touch-target-y flex w-full items-center text-left text-2sm text-foreground transition-colors duration-fast ease-standard hover:tint-hover active:bg-muted focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45',
-        bench
-          ? 'min-h-10 gap-2.5 rounded-lg px-2.5 coarse:min-h-11'
-          : 'min-h-12 gap-3 rounded-12 px-1.5',
-      )}
-    >
-      <span
-        className={cn(
-          'grid shrink-0 place-items-center text-ink-2',
-          !bench && 'size-8 rounded-md bg-muted',
-        )}
-        aria-hidden
-      >
-        {icon}
-      </span>
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      {detail ? (
-        <span className="max-w-40 truncate text-2xs tabular-nums text-muted-foreground">
-          {detail}
-        </span>
-      ) : null}
-      {pushes && !bench ? (
-        <ChevronRight
-          className="size-4 shrink-0 text-muted-foreground"
-          aria-hidden
-        />
-      ) : null}
-    </button>
-  )
-}
-
-/** 抽屉里的一行开关：点整行都算（`label` 包着右边那颗 `Switch`）。 */
-function AddSheetToggleRow({
-  icon,
-  label,
-  hint,
-  checked,
-  onChange,
-  disabled,
-  testId,
-}: {
-  icon: ReactNode
-  label: string
-  hint?: string
-  checked: boolean
-  onChange: (next: boolean) => void
-  disabled?: boolean
-  testId: string
-}) {
-  return (
-    <label className="flex min-h-13 w-full items-center gap-3 rounded-12 px-1.5 py-1.5 text-left text-2sm text-foreground transition-colors duration-fast ease-standard hover:tint-hover active:bg-muted has-disabled:pointer-events-none has-disabled:opacity-45">
-      <span
-        className="grid size-8 shrink-0 place-items-center rounded-md bg-muted text-ink-2"
-        aria-hidden
-      >
-        {icon}
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate">{label}</span>
-        {hint ? (
-          <span className="text-2xs text-muted-foreground">{hint}</span>
-        ) : null}
-      </span>
-      <Switch
-        checked={checked}
-        onCheckedChange={onChange}
-        disabled={disabled}
-        data-testid={testId}
-        // 整行已经变淡，拨子不再淡第二次。
-        className="disabled:opacity-100"
-      />
-    </label>
   )
 }

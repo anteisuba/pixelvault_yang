@@ -28,6 +28,13 @@ it('opens the linked exercise, keeps edits local and separates incompatible mode
   )
   const draft = screen.getByRole('textbox')
   expect(draft).toHaveValue(prompts.fight)
+  // 一页一颗黑主键：没连本机库时也只有「复制提示词」是黑的。
+  expect(
+    screen
+      .getAllByRole('button')
+      .filter((key) => key.dataset.variant === 'default')
+      .map((key) => key.textContent),
+  ).toEqual(['复制提示词'])
   fireEvent.change(draft, { target: { value: '雨中比剑' } })
   const pick = (model: string) => {
     fireEvent.keyDown(screen.getByRole('combobox', { name: '选择模型' }), {
@@ -104,7 +111,7 @@ it('connects a folder, reads the linked media locally and shares only the origin
     expect(
       localTutorialMatches('改写这个案例', undefined, scope)[0]?.prompt,
     ).toBe(row.prompt)
-    fireEvent.click(screen.getByRole('button', { name: /画风卡/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /画风卡/ }))
     fireEvent.click(screen.getByRole('button', { name: /暗黑作画/ }))
     expect(
       await screen.findByRole('img', { name: '暗黑作画' }),

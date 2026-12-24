@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/drawer'
 import {
   Popover,
+  PopoverAnchor,
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
@@ -96,6 +97,14 @@ function ResponsivePopoverTrigger({
   return <Component {...props} />
 }
 
+/** 锚点不是触发键时用（语气菜单让开整张输入卡）；底部抽屉不认锚点，什么都不画。 */
+function ResponsivePopoverAnchor(
+  props: React.ComponentProps<typeof PopoverAnchor>,
+) {
+  const { useDrawer } = React.useContext(ResponsivePopoverContext)
+  return useDrawer ? null : <PopoverAnchor {...props} />
+}
+
 interface ResponsivePopoverContentProps extends React.ComponentProps<
   typeof PopoverContent
 > {
@@ -161,6 +170,7 @@ function ResponsivePopoverContent({
 
 export {
   ResponsivePopover,
+  ResponsivePopoverAnchor,
   ResponsivePopoverPhoneCard,
   ResponsivePopoverTrigger,
   ResponsivePopoverContent,

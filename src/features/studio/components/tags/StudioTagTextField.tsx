@@ -454,7 +454,11 @@ export function StudioTagTextField({
                 {parsed.prefix ? (
                   <span
                     className={
-                      isNegative ? 'opacity-75' : 'text-muted-foreground'
+                      isNegative
+                        ? 'opacity-75'
+                        : isCurrent
+                          ? 'text-ink-2'
+                          : 'text-muted-foreground'
                     }
                   >
                     {parsed.prefix}
@@ -464,7 +468,11 @@ export function StudioTagTextField({
                 {parsed.suffix ? (
                   <span
                     className={
-                      isNegative ? 'opacity-75' : 'text-muted-foreground'
+                      isNegative
+                        ? 'opacity-75'
+                        : isCurrent
+                          ? 'text-ink-2'
+                          : 'text-muted-foreground'
                     }
                   >
                     {parsed.suffix}
@@ -633,7 +641,7 @@ export function StudioTagTextField({
               !hasCjkOrNonAscii(activeWeightChip.text) &&
               !/^year \d{4}$/i.test(activeWeightChip.text) &&
               !activeWeightChip.text.includes('|') ? (
-              <span className="shrink-0 rounded-full bg-fill-strong px-1.5">
+              <span className="shrink-0 rounded-full bg-fill-strong px-1.5 text-ink-2">
                 {t('recognition.unknownShort')}
               </span>
             ) : null}

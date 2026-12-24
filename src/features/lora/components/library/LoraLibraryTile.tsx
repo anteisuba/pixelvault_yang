@@ -31,10 +31,15 @@ import {
   ASSISTANT_MENTION_SCOPE_IDS,
 } from '@/constants/assistant-mention'
 import { DURATION } from '@/constants/motion'
+import { LORA_SAMPLE_THUMBNAIL_WIDTH } from '@/constants/lora'
 import { useLoraBenchHandoff } from '@/contexts/studio-library-pick'
+import { civitaiDisplayImageUrl } from '@/features/lora/lib/civitai-image-url'
+import { formatLoraDisplayName } from '@/features/lora/lib/lora-display-name'
 import { clampLabel } from '@/lib/assistant-mention'
+import { formatCompactNumber } from '@/lib/format-compact-number'
 import { cn } from '@/lib/utils'
 import { screenItemProps } from '@/lib/assistant-screen-scan'
+import type { CivitaiLoraLibraryItem } from '@/types'
 import type { AssistantMention } from '@/types/assistant-mention'
 
 import { useLoraPickSelection } from './lora-pick-selection'
@@ -83,6 +88,25 @@ interface LoraLibraryTileProps {
   onHandToAssistant?: () => void
   /** 挑选框里认这一格用的 id（同一把在库与收藏里写法不同，各给各的）。 */
   pickId?: string
+}
+
+/** Civitai 的一把画成一格：名字、那一行灰字、封面。库与 LoRA 台「库」页签同一份。 */
+export function civitaiTileFacts(
+  item: CivitaiLoraLibraryItem,
+): Pick<
+  LoraLibraryTileProps,
+  'name' | 'meta' | 'coverUrl' | 'coverColor' | 'coverVideoUrl'
+> {
+  const cover = item.cardImageUrl ?? item.thumbImageUrl ?? item.coverImageUrl
+  return {
+    name: formatLoraDisplayName(item.name),
+    meta: `${item.baseModelFamily} · ↓ ${formatCompactNumber(item.downloadCount)}`,
+    coverUrl: cover
+      ? civitaiDisplayImageUrl(cover, LORA_SAMPLE_THUMBNAIL_WIDTH)
+      : null,
+    coverColor: item.coverColor ?? null,
+    coverVideoUrl: item.cardVideoUrl ?? null,
+  }
 }
 
 /** 「交给助手」递过去的那一枚 `@LoRA` 胶囊（同 LoRA 台 `@` 菜单里那一组）。 */

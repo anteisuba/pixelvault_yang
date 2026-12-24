@@ -1,5 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { stubBrowserLayout } from '@/test/browser-stubs'
 
 import { StudioTagPageTabs } from './StudioTagPageTabs'
 
@@ -51,5 +53,19 @@ describe('StudioTagPageTabs 滚轮切页', () => {
     const { onSelect, row } = renderTabs(0)
     fireEvent.wheel(row, { deltaX: -100 })
     expect(onSelect).toHaveBeenCalledWith(null)
+  })
+})
+
+describe('StudioTagPageTabs 放不下', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('页签一多，右缘淡出，⛔ 直着切断半颗', () => {
+    stubBrowserLayout()
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(200)
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(420)
+    expect(renderTabs(null).row).toHaveClass('mask-l-from-transparent')
   })
 })

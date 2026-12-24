@@ -2388,8 +2388,8 @@ describe('StudioOperatorPanel · 输入框上方的药丸', () => {
  *
  * 钉三件事：
  *  ① 那一句在**输入框上方**，⛔ 不在头部；
- *  ② 宿主有生成旋钮时它是一颗 button，点它**就地**弹出模型 / 比例 / 张数，
- *     点一项走 `setGenerationKnob`（⛔ 不是去点参数栏那一颗）；
+ *  ② 宿主有生成旋钮时它是一颗 button，点它**就地**弹出模型 / 比例 / 张数
+ *     （比例、张数就是台上规格 chip 那几条分段条），点一项走 `setGenerationKnob`（⛔ 不是去点参数栏那一颗）；
  *  ③ 没有旋钮时渲染成非交互的一句读数 —— ⛔ 不做「点了没反应」。
  */
 describe('StudioOperatorPanel · 规格行', () => {
@@ -2436,9 +2436,13 @@ describe('StudioOperatorPanel · 规格行', () => {
     fireEvent.click(
       within(menu)
         .getAllByTestId('operator-spec-option')
-        .find((node) => node.dataset.value === '3:4')!,
+        .find((node) => node.dataset.value === 'nano')!,
     )
+    expect(setGenerationKnob).toHaveBeenCalledWith('model', 'nano')
+    fireEvent.click(within(menu).getByRole('radio', { name: '3:4' }))
     expect(setGenerationKnob).toHaveBeenCalledWith('aspect', '3:4')
+    fireEvent.click(within(menu).getByRole('radio', { name: '×1' }))
+    expect(setGenerationKnob).toHaveBeenCalledWith('count', '1')
   })
 
   it('⭐ 宿主没有生成旋钮时它不是按钮（⛔ 不做「点了没反应」）', () => {

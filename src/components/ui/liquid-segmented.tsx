@@ -235,7 +235,7 @@ export function LiquidSegmented<T extends string>({
       aria-label={ariaLabel}
       onKeyDown={onKeyDown}
       className={cn(
-        'inline-flex shrink-0 bg-fill-strong p-0.75',
+        'inline-flex shrink-0 bg-fill-strong p-0.75 dark:bg-secondary',
         stack ? 'rounded-xl' : 'rounded-full',
         'has-focus-visible:shadow-focus',
         fill && 'flex w-full',

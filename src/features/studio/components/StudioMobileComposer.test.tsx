@@ -306,16 +306,40 @@ describe('StudioMobileComposer · 视频档', () => {
 
     fireEvent.click(screen.getByRole('button', { name: M('add') }))
     const sheet = await screen.findByRole('dialog')
-    expect(
-      within(sheet).getByText(text('StudioVideoSlots.pickVideo')),
-    ).toBeInTheDocument()
+    // 上半截和「模板」同一种带图标的行。
+    for (const label of [
+      text('StudioVideoSlots.pickVideo'),
+      text('PromptLibrary.templatePicker'),
+    ]) {
+      const row = within(sheet).getByText(label).closest('button')
+      expect(row?.querySelector('svg')).not.toBeNull()
+    }
     // 视频「＋」只有模板，⛔ 角色。
     expect(within(sheet).queryByText(text('StudioV2.characters'))).toBeNull()
   })
 
-  it('费用行走共用的一行版报价', async () => {
+  it('费用写在输入卡里、挨着生成键，⛔ 飘在卡外面', async () => {
     await renderComposer({ video: true })
-    expect(screen.getByTestId('studio-mobile-cost-line')).toBeInTheDocument()
+    const cost = screen.getByTestId('studio-mobile-cost-line')
+    expect(cost.closest('[role="group"]')).toContainElement(generateKey())
+    expect(cost.parentElement?.nextElementSibling).toBe(generateKey())
+  })
+
+  it('秒数只写在生成键上：规格药丸只写比例和清晰度', async () => {
+    const studio = await renderComposer({ video: true, duration: 10 })
+    act(() =>
+      studio.current.dispatch({
+        type: 'SET_VIDEO_RESOLUTION',
+        payload: '720p',
+      }),
+    )
+    await settle()
+    const spec = screen.getByTestId('studio-spec-chip')
+    expect(spec).toHaveTextContent('720p')
+    expect(spec).not.toHaveTextContent(/\d+s/)
+    expect(
+      screen.getByTestId('studio-mobile-generate-duration'),
+    ).toHaveTextContent('10s')
   })
 
   it('价钱只写一处：有总价时药丸不写单价，算不出总价时单价留在药丸上', async () => {

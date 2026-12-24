@@ -43,8 +43,6 @@ interface LoraBasePillProps {
   footer?: ReactNode
   /** `ghost` = 贴底 44px 单行栏里的无框紧凑底模触发器。 */
   variant?: 'pill' | 'ghost'
-  /** 弹层对齐，默认 `end`；底模在左端时传 `start` 防止贴出左边界。 */
-  popoverAlign?: 'start' | 'end'
   /** 受控开合：LoRA 台的生成键在没有底模时打开这张列表。 */
   open?: boolean
   onOpenChange?: (open: boolean) => void
@@ -67,7 +65,6 @@ export function LoraBasePill({
   triggerLabel,
   footer,
   variant = 'pill',
-  popoverAlign = 'end',
   open: controlledOpen,
   onOpenChange,
   disabled = false,
@@ -83,7 +80,7 @@ export function LoraBasePill({
   const [onlyCompatible, setOnlyCompatible] = useState(true)
   const motion = useStudioChipPopoverMotion({
     side: 'top',
-    align: popoverAlign,
+    align: 'start',
     sideOffset: 8,
   })
   const compatibleIds = new Set(compatibleBases.map((base) => base.id))
@@ -139,7 +136,7 @@ export function LoraBasePill({
       <ResponsivePopoverContent
         label={t('spine.baseModel')}
         side="top"
-        align={popoverAlign}
+        align="start"
         sideOffset={8}
         collisionPadding={12}
         style={motion.style}

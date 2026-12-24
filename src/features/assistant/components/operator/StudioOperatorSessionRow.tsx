@@ -118,7 +118,7 @@ interface StudioOperatorSessionRowProps {
   }
   /** 改名上限（配音间房间名比会话标题短）；默认会话标题那一档。 */
   titleMaxLength?: number
-  /** 一行一层：36 高、只有标题，时间靠右。缺省 = 两层（标题 + 「工作台 · 日期」）。 */
+  /** 一行一层：32 高、只有标题，时间靠右。缺省 = 两层（标题 + 「工作台 · 日期」）。 */
   compact?: boolean
   /** 标题前面那一格（群聊叠两颗头像）；只在 `compact` 里画。 */
   leading?: ReactNode
@@ -252,8 +252,8 @@ export function StudioOperatorSessionRow({
           data-session-id={session.id}
           {...(current ? { 'aria-current': 'true' as const } : {})}
           className={cn(
-            // 触屏上紧凑行也补到 44（手机「记录」下拉），鼠标照旧 36。
-            compact ? 'h-9 coarse:h-11' : 'h-11',
+            // 照菜单行高：一行字 32（触屏 44），两行字 48。
+            compact ? 'h-8 coarse:h-11' : 'h-12',
             'group/row relative flex items-center gap-2 rounded-md pr-1.5 pl-2.25 transition-[background-color,box-shadow] duration-fast ease-linear motion-reduce:transition-none',
             editing
               ? 'bg-background ring-1 ring-surface-fill-track ring-inset'
@@ -325,7 +325,10 @@ export function StudioOperatorSessionRow({
             <RowItem
               inMenu={inMenu}
               /* ⚠ 菜单项自己那一层底色**关掉**：亮起来的是整行（见上）。 */
-              className="min-w-0 flex-1 gap-1.5 rounded-sm p-0 focus:bg-transparent"
+              className={cn(
+                'min-w-0 flex-1 gap-1.5 rounded-sm p-0 focus:bg-transparent',
+                !compact && 'h-full coarse:h-full max-md:h-full',
+              )}
               disabled={selectDisabled}
               data-testid="operator-session-item"
               data-session-id={session.id}

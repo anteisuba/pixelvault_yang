@@ -100,7 +100,6 @@
       "title": "Prompt blocks",
       "hint": "Combine fixed, sequential, or random blocks with locks and weights; batches expand per image",
       "addBlock": "New block",
-      "backToResults": "Back to results",
       "defaultName": "Block {index}",
       "emptyTitle": "No prompt blocks yet",
       "emptyDesc": "Split artist strings, outfits, expressions, or lighting into reusable blocks. Use prefix fixed, sequential, or random modes and lock a roll whenever you like the result.",
@@ -258,7 +257,6 @@
     "favoritesPanel": {
       "title": "Favorites",
       "hint": "Tap to add to the prompt, tap again to remove",
-      "close": "Close",
       "added": "Added",
       "addLabel": "Add {tag} to the prompt",
       "removeLabel": "Remove {tag} from the prompt",
@@ -282,7 +280,6 @@
       "auto": "Automatic positioning",
       "manual": "Manual positioning",
       "composition": "Character composition",
-      "backToResults": "Back to results",
       "textRendering": "Text in image",
       "seed": "Seed",
       "randomSeed": "Random"
@@ -368,7 +365,6 @@
       "addArtist": "Add {tag}",
       "artistAdded": "Added",
       "backToList": "Back to matches",
-      "backToResults": "Back to results",
       "refsCharacter": "Common traits",
       "refsWork": "Characters"
     },

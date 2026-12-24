@@ -1,5 +1,6 @@
 'use client'
 
+import type { Ref } from 'react'
 import Image from 'next/image'
 
 import { useThirdPartyImage } from '@/hooks/use-third-party-image'
@@ -18,6 +19,7 @@ export function ThirdPartyImage({
   sizes,
   className,
   onClick,
+  ref,
 }: {
   src: string
   /** 取不到 `src` 时的退路（如大图取不到退回小图）。 */
@@ -27,12 +29,14 @@ export function ThirdPartyImage({
   sizes?: string
   className?: string
   onClick?: () => void
+  ref?: Ref<HTMLImageElement>
 }) {
   const image = useThirdPartyImage(src, fallback)
   if (!image.src) return null
   if (fill) {
     return (
       <Image
+        ref={ref}
         unoptimized
         src={image.src}
         alt={alt}
@@ -48,6 +52,9 @@ export function ThirdPartyImage({
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
+      ref={ref}
+      // 换过地址以后还认得出是哪张图（`ImagePreviewDialog` 按它找缩略图的尺寸）。
+      data-source-url={src}
       src={image.src}
       alt={alt}
       referrerPolicy={image.referrerPolicy}

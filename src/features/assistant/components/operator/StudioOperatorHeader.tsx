@@ -350,7 +350,8 @@ export function StudioOperatorHeader({
                 height: `${STUDIO_OPERATOR_SHELL.avatarHeaderSizePx}px`,
               }}
               // 头像只有 22：触屏补到 44（`touch-target`），⛔ 键自己 `overflow-hidden`（会把外扩的命中区裁掉）。
-              className="touch-target grid shrink-0 place-items-center rounded-full border border-border bg-card text-foreground focus-visible:outline-none focus-visible:shadow-focus"
+              // ⛔ `grid`：auto 行按竖长的图撑高，头像会被拉成椭圆；块级里 `size-full` 就是这颗圆的高。
+              className="touch-target shrink-0 rounded-full border border-border bg-card text-foreground focus-visible:outline-none focus-visible:shadow-focus"
             >
               <StudioOperatorCurrentAvatar />
             </button>
@@ -460,15 +461,8 @@ export function StudioOperatorHeader({
                `bg-popover rounded-12 shadow-pop`。画板 D7c 原先画的是半透 + 模糊的玻璃，
                与 ui-spec 冲突，以 ui-spec 为准（⛔ 别再盖 `assistant-glass-overlay`）。
                ⚠ 宽 300 / 内边距 5（画板 `DesignD7cShell`「历史下拉」）。
-               ⚠ **开合动效**（画板动效表前两行）：开 = 淡入 + 下移 4px，
-                 ⛔ 不缩放整张菜单（`zoom-in-100` 把原语那档 95 顶掉）；
-                 关 = 只淡出、不位移、线性。原语那份 `origin-(--radix-…)` 照旧贴触发器。
-               ⚠ 时长曲线走既有 token（`duration-fast` + `ease-standard`，
-                 原语已经带着后者），⛔ 不为画板上的 90ms 新开一档。
-               ⚠ 降级写 `motion-reduce:animate-none` 不是 `transition-none`：
-                 开合走的是 `animate-in` / `animate-out`（keyframes），⛔ 关过渡
-                 关不掉动画。 */
-              className="max-h-120 w-75 overflow-y-auto p-1.25 duration-fast data-[side=bottom]:slide-in-from-top-1 data-[state=closed]:ease-linear data-[state=closed]:zoom-out-100 data-[state=open]:zoom-in-100 motion-reduce:animate-none"
+               ⚠ 开合用原语自带的那一拍（ui-spec §9「各种菜单同一拍」），⛔ 在这里再盖一套。 */
+              className="max-h-120 w-75 overflow-y-auto p-1.25"
             >
               <DropdownMenuLabel className="px-2.25 pb-1 pt-1.5 text-2xs font-normal text-muted-foreground">
                 {t('history.heading')}
@@ -476,7 +470,7 @@ export function StudioOperatorHeader({
               {/* ── 加载中 = **替掉**列表（画板「加载中」那条 ⚠）───────────
                 真机上现在是「读取中…」那行字和已经载出来的会话行同时挂着 ——
                 于是列表读起来像「这些是旧的，新的还在路上」。三条骨架占住行位，
-                ⛔ 不叠在列表上面。⚠ 骨架行高 = 真行高（`h-11`），⛔ 不许跳动。
+                ⛔ 不叠在列表上面。⚠ 骨架行高 = 真行高（`h-12`），⛔ 不许跳动。
                 ⚠ **只在一条都还没有时**（`listLoading`）：后台刷新（打开菜单时列表
                   过了保鲜期、当前会话每次落库之后）照旧画着手上那份，拉回来原地换。
                   整张换成骨架的代价是行被卸载 —— 点在删除上的那一下落空、确认态
@@ -488,7 +482,7 @@ export function StudioOperatorHeader({
                   aria-label={t('history.loading')}
                 >
                   {HISTORY_SKELETON_WIDTHS.map((width) => (
-                    <div key={width} className="flex h-11 items-center px-2.25">
+                    <div key={width} className="flex h-12 items-center px-2.25">
                       <span className="flex min-w-0 flex-1 flex-col gap-1.5">
                         <Skeleton className={cn('h-2.5 rounded-sm', width)} />
                         <Skeleton className="h-2 w-2/5 rounded-sm" />

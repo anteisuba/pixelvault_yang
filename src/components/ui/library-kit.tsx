@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/responsive-menu'
 import { SearchField } from '@/components/ui/search-field'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useEdgeFade } from '@/hooks/use-edge-fade'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { cn } from '@/lib/utils'
 
@@ -170,13 +171,6 @@ function isLibrarySearchProps(
 }
 
 /**
- * 横滚那一段的右缘渐隐（24）：只在真放不下、且没滚到头时才有 —— ⛔ 右缘露出被裁的半颗药丸。
- * Tailwind 自带的 mask 工具类：`mask-l-*` 的渐变是「从右往左」，右缘透明 → 24 处全显。
- */
-const LIBRARY_EDGE_FADE_CLASS =
-  'mask-l-from-transparent mask-l-to-black mask-l-to-6'
-
-/**
  * 工具行上盖了一层（素材的选择条）时，底下那几样「让位」：先糊掉、点不着（再配 `inert`）。
  * `LibraryToolbar.searchYield` 用它让自己画的搜索让位；调用方给的几块（分组 / 切换条 / `end`）自己套。
  */
@@ -184,52 +178,6 @@ export const LIBRARY_YIELD_CLASS =
   'transition-[opacity,filter] duration-fast ease-standard motion-reduce:transition-none'
 export const LIBRARY_YIELD_HIDDEN_CLASS =
   'pointer-events-none opacity-0 blur-xs'
-
-/**
- * 横滚那一段要不要右缘渐隐（真放不下且没滚到头）。
- * 那一段可能换一个节点（手机 / 桌面换位置），每次渲染后看一眼节点换没换，换了重新盯。
- */
-function useLibraryEdgeFade(ref: RefObject<HTMLElement | null>) {
-  const [fade, setFade] = useState(false)
-  const watched = useRef<{ el: HTMLElement; stop: () => void } | null>(null)
-  useEffect(() => {
-    const el = ref.current
-    if (watched.current?.el === el) return
-    watched.current?.stop()
-    watched.current = null
-    if (!el || typeof ResizeObserver === 'undefined') return
-    const update = () =>
-      setFade(el.scrollLeft + el.clientWidth < el.scrollWidth - 1)
-    const sizes = new ResizeObserver(update)
-    const watch = () => {
-      sizes.disconnect()
-      sizes.observe(el)
-      for (const child of el.children) sizes.observe(child)
-      update()
-    }
-    // 药丸晚到（LoRA 的筛选）/ 换一批：重新盯一遍每一颗的宽。
-    const children = new MutationObserver(watch)
-    children.observe(el, { childList: true })
-    el.addEventListener('scroll', update, { passive: true })
-    watch()
-    watched.current = {
-      el,
-      stop: () => {
-        el.removeEventListener('scroll', update)
-        sizes.disconnect()
-        children.disconnect()
-      },
-    }
-  })
-  useEffect(
-    () => () => {
-      watched.current?.stop()
-      watched.current = null
-    },
-    [],
-  )
-  return fade
-}
 
 /** 搜索框展开时最窄 200（放得下就 200–280 弹性）。 */
 const LIBRARY_SEARCH_MIN_WIDTH = 200
@@ -356,6 +304,7 @@ export function LibraryToolbar({
   mobileTitle,
   mobileAction,
   mobileMenu,
+  oneRow = false,
   end,
   className,
 }: {
@@ -381,6 +330,11 @@ export function LibraryToolbar({
   mobileAction?: ReactNode
   /** 手机第一行最右 ⋯ 里的几项。给了 = `end` 只在桌面画（里面那几样都收进 ⋯）。 */
   mobileMenu?: ReactNode
+  /**
+   * 手机上只占一行（台里拉起来的「挂 LoRA」面板，标题在上面自成一行）：分组、切换条、药丸、
+   * `end` 依次排进同一条横滚，搜索圆键钉在右边。桌面不变。
+   */
+  oneRow?: boolean
   end?: ReactNode
   className?: string
 }) {
@@ -389,7 +343,7 @@ export function LibraryToolbar({
   const [searchOpen, setSearchOpen] = useState(false)
   const searchRef = useRef<HTMLDivElement>(null)
   const filtersRef = useRef<HTMLDivElement>(null)
-  const filtersFade = useLibraryEdgeFade(filtersRef)
+  const filtersFade = useEdgeFade(filtersRef)
   const rowRef = useRef<HTMLDivElement>(null)
   const searchFits = useLibrarySearchFit(rowRef)
   const standard = isLibrarySearchProps(search) ? search : null
@@ -400,8 +354,9 @@ export function LibraryToolbar({
   /** 手机上展开 = 占满第一行；行上盖了一层（多选）时让出来，⛔ 把「全选 / 完成」挤没。 */
   const phoneExpanded = expanded && !searchYield
   const isPage = leading !== undefined
-  const hasFilters = Boolean(segments || pills)
-  const filtersOnOwnRow = Boolean(isPage || scope || segments)
+  const merged = oneRow && isPhone
+  const hasFilters = Boolean(segments || pills || merged)
+  const filtersOnOwnRow = !merged && Boolean(isPage || scope || segments)
 
   useEffect(() => {
     if (searchOpen) searchRef.current?.querySelector('input')?.focus()
@@ -439,7 +394,7 @@ export function LibraryToolbar({
             {mobileTitle}
           </span>
         ) : null}
-        {scope ? (
+        {scope && !merged ? (
           <div
             // 手机：占住中间剩下的地方，名字长了自己截断，⛔ 把右边那几颗键挤到下一行。
             className={cn(
@@ -465,13 +420,21 @@ export function LibraryToolbar({
                     // 整页：第二行从 16 起，和下面的内容左缘对齐；横滚铺到屏幕右边。
                     isPage ? 'max-md:grow max-md:px-4' : 'max-md:px-3',
                   )
-                : cn('max-md:shrink', phoneExpanded && 'max-md:hidden'),
+                : cn(
+                    // 一条横滚占满剩下的宽，左边铺到面板边；`basis-0` 才不会把搜索键挤到下一行。
+                    merged
+                      ? 'max-md:-ml-3 max-md:flex-1 max-md:basis-0 max-md:pl-3'
+                      : 'max-md:shrink',
+                    phoneExpanded && 'max-md:hidden',
+                  ),
               searchFits && 'md:shrink-0',
-              filtersFade && LIBRARY_EDGE_FADE_CLASS,
+              filtersFade,
             )}
           >
+            {merged ? scope : null}
             {segments}
             {pills}
+            {merged ? end : null}
           </div>
         ) : null}
         <div
@@ -564,7 +527,7 @@ export function LibraryToolbar({
             </div>
           </>
         ) : null}
-        {end ? (
+        {end && !merged ? (
           <div
             data-libbar="end"
             className={cn(

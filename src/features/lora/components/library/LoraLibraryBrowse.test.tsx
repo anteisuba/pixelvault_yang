@@ -33,6 +33,8 @@ import {
   seedLoraStack,
 } from '@/test/lora-stack'
 
+import { openAddress } from '@/test/address-bar'
+
 import { LoraLibraryBrowse } from './LoraLibraryBrowse'
 
 // 真 useCivitaiLoraLibraryWithUrl（含网址那层）、真挂载栈、真下载闸、真详情 / 挖配方
@@ -75,48 +77,20 @@ vi.mock('sonner', () => ({
   toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() },
 }))
 
-// 库的筛选与打开的详情都记在网址里：replace 换掉当前这一步、push 记一步、back 退一步，
-// 订阅的组件跟着重画（详情开 / 关就是这一跳）。
-const nav = vi.hoisted(() => {
-  const listeners = new Set<() => void>()
-  const state = {
-    query: '',
-    params: new URLSearchParams(),
-    history: [] as string[],
-    subscribe(listener: () => void) {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
-    go(query: string) {
-      state.query = query
-      state.params = new URLSearchParams(query)
-      listeners.forEach((listener) => listener())
-    },
-    push(href: string) {
-      state.history.push(state.query)
-      state.go(href.split('?')[1] ?? '')
-    },
-    back() {
-      const previous = state.history.pop()
-      if (previous !== undefined) state.go(previous)
-    },
-  }
-  return state
-})
-vi.mock('next/navigation', async () => {
-  const { useSyncExternalStore } = await import('react')
-  return {
-    useSearchParams: () =>
-      useSyncExternalStore(nav.subscribe, () => nav.params),
-  }
-})
+// 库的筛选与打开的详情都记在网址里：真的 `window.history`，`useSearchParams` 照 Next 的规矩跟着变。
+// 库自己 ⛔ 走 `router.push / replace`：直接打开的库会被拦截路由接走、整页重挂。
+const router = vi.hoisted(() => ({
+  replace: vi.fn(),
+  push: vi.fn(),
+  back: () => window.history.back(),
+}))
+vi.mock(
+  'next/navigation',
+  async () => (await import('@/test/address-bar')).nextNavigation,
+)
 vi.mock('@/i18n/navigation', () => ({
-  usePathname: () => '/studio/lora',
-  useRouter: () => ({
-    replace: (href: string) => nav.go(href.split('?')[1] ?? ''),
-    push: (href: string) => nav.push(href),
-    back: () => nav.back(),
-  }),
+  usePathname: () => '/library/lora',
+  useRouter: () => router,
 }))
 
 const civ = vi.hoisted(() => ({ list: vi.fn() }))
@@ -214,9 +188,7 @@ const gridCalls = (): ListParams[] =>
     .filter((params) => params.pageSize !== 1)
 
 function setQuery(query: string) {
-  nav.query = query
-  nav.params = new URLSearchParams(query)
-  nav.history = []
+  openAddress(`/library/lora${query ? `?${query}` : ''}`)
 }
 
 /** 挂载栈里现在有哪几把（按名字）。 */
@@ -484,7 +456,7 @@ describe('LoraLibraryBrowse（库 B · Civitai）', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Roccia' }))
     expect(await screen.findByTestId('lora-library-detail')).toBeInTheDocument()
     // 详情记在网址里（刷新 / 分享回到它），标签页标题带上名字。
-    expect(nav.params.get('lora')).toBe('roccia')
+    expect(window.location.search).toBe('?lora=roccia')
     expect(document.title).toContain('Roccia')
 
     // ‹ = 浏览器后退那一步（⛔ 再叠一步历史）。
@@ -494,9 +466,26 @@ describe('LoraLibraryBrowse（库 B · Civitai）', () => {
     await waitFor(() =>
       expect(screen.queryByTestId('lora-library-detail')).toBeNull(),
     )
-    expect(nav.params.get('lora')).toBeNull()
-    expect(nav.history).toEqual([])
+    expect(window.location.search).toBe('')
     expect(document.title).not.toContain('Roccia')
+  })
+
+  it('opens and closes the detail without a route navigation, so the grid keeps its place', async () => {
+    const { container } = await renderLoaded()
+    const scroller = container.querySelector<HTMLElement>('.overflow-y-auto')!
+    scroller.scrollTop = 1500
+
+    fireEvent.click(screen.getByRole('button', { name: 'Roccia' }))
+    await screen.findByTestId('lora-library-detail')
+    act(() => window.history.back())
+    await waitFor(() =>
+      expect(screen.queryByTestId('lora-library-detail')).toBeNull(),
+    )
+
+    expect(router.push).not.toHaveBeenCalled()
+    expect(router.replace).not.toHaveBeenCalled()
+    expect(container.querySelector('.overflow-y-auto')).toBe(scroller)
+    expect(scroller.scrollTop).toBe(1500)
   })
 
   it('reopens the detail from the address (refresh) and closes it on back', async () => {

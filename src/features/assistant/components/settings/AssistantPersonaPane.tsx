@@ -46,6 +46,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
+import { MENU_ROW_TWO_LINE_CLASS } from '@/components/ui/menu-spec'
 import {
   SettingsRow,
   SettingsRows,
@@ -348,7 +349,6 @@ export function AssistantPersonaPane({
                       <DropdownMenuRadioItem
                         key={choice}
                         value={choice}
-                        indicator="check-end"
                         data-testid={`assistant-avatar-choice-${choice}`}
                         className="gap-2.5 coarse:min-h-11"
                       >
@@ -445,7 +445,6 @@ export function AssistantPersonaPane({
                   >
                     <DropdownMenuRadioItem
                       value=""
-                      indicator="check-end"
                       className="gap-2.5 coarse:min-h-11"
                     >
                       <span
@@ -458,9 +457,11 @@ export function AssistantPersonaPane({
                       <DropdownMenuRadioItem
                         key={option.id}
                         value={option.id}
-                        indicator="check-end"
                         data-testid="assistant-character-option"
-                        className="gap-2.5 py-1.5 coarse:min-h-11"
+                        className={cn(
+                          'gap-2.5 coarse:min-h-11',
+                          !option.hasSpeech && MENU_ROW_TWO_LINE_CLASS,
+                        )}
                       >
                         <PersonaFace
                           url={option.faceUrl}

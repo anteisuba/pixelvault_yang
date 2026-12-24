@@ -34,6 +34,7 @@ import {
   takeLibraryOpenedByAssistant,
   useLibraryPills,
 } from '@/hooks/use-library-view'
+import { useEdgeFade } from '@/hooks/use-edge-fade'
 import { Link } from '@/i18n/navigation'
 import { shellEnter } from '@/lib/studio-shell-motion'
 import { cn } from '@/lib/utils'
@@ -224,6 +225,8 @@ function StudioLibraryFrame({
   children: ReactNode
 }) {
   const t = useTranslations('StudioShell')
+  const tabsRef = useRef<HTMLElement | null>(null)
+  const tabsFade = useEdgeFade(tabsRef)
   const tAll = useTranslations()
   const { frameRef, bodyRef } = useLibraryFrameMotion(category, fromSlot)
   const pageItem = isLibraryTab(category)
@@ -253,8 +256,12 @@ function StudioLibraryFrame({
           </h2>
         ) : (
           <nav
+            ref={tabsRef}
             aria-label={t('library')}
-            className="flex min-w-0 items-center gap-0.5 overflow-x-auto scrollbar-none"
+            className={cn(
+              'flex min-w-0 items-center gap-0.5 overflow-x-auto scrollbar-none',
+              tabsFade,
+            )}
           >
             {LIBRARY_TAB_ITEMS.map((item) => {
               const active = item.id === category

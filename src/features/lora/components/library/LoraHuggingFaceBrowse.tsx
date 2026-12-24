@@ -48,6 +48,7 @@ import type {
 import {
   LibraryGrid,
   LibraryNoResults,
+  LibraryPillSelect,
   LibraryTileSkeletonGrid,
   LibraryToolbar,
 } from '@/components/ui/library-kit'
@@ -143,14 +144,14 @@ interface HuggingFaceTileProps {
 }
 
 /** 一格：封面是社交横幅兜底的，进视野再去 README 找第一张真图（找到前只铺底色）。 */
-function HuggingFaceTile({
+export function HuggingFaceTile({
   repo,
   mounted,
   onOpen,
   onMount,
   onUnmount,
 }: HuggingFaceTileProps) {
-  // ⚠ 先拆开再用：整个返回对象当 ref 传会被 react-hooks/refs 判成 ref（见 LoraLibraryCard）。
+  // ⚠ 先拆开再用：整个返回对象当 ref 传会被 react-hooks/refs 判成 ref。
   const tb = useTranslations('LoraWorkbench.browse')
   const { coverUrl, isPending, setObservedElement } =
     useHuggingFaceShowcaseCover(repo.repoId, repo.revision, repo.coverImageUrl)
@@ -376,6 +377,7 @@ export function LoraHuggingFaceBrowse({
     note: libraryNote,
     leading,
     frameClass,
+    oneRow,
   } = useLoraLibraryScope()
 
   return (
@@ -385,6 +387,7 @@ export function LoraHuggingFaceBrowse({
         <LibraryToolbar
           leading={leading}
           scope={libraryScope}
+          oneRow={oneRow}
           segments={
             <LiquidSegmented
               ariaLabel={t('typeFilterLabel')}
@@ -439,15 +442,13 @@ export function LoraHuggingFaceBrowse({
           end={
             <>
               {libraryNote}
-              <LoraLibraryFilterCombobox
+              <LibraryPillSelect
                 label={t('communitySortFilter')}
-                ariaLabel={t('communitySortFilter')}
                 value={library.sort}
                 options={sortOptions}
                 onChange={(value) => {
                   if (isHuggingFaceLoraSort(value)) library.setSort(value)
                 }}
-                changed
               />
             </>
           }

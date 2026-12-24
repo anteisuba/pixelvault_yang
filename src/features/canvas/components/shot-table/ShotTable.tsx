@@ -108,6 +108,12 @@ import type {
 
 import { Button } from '@/components/ui/button'
 import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import {
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -391,8 +397,8 @@ export function ShotTable({
             })
           }}
         />
-        <Popover>
-          <PopoverTrigger asChild>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
             <Button
               type="button"
               variant="ghost"
@@ -404,25 +410,22 @@ export function ShotTable({
               <span>{t('columnsMenu')}</span>
               <ChevronDown className="size-3.5" aria-hidden />
             </Button>
-          </PopoverTrigger>
-          <PopoverContent align="start" className="w-48 p-1.5">
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-48">
             {SHOTLIST_OPTIONAL_COLUMNS.map((column) => (
-              <label
+              <DropdownMenuCheckboxItem
                 key={column}
-                className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-2sm hover:tint-hover"
+                data-testid={`shot-table-column-${column}`}
+                checked={!hidden.has(column)}
+                onCheckedChange={() => toggleColumn(column)}
+                // 几列一起开关：点一项 ⛔ 关菜单。
+                onSelect={(event) => event.preventDefault()}
               >
-                <input
-                  type="checkbox"
-                  data-testid={`shot-table-column-${column}`}
-                  checked={!hidden.has(column)}
-                  onChange={() => toggleColumn(column)}
-                  className="size-3.5 accent-primary"
-                />
-                <span>{t(`columns.${column}`)}</span>
-              </label>
+                {t(`columns.${column}`)}
+              </DropdownMenuCheckboxItem>
             ))}
-          </PopoverContent>
-        </Popover>
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         <span className="min-w-0 flex-1" aria-hidden />
         <span
@@ -1039,7 +1042,7 @@ function SizePicker({
           />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-40 p-1">
+      <PopoverContent align="start" className="w-40 p-1.5">
         {SHOT_SIZES.map((size) => (
           <button
             key={size}
@@ -1050,7 +1053,7 @@ function SizePicker({
               setOpen(false)
             }}
             className={cn(
-              'touch-target-y flex w-full rounded-md px-2 py-1.5 text-left text-2sm hover:tint-hover focus-visible:shadow-focus focus-visible:outline-none',
+              'touch-target-y flex h-8 w-full items-center rounded-md px-2.5 text-left text-2sm hover:tint-hover focus-visible:shadow-focus focus-visible:outline-none',
               size === value && 'font-semibold',
             )}
           >
@@ -1064,7 +1067,7 @@ function SizePicker({
               onChange(null)
               setOpen(false)
             }}
-            className="touch-target-y flex w-full rounded-md px-2 py-1.5 text-left text-2sm text-muted-foreground hover:tint-hover focus-visible:shadow-focus focus-visible:outline-none"
+            className="touch-target-y flex h-8 w-full items-center rounded-md px-2.5 text-left text-2sm text-muted-foreground hover:tint-hover focus-visible:shadow-focus focus-visible:outline-none"
           >
             {t('sizeClear')}
           </button>

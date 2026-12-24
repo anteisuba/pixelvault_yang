@@ -43,6 +43,10 @@ interface StudioWorkbenchLayoutProps {
    */
   paramsClassName?: string
   /**
+   * 整张输入卡的淡入 / 淡出类：进出改图时它和舞台同一拍换（`useStageSwap`）。
+   */
+  composerMotionClass?: string
+  /**
    * `columns` 布局浮在舞台底部的东西（套用模板后的「已套用 · 撤销」—— 竖排参数栏
    * 没有底部输入框）。⚠ 舞台外面那一层包裹恒在，⛔ 别按有没有浮层加减：树一变结果区
    * 就重挂，手上正在跑的那一批就没了。
@@ -73,6 +77,7 @@ export const StudioWorkbenchLayout = memo(function StudioWorkbenchLayout({
   layout = 'columns',
   composerOverlay,
   paramsClassName,
+  composerMotionClass,
   stageOverlay,
   busy = false,
 }: StudioWorkbenchLayoutProps) {
@@ -115,6 +120,7 @@ export const StudioWorkbenchLayout = memo(function StudioWorkbenchLayout({
             className={cn(
               '@container/composer relative shrink-0',
               STUDIO_COMPOSER_CARD_CLASS,
+              composerMotionClass,
             )}
           >
             {composerOverlay}
@@ -161,7 +167,11 @@ export const StudioWorkbenchLayout = memo(function StudioWorkbenchLayout({
         <StudioBenchColumns
           card={
             <div
-              className={cn(STUDIO_BENCH_CARD_CLASS, busy && BUSY_CLASS)}
+              className={cn(
+                STUDIO_BENCH_CARD_CLASS,
+                composerMotionClass,
+                busy && BUSY_CLASS,
+              )}
               {...busyProps}
             >
               {params}

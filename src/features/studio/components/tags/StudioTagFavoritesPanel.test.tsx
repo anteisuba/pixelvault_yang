@@ -132,10 +132,12 @@ describe('StudioTagFavoritesPanel', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
-  it('收起与 Esc 都关', async () => {
+  it('「返回结果」与 Esc 都关', async () => {
     favorites = [fav({ id: 'a', name: 'hatsune_miku' })]
     const { onClose } = await renderPanel()
-    fireEvent.click(screen.getByRole('button', { name: P('close') }))
+    fireEvent.click(
+      screen.getByRole('button', { name: text('StudioShell.backToResults') }),
+    )
     fireEvent.keyDown(screen.getByRole('heading', { name: P('title') }), {
       key: 'Escape',
     })

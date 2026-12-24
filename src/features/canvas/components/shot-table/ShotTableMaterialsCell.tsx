@@ -10,7 +10,7 @@
  * - 点缩略图 = 弹层：顶上大图，下面「首帧 / 参考」两个大按钮（首帧被占着时按钮右上角
  *   放占位者的小图，点了就对调），再下面一排同类素材点了就换，最底下两个图标：定位 · 移除。
  * - 「+」= 一格格全片素材，点哪张加哪张（H2b 第 26 条）：拖进来还闲着的悬停出 ✕ 移出全片素材，
- *   正被某镜用的没有 ✕；最后一格「从画布 / 角色库拿」= 弹层换成两段大图格子（「画布上的」+
+ *   正被某镜用的没有 ✕；格子下面一行「从画布 / 角色库拿」= 弹层换成两段大图格子（「画布上的」+
  *   「角色库」），点一张 = 加进这一镜（于是也进了全片素材）。
  * - 画布上点着一张素材时（`focusSourceId`），它在这格里的那张描 `highlight`。
  *
@@ -172,57 +172,66 @@ export function ShotTableMaterialsCell({
             </button>
           </PopoverTrigger>
         </IconTooltip>
-        <PopoverContent align="start" className="w-auto p-2.5">
+        <PopoverContent
+          align="start"
+          className={cn('w-auto', picking ? 'p-2.5' : 'p-1.5')}
+        >
           {picking ? (
             <PickView shotNo={shotNo} picks={picks} onPick={add} />
           ) : (
-            <div className="grid grid-cols-3 gap-2">
-              {addable.map((entry) => (
-                <div
-                  key={`${entry.origin}:${entry.sourceId}`}
-                  className="group relative size-16"
-                >
-                  <IconTooltip label={entry.name}>
-                    <button
-                      type="button"
-                      data-testid="shot-table-material-add-item"
-                      data-source={entry.sourceId}
-                      data-idle={entry.idle ? 'true' : undefined}
-                      aria-label={entry.name}
-                      onClick={() => add(entry)}
-                      className="touch-target size-full overflow-hidden rounded-lg transition-transform duration-fast hover:scale-103 focus-visible:outline-none focus-visible:shadow-focus"
+            <>
+              {addable.length > 0 ? (
+                <div className="grid grid-cols-3 gap-2 p-1 pb-2">
+                  {addable.map((entry) => (
+                    <div
+                      key={`${entry.origin}:${entry.sourceId}`}
+                      className="group relative size-16"
                     >
-                      <TileFace item={entry} role={entry.kindRole} large />
-                    </button>
-                  </IconTooltip>
-                  {entry.idle ? (
-                    <IconTooltip
-                      label={t('removeFromFilm', { name: entry.name })}
-                    >
-                      <button
-                        type="button"
-                        data-testid="shot-table-material-film-remove"
-                        data-source={entry.sourceId}
-                        aria-label={t('removeFromFilm', { name: entry.name })}
-                        onClick={() => onRemoveFromFilm(entry)}
-                        className="touch-target absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full border-2 border-popover bg-foreground text-background opacity-0 transition-opacity duration-fast group-hover:opacity-100 focus-visible:opacity-100 focus-visible:shadow-focus focus-visible:outline-none pointer-coarse:opacity-100"
-                      >
-                        <X className="size-3" aria-hidden />
-                      </button>
-                    </IconTooltip>
-                  ) : null}
+                      <IconTooltip label={entry.name}>
+                        <button
+                          type="button"
+                          data-testid="shot-table-material-add-item"
+                          data-source={entry.sourceId}
+                          data-idle={entry.idle ? 'true' : undefined}
+                          aria-label={entry.name}
+                          onClick={() => add(entry)}
+                          className="touch-target size-full overflow-hidden rounded-lg transition-transform duration-fast hover:scale-103 focus-visible:outline-none focus-visible:shadow-focus"
+                        >
+                          <TileFace item={entry} role={entry.kindRole} large />
+                        </button>
+                      </IconTooltip>
+                      {entry.idle ? (
+                        <IconTooltip
+                          label={t('removeFromFilm', { name: entry.name })}
+                        >
+                          <button
+                            type="button"
+                            data-testid="shot-table-material-film-remove"
+                            data-source={entry.sourceId}
+                            aria-label={t('removeFromFilm', {
+                              name: entry.name,
+                            })}
+                            onClick={() => onRemoveFromFilm(entry)}
+                            className="touch-target absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full border-2 border-popover bg-foreground text-background opacity-0 transition-opacity duration-fast group-hover:opacity-100 focus-visible:opacity-100 focus-visible:shadow-focus focus-visible:outline-none pointer-coarse:opacity-100"
+                          >
+                            <X className="size-3" aria-hidden />
+                          </button>
+                        </IconTooltip>
+                      ) : null}
+                    </div>
+                  ))}
                 </div>
-              ))}
+              ) : null}
               <button
                 type="button"
                 data-testid="shot-table-material-pick-more"
                 onClick={() => setPicking(true)}
-                className="touch-target-y flex size-16 flex-col items-center justify-center gap-0.5 rounded-lg border border-dashed border-border px-1 text-center text-2xs leading-tight text-muted-foreground transition-colors duration-fast hover:tint-hover hover:text-foreground focus-visible:shadow-focus focus-visible:outline-none"
+                className="touch-target-y flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-2sm whitespace-nowrap transition-colors duration-fast hover:tint-hover focus-visible:shadow-focus focus-visible:outline-none"
               >
-                <Plus className="size-4" aria-hidden />
-                <span>{t.rich('pickMore', { br: () => <br /> })}</span>
+                <Plus className="size-4 shrink-0 text-ink-2" aria-hidden />
+                <span>{t('pickMore')}</span>
               </button>
-            </div>
+            </>
           )}
         </PopoverContent>
       </Popover>

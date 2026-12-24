@@ -637,8 +637,6 @@ export const STUDIO_OPERATOR_SHELL = {
    *   头像落位时错半个像素。
    */
   avatarHeaderSizePx: 22,
-  /** 头像与它左边那颗胶囊之间的空隙（画布顶栏排布用）。 */
-  avatarGapPx: 8,
   /**
    * 工作台让位时，面板左缘与工作台内容右缘之间的空隙。owner 2026-09-26 选布局 A
    * 「分栏并排」：14（= `--workbench-gap`）读起来是两块挤在一起，放宽到 20。

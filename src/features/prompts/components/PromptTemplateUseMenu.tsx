@@ -13,6 +13,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { MENU_ROW_TWO_LINE_CLASS } from '@/components/ui/menu-spec'
 import { getChipZoomMotion } from '@/components/business/studio-shared/primitives/tool-surface'
 
 interface PromptTemplateUseMenuProps {
@@ -69,22 +70,19 @@ export function PromptTemplateUseMenu({
         align={align}
         sideOffset={8}
         aria-label={t('useWhere')}
-        className={cn('w-85 rounded-2xl p-1.5', zoom.className)}
+        className={cn('w-85', zoom.className)}
         style={zoom.style}
       >
         {rows.map(({ destination, Icon, title, hint, home }) => (
           <DropdownMenuItem
             key={destination}
             onSelect={() => onUse(destination)}
-            className={cn(
-              'items-start gap-2.5 rounded-xl px-3 py-2.5',
-              home && 'bg-muted',
-            )}
+            className={cn(MENU_ROW_TWO_LINE_CLASS, home && 'bg-muted')}
           >
             <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-background ring-1 ring-border">
               <Icon aria-hidden className="size-3.5 text-foreground" />
             </span>
-            <span className="flex min-w-0 flex-col gap-0.5">
+            <span className="flex min-w-0 flex-col">
               <span className="flex items-center gap-2 text-2sm font-semibold text-foreground">
                 {title}
                 {home ? (
@@ -93,9 +91,7 @@ export function PromptTemplateUseMenu({
                   </span>
                 ) : null}
               </span>
-              <span className="text-2xs leading-4.25 text-muted-foreground">
-                {hint}
-              </span>
+              <span className="text-2xs text-muted-foreground">{hint}</span>
             </span>
           </DropdownMenuItem>
         ))}

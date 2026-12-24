@@ -492,7 +492,8 @@ export function LoraLibraryDetailPage({
       }
       className="absolute inset-0 z-20 flex flex-col bg-card"
     >
-      {/* 手机上一行放不下：名字一行，动作换到下面一整行（主钮撑满），⛔ 挤出屏幕右边（2026-11-12）。 */}
+      {/* 手机上一行放不下：名字一行，动作换到下面一整行（主钮撑满），⛔ 挤出屏幕右边（2026-11-12）。
+          640 起放得下（680 宽的窗口）：和桌面一样同一行，键按字宽，⛔ 把主钮拉到近五百宽。 */}
       <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border/70 py-3 pl-3 pr-5 max-md:gap-y-2.5 max-md:pr-3">
         <Button
           type="button"
@@ -541,7 +542,7 @@ export function LoraLibraryDetailPage({
             ) : null}
           </div>
         </div>
-        <div className="ml-auto flex shrink-0 items-center gap-2 max-md:ml-0 max-md:w-full">
+        <div className="ml-auto flex shrink-0 items-center gap-2 max-sm:ml-0 max-sm:w-full">
           {mounted && !handoff ? (
             onUnmount ? (
               <KeyTip label={t('benchLibrary.unmount')}>
@@ -553,14 +554,14 @@ export function LoraLibraryDetailPage({
                   aria-label={t('benchLibrary.quickUnmount', {
                     name: displayName,
                   })}
-                  className="max-md:flex-1"
+                  className="max-sm:flex-1"
                 >
                   <Check className="text-status-applied" aria-hidden />
                   {tb('mounted')}
                 </Button>
               </KeyTip>
             ) : (
-              <span className="inline-flex h-8 items-center justify-center gap-1.5 rounded-full bg-muted px-3 text-2sm text-foreground max-md:flex-1">
+              <span className="inline-flex h-8 items-center justify-center gap-1.5 rounded-full bg-muted px-3 text-2sm text-foreground max-sm:flex-1">
                 <Check className="size-4 text-status-applied" aria-hidden />
                 {tb('mounted')}
               </span>
@@ -572,7 +573,7 @@ export function LoraLibraryDetailPage({
               onClick={() => onMount(current)}
               aria-busy={mountingId === current.id || undefined}
               className={cn(
-                'max-md:flex-1',
+                'max-sm:flex-1',
                 mountingId === current.id && 'opacity-45',
               )}
             >
@@ -588,11 +589,11 @@ export function LoraLibraryDetailPage({
               aria-pressed={favorited}
               onClick={() => onToggleFavorite(current)}
               // 手机只留书签（名字给读屏）：日文「お気に入り」会把主钮挤成两行（2026-11-12）。
-              className="max-md:w-8 max-md:px-0 max-md:has-[>svg]:px-0"
+              className="max-sm:w-8 max-sm:px-0 max-sm:has-[>svg]:px-0"
             >
               {/* 收藏一律是书签（ui-spec §9 ⑳），⛔ 心。 */}
               <FavoriteBookmark saved={favorited} className="size-4" />
-              <span className="max-md:sr-only">
+              <span className="max-sm:sr-only">
                 {favorited ? t('favorited') : t('favorite')}
               </span>
             </Button>

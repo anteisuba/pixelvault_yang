@@ -1,11 +1,14 @@
 'use client'
 
-import { useMemo, useState, type Ref } from 'react'
+import { useMemo, useRef, useState, type Ref } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 
+import { StudioStageBackButton } from '@/components/business/studio-shared/chrome/StudioStageBackButton'
+import { useStagePanelEscape } from '@/components/business/studio-shared/chrome/use-stage-panel'
 import { ThirdPartyImage } from '@/components/business/ThirdPartyImage'
 import { Check, Search } from '@/components/icons'
 import { Button } from '@/components/ui/button'
+import { EdgeFadeRow } from '@/components/ui/edge-fade-row'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
 import { SearchField } from '@/components/ui/search-field'
 import { useStudioForm } from '@/contexts/studio-context'
@@ -70,6 +73,9 @@ export function StudioTagFavoritesPanel({
   const { state, dispatch } = useStudioForm()
   const chips = state.tagChips
   const sheet = variant === 'sheet'
+  const panelRef = useRef<HTMLElement>(null)
+  // 抽屉里的 Esc 归抽屉自己。
+  useStagePanelEscape(onClose, { panelRef, enabled: !sheet })
 
   const [activeFilter, setActiveFilter] = useState<string>(ALL_FILTER)
   const [searchQuery, setSearchQuery] = useState('')
@@ -308,16 +314,12 @@ export function StudioTagFavoritesPanel({
 
   return (
     <section
+      ref={panelRef}
       aria-labelledby="studio-tag-favorites-title"
       className={cn(
         'flex min-h-0 flex-1 flex-col gap-3',
         sheet ? 'px-4 pt-2 pb-4' : 'lg:gap-3.5',
       )}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape') return
-        event.stopPropagation()
-        onClose()
-      }}
     >
       <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-2">
         <h2
@@ -331,7 +333,7 @@ export function StudioTagFavoritesPanel({
 
         {total > 0 ? (
           <>
-            <div className="scrollbar-none max-w-full overflow-x-auto rounded-full">
+            <EdgeFadeRow className="max-w-full rounded-full">
               <LiquidSegmented
                 ariaLabel={t('filterLabel')}
                 size="row"
@@ -346,7 +348,7 @@ export function StudioTagFavoritesPanel({
                   })),
                 ]}
               />
-            </div>
+            </EdgeFadeRow>
 
             <SearchField
               label={t('searchPlaceholder')}
@@ -362,9 +364,7 @@ export function StudioTagFavoritesPanel({
           </span>
         )}
 
-        <Button type="button" variant="secondary" size="sm" onClick={onClose}>
-          {t('close')}
-        </Button>
+        <StudioStageBackButton onClick={onClose} />
       </div>
       {body}
     </section>

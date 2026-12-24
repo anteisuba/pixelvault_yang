@@ -284,13 +284,14 @@ export const MOBILE_DRAWER_ME_ITEM: ShellNavItem = {
 }
 
 /**
- * 手机抽屉里「库」拉开时默认展不展开：屏幕要高到摊开以后历史对话还露得出三行，不够就先收着。
- * 数字照抽屉从上到下加出来：顶条 61 · 留白 8 · 五行去处 220 · 两行标题 88 · 「库」摊开 124 ·
- * 历史标题 28 · 三行历史 132 · 最底一行 69。工作台那一组也摊着（人在台上）时再多 164。
- * ⚠ 改了抽屉的行高 / 条目数要跟着改。
+ * 手机抽屉里「工作台」「库」拉开时默认展不展开：屏幕要高到摊开以后历史对话还露得出三行，
+ * 不够就先收着。`FOLDED` 是两组都收着、下面还有三行历史的高度，照抽屉从上到下加出来：
+ * 顶条 61 · 留白 8 · 五行去处 220 · 两行标题 88 · 历史标题 28 · 三行历史 132 · 最底一行 69；
+ * 另外两个是各自摊开多占的那一截。⚠ 改了抽屉的行高 / 条目数要跟着改。
  */
-export const MOBILE_DRAWER_LIBRARY_MIN_HEIGHT = 730
+export const MOBILE_DRAWER_FOLDED_HEIGHT = 606
 export const MOBILE_DRAWER_STUDIOS_HEIGHT = 164
+export const MOBILE_DRAWER_LIBRARY_HEIGHT = 124
 
 /** `/studio/**`：桌面上整片归外壳（第 9f 步）。 */
 export function isStudioPath(pathname: string): boolean {

@@ -512,7 +512,9 @@ describe('LoraWorkbench GenerateBranch — H1 HF showcase strip', () => {
     openSourceBand()
 
     expect(
-      screen.getByRole('dialog', { name: 'LoraWorkbench.generate.band:title' }),
+      await screen.findByRole('region', {
+        name: 'LoraWorkbench.generate.band:title',
+      }),
     ).toBeInTheDocument()
     expect(
       await screen.findByRole('button', {
@@ -554,12 +556,14 @@ describe('LoraWorkbench GenerateBranch — H1 HF showcase strip', () => {
       expect(server.requests.map((r) => r.path)).toContain(SHOWCASE_PATH),
     )
 
+    openSourceBand()
+
+    expect(
+      await screen.findByText('LoraWorkbench.generate.band:empty'),
+    ).toBeInTheDocument()
     expect(
       screen.queryByText('LoraWorkbench:showcaseTitle'),
     ).not.toBeInTheDocument()
-    expect(
-      screen.getByText('LoraWorkbench.generate.band:empty'),
-    ).toBeInTheDocument()
   })
 
   it('leaves the civitai mined panel untouched for a civitai-provider mount (no regression)', async () => {

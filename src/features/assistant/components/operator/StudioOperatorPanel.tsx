@@ -3242,9 +3242,9 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
                   if (files.length > 0) upload.uploadFiles(files)
                 }}
                 className={cn(
-                  'relative flex shrink-0 flex-col',
+                  'float-surface relative flex shrink-0 flex-col',
                   mobileChatWindow
-                    ? 'mx-0 mb-0 gap-1.5 rounded-24 bg-card px-2.5 py-2 shadow-lift ring-1 ring-border/75 dark:bg-muted dark:ring-white/10'
+                    ? 'mx-0 mb-0 gap-1.5 rounded-24 bg-card px-2.5 py-2 shadow-lift ring-1 ring-border/75 dark:bg-popover dark:ring-white/10'
                     : cn(
                         'mx-3 mb-4 gap-2 rounded-2xl bg-card px-4 py-3 shadow-card',
                         homeBoard && 'mx-3 mb-2 rounded-24 px-4.5 py-3',
@@ -3696,7 +3696,7 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
                           reducedMotion ? { duration: 0 } : SPRING.slot
                         }
                         className={cn(
-                          'touch-target flex shrink-0 items-center justify-center whitespace-nowrap rounded-full transition-[background-color,color,transform] duration-fast ease-standard active:scale-98 focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none disabled:cursor-not-allowed disabled:bg-surface-fill-track disabled:text-muted-foreground',
+                          'touch-target flex shrink-0 items-center justify-center whitespace-nowrap rounded-full transition-[background-color,color,transform] duration-fast ease-standard active:scale-98 focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground',
                           mobileChatWindow ? 'h-9' : 'h-8',
                           showStop || hasInput || uploading
                             ? 'bg-foreground text-background hover:tint-hover'

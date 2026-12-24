@@ -194,7 +194,10 @@ function InteractionPicker({
               <span className="text-2sm">{t(`actions.${preset.key}`)}</span>
               <span
                 title={preset.tag}
-                className="max-w-full truncate font-mono text-2xs font-normal text-muted-foreground"
+                className={cn(
+                  'max-w-full truncate font-mono text-2xs font-normal',
+                  selected ? 'text-ink-2' : 'text-muted-foreground',
+                )}
               >
                 {preset.tag}
               </span>

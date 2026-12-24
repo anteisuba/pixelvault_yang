@@ -74,6 +74,7 @@ import { isTouchPrimary } from '@/lib/touch'
 import { cn } from '@/lib/utils'
 import { BlurSwap } from '@/components/ui/blur-swap'
 import { Button } from '@/components/ui/button'
+import { MENU_ROW_TWO_LINE_CLASS } from '@/components/ui/menu-spec'
 import { SearchField } from '@/components/ui/search-field'
 import { Skeleton } from '@/components/ui/skeleton'
 
@@ -198,10 +199,6 @@ export interface ModelPickerPopoverProps {
   contentClassName?: string
   side?: 'top' | 'bottom'
   align?: 'start' | 'center' | 'end'
-  /**
-   * 只渲染面板本体，**不渲染触发器、也不自己开浮层**。宿主自带对话框 / 抽屉时用它。
-   */
-  inline?: boolean
   /** 多选（两个要一起给才生效）：行变可勾选、选完不关。 */
   selectedOptionIds?: ReadonlySet<string>
   onToggleOption?: (option: StudioModelOption) => void
@@ -347,7 +344,6 @@ export function ModelPickerPopover({
   contentClassName,
   side = 'top',
   align = 'end',
-  inline = false,
   selectedOptionIds,
   onToggleOption,
   onManageChannels,
@@ -409,7 +405,7 @@ export function ModelPickerPopover({
    * 右侧独立浮层（D2 Q1 定的），⛔ 不因为「小」就塞回行尾展开。
    */
   const compact = useStudioChipDensity() === 'compact' && !sheet
-  const canvasCompact = compact && Boolean(canvasNodeId) && !inline
+  const canvasCompact = compact && Boolean(canvasNodeId)
   const reduceMotion = useReducedMotion()
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const canvasSurfaceRef = useRef<HTMLDivElement | null>(null)
@@ -422,15 +418,13 @@ export function ModelPickerPopover({
   /**
    * 生成键在「先选渠道」态被点 → 把这个选择器打开。定位那一行不用另做：`panelRow`
    * 在没有 hover 时就是选中 / 待选那一行，下面的对齐 effect 打开即量。
-   * ⛔ inline 宿主不订阅：它没有自己的浮层，开合归宿主。
    */
   useEffect(() => {
-    if (inline) return
     return subscribeModelPickerOpen(
       modelPickerGateKey(memoryScope, gateId),
       () => setOpen(true),
     )
-  }, [inline, memoryScope, gateId])
+  }, [memoryScope, gateId])
 
   const surfaceRef = useRef<HTMLDivElement | null>(null)
   const rowRefs = useRef(new Map<string, HTMLElement>())
@@ -741,7 +735,7 @@ export function ModelPickerPopover({
     setPanelTop(
       row.getBoundingClientRect().top - surface.getBoundingClientRect().top,
     )
-  }, [panelRowId, open, inline])
+  }, [panelRowId, open])
 
   /**
    * 打开时把选中那一行滚进视野：型号多、选中的又排在后面时，一打开只看得见别家
@@ -989,7 +983,7 @@ export function ModelPickerPopover({
       return (
         <span
           data-picker-missing-key
-          className="inline-flex h-4 shrink-0 items-center gap-1 rounded-full bg-fill-strong px-1.5 text-2xs text-muted-foreground"
+          className="inline-flex h-4 shrink-0 items-center gap-1 rounded-full bg-fill-strong px-1.5 text-2xs text-ink-2"
         >
           <span
             aria-hidden
@@ -1049,7 +1043,10 @@ export function ModelPickerPopover({
       return (
         <div
           key={rowId}
-          className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-1.25 hover:tint-hover"
+          className={cn(
+            MENU_ROW_TWO_LINE_CLASS,
+            'flex w-full items-center gap-2 rounded-lg px-2.5 hover:tint-hover',
+          )}
         >
           <button
             type="button"
@@ -1211,7 +1208,7 @@ export function ModelPickerPopover({
   // 走 —— 弹层是 `popover`，手机抽屉是 `background`（暗房里两个不是一个色）。
   const groupHeadingClass = cn(
     'sticky top-0 z-1 px-2.5 pt-2.5 pb-1 text-2xs text-muted-foreground',
-    sheet || (inline && isMobile) ? 'bg-background' : 'bg-popover',
+    sheet ? 'bg-background' : 'bg-popover',
   )
 
   const body = (
@@ -1318,7 +1315,7 @@ export function ModelPickerPopover({
               onManageChannels()
             }}
             className={cn(
-              'touch-target-y flex h-9 w-full shrink-0 items-center gap-2 border-t border-border text-2sm text-muted-foreground outline-none transition-colors duration-fast ease-standard hover:text-foreground focus-visible:shadow-focus motion-reduce:transition-none',
+              'touch-target-y flex h-8 w-full shrink-0 items-center gap-2 border-t border-border text-2sm text-muted-foreground outline-none transition-colors duration-fast ease-standard hover:text-foreground focus-visible:shadow-focus motion-reduce:transition-none',
               canvasCompact ? 'px-4' : 'mt-1 px-2.5',
             )}
           >
@@ -1371,8 +1368,6 @@ export function ModelPickerPopover({
       ) : null}
     </div>
   )
-
-  if (inline) return <div className={className}>{body}</div>
 
   const triggerStatus = ((): {
     label: string | null

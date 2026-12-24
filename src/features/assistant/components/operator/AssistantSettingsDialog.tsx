@@ -71,6 +71,7 @@ export function AssistantSettingsDialog({
         className="flex flex-col gap-0 overflow-hidden p-0 lg:top-16 lg:max-w-180 lg:translate-y-0 lg:rounded-2xl"
         style={{ maxHeight: isMobile ? MOBILE_MAX_HEIGHT : DESKTOP_MAX_HEIGHT }}
         mobileBodyClassName="px-0 pt-0"
+        flushMobileBottom
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           if (event.currentTarget instanceof HTMLElement) {

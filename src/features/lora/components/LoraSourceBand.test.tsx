@@ -103,7 +103,6 @@ describe('LoraSourceStagePanel（方案 A 右侧全高舞台「出过的图」�
     const { rerender } = render(
       <LoraStackProvider>
         <LoraSourceStagePanel
-          open
           onClose={onClose}
           dismissible
           groups={groups}
@@ -132,7 +131,6 @@ describe('LoraSourceStagePanel（方案 A 右侧全高舞台「出过的图」�
     rerender(
       <LoraStackProvider>
         <LoraSourceStagePanel
-          open
           onClose={onClose}
           dismissible={false}
           groups={groups}
@@ -167,7 +165,6 @@ describe('LoraSourceStagePanel（方案 A 右侧全高舞台「出过的图」�
     render(
       <LoraStackProvider>
         <LoraSourceStagePanel
-          open
           onClose={vi.fn()}
           groups={[{ id: 'a', name: 'Main', cover: null }]}
           activeGroupId="a"
@@ -235,7 +232,6 @@ describe('LoraSourceStagePanel（方案 A 右侧全高舞台「出过的图」�
     render(
       <LoraStackProvider>
         <LoraSourceStagePanel
-          open
           onClose={vi.fn()}
           groups={[{ id: 'a', name: 'Main', cover: null }]}
           activeGroupId="a"

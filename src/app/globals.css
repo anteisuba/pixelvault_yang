@@ -1170,10 +1170,15 @@ html:lang(ja) {
 
 /* ── 暗房里叠一层亮一档（ui-spec.md §3.2）──────────────────────────────
    暗房的浮层 --popover 和 fill（--muted）同是 #191a1d：浮层里的浅底块（搜索框、
-   药丸、当前那一行、小签）要从 fill-strong 起，所以在这几个浮层里把 --muted /
-   --accent 升到 fill-strong —— 浮层里照常写 `bg-muted` / `bg-accent`，暗房自己升。
+   药丸、当前那一行、小签）要从 fill-strong 起，所以在这几个浮层里整套升一档：
+   --muted / --accent 升到 fill-strong 的值（= --secondary），--fill-strong 升到
+   --raise，点开的药丸才和没点开的分得开（1.09，素档 1.07）—— 浮层里照常写
+   `bg-muted` / `bg-fill-strong`，暗房自己升。⚠ 灰字在升上来的 fill-strong 上只有
+   4.44，那上面的次要字用 `ink-2`（6.80）；白格就是 raise 的轨道（切换条）写
+   `dark:bg-secondary`，⛔ 跟着升（白格会看不见）。
    不是这几个 slot 的自制浮层：带 `shadow-pop`（规范里 pop 影只给浮层）就自动算，
-   其余挂 `data-float`。素档两档都是白，不动。 */
+   各台输入卡走 `float-surface`（写在 `studio-composer-card.ts` 里），其余挂 `data-float`。
+   素档两档都是白，不动。 */
 .dark
   :where(
     [data-slot='popover-content'],
@@ -1183,10 +1188,12 @@ html:lang(ja) {
     [data-slot='dialog-content'],
     [data-slot='alert-dialog-content'],
     [data-float],
+    .float-surface,
     .shadow-pop
   ) {
-  --muted: var(--fill-strong);
-  --accent: var(--fill-strong);
+  --muted: var(--secondary);
+  --accent: var(--secondary);
+  --fill-strong: var(--raise);
 }
 
 @layer base {

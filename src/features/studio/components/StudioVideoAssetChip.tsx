@@ -1,10 +1,10 @@
 'use client'
 
-import { useRef, useState, type ChangeEvent } from 'react'
+import { useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import * as Toolbar from '@radix-ui/react-toolbar'
 import { useTranslations } from 'next-intl'
 
-import { Plus } from '@/components/icons'
+import { Film, ImageIcon, Music, Plus, Upload } from '@/components/icons'
 import { AssetSelectorDialog } from '@/features/assets'
 import { useStudioChipClasses } from '@/components/ui/chip'
 import {
@@ -13,6 +13,7 @@ import {
   StudioToolSurfaceTrigger,
 } from '@/components/business/studio-shared/primitives/tool-surface'
 import { useStudioForm } from '@/contexts/studio-context'
+import { StudioAddMenuItem } from '@/features/studio/components/StudioAddMenuRows'
 import type { UseStudioVideoAssetsReturn } from '@/hooks/use-studio-video-assets'
 import { useVideoModelOptions } from '@/hooks/use-video-model-options'
 import { getTranslatedModelLabel } from '@/lib/model-options'
@@ -26,15 +27,18 @@ interface StudioVideoAssetChipProps {
 
 interface AddItem {
   key: 'upload' | 'image' | 'video' | 'audio'
+  icon: ReactNode
   label: string
-  /** 非 null = 灰着，写为什么（⛔ 不藏：满了加号灰、不藏，与画布视频卡同一条）。 */
-  reason: string | null
+  /** 挂满了才有：几个 / 最多几个。这一行灰着、不藏（与画布视频卡同一条）。 */
+  full: { count: number; max: number } | null
 }
 
 interface StudioVideoAssetMenuProps {
   /** 宿主那一份 —— 与输入框里的素材排同一份。 */
   assets: UseStudioVideoAssetsReturn
   disabled?: boolean
+  /** 桌面浮层的紧凑行；不带 = 手机抽屉的大行（与 `StudioAddMenu` 的 `look` 同义）。 */
+  bench: boolean
   /** 落了一项（或交给了素材库 / 音频面板）—— 宿主收起自己的弹层。 */
   onDone: () => void
   /** 素材库挑图 / 挑视频 —— 弹窗由宿主挂在弹层**外面**，收起弹层时它不跟着卸载。 */
@@ -43,12 +47,13 @@ interface StudioVideoAssetMenuProps {
 
 /**
  * 「往这一枪里挂东西」的菜单身体：上传图片 / 从素材库选图 / 选参考视频 / 添加音频，
- * 挂满了或这个型号不收的那一项灰着写原因。工具行这颗 chip 与手机输入条的「＋」抽屉
- * 共用（owner 2026-10-02），⛔ 不在宿主里各算一份容量。
+ * 这个型号不收的不画，挂满了的灰着写几个；原因最多一句，写在最底下。工具行这颗 chip 与
+ * 手机输入条的「＋」抽屉共用（owner 2026-10-02），⛔ 不在宿主里各算一份容量。
  */
 export function StudioVideoAssetMenu({
   assets,
   disabled,
+  bench,
   onDone,
   onPickLibrary,
 }: StudioVideoAssetMenuProps) {
@@ -70,39 +75,63 @@ export function StudioVideoAssetMenu({
     intoReferences ? image.role === 'reference' : image.role !== 'reference',
   ).length
   const imageMax = intoReferences ? capacity.references : capacity.frames
-  // 还没选型号时能力表是空的 —— 说「先选型号」，⛔ 不说某个空名字「不收」。
-  const pickModel = model ? null : t('menu.pickModel')
-  const imageReason =
-    pickModel ??
-    (!assets.acceptsImages
-      ? t('menu.noImage', { model })
-      : imageMax !== null && imageCount >= imageMax
-        ? t('menu.imagesFull', { count: imageCount, max: imageMax })
-        : null)
-  const videoReason =
-    pickModel ??
-    (capacity.videos <= 0
-      ? t('menu.noVideo', { model })
-      : assets.videos.length >= capacity.videos
-        ? t('menu.videosFull', {
-            count: assets.videos.length,
-            max: capacity.videos,
-          })
-        : null)
-  const audioReason =
-    pickModel ??
-    (capacity.audios <= 0
-      ? t('menu.noAudio', { model })
-      : audios >= capacity.audios
-        ? t('menu.audiosFull', { count: audios, max: capacity.audios })
-        : null)
+  const full = (count: number, max: number | null) =>
+    max !== null && count >= max ? { count, max } : null
+  const imagesFull = full(imageCount, imageMax)
+  const videosFull = full(assets.videos.length, capacity.videos)
+  const audiosFull = full(audios, capacity.audios)
 
+  // 还没选型号时能力表是空的 —— 只说「先选型号」，⛔ 不说某个空名字「不收」。
   const items: AddItem[] = [
-    { key: 'upload', label: t('uploadImage'), reason: imageReason },
-    { key: 'image', label: t('pickImage'), reason: imageReason },
-    { key: 'video', label: t('pickVideo'), reason: videoReason },
-    { key: 'audio', label: t('addAudio'), reason: audioReason },
+    ...(model && assets.acceptsImages
+      ? [
+          {
+            key: 'upload' as const,
+            icon: <Upload className="size-4" />,
+            label: t('uploadImage'),
+            full: imagesFull,
+          },
+          {
+            key: 'image' as const,
+            icon: <ImageIcon className="size-4" />,
+            label: t('pickImage'),
+            full: imagesFull,
+          },
+        ]
+      : []),
+    ...(model && capacity.videos > 0
+      ? [
+          {
+            key: 'video' as const,
+            icon: <Film className="size-4" />,
+            label: t('pickVideo'),
+            full: videosFull,
+          },
+        ]
+      : []),
+    ...(model && capacity.audios > 0
+      ? [
+          {
+            key: 'audio' as const,
+            icon: <Music className="size-4" />,
+            label: t('addAudio'),
+            full: audiosFull,
+          },
+        ]
+      : []),
   ]
+  // 整张菜单最多一句原因：先说最挡路的那一条。
+  const note = !model
+    ? t('menu.pickModel')
+    : items.length === 0
+      ? t('menu.noImage', { model })
+      : imagesFull && assets.acceptsImages
+        ? t('menu.imagesFull', imagesFull)
+        : videosFull && capacity.videos > 0
+          ? t('menu.videosFull', videosFull)
+          : audiosFull && capacity.audios > 0
+            ? t('menu.audiosFull', audiosFull)
+            : null
 
   const pick = (key: AddItem['key']) => {
     if (key === 'upload') {
@@ -133,25 +162,34 @@ export function StudioVideoAssetMenu({
         multiple
         className="hidden"
         onChange={handleFileChange}
-        disabled={disabled || imageReason !== null}
+        disabled={disabled || !assets.acceptsImages || imagesFull !== null}
       />
-      <div className="flex flex-col gap-0.5">
+      <div className="flex flex-col">
         {items.map((item) => (
-          <button
+          <StudioAddMenuItem
             key={item.key}
-            type="button"
-            disabled={disabled || item.reason !== null}
+            icon={item.icon}
+            label={item.label}
+            detail={
+              item.full ? `${item.full.count}/${item.full.max}` : undefined
+            }
+            bench={bench}
+            disabled={disabled || item.full !== null}
+            testId={`studio-video-add-${item.key}`}
             onClick={() => pick(item.key)}
-            className="touch-target-y flex min-h-8 flex-col items-start justify-center gap-px rounded-md px-2.5 py-1.5 text-left text-2sm transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:text-muted-foreground coarse:min-h-11"
-          >
-            {item.label}
-            {item.reason ? (
-              <small className="text-2xs text-muted-foreground">
-                {item.reason}
-              </small>
-            ) : null}
-          </button>
+          />
         ))}
+        {note ? (
+          <p
+            data-testid="studio-video-add-note"
+            className={cn(
+              'py-1.5 text-2xs text-muted-foreground',
+              bench ? 'px-2.5' : 'px-1.5',
+            )}
+          >
+            {note}
+          </p>
+        ) : null}
       </div>
     </>
   )
@@ -229,6 +267,7 @@ export function StudioVideoAssetChip({
           <StudioVideoAssetMenu
             assets={assets}
             disabled={disabled}
+            bench
             onDone={() => setOpen(false)}
             onPickLibrary={setPicker}
           />

@@ -7,6 +7,7 @@ import { useTranslations } from 'next-intl'
 import { toast } from 'sonner'
 
 import { PROMPT_OUTPUT_TYPE_LABEL_KEYS } from '@/features/prompts/constants'
+import { STUDIO_TEMPLATE_QUERY } from '@/constants/routes'
 import { ASSISTANT_LIBRARY_SCREEN_LIMIT } from '@/types/assistant-operator'
 import {
   Bookmark,
@@ -45,7 +46,7 @@ import {
   MediaTileShade,
 } from '@/components/ui/media-tile'
 import { usePromptTemplateModelLabel } from '@/features/prompts/hooks/use-prompt-template-model-label'
-import { useBackToClose } from '@/hooks/use-back-to-close'
+import { useLibraryDetailKey } from '@/hooks/use-library-query'
 import {
   useLibraryChanged,
   useLibraryShowRequest,
@@ -159,7 +160,6 @@ export function PromptLibraryDesk({
   const [query, setQuery] = useState('')
   const [type, setType] = useState<TypeKey>('ALL')
   const [sort, setSort] = useState<SortMode>('recent')
-  const [openId, setOpenId] = useState<string | null>(null)
   const [createOpen, setCreateOpen] = useState(
     Boolean(createInitialOpen || createInitialValues?.compiledPrompt?.length),
   )
@@ -226,11 +226,11 @@ export function PromptLibraryDesk({
     [patch],
   )
 
-  const openItem = openId
-    ? (items.find((recipe) => recipe.id === openId) ?? null)
+  // 打开的那一条记在网址里（和 LoRA / 角色详情一样）：系统返回先关详情，⛔ 直接离开库。
+  const detail = useLibraryDetailKey(STUDIO_TEMPLATE_QUERY)
+  const openItem = detail.openKey
+    ? (items.find((recipe) => recipe.id === detail.openKey) ?? null)
     : null
-  // 系统返回先关详情，⛔ 直接离开库。
-  useBackToClose(openItem !== null, () => setOpenId(null))
   // 助手认得出「这一条」（库开着时报给它，`use-library-view`）。
   useReportLibraryItem(
     openItem ? { kind: 'prompt', name: openItem.name } : null,
@@ -265,7 +265,7 @@ export function PromptLibraryDesk({
       setType('ALL')
       setQuery(show.search ?? show.itemName ?? '')
     }
-    if (found) setOpenId(found.id)
+    if (found) detail.open(found.id)
   })
 
   const sortChoice = {
@@ -308,7 +308,7 @@ export function PromptLibraryDesk({
           <PromptLibraryTile
             key={recipe.id}
             recipe={recipe}
-            onOpen={() => setOpenId(recipe.id)}
+            onOpen={() => detail.open(recipe.id)}
             onToggleFavorite={() => void toggleFavorite(recipe)}
             onUsed={() => markUsed(recipe.id)}
           />
@@ -400,9 +400,9 @@ export function PromptLibraryDesk({
               key={openItem.id}
               recipe={openItem}
               locale={locale}
-              onClose={() => setOpenId(null)}
+              onClose={detail.close}
               onDeleted={(id) => {
-                setOpenId(null)
+                detail.close()
                 setItems((prev) => prev.filter((recipe) => recipe.id !== id))
               }}
               onChanged={patch}

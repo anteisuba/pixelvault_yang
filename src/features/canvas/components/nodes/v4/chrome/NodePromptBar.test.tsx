@@ -186,7 +186,7 @@ describe('NodePromptBar', () => {
     expect(screen.getByLabelText('提示词').style.height).toBe('80px')
   })
 
-  it('文档紧凑栏空态为 84 高，发送键保持黑底但不能空发', () => {
+  it('文档紧凑栏空态为 84 高，空着时发送键退成浅灰、不能空发', () => {
     stubScrollHeight(20)
     const { container } = setup({ compact: true, value: '' })
     const bar = container.querySelector('[data-node-chrome="prompt-bar"]')!
@@ -201,7 +201,7 @@ describe('NodePromptBar', () => {
     expect(row).toHaveClass('gap-y-0.5')
     expect(bar).toHaveClass('pt-3', 'pb-2.5')
     expect(send).toBeDisabled()
-    expect(send).toHaveClass('bg-primary', 'disabled:opacity-100')
+    expect(send).toHaveClass('bg-primary', 'disabled:bg-muted')
   })
 
   it('超 4 行内部滚动并显示字数（⛔ 不弹大编辑器）', () => {

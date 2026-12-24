@@ -54,6 +54,26 @@ import { TAG_LIBRARY_PARAM, useTagLibraryParams } from './tag-library-params'
 const GRID_CLASS =
   '-mx-1 grid grid-cols-2 gap-x-2 gap-y-3 @sm:grid-cols-3 @xl:grid-cols-4 @3xl:grid-cols-5 @5xl:grid-cols-6'
 
+/** 还没拿到的那一拍：和真卡同一副格子（3:4 图 · 名字 · 两行灰字），⛔ 画成详情页的样子。 */
+function TagLibraryGridSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" aria-label={label}>
+      <div aria-hidden className={GRID_CLASS}>
+        {Array.from({ length: 12 }, (_, index) => (
+          <div key={index} className="flex min-w-0 flex-col gap-1.5 p-1">
+            <span className="block aspect-3/4 w-full rounded-12 bg-muted" />
+            <span className="flex flex-col gap-1.5 px-0.5 py-0.75">
+              <span className="block h-3.5 w-3/4 rounded-sm bg-muted" />
+              <span className="block h-2.5 w-1/2 rounded-sm bg-muted" />
+              <span className="block h-2.5 w-2/3 rounded-sm bg-muted" />
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 /**
  * 库叠层里的「标签」一类（第 9f 步 9f-2c）。桌面 = `TagLibraryDesk`（ui-spec §9 ㊴，左列表 +
  * 右详情）；手机照旧是下面这一副网格：
@@ -221,7 +241,7 @@ function TagLibraryPhone() {
               favorite={favorite}
             />
           ) : (
-            <LookupDetailSkeleton label={t('loading')} />
+            <LookupDetailSkeleton label={t('loading')} phone />
           )}
         </div>
       </div>
@@ -264,7 +284,7 @@ function TagLibraryPhone() {
   const cross = searchData?.crossHint ?? null
   const body = favoritesView ? (
     !favorites.loaded ? (
-      <LookupDetailSkeleton label={t('loading')} />
+      <TagLibraryGridSkeleton label={t('loading')} />
     ) : DanbooruCatalogKindSchema.options.some(
         (of) => favorites.of(of).length > 0,
       ) ? (
@@ -282,7 +302,7 @@ function TagLibraryPhone() {
         action={{ label: t('retry'), onClick: search.retry }}
       />
     ) : !searchData ? (
-      <LookupDetailSkeleton label={t('loading')} />
+      <TagLibraryGridSkeleton label={t('loading')} />
     ) : searchData.candidates.length ? (
       sectioned(searchData.candidates, kind)
     ) : cross ? (
@@ -322,7 +342,7 @@ function TagLibraryPhone() {
       action={{ label: t('retry'), onClick: pages.retry }}
     />
   ) : pages.items.length === 0 ? (
-    <LookupDetailSkeleton label={t('loading')} />
+    <TagLibraryGridSkeleton label={t('loading')} />
   ) : (
     <>
       {grid(pages.items, kind, true)}

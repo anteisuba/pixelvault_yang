@@ -70,6 +70,10 @@ function ShotZoom({
   )
 }
 
+/** 手机样图那一条里的一格（真图与灰块同一个框）。 */
+const PHONE_SHOT_CLASS =
+  'relative block aspect-3/4 w-37 shrink-0 overflow-hidden rounded-12 bg-muted'
+
 /**
  * 三张样图；点一张就地看大图（owner 2026-09-28），原帖链接在大图底下。
  * ⭐ 图**整张看得见**（owner 2026-09-27「预览图看不全」，与参考图「等比、不裁切」同一条）：
@@ -95,15 +99,13 @@ export function LookupShots({
         {zoom}
         {slots.map((slot) => {
           const shot = shots[slot]
-          const box =
-            'relative block aspect-3/4 w-37 shrink-0 overflow-hidden rounded-12 bg-muted'
           return shot ? (
             <button
               key={shot.id}
               type="button"
               onClick={() => setZoomed(shot)}
               className={cn(
-                box,
+                PHONE_SHOT_CLASS,
                 'cursor-zoom-in focus-visible:outline-none focus-visible:shadow-focus',
               )}
             >
@@ -117,7 +119,11 @@ export function LookupShots({
               />
             </button>
           ) : slot < 3 ? (
-            <span key={`empty-${slot}`} className={box} aria-hidden />
+            <span
+              key={`empty-${slot}`}
+              className={PHONE_SHOT_CLASS}
+              aria-hidden
+            />
           ) : null
         })}
       </div>
@@ -390,9 +396,45 @@ export function LookupAddButton({
   )
 }
 
-/** 右栏骨架（图二方案 B：左 2×2 画廊 + 右特征选词栏），加载完不跳动。 */
-export function LookupDetailSkeleton({ label }: { label: string }) {
+/** 右栏骨架（图二方案 B：左 2×2 画廊 + 右特征选词栏），加载完不跳动；手机照手机那一副画。 */
+export function LookupDetailSkeleton({
+  label,
+  phone,
+}: {
+  label: string
+  phone?: boolean
+}) {
   const bar = 'block rounded-md bg-muted'
+  // 手机的详情：横滑的样图一条 · 两行灰字 · 一片标签药丸。
+  if (phone) {
+    return (
+      <div
+        role="status"
+        aria-label={label}
+        className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden"
+      >
+        <div className="-mx-3 flex shrink-0 gap-2 overflow-hidden px-3 pb-0.5">
+          {[0, 1, 2].map((slot) => (
+            <span key={slot} className={PHONE_SHOT_CLASS} />
+          ))}
+        </div>
+        <div className="flex flex-col gap-2 py-1">
+          <span className={cn(bar, 'h-3 w-3/5')} />
+          <span className={cn(bar, 'h-3 w-2/5')} />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {['w-24', 'w-32', 'w-20', 'w-28', 'w-24', 'w-20'].map(
+            (width, index) => (
+              <span
+                key={index}
+                className={cn('block h-9 rounded-full bg-muted', width)}
+              />
+            ),
+          )}
+        </div>
+      </div>
+    )
+  }
   return (
     <div
       role="status"

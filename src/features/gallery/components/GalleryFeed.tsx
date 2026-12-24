@@ -162,7 +162,7 @@ export function GalleryFeed({
         ? `${window.location.pathname}?${query}`
         : window.location.pathname
 
-      window.history.replaceState(window.history.state, '', nextUrl)
+      window.history.replaceState(null, '', nextUrl)
       closeViewer()
       setFilters(nextFilters)
     },

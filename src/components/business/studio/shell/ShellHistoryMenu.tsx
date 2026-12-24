@@ -123,7 +123,7 @@ function HistoryAction({
   className?: string
   children: ReactNode
 }) {
-  const look = cn('h-9 gap-2 px-2.25 text-2sm coarse:h-11', className)
+  const look = cn('h-8 gap-2 px-2.25 text-2sm coarse:h-11', className)
   if (inMenu)
     return (
       <DropdownMenuItem
@@ -242,7 +242,10 @@ export function ShellHistoryRows({
         <div role="status">
           <span className="sr-only">{tFeedback('loadingMore')}</span>
           {SHELL_HISTORY_SKELETON_WIDTHS.map((width) => (
-            <div key={width} className="flex h-9 items-center px-2.25">
+            <div
+              key={width}
+              className="flex h-8 items-center px-2.25 coarse:h-11"
+            >
               <Skeleton className={`h-2.5 rounded-sm ${width}`} />
             </div>
           ))}

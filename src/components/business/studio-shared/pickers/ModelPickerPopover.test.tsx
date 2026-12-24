@@ -387,7 +387,7 @@ describe('ModelPickerPopover — 画布模型弹层', () => {
       within(popup).getByRole('button', {
         name: T('ModelPicker.manageChannels'),
       }),
-    ).toHaveClass('h-9')
+    ).toHaveClass('h-8')
   })
 
   it('系列组行只写型号，第二行是选中渠道及该渠道单价；缺 key 仍可点开配置窗', async () => {
@@ -943,21 +943,6 @@ describe('ModelPickerPopover — 其余契约', () => {
     expect(onManageChannels).toHaveBeenCalledTimes(1)
   })
 
-  it('inline 模式只渲染面板本体，不渲染触发器', async () => {
-    renderPicker(
-      <ModelPickerPopover
-        options={FIXTURE}
-        value={null}
-        onChange={vi.fn()}
-        inline
-      />,
-    )
-    expect(
-      screen.getByPlaceholderText(T('ModelPicker.searchPlaceholder')),
-    ).toBeInTheDocument()
-    expect(document.querySelector('[data-model-chip]')).toBeNull()
-  })
-
   it('groupBy="kind" 把音频模型分成语音 / 配乐 / 音效三组（空组不画）', async () => {
     renderPicker(
       <ModelPickerPopover
@@ -976,9 +961,9 @@ describe('ModelPickerPopover — 其余契约', () => {
         value={null}
         onChange={vi.fn()}
         groupBy="kind"
-        inline
       />,
     )
+    fireEvent.click(screen.getByRole('button'))
     expect(screen.getByText(T('ModelPicker.kinds.speech'))).toBeInTheDocument()
     expect(screen.getByText(T('ModelPicker.kinds.music'))).toBeInTheDocument()
     expect(screen.queryByText(T('ModelPicker.kinds.sfx'))).toBeNull()

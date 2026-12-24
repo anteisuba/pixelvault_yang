@@ -12,6 +12,7 @@ import { ChevronDown, Play, Square, Volume2, VolumeX } from '@/components/icons'
 import { QuickSetupDialog } from '@/components/business/studio-shared/setup/QuickSetupDialog'
 import { VoicePickerDialog } from '@/components/business/voices/VoicePickerDialog'
 import { Button } from '@/components/ui/button'
+import { EdgeFadeRow } from '@/components/ui/edge-fade-row'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
 import {
   Popover,
@@ -34,14 +35,9 @@ import type { StudioOperatorMessageVoice } from '@/types/studio-assistant-operat
 /** 三档型号的文案键（和 `STUDIO_OPERATOR_VOICE.modelIds` 同序）。 */
 const MODEL_LABEL_KEYS = ['free', 'pro', 'drama'] as const
 
-function voiceModelKeyOf(modelId: StudioOperatorVoiceModelId) {
-  const index = STUDIO_OPERATOR_VOICE.modelIds.indexOf(modelId)
-  return MODEL_LABEL_KEYS[index >= 0 ? index : 0]!
-}
-
 /**
  * 对话头那颗 🔊（样件 v5）：关着是一颗圆键，开着拉长成墨蓝的「语音」胶囊。
- * 手机全屏聊天（`mobilePopover`）：语音开着时不占顶栏下方整行，点亮后轻点弹出紧凑浮层调开关 / 音色 / 档位。
+ * 手机全屏聊天（`mobilePopover`）：开着只是一颗实心圆键（⛔ 旁边写档位），轻点弹出紧凑浮层调开关 / 音色 / 档位。
  * 只有换成了某个角色才有（默认助手没有嗓子）。
  */
 export function StudioOperatorVoiceKey({
@@ -58,7 +54,6 @@ export function StudioOperatorVoiceKey({
   if (!voice.characterCardId) return null
 
   if (mobilePopover) {
-    const shortTier = t(`shortModels.${voiceModelKeyOf(modelId)}`)
     if (!on) {
       return (
         <Button
@@ -81,14 +76,12 @@ export function StudioOperatorVoiceKey({
           <PopoverTrigger asChild>
             <Button
               type="button"
-              variant="secondary"
-              size="sm"
+              size="icon-sm"
               data-testid="operator-voice-key"
               aria-pressed={true}
               aria-label={t('controls')}
             >
-              <Volume2 className="size-3.5" aria-hidden />
-              {shortTier}
+              <Volume2 className="size-4" aria-hidden />
             </Button>
           </PopoverTrigger>
           <PopoverContent
@@ -210,67 +203,71 @@ export function StudioOperatorVoiceStrip() {
       className="operator-voice-strip shrink-0"
     >
       {/* `@container/voice-strip`：按面板自己的宽收（外壳那一栏默认 400）。窄时那句话不写、
-          嗓子键让宽；还放不下（长音色名 / 日文档位）就整条横着滚，⛔ 第三档被右边缘切掉（用户 11-18）。 */}
+          嗓子键让宽；还放不下（长音色名 / 日文档位）就横着滚、右缘淡出，⛔ 第三档被右边缘切掉（用户 11-18）。 */}
       <div className="@container/voice-strip">
-        <div className="mx-4 mb-2 flex h-11 scrollbar-none items-center gap-2 overflow-x-auto rounded-full bg-muted pr-1.5 pl-3 text-2sm">
-          <span
-            aria-hidden
-            className="flex h-3.5 shrink-0 items-center gap-0.5 text-primary"
-          >
-            {['h-1.5', 'h-3', 'h-2', 'h-3.5', 'h-1.75'].map((height, index) => (
-              <i
-                key={height}
-                className={cn(
-                  'w-0.5 rounded-full bg-current',
-                  height,
-                  // 收着的时候不跳（⛔ 在看不见的地方一直转）。
-                  open &&
-                    voiced &&
-                    (index % 2 === 0
-                      ? 'animate-spinner-dot-1'
-                      : 'animate-spinner-dot-2'),
-                  'motion-reduce:animate-none',
-                )}
-              />
-            ))}
-          </span>
-          {/* 手机上一行放不下这句 + 嗓子 + 三档（375 宽它被挤成 0）：顶上「语音」胶囊和跳动的声波
-              已经说了在念，这句只在宽屏上写，嗓子键吃掉剩下的宽。 */}
-          <span
-            data-testid="operator-voice-status"
-            className={cn(
-              'min-w-0 flex-1 truncate max-md:hidden @max-lg/voice-strip:hidden',
-              voiced ? 'text-foreground' : 'text-muted-foreground',
-            )}
-          >
-            {voiced
-              ? t('speaking', { name: voice.personaName })
-              : t('noVoice', { name: voice.personaName })}
-          </span>
-          <button
-            type="button"
-            data-testid="operator-voice-pick"
-            onClick={() => setPicking(true)}
-            className="touch-target-y flex h-8 max-w-40 min-w-16 shrink items-center gap-1 rounded-full bg-raise px-3 text-2sm text-foreground shadow-soft transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none max-md:max-w-none max-md:min-w-0 max-md:flex-1 max-md:justify-between @max-lg/voice-strip:max-w-none @max-lg/voice-strip:flex-1 @max-lg/voice-strip:justify-between"
-          >
-            <span className="truncate">
-              {voice.voiceName ?? t('pickVoice')}
+        <div className="mx-4 mb-2 h-11 rounded-full bg-muted pr-1.5 pl-3 text-2sm">
+          <EdgeFadeRow className="h-full gap-2">
+            <span
+              aria-hidden
+              className="flex h-3.5 shrink-0 items-center gap-0.5 text-primary"
+            >
+              {['h-1.5', 'h-3', 'h-2', 'h-3.5', 'h-1.75'].map(
+                (height, index) => (
+                  <i
+                    key={height}
+                    className={cn(
+                      'w-0.5 rounded-full bg-current',
+                      height,
+                      // 收着的时候不跳（⛔ 在看不见的地方一直转）。
+                      open &&
+                        voiced &&
+                        (index % 2 === 0
+                          ? 'animate-spinner-dot-1'
+                          : 'animate-spinner-dot-2'),
+                      'motion-reduce:animate-none',
+                    )}
+                  />
+                ),
+              )}
             </span>
-            <ChevronDown className="size-3 shrink-0" aria-hidden />
-          </button>
-          <LiquidSegmented<StudioOperatorVoiceModelId>
-            semantics="radio"
-            size="row"
-            fill
-            ariaLabel={t('model')}
-            value={modelId}
-            onChange={setModel}
-            items={STUDIO_OPERATOR_VOICE.modelIds.map((id, index) => ({
-              value: id,
-              label: t(`models.${MODEL_LABEL_KEYS[index]}`),
-            }))}
-            className="w-52 shrink-0 max-md:w-44"
-          />
+            {/* 手机上一行放不下这句 + 嗓子 + 三档（375 宽它被挤成 0）：顶上「语音」胶囊和跳动的声波
+              已经说了在念，这句只在宽屏上写，嗓子键吃掉剩下的宽。 */}
+            <span
+              data-testid="operator-voice-status"
+              className={cn(
+                'min-w-0 flex-1 truncate max-md:hidden @max-lg/voice-strip:hidden',
+                voiced ? 'text-foreground' : 'text-muted-foreground',
+              )}
+            >
+              {voiced
+                ? t('speaking', { name: voice.personaName })
+                : t('noVoice', { name: voice.personaName })}
+            </span>
+            <button
+              type="button"
+              data-testid="operator-voice-pick"
+              onClick={() => setPicking(true)}
+              className="touch-target-y flex h-8 max-w-40 min-w-16 shrink items-center gap-1 rounded-full bg-raise px-3 text-2sm text-foreground shadow-soft transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none max-md:max-w-none max-md:min-w-0 max-md:flex-1 max-md:justify-between @max-lg/voice-strip:max-w-none @max-lg/voice-strip:flex-1 @max-lg/voice-strip:justify-between"
+            >
+              <span className="truncate">
+                {voice.voiceName ?? t('pickVoice')}
+              </span>
+              <ChevronDown className="size-3 shrink-0" aria-hidden />
+            </button>
+            <LiquidSegmented<StudioOperatorVoiceModelId>
+              semantics="radio"
+              size="row"
+              fill
+              ariaLabel={t('model')}
+              value={modelId}
+              onChange={setModel}
+              items={STUDIO_OPERATOR_VOICE.modelIds.map((id, index) => ({
+                value: id,
+                label: t(`models.${MODEL_LABEL_KEYS[index]}`),
+              }))}
+              className="w-52 shrink-0 max-md:w-44"
+            />
+          </EdgeFadeRow>
         </div>
       </div>
       <VoicePickerDialog

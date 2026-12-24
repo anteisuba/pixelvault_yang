@@ -38,7 +38,7 @@ export function LocaleSwitcher({
       data-tone={tone}
       className={cn(
         'relative flex gap-0.5',
-        isSidebar ? 'bg-sidebar-accent/20' : 'bg-fill-strong',
+        isSidebar ? 'bg-sidebar-accent/20' : 'bg-fill-strong dark:bg-secondary',
         isVertical
           ? cn('flex-col p-0.5', isSidebar ? 'rounded-lg' : 'rounded-xl')
           : 'items-center rounded-full p-0.5',

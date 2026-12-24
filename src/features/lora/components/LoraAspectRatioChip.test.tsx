@@ -50,10 +50,10 @@ describe('LoraAspectRatioChip — 与图片台同一颗规格 chip', () => {
     const radios = screen.getAllByRole('radio')
     expect(radios.map((r) => r.textContent)).toEqual([
       '1:1',
-      '3:4',
-      '4:3',
       '16:9',
       '9:16',
+      '4:3',
+      '3:4',
     ])
 
     fireEvent.click(screen.getByRole('radio', { name: '9:16' }))

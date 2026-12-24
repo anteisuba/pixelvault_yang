@@ -6,7 +6,8 @@ import { useTranslations } from 'next-intl'
 
 import {
   MOBILE_DRAWER_CHAT_ITEM,
-  MOBILE_DRAWER_LIBRARY_MIN_HEIGHT,
+  MOBILE_DRAWER_FOLDED_HEIGHT,
+  MOBILE_DRAWER_LIBRARY_HEIGHT,
   MOBILE_DRAWER_ME_ITEM,
   MOBILE_DRAWER_STUDIOS_HEIGHT,
   MOBILE_EDGE_SWIPE,
@@ -195,8 +196,8 @@ function DrawerGroup({
  * - 搜索 + 黑色新对话键（一直在最上面）；
  * - 去处：对话 · 画廊 · 素材 · 提示词 · 角色（顺序照桌面左栏「我的」）；
  * - 「工作台 ▾」：平时收着、写着最近那个台，人在台上才自己展开（台带着这段对话 `?c=` 走）；
- * - 「库 ▾」：平时就开着、不记开合；屏幕矮到历史露不出三行时先收着
- *   （`MOBILE_DRAWER_LIBRARY_MIN_HEIGHT`）；
+ * - 「库 ▾」：平时就开着、不记开合；
+ * - 屏幕矮到历史露不出三行时，这两组先收着（`MOBILE_DRAWER_FOLDED_HEIGHT`），工作台先占；
  * - 历史对话（今天 / 昨天 / 更早）；搜索时上面几组让开，只剩结果；
  * - 最底一根细线、一行「我的」（头像 + 名字）。
  *
@@ -299,14 +300,17 @@ function MobileDrawerBody({
   const category = libraryCategoryFromPath(pathname)
   const activeLibrary =
     STUDIO_LIBRARY_TAB_ITEMS.find((item) => item.id === category) ?? null
-  const [studiosOpen, setStudiosOpen] = useState(activeTool !== null)
-  // 只在客户端点开后才挂上，读得到真窗口高。没登录没有历史要让，一直开着。
-  const [libraryOpen, setLibraryOpen] = useState(
-    () =>
-      signedOut ||
-      window.innerHeight >=
-        MOBILE_DRAWER_LIBRARY_MIN_HEIGHT +
-          (activeTool ? MOBILE_DRAWER_STUDIOS_HEIGHT : 0),
+  // 只在客户端点开后才挂上，读得到真窗口高。没登录没有历史要让，放得下多少都行。
+  const roomFor = (height: number) =>
+    signedOut || window.innerHeight >= MOBILE_DRAWER_FOLDED_HEIGHT + height
+  const [studiosOpen, setStudiosOpen] = useState(
+    () => activeTool !== null && roomFor(MOBILE_DRAWER_STUDIOS_HEIGHT),
+  )
+  const [libraryOpen, setLibraryOpen] = useState(() =>
+    roomFor(
+      MOBILE_DRAWER_LIBRARY_HEIGHT +
+        (studiosOpen ? MOBILE_DRAWER_STUDIOS_HEIGHT : 0),
+    ),
   )
 
   return (

@@ -11,6 +11,7 @@ import { motion, useReducedMotion } from 'motion/react'
 import { useTranslations } from 'next-intl'
 
 import { springTransition } from '@/constants/motion'
+import { useEdgeFade } from '@/hooks/use-edge-fade'
 import { cn } from '@/lib/utils'
 import { MoreHorizontal } from '@/components/icons'
 import { Button } from '@/components/ui/button'
@@ -97,6 +98,7 @@ export function StudioTagPageTabs({
       />
     ) : null
   const rowRef = useRef<HTMLDivElement>(null)
+  const edgeFade = useEdgeFade(rowRef)
   const wheel = useRef({ acc: 0, until: 0 })
   // 滚轮切页：React 的 onWheel 是 passive，拦不住这一排自己的横滚，所以挂原生监听；
   // 读最新的 props 走 useEffectEvent，监听只挂一次。
@@ -141,7 +143,10 @@ export function StudioTagPageTabs({
         ref={rowRef}
         role="tablist"
         aria-label={t('characterTitle')}
-        className="scrollbar-none -my-1 flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto py-1"
+        className={cn(
+          'scrollbar-none -my-1 flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto py-1',
+          edgeFade,
+        )}
       >
         <TabPreview text={whole.preview} show={activeIndex !== null}>
           <button
@@ -333,7 +338,7 @@ function CharacterMenu({
                 setOpen(false)
                 setConfirmOpen(true)
               }}
-              className="touch-target-y flex h-9 items-center justify-start rounded-md px-2 text-2sm text-status-risk transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
+              className="touch-target-y flex h-8 items-center justify-start rounded-md px-2 text-2sm text-status-risk transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
             >
               {t('tabs.remove', { who })}
             </button>

@@ -48,6 +48,16 @@ const RODIN_KEY: UserApiKeyRecord = {
   createdAt: new Date('2026-01-01'),
 }
 
+const FAL_KEY: UserApiKeyRecord = {
+  ...RODIN_KEY,
+  id: 'fal-key',
+  modelId: 'triposr',
+  adapterType: AI_ADAPTER_TYPES.FAL,
+  providerConfig: getDefaultProviderConfig(AI_ADAPTER_TYPES.FAL),
+  label: 'fal',
+  maskedKey: 'fal-****',
+}
+
 let server: ReturnType<typeof fakeServer>
 /** `keys`：名单回什么；`'pending'` = 一直没回来。 */
 function setup(keys: UserApiKeyRecord[] | 'pending' = [RODIN_KEY]) {
@@ -139,11 +149,11 @@ describe('Studio3DWorkspace 布局与生成', () => {
     })
     expect(advancedToggle).toHaveAttribute('aria-expanded', 'false')
     expect(document.getElementById('rodin-tapose')).toBeNull()
-    expect(
-      screen.getByRole('combobox', {
-        name: T('rodinGeometryFileFormatLabel'),
-      }),
-    ).toHaveAttribute('id', 'rodin-format')
+    const format = screen.getByRole('radiogroup', {
+      name: T('rodinGeometryFileFormatLabel'),
+    })
+    fireEvent.click(within(format).getByRole('radio', { name: 'OBJ' }))
+    expect(within(format).getByRole('radio', { name: 'OBJ' })).toBeChecked()
     expect(
       screen.getByRole('button', { name: T('selectImageToGenerate') }),
     ).toBeDisabled()
@@ -154,7 +164,33 @@ describe('Studio3DWorkspace 布局与生成', () => {
       advancedToggle.getAttribute('aria-controls') ?? '',
     )
     expect(region?.querySelector('#rodin-tapose')).not.toBeNull()
-    expect(region?.querySelector('#rodin-format')).toBeNull()
+    expect(region?.contains(format)).toBe(false)
+  })
+
+  it('选模型是贴着药丸的共用选择器，⛔ 正中的弹窗；选了参数跟着换', async () => {
+    setup([RODIN_KEY, FAL_KEY])
+    await mount()
+    const chip = [
+      ...document.querySelectorAll<HTMLButtonElement>('[data-model-chip]'),
+    ]
+    expect(chip).toHaveLength(1)
+    // 自己存了 key 的型号也认得出来，⛔ 写「选择模型」。
+    expect(chip[0]).toHaveTextContent('Rodin')
+    fireEvent.click(chip[0]!)
+    expect(
+      screen.getByPlaceholderText(
+        text('StudioForm.modelSelector.searchPlaceholder'),
+      ),
+    ).toBeInTheDocument()
+    expect(document.querySelector('[data-slot="dialog-overlay"]')).toBeNull()
+
+    fireEvent.click(document.querySelector('[data-model-key="triposr"]')!)
+    await waitFor(() => expect(chip[0]).toHaveTextContent('TripoSR'))
+    expect(
+      screen.queryByRole('button', {
+        name: new RegExp(`^${T('rodinModeLabel')}`),
+      }),
+    ).toBeNull()
   })
 
   it('切输入模式不丢已写的文字，也不发生成', async () => {
@@ -213,6 +249,14 @@ describe('Studio3DWorkspace 布局与生成', () => {
     fireEvent.click(pill!)
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText(T('rodinModeLabel'))).toBeInTheDocument()
+  })
+
+  it('窄屏放不下时先让时间，价钱排在最前、整段不断开', async () => {
+    setup()
+    await mount()
+    const cost = screen.getByTestId('studio-3d-cost')
+    expect(cost).toHaveClass('flex-row-reverse', 'flex-wrap', 'overflow-hidden')
+    expect(cost.firstElementChild).toHaveTextContent(/\d/)
   })
 
   it('窄屏真缺 key：圆键上 ⛔ 写「API Key」，点了就地弹配置窗、⛔ 不发生成', async () => {

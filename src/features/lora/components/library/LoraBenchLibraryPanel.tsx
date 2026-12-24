@@ -1,13 +1,20 @@
 'use client'
 
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence } from 'motion/react'
 import { useTranslations } from 'next-intl'
 import { toast } from 'sonner'
 
+import { StudioMobileChipRow } from '@/components/business/studio-shared/chrome/StudioMobileChipRow'
+import { StudioStageBackButton } from '@/components/business/studio-shared/chrome/StudioStageBackButton'
+import {
+  useStagePanelEscape,
+  useStagePanelHeading,
+} from '@/components/business/studio-shared/chrome/use-stage-panel'
 import { ArrowUpRight, X } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
+import { IconTooltip } from '@/components/ui/tooltip'
 import {
   DEFAULT_LORA_NSFW_FILTER,
   LORA_LIBRARY_FAMILY_PARAM,
@@ -80,6 +87,7 @@ const BASE_FAMILY_TO_CIVITAI_MODEL: Record<
  * 原地嵌进舞台上方，底部输入框与已挂药丸栈始终可见。
  *
  * - 默认打开「收藏」，顶栏直接露出「收藏 · 全部 LoRA · 角色 · 自训」一击直达（不藏进下拉）。
+ * - 手机（`sheet`）顶上只有两行：标题 · 打开完整库 · ✕ / 页签 + 筛选（可横滚）· 搜索。
  * - 台上已有挂载时，底模下拉默认预筛到当前家族（可随时切回全部或其他家族；收藏无命中自动回落全部）。
  * - 筛选状态由 `LibraryQueryScope` 留在内存，不污染 `/studio/lora` 网址。
  * - 详情 / 查看器里点「用这张的配方」通过 `LoraRecipeApplyProvider` 就地落台并收起面板。
@@ -167,7 +175,12 @@ function LoraBenchLibraryBody({
 }) {
   const t = useTranslations('LoraWorkbench.benchLibrary')
   const tw = useTranslations('LoraWorkbench')
+  const tShell = useTranslations('StudioShell')
   const sheet = variant === 'sheet'
+  const panelRef = useRef<HTMLElement>(null)
+  // 手机抽屉的焦点与 Esc 归抽屉自己。
+  const headingRef = useStagePanelHeading({ enabled: !sheet })
+  useStagePanelEscape(onClose, { panelRef, enabled: !sheet })
   const stack = useActiveLoraStack()
   const assets = useLoraAssets()
   const { ensureMountable } = useCivitaiDownloadGate()
@@ -178,6 +191,13 @@ function LoraBenchLibraryBody({
       : DEFAULT_LORA_NSFW_FILTER
 
   const [view, setView] = useState<LoraLibraryView>('favorites')
+  // 手机的页签排在各格自己的工具行里，换一格它就跟着重新挂上：先停在上一格，下一帧再给新值，
+  // 白格才是滑过去的，⛔ 跳过去。
+  const [shownTab, setShownTab] = useState<LoraLibraryView>(view)
+  useEffect(() => {
+    const raf = window.requestAnimationFrame(() => setShownTab(view))
+    return () => window.cancelAnimationFrame(raf)
+  }, [view])
   const [focusedAsset, setFocusedAsset] = useState<LoraAssetRecord | null>(
     initialAsset,
   )
@@ -294,58 +314,73 @@ function LoraBenchLibraryBody({
     },
   ]
 
-  const scopeValue = useMemo(() => ({ scope: null, note: null }), [])
+  const tabs = (
+    <LiquidSegmented
+      items={viewTabs}
+      value={sheet ? shownTab : view}
+      onChange={(next) => {
+        setFocusedAsset(null)
+        setView(next)
+      }}
+      ariaLabel={t('tabsLabel')}
+    />
+  )
 
   return (
     <LoraRecipeApplyProvider onApply={handleRecipeApply}>
       <CharacterLorasProvider value={characterLoras}>
         <LoraStageProvider value={stage}>
-          <LoraLibraryScopeProvider value={scopeValue}>
+          <LoraLibraryScopeProvider
+            value={
+              sheet
+                ? { scope: tabs, note: null, oneRow: true }
+                : { scope: null, note: null }
+            }
+          >
             <section
+              ref={panelRef}
               aria-labelledby="lora-bench-library-title"
               className={cn(
                 'domain-lora lora-library relative flex min-h-0 flex-1 flex-col gap-2.5',
-                sheet ? 'px-3 pt-1.5 pb-4' : 'px-5 pt-3 pb-0',
+                sheet && 'px-3 pt-1.5',
               )}
-              onKeyDown={(event) => {
-                if (event.defaultPrevented || event.key !== 'Escape') return
-                if (
-                  event.currentTarget.querySelector(
-                    '[data-testid="lora-library-detail"]',
-                  )
-                ) {
-                  return
-                }
-                event.stopPropagation()
-                onClose()
-              }}
             >
-              <header className="flex min-h-9 shrink-0 flex-wrap items-center gap-2.5">
+              {/* 一行放完：窄了页签自己横滚（边上淡出），⛔ 把「返回结果」挤到第二行。 */}
+              <header className="flex min-h-9 shrink-0 items-center gap-2.5">
                 <h2
+                  ref={headingRef}
                   id="lora-bench-library-title"
                   tabIndex={-1}
                   className="shrink-0 text-md font-semibold outline-none"
                 >
                   {t('title')}
                 </h2>
-                <LiquidSegmented
-                  items={viewTabs}
-                  value={view}
-                  onChange={(next) => {
-                    setFocusedAsset(null)
-                    setView(next)
-                  }}
-                  ariaLabel={t('tabsLabel')}
-                  fill={sheet}
-                />
-                <span className="flex-1 max-md:hidden" aria-hidden />
-                {onOpenFullLibrary ? (
+                {sheet ? (
+                  <span className="flex-1" aria-hidden />
+                ) : (
+                  <div className="min-w-0 flex-1">
+                    <StudioMobileChipRow>{tabs}</StudioMobileChipRow>
+                  </div>
+                )}
+                {onOpenFullLibrary && !sheet ? (
+                  <IconTooltip label={t('openFullLibrary')}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={t('openFullLibrary')}
+                      onClick={onOpenFullLibrary}
+                    >
+                      <ArrowUpRight aria-hidden />
+                    </Button>
+                  </IconTooltip>
+                ) : onOpenFullLibrary ? (
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
                     onClick={onOpenFullLibrary}
-                    className="shrink-0 gap-1 text-muted-foreground hover:text-foreground max-md:ml-auto"
+                    className="shrink-0 gap-1 text-muted-foreground hover:text-foreground"
                   >
                     {t('openFullLibrary')}
                     <ArrowUpRight className="size-3.5" aria-hidden />
@@ -356,21 +391,14 @@ function LoraBenchLibraryBody({
                     type="button"
                     variant="ghost"
                     size="icon-sm"
-                    aria-label={t('close')}
+                    aria-label={tShell('backToResults')}
                     onClick={onClose}
                     className="bg-muted"
                   >
                     <X aria-hidden />
                   </Button>
                 ) : (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={onClose}
-                  >
-                    {t('close')}
-                  </Button>
+                  <StudioStageBackButton onClick={onClose} />
                 )}
               </header>
 

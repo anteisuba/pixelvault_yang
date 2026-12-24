@@ -57,4 +57,4 @@
 
 ## 2026-10-02 · composer 跟随图片台改「Claude 式最简」
 
-上表 composer 一行的 chip 集合作废：输入框卡 = 素材排（有才出现）· 提示词 · `＋ · 模型 ▾ · 规格 ▾ ……… ↑ 5s`；素材 / 模板 / 剧本收进「＋」，出声只在规格抽屉里，费用行在卡上方。详见 [`studio-image-mobile-request.md`](studio-image-mobile-request.md) 同日一节。
+上表 composer 一行的 chip 集合作废：输入框卡 = 素材排（有才出现）· 提示词 · `＋ · 模型 ▾ · 规格 ▾ ……… ↑ 5s`；素材 / 模板 / 剧本收进「＋」，出声只在规格抽屉里；规格药丸只写比例 · 清晰度（秒数在生成键上），价钱在卡里、挨着生成键（2026-12-24，⛔ 飘在卡外面）。详见 [`studio-image-mobile-request.md`](studio-image-mobile-request.md) 同日一节。

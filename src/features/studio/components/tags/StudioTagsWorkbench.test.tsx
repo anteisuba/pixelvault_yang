@@ -165,7 +165,7 @@ describe('标签台（手机）', () => {
 
     fireEvent.click(
       screen.getByRole('button', {
-        name: text('StudioTags.lookup.backToResults'),
+        name: text('StudioShell.backToResults'),
       }),
     )
     await tick(DURATION_MS.base)

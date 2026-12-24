@@ -47,8 +47,8 @@ export const CANVAS_SHELL_LAYOUT = {
   projectPopoverWidthPx: 320,
   /** ⌘K 面板宽（画板 .pop width:520）。 */
   palettePopoverWidthPx: 520,
-  /** 列表行高：项目 44 / 节点 40（画板 .prow / .nrow）。 */
-  projectRowHeightPx: 44,
+  /** 列表行高：项目 48（菜单里「名字 + 一行说明」的行高）/ 节点 40（画板 .nrow）。 */
+  projectRowHeightPx: 48,
   nodeRowHeightPx: 40,
   /** 行内缩略：项目 44×30 / 节点 36×26（画板 .pth / .nth）。 */
   projectThumbWidthPx: 44,
@@ -177,6 +177,13 @@ export const CANVAS_SHELL_MEDIA_DRAG_MIME = 'application/x-antei-canvas-media'
 export const CANVAS_SHELL_UPLOAD_ACCEPT = 'image/*,video/*,audio/*'
 
 /**
+ * 停在底栏**上方**的东西离画布区底多少：底栏底距 16 + 底栏高（32 + 上下 p-1）40 +
+ * 间隙 8。左侧面板与提示词栏共用这一个数。
+ */
+export const CANVAS_ABOVE_BOTTOM_BAR_PX =
+  CANVAS_SHELL_LAYOUT.edgeInsetPx + CANVAS_SHELL_LAYOUT.iconButtonPx + 8 + 8
+
+/**
  * 选中卡的**提示词栏停靠在画布区底部正中**（2026-11-21 定稿 `canvas-card.html`
  * 「改成」）：不再跟卡走，换选只换内容。⛔ 改 `NodePromptBar` 自己的默认摆放 ——
  * 剪辑台重拍栏也用它，摆放是画布节点这一侧的事。
@@ -184,9 +191,7 @@ export const CANVAS_SHELL_UPLOAD_ACCEPT = 'image/*,video/*,audio/*'
 export const CANVAS_PROMPT_DOCK = {
   /** 栏宽；画布区窄于 `widthPx + 2 × edgeInsetPx` 时左右各留 16 撑满。 */
   widthPx: 540,
-  /** 栏底到画布区底：底栏底距 16 + 底栏高（32 + 上下 p-1）40 + 间隙 8。 */
-  bottomPx:
-    CANVAS_SHELL_LAYOUT.edgeInsetPx + CANVAS_SHELL_LAYOUT.iconButtonPx + 8 + 8,
+  bottomPx: CANVAS_ABOVE_BOTTOM_BAR_PX,
   /** 选中的卡被栏挡住时，自动平移让卡下沿露在栏上方这么多。 */
   revealGapPx: 24,
   /**

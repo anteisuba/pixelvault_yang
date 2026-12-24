@@ -7,7 +7,6 @@ import { toast } from 'sonner'
 
 import {
   ArrowUpRight,
-  ChevronLeft,
   FileText,
   Layers,
   Pencil,
@@ -53,6 +52,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
+import { StudioStageBackButton } from '@/components/business/studio-shared/chrome/StudioStageBackButton'
+import { useStagePanelEscape } from '@/components/business/studio-shared/chrome/use-stage-panel'
 import { getChipZoomMotion } from '@/components/business/studio-shared/primitives/tool-surface'
 import { Input } from '@/components/ui/input'
 import {
@@ -462,6 +463,10 @@ export function StudioTemplatesPanel({
     setCreating(false)
     if (!reducedMotion) setFormLeaving(true)
   }
+  useStagePanelEscape(
+    creating ? () => leaveForm('[data-template-create]') : onClose,
+    { panelRef: section },
+  )
 
   const submitForm = async (event: FormEvent) => {
     event.preventDefault()
@@ -571,29 +576,11 @@ export function StudioTemplatesPanel({
           ? 'studio-mobile-stage-panel flex-none scroll-mt-16 gap-3'
           : 'flex-1 gap-4',
       )}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape') return
-        // ⚠ ⋯ 菜单住在 portal 里，它的 Esc 照样沿 React 树冒上来 —— 那一下只该收
-        // 菜单，⛔ 把整块面板也收了。
-        if (!event.currentTarget.contains(event.target as Node)) return
-        event.stopPropagation()
-        if (creating) leaveForm('[data-template-create]')
-        else onClose()
-      }}
     >
       {phone ? (
         <>
           <div className="flex h-11 shrink-0 items-center gap-1.5">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={t('back')}
-              onClick={onClose}
-              className="size-11"
-            >
-              <ChevronLeft aria-hidden />
-            </Button>
+            <StudioStageBackButton phone onClick={onClose} />
             {/* ⚠ `outline-none`：打开时焦点被程序挪到这里（给读屏一个落点）。 */}
             <h2
               ref={heading}
@@ -627,7 +614,7 @@ export function StudioTemplatesPanel({
             id={`${STUDIO_TEMPLATES_PANEL_ID}-title`}
             tabIndex={-1}
             // 标题不让位，窄了缩的是搜索框（`min-w-0`）。
-            className="mr-auto shrink-0 whitespace-nowrap text-xl font-semibold outline-none"
+            className="mr-auto shrink-0 whitespace-nowrap text-md font-semibold outline-none"
           >
             {title}
           </h2>
@@ -646,9 +633,7 @@ export function StudioTemplatesPanel({
               </Button>
             </>
           )}
-          <Button type="button" variant="secondary" size="sm" onClick={onClose}>
-            {t('back')}
-          </Button>
+          <StudioStageBackButton onClick={onClose} />
         </div>
       )}
 

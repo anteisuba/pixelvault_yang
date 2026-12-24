@@ -131,13 +131,6 @@
      （owner 2026-09-03 拍板方向 A）。几何写在这里而不是 Tailwind 任意值：
      composer 预留高度、92svh 抽屉、drill 行的触屏高度都不在间距刻度上。 */
 
-  /* 视频档的 composer 在 chip 行与提示词之间多一行 mono 费用（≈18px + gap 8）。
-     ⚠ 变量必须落在 `.studio-layout-v2` 上：舞台是它的子元素、composer 是舞台的
-     兄弟，写在 composer 自己身上舞台读不到。 */
-  .studio-layout-v2:has(.studio-mobile-composer--video) {
-    --studio-mobile-composer-height: 8.75rem;
-  }
-
   /* 舞台给底部 composer 让位（含 iOS 安全区）—— 用**外**边距：舞台卡在输入框那一条
      上方结束，上下是两张卡（owner 2026-10-04「像 PC 一样」），⛔ 不再让卡伸到输入条
      后面。减掉的那一截是地台下内边距（输入条自己带着上方那道灰缝）。

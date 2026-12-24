@@ -84,6 +84,8 @@ interface LoraResultStageProps {
   starter: StudioStarterStateProps
   /** Runner 线路生成中的耗时预估。 */
   eta: string | null
+  /** 换场那一拍的淡入 / 淡出类（`StudioStageSwap`）。 */
+  className?: string
 }
 
 const REVEAL_BLURRED = {
@@ -120,6 +122,7 @@ export function LoraResultStage({
   templateSaveFor,
   starter,
   eta,
+  className,
 }: LoraResultStageProps) {
   const t = useTranslations('LoraWorkbench')
   const tCancel = useTranslations('GenerationCancel')
@@ -166,7 +169,7 @@ export function LoraResultStage({
       // 起手屏（ui-spec §2 / §4 `head`）：与手机、图片 / 视频台同一个组件同一副字。
       <div
         data-testid="lora-result-card"
-        className="flex min-h-0 flex-1 flex-col"
+        className={cn('flex min-h-0 flex-1 flex-col', className)}
       >
         <StudioStarterState {...starter} />
       </div>
@@ -204,7 +207,7 @@ export function LoraResultStage({
   return (
     <div
       data-testid="lora-result-card"
-      className="flex min-h-0 flex-1 flex-col gap-3 pb-3"
+      className={cn('flex min-h-0 flex-1 flex-col gap-3 pb-3', className)}
     >
       {batchActive && pickedItem ? (
         <div className="flex shrink-0 justify-start">

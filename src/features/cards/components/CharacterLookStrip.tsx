@@ -127,7 +127,7 @@ export function CharacterLookStrip({
         <div
           role="group"
           aria-label={t('title')}
-          className="scrollbar-none flex min-w-0 max-w-full items-center gap-1 overflow-x-auto rounded-full bg-fill-strong p-0.5 ring-1 ring-inset ring-foreground/6"
+          className="scrollbar-none flex min-w-0 max-w-full items-center gap-1 overflow-x-auto rounded-full bg-fill-strong p-0.5 dark:bg-secondary ring-1 ring-inset ring-foreground/6"
         >
           {card.looks.map((look) => (
             <button

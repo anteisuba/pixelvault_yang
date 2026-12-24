@@ -545,7 +545,7 @@ function KeyLine({
         {label}
       </span>
       {station ? <span>{station}</span> : null}
-      <span className="font-mono">{API_KEY_MASK}</span>
+      <span className="font-mono max-sm:hidden">{API_KEY_MASK}</span>
       <span
         aria-live="polite"
         className={cn('flex-1', isAtFault && 'text-status-risk')}
@@ -577,35 +577,38 @@ function KeyLine({
           {t('keys.setDefault')}
         </Button>
       ) : null}
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        onClick={() => void handleVerify()}
-        disabled={busy !== null}
-      >
-        {busy === 'verify' ? <Spinner size="sm" /> : null}
-        {t('keys.reverify')}
-      </Button>
-      <ConfirmDialog
-        trigger={
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            disabled={busy !== null}
-            aria-label={t('keys.deleteKey', { label })}
-            className="hover:text-status-risk"
-          >
-            {busy === 'delete' ? <Spinner size="sm" /> : <Trash2 />}
-          </Button>
-        }
-        title={t('keys.deleteDialog.title')}
-        description={t('keys.deleteDialog.description', { label })}
-        cancelLabel={t('keys.deleteDialog.cancel')}
-        confirmLabel={t('keys.deleteDialog.confirm')}
-        onConfirm={handleDelete}
-      />
+      {/* 两颗键一起换行：⛔ 窄屏上垃圾桶自己掉到下一行。 */}
+      <span className="flex shrink-0 items-center gap-3 max-md:ml-auto max-md:gap-1">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => void handleVerify()}
+          disabled={busy !== null}
+        >
+          {busy === 'verify' ? <Spinner size="sm" /> : null}
+          {t('keys.reverify')}
+        </Button>
+        <ConfirmDialog
+          trigger={
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              disabled={busy !== null}
+              aria-label={t('keys.deleteKey', { label })}
+              className="hover:text-status-risk"
+            >
+              {busy === 'delete' ? <Spinner size="sm" /> : <Trash2 />}
+            </Button>
+          }
+          title={t('keys.deleteDialog.title')}
+          description={t('keys.deleteDialog.description', { label })}
+          cancelLabel={t('keys.deleteDialog.cancel')}
+          confirmLabel={t('keys.deleteDialog.confirm')}
+          onConfirm={handleDelete}
+        />
+      </span>
       {defaultFailed ? (
         <p role="alert" className="basis-full pl-4.5 text-status-risk">
           {t('keys.setDefaultFailed')}

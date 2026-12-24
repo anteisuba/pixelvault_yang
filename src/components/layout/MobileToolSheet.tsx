@@ -143,7 +143,7 @@ function QuickPrompt({ onDone }: { onDone: () => void }) {
         type="submit"
         aria-label={tMobile('quickGo')}
         disabled={!prompt.trim()}
-        className="touch-target flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-opacity duration-fast ease-standard disabled:opacity-30"
+        className="touch-target flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors duration-fast ease-standard disabled:bg-muted disabled:text-muted-foreground"
       >
         <ArrowUp className="size-4" />
       </button>

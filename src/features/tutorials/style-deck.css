@@ -18,8 +18,8 @@
 }
 .sd-content {
   max-width: 1192px;
-  margin: auto;
-  padding: 24px clamp(14px, 4cqw, 42px) 60px;
+  /* 左缘和别的库同一条（库页 md:px-5.5）。 */
+  padding: 24px 22px 60px;
 }
 .sd-book a {
   color: inherit;
@@ -64,7 +64,10 @@
   background: var(--sd-subtle);
 }
 .sd-book button[aria-pressed='true'],
-.sd-book button[aria-pressed='true']:hover,
+.sd-book button[aria-pressed='true']:hover {
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  border-color: transparent;
+}
 .sd-book .sd-copy:enabled {
   background: light-dark(#202123, #bcdfcd);
   color: light-dark(#fff, #111c17);
@@ -257,6 +260,9 @@
   .sd-grid {
     grid-template-columns: repeat(auto-fill, minmax(min(45%, 150px), 1fr));
     gap: 18px 12px;
+  }
+  .sd-content {
+    padding-inline: 16px;
   }
   .sd-full,
   .sd-full img {

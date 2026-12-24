@@ -187,12 +187,12 @@ export function StudioTagSuggestions({
                 </span>
               ) : null}
               {result.matchSource === 'semantic' ? (
-                <span className="shrink-0 rounded-full bg-fill-strong px-1.5 text-2xs text-muted-foreground">
+                <span className="shrink-0 rounded-full bg-fill-strong px-1.5 text-2xs text-ink-2">
                   {t('suggestions.semanticBadge')}
                 </span>
               ) : null}
               {recognition === 'low' ? (
-                <span className="shrink-0 rounded-full bg-fill-strong px-1.5 text-2xs text-muted-foreground">
+                <span className="shrink-0 rounded-full bg-fill-strong px-1.5 text-2xs text-ink-2">
                   {t('recognition.lowShort')}
                 </span>
               ) : null}

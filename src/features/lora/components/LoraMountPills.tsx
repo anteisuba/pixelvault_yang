@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 
 import { ImageIcon, Plus } from '@/components/icons'
@@ -26,6 +26,7 @@ import { useActiveLoraStack } from '@/features/lora/hooks/use-active-lora-stack'
 import { civitaiDisplayImageUrl } from '@/features/lora/lib/civitai-image-url'
 import { formatLoraDisplayName } from '@/features/lora/lib/lora-display-name'
 import { isLoraBaseModelMountCompatible } from '@/features/lora/lib/lora-model-compatibility'
+import { useEdgeFade } from '@/hooks/use-edge-fade'
 import { cn } from '@/lib/utils'
 
 /** 家族 slug → `LoraWorkbench.familyLabel.*`；表外的原样显示。 */
@@ -105,11 +106,19 @@ export function LoraMountPills({
     (getRunnerCheckpointById(selectedBase.runnerCheckpointId)?.architecture ??
       'sdxl') === 'sdxl',
   )
+  // 手机单行横滑（`className` 给的）：放不下时右缘淡出；桌面换行排，量不出溢出。
+  const rowRef = useRef<HTMLDivElement>(null)
+  const fade = useEdgeFade(rowRef)
   return (
     <div
+      ref={rowRef}
       data-assistant-field="loras"
       data-testid="lora-mount-pills"
-      className={cn('flex min-w-0 flex-wrap items-center gap-1.5', className)}
+      className={cn(
+        'flex min-w-0 flex-wrap items-center gap-1.5',
+        className,
+        fade,
+      )}
     >
       {stack.items.map((item) => (
         <LoraPill

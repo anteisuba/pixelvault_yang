@@ -9,6 +9,13 @@
      后面那几条的内容藏起来（只露一道边）。
    · 失败 = 红点（`.toast-bar-dot`，`danger-on-primary`），⛔ 整条变红；动作只一颗
      （查看 / 撤销 / 重试），28 高的药丸带一圈 `on-primary-line` 的框（ui-spec.md §9）。 */
+/* 手机（sonner 自己的 600 断点）：它给了左右各 16，又写 `width: 100%`，那一格于是整个
+   右移 16、黑条跟着偏右。宽度交还给左右两边去夹。 */
+@media (max-width: 600px) {
+  [data-sonner-toaster][data-x-position='center'] {
+    width: auto;
+  }
+}
 [data-sonner-toaster] [data-sonner-toast].toast-bar {
   left: 0;
   right: 0;

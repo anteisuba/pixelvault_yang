@@ -97,7 +97,7 @@ import { useAssetFolders } from '@/features/assets/hooks/use-asset-folders'
 import { useAssistantSpeechScope } from '@/features/assets/hooks/use-assistant-speech-scope'
 import { useGallery, type GalleryFilters } from '@/hooks/use-gallery'
 import { useLocalPreference } from '@/hooks/use-local-preference'
-import { useIsMobile } from '@/hooks/use-mobile'
+import { useIsMobile, useIsNarrowPhone } from '@/hooks/use-mobile'
 import { usePinchStep } from '@/hooks/use-pinch-step'
 import { useTouchLongPress } from '@/hooks/use-touch-long-press'
 import {
@@ -509,6 +509,7 @@ export function KreaAssetBrowser({
   // 桌面 / 平板点开是就地查看器；手机是同一个查看器的整屏形态（左右滑、往下拉关、
   // 配方在底部上滑，owner 2026-10-14）。
   const isPhone = useIsMobile()
+  const isNarrowPhone = useIsNarrowPhone()
   const handToAssistant = useHandToAssistant()
   // 手机往下滚：筛选那一行收起，只留第一行；往上滚再出来（v10）。
   const [facetsHidden, setFacetsHidden] = useState(false)
@@ -1988,8 +1989,8 @@ export function KreaAssetBrowser({
   }
 
   /**
-   * 桌面的分组药丸（ui-spec §9「库」）：全部素材 · 收藏 · 未归档，下面一组「文件夹」（选中 = 筛到
-   * 那个夹，药丸上写夹名），组末「管理文件夹…」开合左栏的文件夹树（拖放在那边）。
+   * 640 起的分组药丸（ui-spec §9「库」），和别的库同一张小菜单：全部素材 · 收藏 · 未归档，下面一组「文件夹」（选中 = 筛到
+   * 那个夹，药丸上写夹名），组末「管理文件夹…」桌面开合左栏的文件夹树（拖放在那边），窄窗口升起那张抽屉。
    */
   const folderEntries = useMemo(() => flattenFolderTree(folders), [folders])
   const deskScopeValue: 'all' | 'favorites' | 'unassigned' | null =
@@ -2071,7 +2072,7 @@ export function KreaAssetBrowser({
     </LibraryScopeSelect>
   )
 
-  /** 手机顶部导航标题按钮（Apple iOS Files 风格）：直接唤起统一「位置 / 文件夹」面板。 */
+  /** 手机（<640）顶部导航标题按钮（Apple iOS Files 风格）：直接唤起统一「位置 / 文件夹」面板。 */
   const phoneScopeLabel = phoneFavoritesScope
     ? t('sidebarFavorites')
     : scopeTitle
@@ -2188,7 +2189,7 @@ export function KreaAssetBrowser({
                 selectionMode && LIBRARY_YIELD_HIDDEN_CLASS,
               )}
             >
-              {isPhone ? phoneScopeTrigger : deskScopeSelect}
+              {isNarrowPhone ? phoneScopeTrigger : deskScopeSelect}
             </div>
           </div>
         }
@@ -2862,7 +2863,7 @@ export function KreaAssetBrowser({
           )
         }
       />
-      {/* 窄屏（<768）：统一 Apple iOS Files 位置与文件夹抽屉（双纯白 Inset Grouped 分组卡，含新建与管理）。 */}
+      {/* 窄屏（<768）：统一 Apple iOS Files 位置与文件夹抽屉（一张白底，含新建与管理）。 */}
       <AssetLocationsSheet
         open={isFolderDrawerOpen}
         onOpenChange={setIsFolderDrawerOpen}

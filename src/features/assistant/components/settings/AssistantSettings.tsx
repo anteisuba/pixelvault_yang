@@ -165,7 +165,7 @@ export function AssistantSettings({
 
   if (isMobile) {
     return (
-      <div className="flex flex-col bg-bubble dark:bg-background">
+      <div className="flex flex-col bg-bubble pb-safe-bottom dark:bg-background">
         <div className="sticky top-0 z-10 flex flex-col gap-2 border-b border-border/50 bg-bubble/90 pb-2.5 backdrop-blur-md dark:bg-background/90">
           <div className="flex items-center gap-2 pl-5 pr-2">
             <div className="min-w-0 flex-1">{title}</div>

@@ -4,3 +4,4 @@ export {
   SpecDurationField,
   SPEC_DURATION_SLIDER_THRESHOLD,
 } from './SpecDurationField'
+export { SpecBatchCountSection, SpecPictureSections } from './SpecTierSections'

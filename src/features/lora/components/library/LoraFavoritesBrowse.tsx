@@ -55,6 +55,7 @@ import {
   LibraryGrid,
   LibraryNewTile,
   LibraryNoResults,
+  LibraryPillSelect,
   LibraryTileSkeletonGrid,
   LibraryToolbar,
 } from '@/components/ui/library-kit'
@@ -429,6 +430,7 @@ export function LoraFavoritesBrowse({
     note: libraryNote,
     leading,
     frameClass,
+    oneRow,
   } = useLoraLibraryScope()
 
   return (
@@ -438,6 +440,7 @@ export function LoraFavoritesBrowse({
         <LibraryToolbar
           leading={leading}
           scope={libraryScope}
+          oneRow={oneRow}
           segments={
             section === 'characters' && characterGroups.length > 1 ? (
               <LiquidSegmented
@@ -473,13 +476,11 @@ export function LoraFavoritesBrowse({
           end={
             <>
               {libraryNote}
-              <LoraLibraryFilterCombobox
+              <LibraryPillSelect
                 label={t('myLorasSortLabel')}
-                ariaLabel={t('myLorasSortLabel')}
                 value={sort}
                 options={sortOptions}
                 onChange={setSort}
-                changed
               />
             </>
           }
@@ -530,7 +531,7 @@ export function LoraFavoritesBrowse({
               >
                 {section === 'trained'
                   ? t('myLorasEmptyCtaTrain')
-                  : t('myLorasEmptyCtaBrowse')}
+                  : t('librarySectionAllLoras')}
               </Button>
             }
           />

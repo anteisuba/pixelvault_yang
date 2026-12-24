@@ -490,7 +490,7 @@ export interface CanvasAddMenuPopoverProps extends CanvasAddMenuActions {
 
 /**
  * 弹层壳：ui-spec §9 菜单（圆角 12、`float` + `pop`），开合用 `PopoverContent` 内置的
- * CSS animation（`animate-in fade-in-0 zoom-in-95`，原点 = Radix 算的锚点方向）——
+ * CSS animation（`MENU_MOTION_CLASS`，原点 = Radix 算的锚点方向）——
  * ⛔ transition + rAF（后台标签会卡在起始帧）。靠视口边时 Radix 翻面 / 贴边，留 16。
  *
  * 选中任何一项都先关菜单再交出去。收起后焦点归还见 `useCanvasMenuFocusReturn`。

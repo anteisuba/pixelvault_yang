@@ -3,13 +3,15 @@ import { useCallback, useEffect, useRef, type ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 import { StudioCanvas } from '@/components/business/studio-shared/chrome/StudioCanvas'
 import type { StudioImageEditTarget } from '@/components/business/studio-shared/editor/StudioImageEditStage'
+import { StudioStageBackButton } from '@/components/business/studio-shared/chrome/StudioStageBackButton'
 import { StudioStageSwap } from '@/components/business/studio-shared/chrome/StudioStageSwap'
 import { BenchLibrarySheet } from '@/components/business/studio-shared/chrome/BenchLibrarySheet'
-import { Button } from '@/components/ui/button'
+import { useStagePanelEscape } from '@/components/business/studio-shared/chrome/use-stage-panel'
 import { Switch } from '@/components/ui/switch'
 import { useStudioGen } from '@/contexts/studio-context'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useNovelAiCharacters } from '@/hooks/use-novelai-characters'
+import { cn } from '@/lib/utils'
 import { StudioTagCastStage } from './StudioTagCastLayer'
 import { StudioTagsPromptArea } from './StudioTagsPromptArea'
 import { NovelAiCharacterComposer } from './NovelAiCharacterComposer'
@@ -38,9 +40,12 @@ export function StudioTagsStage({
   onOpenPanel,
   templates,
   onEditImage,
+  className,
 }: {
   panel: TagWorkbenchPanel | null
   onClose: () => void
+  /** 进出改图那一拍，结果层自己的淡入 / 淡出类。 */
+  className?: string
   /** 面板里跳去另一块（「收藏」空着时去查资料）。 */
   onOpenPanel?: (panel: TagWorkbenchPanel) => void
   /** 模板面板（宿主给，它自带头部与「返回结果」）。 */
@@ -86,6 +91,9 @@ export function StudioTagsStage({
     trigger.current = null
   }
 
+  // 构图没有自己的组件，Esc 在这里听；另外几块自己听。
+  useStagePanelEscape(close, { enabled: panel === 'composition' })
+
   const openLookup = onOpenPanel ? () => onOpenPanel('catalog') : undefined
   /**
    * 收藏（11-18 工作台里开库）：桌面盖在舞台上；手机换成接近满屏的底部抽屉、舞台照旧是结果
@@ -105,15 +113,7 @@ export function StudioTagsStage({
     ) : key === 'blocks' ? (
       <StudioTagBlocksPanel onClose={close} headingRef={focusHeading} />
     ) : (
-      <section
-        className="studio-mobile-stage-panel flex min-h-0 scroll-mt-16 flex-col gap-4 overflow-y-auto pb-4 lg:h-auto lg:overflow-visible"
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            event.stopPropagation()
-            close()
-          }
-        }}
-      >
+      <section className="studio-mobile-stage-panel flex min-h-0 scroll-mt-16 flex-col gap-4 overflow-y-auto pb-4 lg:h-auto lg:overflow-visible">
         {/* 标签台 A（owner 2026-10-09）：标题 · 自动定位开关排一行，右边返回结果；
             板下面 ⛔ 不再有角色药丸 / 加人（加人只在输入框页签的 ＋）。 */}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -142,14 +142,9 @@ export function StudioTagsStage({
               />
             </label>
           ) : null}
-          <Button
-            variant="secondary"
-            size="sm"
-            className="ml-auto min-h-11 lg:min-h-0"
-            onClick={close}
-          >
-            {t('backToResults')}
-          </Button>
+          <div className="ml-auto">
+            <StudioStageBackButton onClick={close} />
+          </div>
         </div>
         {c.mode ? (
           <>
@@ -178,7 +173,7 @@ export function StudioTagsStage({
           <StudioCanvas
             // 参考图住在输入框的附件行里，舞台不画参考轨。
             referenceRail={false}
-            className={motionClass}
+            className={cn(motionClass, className)}
             onEdit={onEditImage}
           />
         )}
@@ -212,9 +207,11 @@ export function StudioTagsWorkbench({
   overlay,
   onEditImage,
   onEditFromTool,
+  stageClassName,
   children,
 }: {
   panel: TagWorkbenchPanel | null
+  stageClassName?: string
   onPanelChange: (panel: TagWorkbenchPanel | null) => void
   templates: ReactNode
   templatesRestoring?: boolean
@@ -248,6 +245,7 @@ export function StudioTagsWorkbench({
           onOpenPanel={openPanel}
           templates={templates}
           onEditImage={onEditImage}
+          className={stageClassName}
         />
       </div>
     ),

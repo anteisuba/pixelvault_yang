@@ -90,6 +90,7 @@ import {
   StudioBenchToolKey,
 } from '@/components/business/studio-shared/chrome/StudioBenchFoot'
 import { AssetSelectorDialog } from '@/features/assets'
+import { StudioMobileChipRow } from '@/components/business/studio-shared/chrome/StudioMobileChipRow'
 import { StudioGenerateButton } from '@/components/business/studio-shared/workflow/StudioGenerateButton'
 import { StudioCostPreview } from '@/features/studio/components/StudioCostPreview'
 import { StudioSpecChip } from '@/features/studio/components/StudioSpecChip'
@@ -358,6 +359,19 @@ export function StudioTagsComposer({
     },
   ]
 
+  const collapseKey = onCollapse ? (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      onClick={onCollapse}
+      aria-label={t('compactCollapse')}
+      className="shrink-0"
+    >
+      <ChevronDown aria-hidden />
+    </Button>
+  ) : null
+
   return (
     <>
       <div
@@ -412,79 +426,66 @@ export function StudioTagsComposer({
           </button>
         ) : mobile ? (
           <div className="flex min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain">
-            {/* 编辑谁 + 右端显式收起键（手机展开态）。 */}
-            {characters.mode || onCollapse ? (
+            {/* 编辑谁 + 右端显式收起键。没有角色时这一行不画，收起键住在底下那行按键里
+                （⛔ 整整一行只放一个箭头）。 */}
+            {characters.mode ? (
               <div className="flex shrink-0 items-center gap-2">
-                {characters.mode ? (
-                  <div className="scrollbar-none flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
-                    <LiquidSegmented
-                      ariaLabel={t('characterTitle')}
-                      size="row"
-                      value={activeIndex === null ? WHOLE : String(activeIndex)}
-                      items={[
-                        { value: WHOLE, label: t('wholeTab') },
-                        ...characters.characters.map((_, index) => ({
-                          value: String(index),
-                          label: t('workbench.characterNumber', {
-                            number: index + 1,
-                          }),
-                          indicator: flashing === index,
-                        })),
-                      ]}
-                      onChange={(next) =>
-                        characters.select(next === WHOLE ? null : Number(next))
-                      }
-                    />
-                    <button
-                      type="button"
-                      disabled={characters.characters.length >= characters.max}
-                      onClick={() => characters.add()}
-                      // 与 PC 同一档（owner 2026-10-04：手机上那颗 44 高的黑丸太重）；触屏命中区
-                      // 由 `touch-target-y` 补到 44，⛔ 不把丸画大。
-                      className={cn(studioOutlineChipClass, 'gap-1 px-2.5')}
-                    >
-                      <Plus aria-hidden />
-                      {t('addCharacter')}
-                    </button>
-                    {activeIndex !== null ? (
-                      <span className="flex shrink-0 items-center gap-1.5">
-                        <Switch
-                          aria-label={t('workbench.enableCharacter', {
-                            number: activeIndex + 1,
-                          })}
-                          checked={!characterDisabled}
-                          onCheckedChange={(enabled) =>
-                            characters.update(activeIndex, { enabled })
-                          }
-                        />
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={t('removeCharacter', {
-                            number: activeIndex + 1,
-                          })}
-                          onClick={() => characters.remove(activeIndex)}
-                        >
-                          <X aria-hidden />
-                        </Button>
-                      </span>
-                    ) : null}
-                  </div>
-                ) : (
-                  <span className="flex-1" />
-                )}
-                {onCollapse ? (
-                  <Button
+                <StudioMobileChipRow className="flex-1 gap-2">
+                  <LiquidSegmented
+                    ariaLabel={t('characterTitle')}
+                    size="row"
+                    value={activeIndex === null ? WHOLE : String(activeIndex)}
+                    items={[
+                      { value: WHOLE, label: t('wholeTab') },
+                      ...characters.characters.map((_, index) => ({
+                        value: String(index),
+                        label: t('workbench.characterNumber', {
+                          number: index + 1,
+                        }),
+                        indicator: flashing === index,
+                      })),
+                    ]}
+                    onChange={(next) =>
+                      characters.select(next === WHOLE ? null : Number(next))
+                    }
+                  />
+                  <button
                     type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={onCollapse}
-                    aria-label={t('compactCollapse')}
+                    disabled={characters.characters.length >= characters.max}
+                    onClick={() => characters.add()}
+                    // 与 PC 同一档（owner 2026-10-04：手机上那颗 44 高的黑丸太重）；触屏命中区
+                    // 由 `touch-target-y` 补到 44，⛔ 不把丸画大。
+                    className={cn(studioOutlineChipClass, 'gap-1 px-2.5')}
                   >
-                    <ChevronDown aria-hidden />
-                  </Button>
-                ) : null}
+                    <Plus aria-hidden />
+                    {t('addCharacter')}
+                  </button>
+                  {activeIndex !== null ? (
+                    <span className="flex shrink-0 items-center gap-1.5">
+                      <Switch
+                        aria-label={t('workbench.enableCharacter', {
+                          number: activeIndex + 1,
+                        })}
+                        checked={!characterDisabled}
+                        onCheckedChange={(enabled) =>
+                          characters.update(activeIndex, { enabled })
+                        }
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={t('removeCharacter', {
+                          number: activeIndex + 1,
+                        })}
+                        onClick={() => characters.remove(activeIndex)}
+                      >
+                        <X aria-hidden />
+                      </Button>
+                    </span>
+                  ) : null}
+                </StudioMobileChipRow>
+                {collapseKey}
               </div>
             ) : null}
 
@@ -677,8 +678,8 @@ export function StudioTagsComposer({
               </span>
             ) : null}
             <StudioChipLookProvider value="outline">
-              <div className="flex min-w-0 items-center gap-2">
-                <div className="studio-mobile-chip-row flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+              <div className="@container flex min-w-0 items-center gap-2">
+                <StudioMobileChipRow className="flex-1 gap-1.5">
                   <StudioAddMenu
                     disabled={isGenerating}
                     rows={phoneRows}
@@ -708,22 +709,20 @@ export function StudioTagsComposer({
                       contentClassName="w-80"
                       disabled={isGenerating}
                       triggerVariantOnly
-                      className="max-w-40"
+                      className="max-w-40 @lg:max-w-none"
                     />
                   </span>
                   <span data-assistant-field="specs" className="shrink-0">
                     {/* 与图片台手机同一颗：只写比例，张数在生成键角标上。 */}
-                    <StudioSpecChip
-                      disabled={isGenerating}
-                      popoverAlign="end"
-                    />
+                    <StudioSpecChip disabled={isGenerating} />
                   </span>
                   <TagCapabilityChip
                     mobile
                     runModels={runModels}
                     disabled={isGenerating}
                   />
-                </div>
+                </StudioMobileChipRow>
+                {!compact && !characters.mode ? collapseKey : null}
                 <StudioGenerateButton
                   variant="round"
                   className="size-9"
@@ -937,9 +936,11 @@ function TagCapabilityChip({
   const { state } = useStudioForm()
   const { imageUpload } = useStudioData()
   const chipClasses = useStudioChipClasses()
+  // 手机这颗跟在左边一串后面，左缘对齐自己；桌面这颗在工具行右端，往左展开。
+  const align = mobile ? 'start' : 'end'
   const popoverMotion = useStudioChipPopoverMotion({
     side: 'top',
-    align: 'end',
+    align,
     sideOffset: 8,
   })
 
@@ -1036,7 +1037,7 @@ function TagCapabilityChip({
       <ResponsivePopoverContent
         style={popoverMotion.style}
         label={mobile ? t('parameters') : tCapability('singleChipLabel')}
-        align="end"
+        align={align}
         side="top"
         sideOffset={8}
         className={cn(

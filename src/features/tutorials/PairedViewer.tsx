@@ -146,7 +146,7 @@ export function PairedViewer({
   }
   return (
     <div className="h-full overflow-y-auto overscroll-contain">
-      <div className="mx-auto max-w-5xl space-y-5 px-4 py-4 md:px-8">
+      <div className="max-w-5xl space-y-5 px-4 py-4 md:px-5.5">
         <div className="flex flex-wrap gap-2">
           <TutorialPicker
             label={t('model')}

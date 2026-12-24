@@ -1,7 +1,13 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
-import { ArrowLeft, ImagePlus, Upload } from '@/components/icons'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
+import { ImagePlus, Upload } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 
 import { AssetSelectorDialog } from '@/features/assets'
@@ -12,7 +18,13 @@ import { useImageUpload } from '@/hooks/use-image-upload'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { cn } from '@/lib/utils'
 import { STUDIO_MOBILE_COMPOSER_CARD_CLASS } from '../chrome/studio-composer-card'
+import { StudioStarterState } from '../chrome/StudioStarterState'
 import {
+  useStagePanelEscape,
+  useStagePanelHeading,
+} from '../chrome/use-stage-panel'
+import {
+  ImageEditPanelHead,
   StudioImageEditStage,
   type StudioImageEditTarget,
 } from './StudioImageEditStage'
@@ -43,43 +55,89 @@ function ImageEditSourcePicker({
   useEffect(() => {
     if (referenceImage) onSelect({ url: referenceImage })
   }, [onSelect, referenceImage])
+  const panelRef = useRef<HTMLDivElement>(null)
+  const headingRef = useStagePanelHeading()
+  useStagePanelEscape(onBack, { panelRef, enabled: !isUploading })
 
   return (
     <div
-      className="relative m-auto flex w-full max-w-md flex-col items-center gap-4 rounded-20 border border-dashed border-border/80 bg-muted px-8 py-10 text-center shadow-ring"
+      ref={panelRef}
+      className="relative flex min-h-0 flex-1 flex-col"
       onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      <div
-        aria-hidden
-        className="grid size-11 place-items-center rounded-14 border border-border/70 bg-card text-muted-foreground shadow-ring"
-      >
-        <ImagePlus className="size-5" />
-      </div>
-      <p className="text-2sm text-muted-foreground">{t('chooseSourceHint')}</p>
-      <div className="flex flex-wrap items-center justify-center gap-2">
-        <Button
-          type="button"
-          onClick={openFilePicker}
-          disabled={isUploading}
-          className="rounded-full"
-        >
-          {isUploading ? <Spinner size="sm" /> : <Upload className="size-4" />}
-          {t('uploadSource')}
-        </Button>
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={() => setLibraryOpen(true)}
-          disabled={isUploading}
-          className="rounded-full"
-        >
-          <ImagePlus className="size-4" />
-          {t('chooseSource')}
-        </Button>
-      </div>
+      <ImageEditPanelHead
+        headingRef={headingRef}
+        onBack={onBack}
+        disabled={isUploading}
+      />
+      {/* 从哪下手：与各台的起手屏同一副（一句标题 + 一行说明 + 药丸），⛔ 再套一只描边的盒子。 */}
+      <StudioStarterState
+        title={t('pickTitle')}
+        description={t('pickHint')}
+        action={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={openFilePicker}
+              disabled={isUploading}
+              className="h-9 px-4"
+            >
+              {isUploading ? (
+                <Spinner size="sm" />
+              ) : (
+                <Upload className="size-4" aria-hidden />
+              )}
+              {t('uploadSource')}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setLibraryOpen(true)}
+              disabled={isUploading}
+              className="h-9 px-4"
+            >
+              <ImagePlus className="size-4" aria-hidden />
+              {t('chooseSource')}
+            </Button>
+            {references.length ? (
+              <div className="mt-2 flex w-full flex-wrap justify-center gap-2">
+                {references.map((reference, index) => (
+                  <button
+                    key={`${index}:${reference.url}`}
+                    type="button"
+                    disabled={isUploading}
+                    aria-label={t('stageEditingReference', {
+                      index: index + 1,
+                      total: references.length,
+                    })}
+                    className="touch-target size-20 overflow-hidden rounded-lg border border-border focus-visible:outline-none focus-visible:shadow-focus"
+                    onClick={() =>
+                      onSelect({
+                        url: reference.url,
+                        referenceIndex: index,
+                        referenceTotal: references.length,
+                      })
+                    }
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={reference.url}
+                      alt=""
+                      className="size-full object-cover"
+                    />
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </>
+        }
+      />
       <input
         ref={fileInputRef}
         type="file"
@@ -88,47 +146,6 @@ function ImageEditSourcePicker({
         aria-label={t('uploadSource')}
         onChange={handleInputChange}
       />
-      {references.length ? (
-        <div className="flex max-w-full flex-wrap justify-center gap-2">
-          {references.map((reference, index) => (
-            <button
-              key={`${index}:${reference.url}`}
-              type="button"
-              disabled={isUploading}
-              aria-label={t('stageEditingReference', {
-                index: index + 1,
-                total: references.length,
-              })}
-              className="touch-target size-20 overflow-hidden rounded-lg border border-border focus-visible:outline-none focus-visible:shadow-focus"
-              onClick={() =>
-                onSelect({
-                  url: reference.url,
-                  referenceIndex: index,
-                  referenceTotal: references.length,
-                })
-              }
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={reference.url}
-                alt=""
-                className="size-full object-cover"
-              />
-            </button>
-          ))}
-        </div>
-      ) : null}
-      {/* 从工具行「改图」进来还没挑图时，这是唯一的出口（owner 11-04 撤掉台顶切换条）。 */}
-      <Button
-        type="button"
-        variant="ghost"
-        onClick={onBack}
-        disabled={isUploading}
-        className="rounded-full text-muted-foreground"
-      >
-        <ArrowLeft className="size-4" />
-        {t('stageBack')}
-      </Button>
       <AssetSelectorDialog
         open={libraryOpen}
         onOpenChange={setLibraryOpen}
@@ -139,11 +156,10 @@ function ImageEditSourcePicker({
           onSelect({ url: generation.url, generationId: generation.id })
         }
       />
-      {/* 盖住宿主那圈灰虚线，只留一圈黑的。 */}
       <DropOverlay
         active={isDragging}
         label={t('uploadSource')}
-        className="-inset-px rounded-20"
+        className="rounded-20"
       />
     </div>
   )
@@ -160,8 +176,11 @@ export function StudioImageEditWorkspace({
   onRunStateChange,
   children,
   references,
+  motionClass,
 }: {
   active: boolean
+  /** 换场那一拍的淡入 / 淡出类（`useStageSwap`，与别的舞台面板同一套）。 */
+  motionClass?: string
   target: StudioImageEditTarget | null
   sessionId: number
   onSelect: (target: StudioImageEditTarget) => void
@@ -220,7 +239,9 @@ export function StudioImageEditWorkspace({
     stage:
       active || target ? (
         <div
-          className={active ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}
+          className={
+            active ? cn('flex min-h-0 flex-1 flex-col', motionClass) : 'hidden'
+          }
           aria-hidden={!active}
         >
           {body}
@@ -238,7 +259,7 @@ export function StudioImageEditWorkspace({
         <div
           className={cn(
             'studio-mobile-composer studio-tags-mobile-composer fixed inset-x-0 z-40 flex min-h-0 flex-col bg-surface-workbench px-2.5 pt-2.5',
-            !active && 'hidden',
+            active ? motionClass : 'hidden',
           )}
         >
           <div

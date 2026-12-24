@@ -588,7 +588,7 @@ describe('LoraWorkbench 挑 LoRA 与分区深链（桌面）', () => {
     expect(nav.push).not.toHaveBeenCalled()
     fireEvent.click(
       within(panel).getByRole('button', {
-        name: 'LoraWorkbench.benchLibrary:close',
+        name: 'StudioShell:backToResults',
       }),
     )
     await waitFor(() =>

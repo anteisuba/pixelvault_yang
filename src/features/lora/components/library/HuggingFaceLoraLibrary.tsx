@@ -41,7 +41,7 @@ import {
 import { SearchField } from '@/components/ui/search-field'
 import { ImagePreviewDialog } from '@/components/business/ImagePreviewDialog'
 import { PageLoadError } from '@/components/business/PageLoadError'
-import { LoraLibraryGridCard } from './LoraLibraryCard'
+import { HuggingFaceTile } from './LoraHuggingFaceBrowse'
 import { LoraLibraryDetailDrawer } from './LoraLibraryDetailDrawer'
 import { LoraLibraryMobileFilters } from './LoraLibraryMobileFilters'
 import { LoraLibraryPagination } from './LoraLibraryPagination'
@@ -119,9 +119,8 @@ export function HuggingFaceLoraLibrary({
     [library.retrievedAt],
   )
 
-  // 主「使用此 LoRA」：家族可生成时组合 import（幂等）+ 挂载栈 push + 跳转
-  // 生成，与 civitai 对齐。家族不可生成时兜底跳 HF repo。
-  const handleUse = useCallback(
+  /** 挂上这一个文件：家族可生成时 import（幂等）+ 挂载栈 push；不可生成时去 HF repo，返回 `null`。 */
+  const mountFile = useCallback(
     async (item: HuggingFaceLoraSearchItem, file: HuggingFaceLoraFile) => {
       if (
         !getCompatibleBases(file.baseModelFamily).some((base) => base.available)
@@ -130,12 +129,22 @@ export function HuggingFaceLoraLibrary({
         toast.info(t('huggingFaceUseRedirect', { name: item.name }), {
           duration: LORA_TOAST_DURATION_MS,
         })
-        return
+        return null
       }
       const record = await onImport(buildImportPayload(item, file))
-      if (!record) return
+      if (!record) return null
       const fresh = !stack.items.some((entry) => entry.asset.id === record.id)
       stack.push(record)
+      return { record, fresh }
+    },
+    [buildImportPayload, onImport, stack, t],
+  )
+  /** 图上那颗「＋ 挂上」留在原地；详情里的「使用此 LoRA」才跳去生成，与 Civitai 对齐。 */
+  const handleUse = useCallback(
+    async (item: HuggingFaceLoraSearchItem, file: HuggingFaceLoraFile) => {
+      const mounted = await mountFile(item, file)
+      if (!mounted) return
+      const { record, fresh } = mounted
       // 键随页面一起走了（跳去生成台），结果放进底部黑条（ui-defaults §7.1）；
       // 这一下新挂上的带一个「撤销」。
       toast.success(t('addedToStack', { name: record.name }), {
@@ -153,8 +162,13 @@ export function HuggingFaceLoraLibrary({
         `${ROUTES.STUDIO_LORA}?${LORA_WORKBENCH_SEARCH_PARAM}=${LORA_WORKBENCH_SECTIONS.GENERATE}`,
       )
     },
-    [buildImportPayload, onImport, router, stack, t, tFeedback],
+    [mountFile, router, stack, t, tFeedback],
   )
+
+  const mountedEntriesOf = (item: HuggingFaceLoraSearchItem) =>
+    stack.items.filter((entry) =>
+      item.files.some((file) => file.downloadUrl === entry.asset.loraUrl),
+    )
 
   // 拍板②：HF 的「导入」语义统一为「收藏」，落 LoraAssetRecord 的实现不变
   // （onImport 幂等——已收藏文件直接返回既有记录）。
@@ -286,11 +300,21 @@ export function HuggingFaceLoraLibrary({
           <div className="flex flex-col gap-3">
             <LibraryGrid>
               {library.items.map((item) => (
-                <LoraLibraryGridCard
+                <HuggingFaceTile
                   key={item.repoId}
-                  source="huggingface"
-                  item={item}
+                  repo={item}
+                  mounted={mountedEntriesOf(item).length > 0}
                   onOpen={() => handleOpenItem(item)}
+                  // 好几个权重文件：开详情自己选，⛔ 替用户挑第一个。
+                  onMount={() => {
+                    const [only, ...rest] = item.files
+                    if (only && rest.length === 0) void mountFile(item, only)
+                    else handleOpenItem(item)
+                  }}
+                  onUnmount={() => {
+                    for (const entry of mountedEntriesOf(item))
+                      stack.remove(entry.asset.id)
+                  }}
                 />
               ))}
             </LibraryGrid>

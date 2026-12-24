@@ -153,14 +153,16 @@ function buildSummary(input: {
   ratio: string | null
   resolution: string | null
   durationSeconds: number | null
+  /** 时长已经写在别处（手机的生成键）：只剩时长可写时才写它，⛔ 一颗空药丸。 */
+  durationElsewhere?: boolean
 }): string {
-  return [
-    input.ratio,
-    input.resolution,
-    input.durationSeconds === null ? null : `${input.durationSeconds}s`,
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  const picture = [input.ratio, input.resolution].filter(Boolean)
+  if (input.durationSeconds !== null) {
+    if (!input.durationElsewhere || picture.length === 0) {
+      picture.push(`${input.durationSeconds}s`)
+    }
+  }
+  return picture.join(' · ')
 }
 
 /**
@@ -288,6 +290,8 @@ export interface VideoSpecChipInput {
   readonly durationSeconds: number | null
   /** 首帧锁自适应：契约的 `imageAspectRatioLock` 非空 **且** 首帧槽真的有图。 */
   readonly aspectLocked?: boolean
+  /** 时长已经写在别处（手机的生成键），摘要里不再写一遍。 */
+  readonly durationElsewhere?: boolean
 }
 
 export function buildVideoSpecChipModel(
@@ -366,6 +370,7 @@ export function buildVideoSpecChipModel(
       ratio: ratioValue,
       resolution: resolutionValue,
       durationSeconds,
+      durationElsewhere: input.durationElsewhere,
     }),
     resolutionNote: resolveResolutionNote(resolutions, pricePerSecond),
     isEmpty:

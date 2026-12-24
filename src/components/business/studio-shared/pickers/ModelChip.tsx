@@ -127,7 +127,12 @@ export function ModelChip({
             {modelLabel}
           </span>
           {variantLabel ? (
-            <span className="min-w-0 truncate text-muted-foreground">
+            <span
+              className={cn(
+                'min-w-0 truncate',
+                active ? 'text-ink-2' : 'text-muted-foreground',
+              )}
+            >
               {variantLabel}
             </span>
           ) : null}
@@ -138,7 +143,11 @@ export function ModelChip({
           swapKey={statusLabel}
           className={cn(
             'shrink-0 font-mono text-2xs tabular-nums',
-            warning ? 'text-status-warning' : 'text-muted-foreground',
+            warning
+              ? 'text-status-warning'
+              : active
+                ? 'text-ink-2'
+                : 'text-muted-foreground',
           )}
         >
           {statusLabel}

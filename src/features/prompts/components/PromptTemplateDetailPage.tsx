@@ -361,7 +361,7 @@ export function PromptTemplateDetailPage({
       }
       className="absolute inset-0 z-20 flex flex-col bg-card"
     >
-      {/* 手机：名字一行，动作换到下面一整行（「使用」撑满），⛔ 把名字挤没（同 LoRA 详情，2026-11-12）。 */}
+      {/* 手机：名字一行，动作换到下面一整行（「使用」撑满），⛔ 把名字挤没；640 起同一行、键按字宽（同 LoRA 详情，2026-11-12）。 */}
       <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border/50 bg-card/90 py-2.5 pl-3 pr-5 backdrop-blur-md max-md:gap-y-2.5 max-md:pr-3 md:py-3">
         <Button
           type="button"
@@ -394,7 +394,7 @@ export function PromptTemplateDetailPage({
           </div>
         </div>
         {editing ? null : (
-          <div className="ml-auto flex shrink-0 items-center gap-2 max-md:ml-0 max-md:w-full max-md:*:first:flex-1">
+          <div className="ml-auto flex shrink-0 items-center gap-2 max-sm:ml-0 max-sm:w-full max-sm:*:first:flex-1">
             {source ? (
               <PromptTemplateUseMenu
                 source={source}
@@ -459,7 +459,8 @@ export function PromptTemplateDetailPage({
           ) : shown ? (
             <>
               <div
-                className="relative aspect-(--media-ratio) min-h-64 flex-none overflow-hidden rounded-xl bg-muted @3xl:aspect-auto @3xl:flex-1"
+                // 680 宽的窗口：图封 384 高，⛔ 一张方图占满一屏、把标题和正文挤出去。
+                className="relative aspect-(--media-ratio) min-h-64 flex-none overflow-hidden rounded-xl bg-muted sm:max-md:max-h-96 @3xl:aspect-auto @3xl:flex-1"
                 style={
                   shown.width > 0 && shown.height > 0
                     ? ({

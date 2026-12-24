@@ -206,6 +206,13 @@
     "stepComplete": "Done",
     "stepperTotalElapsed": "Total {seconds}s",
     "rodinTierLabel": "Quality",
+    "rodinTiers": {
+      "extremeLow": "Min",
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High",
+      "extremeHigh": "Max"
+    },
     "rodinTierHint": "Higher tiers produce denser geometry and finer detail at the cost of longer generation time.",
     "rodinMeshModeLabel": "Geometry Preset",
     "rodinTopologyQuad": "Quads",
@@ -418,7 +425,6 @@
       "imagesFull": "{count} attached · this model takes up to {max}",
       "noVideo": "{model} doesn’t take reference videos",
       "videosFull": "{count} of {max} attached",
-      "noAudio": "{model} doesn’t take audio",
       "audiosFull": "{count} of {max} attached"
     },
     "drop": {

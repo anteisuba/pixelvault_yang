@@ -253,7 +253,7 @@ export function NodeSlotEdge({
                       data-node-edge-role-option={candidate}
                       onClick={() => changeSlot(candidate)}
                       className={cn(
-                        'touch-target-y whitespace-nowrap rounded-md px-2.5 py-1.5 text-left text-2sm transition-colors duration-fast hover:tint-hover focus-visible:shadow-focus focus-visible:outline-none',
+                        'touch-target-y h-8 whitespace-nowrap rounded-md px-2.5 text-left text-2sm transition-colors duration-fast hover:tint-hover focus-visible:shadow-focus focus-visible:outline-none',
                         candidate === slot && 'bg-accent',
                       )}
                     >

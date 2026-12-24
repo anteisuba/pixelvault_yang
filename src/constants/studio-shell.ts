@@ -47,6 +47,21 @@ export const STUDIO_SHELL_SPLIT = {
 } as const
 
 /**
+ * 台开着时对话栏实际多宽（白板宽 `boardPx`）：放不下两边最小宽时对话保住最小宽、台让 ——
+ * 与 `StudioShell` 写在栏上的 `maxWidth` 同一条规矩。收台那一下要从这个宽长回去，那时栏已按首页排好、量不到了。
+ */
+export function studioShellConversationWidth(
+  conversationPx: number,
+  boardPx: number,
+): number {
+  const { minConversationPx, minBenchPx } = STUDIO_SHELL_SPLIT
+  return Math.min(
+    conversationPx,
+    Math.max(minConversationPx, boardPx - minBenchPx),
+  )
+}
+
+/**
  * 「拉」（对话收起 / 展开）那一段台那一列平移多少，按这台内容以什么为锚（owner 11-21「回收时闪一下」）：
  * 这一段里台那一列按整宽排版、整列平移，只有与锚同侧的内容首尾对得上。
  * - `center`（默认，图片 / 视频 / 音频 / 3D / 标签…居中排的台）：列走 `shift / 2`，居中内容全程单调、首尾零跳变。

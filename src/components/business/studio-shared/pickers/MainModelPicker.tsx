@@ -54,7 +54,6 @@ interface CommonProps {
    */
   filterOption?: (option: StudioModelOption) => boolean
   /** 只渲染面板本体（不带触发器 / 浮层），原样透传。 */
-  inline?: ModelPickerPopoverProps['inline']
   /** 多选，原样透传（两个要一起给才生效）。 */
   selectedOptionIds?: ModelPickerPopoverProps['selectedOptionIds']
   onToggleOption?: ModelPickerPopoverProps['onToggleOption']

@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { openAddress } from '@/test/address-bar'
 
 import {
   PromptLibraryDesk,
@@ -21,8 +23,16 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/api-client/novelai-tags', () => ({
   getNovelAiTagSuggestionsAPI: vi.fn(),
 }))
+vi.mock(
+  'next/navigation',
+  async () => (await import('@/test/address-bar')).nextNavigation,
+)
 vi.mock('@/i18n/navigation', () => ({
-  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({
+    push: vi.fn(),
+    refresh: vi.fn(),
+    back: () => window.history.back(),
+  }),
   Link: ({ children, href }: { children: ReactNode; href: string }) => (
     <a href={href}>{children}</a>
   ),
@@ -33,6 +43,8 @@ vi.mock('@/lib/api-client/recipes', () => ({
   setRecipeFavoriteAPI: (...args: unknown[]) => mockSetFavorite(...args),
   markRecipeUsedAPI: vi.fn(),
   createRecipeAPI: vi.fn(),
+  getRecipeAPI: vi.fn(async () => ({ success: false })),
+  listRecipeGenerationsAPI: vi.fn(async () => ({ success: false })),
 }))
 
 beforeAll(() => {
@@ -49,6 +61,7 @@ beforeAll(() => {
 beforeEach(() => {
   vi.clearAllMocks()
   mockSetFavorite.mockResolvedValue({ success: true })
+  openAddress('/library/prompts')
 })
 
 function item(
@@ -126,5 +139,21 @@ describe('PromptLibraryDesk', () => {
     await waitFor(() =>
       expect(mockSetFavorite).toHaveBeenCalledWith('r2', true),
     )
+  })
+
+  it('详情记在网址里：浏览器返回回到列表，⛔ 离开提示词库', async () => {
+    render(<PromptLibraryDesk locale="zh" recipes={RECIPES} />)
+    const before = window.history.length
+    fireEvent.click(screen.getByRole('button', { name: 'viewDetail: 三视图' }))
+    expect(window.location.search).toBe('?template=r2')
+    expect(window.history.length).toBe(before + 1)
+    expect(screen.getByTestId('prompt-template-detail')).toBeInTheDocument()
+
+    act(() => window.history.back())
+    await waitFor(() =>
+      expect(screen.queryByTestId('prompt-template-detail')).toBeNull(),
+    )
+    expect(window.location.pathname).toBe('/library/prompts')
+    expect(screen.getByText('海边堤岸')).toBeInTheDocument()
   })
 })

@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl'
 import VideoPlayer from '@/components/business/VideoPlayer'
 import { NaiBreakdown } from './NaiBreakdown'
 import { Button } from '@/components/ui/button'
+import { Textarea } from '@/components/ui/textarea'
 import { useReportLibraryScreen } from '@/hooks/use-library-view'
 import { readLocalMedia, type LocalLibrary } from './hooks'
 import {
@@ -45,7 +46,7 @@ export function Artwork({
   }, [directory, row.file])
   if (!url)
     return (
-      <p role="status" className="p-4 text-sm text-muted-foreground">
+      <p role="status" className="p-4 text-2sm text-muted-foreground">
         {t(url === null ? 'loadingFile' : 'missingFile')}
       </p>
     )
@@ -141,7 +142,7 @@ export function PairedViewer({
     setDrafts((prev) => ({ ...prev, [row.id]: value }))
     setCopied('')
   }
-  const input = 'h-11 min-w-0 rounded-xl border bg-background px-3 text-sm'
+  const input = 'h-11 min-w-0 rounded-xl border bg-background px-3 text-2sm'
   return (
     <div className="h-full overflow-y-auto overscroll-contain">
       <div className="mx-auto max-w-5xl space-y-5 px-4 py-4 md:px-8">
@@ -215,15 +216,15 @@ export function PairedViewer({
               <div className="min-w-0">
                 <h1
                   title={row.title}
-                  className="line-clamp-2 text-lg font-semibold"
+                  className="line-clamp-2 text-md font-semibold"
                 >
                   {row.title}
                 </h1>
-                <p className="text-sm text-muted-foreground">
+                <p className="text-2sm text-muted-foreground">
                   {row.model} · {t(row.kind)} · {t(row.evidence)}
                 </p>
               </div>
-              <span className="shrink-0 text-sm tabular-nums">
+              <span className="shrink-0 text-2sm tabular-nums">
                 {index + 1} / {results.length}
               </span>
             </div>
@@ -281,7 +282,7 @@ export function PairedViewer({
                     >
                       {t('previous')}
                     </Button>
-                    <div className="truncate text-sm">
+                    <div className="truncate text-2sm">
                       {row.author}{' '}
                       {row.source && (
                         <a
@@ -304,13 +305,12 @@ export function PairedViewer({
                   </div>
                 </div>
                 <div className="min-w-0 rounded-2xl bg-muted/50 p-4 md:p-5">
-                  <label htmlFor="case-prompt" className="font-medium">
+                  <label htmlFor="case-prompt" className="font-semibold">
                     {t('edit')}
                   </label>
-                  <textarea
+                  <Textarea
                     id="case-prompt"
-                    className="mt-3 w-full resize-y rounded-xl border bg-background p-3 text-sm leading-6"
-                    rows={12}
+                    className="mt-3 min-h-72 border-border bg-background hover:bg-background focus-visible:bg-background"
                     value={text}
                     onChange={(e) => edit(e.target.value)}
                   />
@@ -334,7 +334,7 @@ export function PairedViewer({
                       {t('reset')}
                     </Button>
                   </div>
-                  <p className="mt-3 text-xs leading-5 text-muted-foreground">
+                  <p className="mt-3 text-2xs leading-5 text-muted-foreground">
                     {t('caseNote')}
                   </p>
                 </div>

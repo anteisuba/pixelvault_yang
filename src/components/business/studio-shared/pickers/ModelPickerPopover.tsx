@@ -367,6 +367,7 @@ export function ModelPickerPopover({
   const [activeRowId, setActiveRowId] = useState<string | null>(null)
   /** 渠道面板相对弹层顶部的偏移（px）——「与当前行顶部对齐」。 */
   const [panelTop, setPanelTop] = useState(0)
+  const [panelOnLeft, setPanelOnLeft] = useState(false)
 
   const t = useTranslations('ModelPicker')
   const tCommon = useTranslations('Common')
@@ -735,6 +736,28 @@ export function ModelPickerPopover({
     setPanelTop(
       row.getBoundingClientRect().top - surface.getBoundingClientRect().top,
     )
+  }, [panelRowId, open])
+
+  /**
+   * 渠道面板默认贴在弹层右边；右边放不下就换到左边（3D 台、图片台的模型药丸在输入卡
+   * 右端，1440 宽的窗口里面板有一半在屏幕外）。⚠ 等一帧再量、量的是定位框不是弹层
+   * 本体：本体那时还在做进场缩放。
+   */
+  useEffect(() => {
+    if (!open || !panelRowId) return
+    const frame = requestAnimationFrame(() => {
+      const popup = surfaceRef.current?.closest(
+        '[data-radix-popper-content-wrapper]',
+      )
+      const panel = panelRef.current?.parentElement
+      if (!popup || !panel) return
+      const { left, right } = popup.getBoundingClientRect()
+      setPanelOnLeft(
+        right + panel.offsetWidth > window.innerWidth &&
+          left >= panel.offsetWidth,
+      )
+    })
+    return () => cancelAnimationFrame(frame)
   }, [panelRowId, open])
 
   /**
@@ -1337,7 +1360,10 @@ export function ModelPickerPopover({
           style={{ top: panelTop }}
           onMouseEnter={cancelPanelClose}
           onMouseLeave={schedulePanelClose}
-          className="absolute left-full z-50 pl-2"
+          className={cn(
+            'absolute z-50',
+            panelOnLeft ? 'right-full pr-2' : 'left-full pl-2',
+          )}
         >
           <div
             key={panelRowId ?? undefined}

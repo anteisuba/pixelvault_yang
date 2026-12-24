@@ -277,6 +277,30 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
+describe('ModelPickerPopover — 渠道面板贴哪一边', () => {
+  const PANEL_WIDTH = 220
+  /** 弹层定位框的左右边（jsdom 不排版），面板宽固定。 */
+  function layout(left: number, right: number) {
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(
+      PANEL_WIDTH,
+    )
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(left, 0, right - left, 300),
+    )
+  }
+  afterEach(() => vi.restoreAllMocks())
+
+  it.each([
+    ['右边放得下：贴右边', 100, 'left-full'],
+    ['右边放不下：换到左边', window.innerWidth - 340, 'right-full'],
+  ])('%s', async (_name, left, side) => {
+    layout(left, left + 320)
+    openPicker()
+    fireEvent.mouseEnter(row('seedream-5.0-pro'))
+    await waitFor(() => expect(channelPanel()?.parentElement).toHaveClass(side))
+  })
+})
+
 describe('ModelPickerPopover — 未配置渠道就地弹配置窗', () => {
   it('直接点未配置的单渠道模型行时先不选中，就地弹配置窗，⛔ 不跳页', async () => {
     const { onChange } = openPicker()

@@ -318,11 +318,14 @@ describe('StudioMobileComposer · 视频档', () => {
     expect(within(sheet).queryByText(text('StudioV2.characters'))).toBeNull()
   })
 
-  it('费用写在输入卡里、挨着生成键，⛔ 飘在卡外面', async () => {
+  it('费用写在输入卡里、提示词那一行的右端，⛔ 飘在卡外面、⛔ 挤规格药丸那一行', async () => {
     await renderComposer({ video: true })
     const cost = screen.getByTestId('studio-mobile-cost-line')
     expect(cost.closest('[role="group"]')).toContainElement(generateKey())
-    expect(cost.parentElement?.nextElementSibling).toBe(generateKey())
+    expect(cost.parentElement?.previousElementSibling).toBe(
+      screen.getByRole('textbox', { name: text('StudioForm.promptLabel') }),
+    )
+    expect(generateKey().parentElement).not.toContainElement(cost)
   })
 
   it('秒数只写在生成键上：规格药丸只写比例和清晰度', async () => {

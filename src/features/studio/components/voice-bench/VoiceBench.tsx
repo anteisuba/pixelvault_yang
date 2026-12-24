@@ -679,7 +679,6 @@ function CueMenu({
     : t('cue')
   return (
     <ResponsivePopover open={open} onOpenChange={setOpen}>
-      <ResponsivePopoverAnchor virtualRef={anchorRef} />
       <ResponsivePopoverTrigger asChild>
         <button
           ref={triggerRef}
@@ -697,6 +696,7 @@ function CueMenu({
           <ChevronDown className="size-3 shrink-0" aria-hidden />
         </button>
       </ResponsivePopoverTrigger>
+      <ResponsivePopoverAnchor virtualRef={anchorRef} />
       <ResponsivePopoverContent
         label={t('cue')}
         align="start"

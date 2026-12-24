@@ -626,7 +626,7 @@ export const StudioPromptArea = memo(function StudioPromptArea({
                 // 视频**单选**：没有对比路径，一枪恒一条（`generateVideo` 恒 single）。
                 <MainModelPicker
                   modality="video"
-                  value={state.selectedOptionId ?? null}
+                  value={selectedModel?.optionId ?? null}
                   onChange={handleSelectSingleModel}
                   filterOption={filterVideoModelOption}
                   triggerEmptyLabel={t('noModelHint')}
@@ -641,7 +641,7 @@ export const StudioPromptArea = memo(function StudioPromptArea({
                   //   助手展开、输入框变窄时也不压（画板：让位时收的是左边那几颗的字）。
                   className={cn(
                     'h-8',
-                    state.selectedOptionId && studioOutlineChipSetClass,
+                    selectedModel && studioOutlineChipSetClass,
                   )}
                 />
               ) : (

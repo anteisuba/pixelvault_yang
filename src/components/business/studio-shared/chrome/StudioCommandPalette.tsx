@@ -37,15 +37,13 @@ export const StudioCommandPalette = memo(function StudioCommandPalette() {
   const [open, setOpen] = useState(false)
   const router = useRouter()
   const { state, dispatch } = useStudioForm()
-  const { modelOptions: imageModelOptions } = useImageModelOptions()
-  const { modelOptions: videoModelOptions } = useVideoModelOptions(
-    state.selectedOptionId ?? '',
-  )
+  const imageModels = useImageModelOptions()
+  const videoModels = useVideoModelOptions(state.selectedOptionId ?? '')
   const { hasLoaded: keysLoaded } = useApiKeysContext()
   const t = useTranslations('StudioCommandPalette')
   const tModels = useTranslations('Models')
-  const modelOptions =
-    state.outputType === 'video' ? videoModelOptions : imageModelOptions
+  const { modelOptions, selectedModel } =
+    state.outputType === 'video' ? videoModels : imageModels
   const [keySetupOption, setKeySetupOption] = useState<
     (typeof modelOptions)[number] | null
   >(null)
@@ -140,7 +138,7 @@ export const StudioCommandPalette = memo(function StudioCommandPalette() {
               {modelOptions.map((opt) => {
                 const label = getTranslatedModelLabel(tModels, opt.modelId)
                 const provider = getProviderLabel(opt.providerConfig)
-                const isActive = opt.optionId === state.selectedOptionId
+                const isActive = opt.optionId === selectedModel?.optionId
                 return (
                   <CommandItem
                     key={opt.optionId}

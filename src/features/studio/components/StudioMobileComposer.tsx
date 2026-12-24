@@ -281,10 +281,11 @@ export const StudioMobileComposer = memo(function StudioMobileComposer({
           </>
         )}
 
-        {/* 提示词 —— 整宽，最多 3 行后在框内滚。 */}
+        {/* 提示词 —— 最多 3 行后在框内滚；视频档这一行的右端写这一下大概多少钱，正在
+            生成键上面（⛔ 塞进底下那行：390 宽时会把规格药丸挤没）。 */}
         <div
           className={cn(
-            'flex min-h-8 min-w-0 items-center',
+            'flex min-h-8 min-w-0 items-center gap-3',
             templates.restoring &&
               'animate-in fade-in-40 duration-base ease-standard motion-reduce:animate-none',
           )}
@@ -312,6 +313,15 @@ export const StudioMobileComposer = memo(function StudioMobileComposer({
               className="min-h-0 p-0 font-sans text-base leading-6 md:text-base"
             />
           )}
+          {/* ⚠ 与桌面参数栏底部那一叠共用 `StudioCostPreview`，不在这里另算一个数。 */}
+          {isVideo && selectedModel && videoCostBasis ? (
+            <div className="flex h-8 shrink-0 items-center self-end">
+              <StudioCostPreview
+                models={[selectedModel]}
+                basis={videoCostBasis}
+              />
+            </div>
+          ) : null}
         </div>
 
         {/* ＋ · 模型 · 规格 · 专属 ……… 生成。药丸与桌面、LoRA 台手机同一副浅灰底。 */}
@@ -334,7 +344,7 @@ export const StudioMobileComposer = memo(function StudioMobileComposer({
                 {isVideo ? (
                   <MainModelPicker
                     modality="video"
-                    value={state.selectedOptionId ?? null}
+                    value={selectedModel?.optionId ?? null}
                     onChange={handleSelectSingleModel}
                     filterOption={filterVideoModelOption}
                     triggerEmptyLabel={modelChipLabel}
@@ -388,16 +398,6 @@ export const StudioMobileComposer = memo(function StudioMobileComposer({
                 <StudioModelCapabilityChips iconOnly disabled={isGenerating} />
               ) : null}
             </StudioMobileChipRow>
-            {/* 这一下大概多少钱（视频档）：挨着生成键。
-                ⚠ 与桌面参数栏底部那一叠共用 `StudioCostPreview`，不在这里另算一个数。 */}
-            {isVideo && selectedModel && videoCostBasis ? (
-              <div className="shrink-0">
-                <StudioCostPreview
-                  models={[selectedModel]}
-                  basis={videoCostBasis}
-                />
-              </div>
-            ) : null}
             {/* 正在跑 = 同一颗键变 ■，点一下停掉这一轮（与桌面、标签台手机一样）。 */}
             <button
               type="button"

@@ -511,7 +511,9 @@ export function useStudioGenerateAction() {
           dispatch({ type: 'REMOVE_EXTRA_MODEL', payload: id })
         }
       }
-      if (optionId !== state.selectedOptionId) {
+      // ⛔ 拿 `state.selectedOptionId` 比：它可能还是旧 id（换了 key、型号退役），名单里
+      // 是落到的那一条，比不上就点不掉。
+      if (state.extraModelOptionIds.includes(optionId)) {
         dispatch({ type: 'REMOVE_EXTRA_MODEL', payload: optionId })
         return
       }
@@ -520,13 +522,7 @@ export function useStudioGenerateAction() {
       dispatch({ type: 'SET_OPTION_ID', payload: next })
       if (next) dispatch({ type: 'REMOVE_EXTRA_MODEL', payload: next })
     },
-    [
-      dispatch,
-      state.selectedOptionId,
-      state.extraModelOptionIds,
-      runModels,
-      runModelIds,
-    ],
+    [dispatch, state.extraModelOptionIds, runModels, runModelIds],
   )
 
   const isSameFamilyAsPrimary = useCallback(

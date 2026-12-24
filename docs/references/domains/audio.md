@@ -67,7 +67,7 @@
 - **一页管所有嗓子**：三个页签「我的收藏 · 我的克隆 · 找音色」，数据全走 `useVoiceLibrary` 内核（与画布 `VoiceSelector`、挑音色框同一份，收藏↔克隆仍只靠 `referenceAudioUrl` 分流）。页面 `components/business/voices/`，状态 `hooks/use-voices-page.ts`，导航「去处」里的「音色」。
 - **卡上的管理**：改名 · 换头像（拖图 / 上传走 `POST /api/voice-cards/[id]/cover`，存到 `profiles/<userId>/voice-cover/`；从素材挑的图直接 PATCH `coverImage`）· 绑到角色（写角色卡 `voiceCardId`，一个角色只有一副嗓子）· 删除（软删，同时把绑着它的角色松开）。
 - **头像规则只有一份**：`lib/voice-avatar.ts` —— 绑了角色用角色头像 → 没绑用音色自己的 → 都没有写名字首字。绑着角色时「换头像」置灰。
-- 「挑音色」框 `voices/VoicePickerDialog.tsx`（ui-spec ㉔，声音库同一副骨架，照样能搜公共库、「我的克隆」第一格能克隆——owner 10-23 的两条照留）：对话里 🔊 换嗓子、角色的声音都弹它。
+- 「挑音色」框 `voices/VoicePickerDialog.tsx`（ui-spec ㉔，声音库同一副骨架，照样能搜公共库、「我的克隆」第一格能克隆——owner 10-23 的两条照留）：对话里 🔊 换嗓子、配音间、角色的声音都弹它；手机换成底部抽屉 + 库的行（`voices/VoiceLibraryPhoneRow.tsx`），点一行就选上、点头像试听。
 
 ### 3.2 配音间聊天（2026-10-26 已删）
 
@@ -79,7 +79,7 @@
 
 - `/studio/audio` = 配音台（左栏「工作台」竖排第三颗，LoRA 后面），**只配当前人设那个角色**（owner 10-26「是」）；默认助手没嗓子 → 空态 + 换人；一个角色都没有时按钮改成「去音色库挑一副」（那里能「用这副嗓子配音」）。
 - 台上那几句 = **素材库里她这副嗓子念过的音频**（`Generation.outputType = AUDIO` 且 `snapshot.voiceId` = 角色卡绑的音色，最近 60 条、旧的在前；`listVoiceBenchLines` → `GET /api/voice-bench`）。⛔ 另存台词表（owner 10-26 选「直接用素材库里的」），没念的草稿不留。
-- 写 → 念：一行一句（每句 ≤500 字），「语气」药丸点开按 情绪 · 更多情绪 · 语气 · 音效 · 停顿 分组（Fish 官方标记表照抄，`VOICE_CUE_GROUPS`），点一个把 `[标记]` 插到光标处、句首句中都行（owner 10-27「情绪要齐」，替掉原来只加句首的 9 档情绪），再选型号（免费 / Pro / Drama 3，和对话 🔊 同一份设备偏好）；走 `POST /api/assistant/speak`（`speakAsPersona`），念好自动放一遍（「念」= 和对话同一颗黑圆发送键）。▶/■ 重放；✎ = 把那句放回输入框，改了再念一条新的（旧的留着）。
+- 写 → 念：一行一句（每句 ≤500 字），「语气」药丸点开（浮层停在整张输入卡上面，⛔ 盖住正在写的台词）按 情绪 · 更多情绪 · 语气 · 音效 · 停顿 分组（Fish 官方标记表照抄，`VOICE_CUE_GROUPS`），点一个把 `[标记]` 插到光标处、句首句中都行（owner 10-27「情绪要齐」，替掉原来只加句首的 9 档情绪），再选型号（免费 / Pro / Drama 3，和对话 🔊 同一份设备偏好）；走 `POST /api/assistant/speak`（`speakAsPersona`），念好自动放一遍（「念」= 和对话同一颗黑圆发送键）。▶/■ 重放；✎ = 把那句放回输入框，改了再念一条新的（旧的留着）。
 - 「按她说」（③-2a，10-27）：输入框里那几行用她的人设卡（说话方式 / 口头禅 / 学到的说法 / 和你的关系）改成她的口吻，走助手那一家（`resolveAssistantRoute`）；改完**回到输入框**给你看，⛔ 直接念（owner 10-27）。几行进几行出、句首 `[语气]` 原样留。`POST /api/voice-bench/rewrite` → `services/voice-bench-rewrite.service.ts`。头上 chip 点开换嗓子（`VoicePickerDialog`），缺 Fish key 就地 `QuickSetupDialog`。
 - 代码：`features/studio/components/voice-bench/VoiceBench.tsx`、`hooks/use-voice-bench.ts`、`hooks/use-persona-voice.ts`。
 - ③-2 其余：全部导出、助手写几句放到台上——owner 10-27「先不做」。默认助手挑声音 owner 10-27 也定不做。

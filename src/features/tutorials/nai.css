@@ -109,7 +109,10 @@
     inset: -10px;
   }
 }
-.nai-board button[aria-pressed='true'],
+.nai-board button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--ink) 9%, white);
+  border-color: transparent;
+}
 .nai-board .nai-primary {
   color: white;
   background: #101113;

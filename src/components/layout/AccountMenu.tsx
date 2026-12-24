@@ -80,10 +80,10 @@ export function AccountMenu({
         sideOffset={6}
         collisionPadding={8}
         motionPreset="grow"
-        /* ⚠ 视口夹取不是装饰：手机档这颗菜单从顶栏右端往下开，216 的固定宽在
-           窄屏会顶出右边缘。夹取写在代码里，窄屏溢出就不可能（仓库先例：
-           `LoraLibraryFilterCombobox`）。 */
-        className="w-58 max-w-gutter"
+        /* 248 = 三种语言里最长那一行（英文 Appearance + 分段条）放得下。
+           ⚠ 夹取按 Radix 量好的可用宽，⛔ `max-w-gutter`：它的 100% 指的是 Radix 那层
+           壳（= 菜单自己的宽），不是视口，菜单平白窄 32，把「语言」挤成「语.」。 */
+        className="w-62 max-w-(--radix-dropdown-menu-content-available-width)"
       >
         <AccountMenuHeader />
         <DropdownMenuSeparator />
@@ -183,7 +183,7 @@ function AccountMenuLanguage() {
       className="h-9"
     >
       <Globe />
-      <span className="flex-1 truncate">{t('label')}</span>
+      <span className="flex-1 whitespace-nowrap">{t('label')}</span>
       <LiquidSegmented
         size="xs"
         semantics="radio"
@@ -230,7 +230,7 @@ function AccountMenuAppearance() {
       className="h-9"
     >
       <Moon />
-      <span className="flex-1 truncate">{t('label')}</span>
+      <span className="flex-1 whitespace-nowrap">{t('label')}</span>
       <LiquidSegmented
         size="xs"
         semantics="radio"

@@ -11,9 +11,9 @@ import en from '@/messages/common/en.json'
 import ja from '@/messages/common/ja.json'
 import zh from '@/messages/common/zh.json'
 import {
-  KLING_PREVIEW,
   KLING_OMNI,
   TUTORIAL_MODELS,
+  WEB_MODELS,
   tutorialLessons,
 } from './catalog'
 import prompts from './prompts.json'
@@ -21,8 +21,8 @@ import prompts from './prompts.json'
 describe('creative tutorials', () => {
   it('separates web modes and handles unknown or retired IDs', () => {
     expect(libraryCategoryFromPath('/library/tutorials')).toBe('tutorials')
-    expect(tutorialLessons(KLING_PREVIEW)).toContain('fight')
-    expect(tutorialLessons(KLING_PREVIEW)).not.toContain('omni')
+    expect(tutorialLessons(AI_MODELS.KLING_45_PREVIEW)).toContain('fight')
+    expect(tutorialLessons(AI_MODELS.KLING_45_PREVIEW)).not.toContain('omni')
     expect(tutorialLessons(KLING_OMNI)).toEqual(['omni'])
     expect(tutorialLessons('unknown')).toEqual([])
     expect(tutorialLessons(AI_MODELS.FLUX_2_PRO)).toEqual([])
@@ -33,16 +33,17 @@ describe('creative tutorials', () => {
     expect(tutorialLessons(AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE)).toContain(
       'styleRecipe',
     )
-    expect(tutorialLessons(AI_MODELS.KLING_45_PREVIEW)).toEqual(
-      tutorialLessons(KLING_PREVIEW),
-    )
-    expect(tutorialLessons(KLING_PREVIEW)).toContain('keypose')
+    expect(tutorialLessons(AI_MODELS.KLING_45_PREVIEW)).toContain('keypose')
     expect(tutorialLessons(AI_MODELS.KLING_O3_PRO_V2V_EDIT)).toEqual(['vEdit'])
     expect(tutorialLessons(AI_MODELS.MINIMAX_H3_REFERENCE)[0]).toBe('follow')
     expect(tutorialLessons(AI_MODELS.SEEDANCE_25_VOLCENGINE)[0]).toBe(
       'matchCut',
     )
     expect(tutorialLessons(AI_MODELS.MAGI_2)[0]).toBe('dialogue')
+  })
+  it('lists each model once: what the site runs is not also "website only"', () => {
+    const ids = [...TUTORIAL_MODELS, ...WEB_MODELS].map((m) => m.id)
+    expect(new Set(ids).size).toBe(ids.length)
   })
   it('pairs every live catalog option with localized practice and the same assistant reference', () => {
     const skill = findSkill('创作教程')
@@ -58,11 +59,7 @@ describe('creative tutorials', () => {
         return entries
       }),
     )
-    for (const key of [
-      ...keys,
-      ...tutorialLessons(KLING_PREVIEW),
-      ...tutorialLessons(KLING_OMNI),
-    ]) {
+    for (const key of [...keys, ...tutorialLessons(KLING_OMNI)]) {
       for (const locale of [en, ja, zh]) {
         expect(locale.Tutorials.lessons[key].input).toBeTruthy()
         expect(locale.Tutorials.lessons[key].step).toBeTruthy()

@@ -473,7 +473,6 @@ export function NodePromptBar({
         onClick={blockedLabel ? onBlockedClick : onSubmit}
         className={cn(
           'nodrag nopan',
-          compact && 'disabled:opacity-100',
           // 挡住时降到次级填充 + warning 描边（与工作台生成键同一条规矩：降的是底
           // 不是字）。
           blockedLabel &&

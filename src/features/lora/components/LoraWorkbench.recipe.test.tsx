@@ -457,65 +457,29 @@ describe('LoraWorkbench 做同款 — 负面词与搭配条怎么摆', () => {
     await applyFirstRecipe()
 
     expect(negativeBox()).toHaveValue('bad hands, blurry')
-  })
-
-  it('folds a written negative prompt into a one-line preview at rest', async () => {
-    withNegative()
-    await renderBench()
-    await applyFirstRecipe()
-
-    const negativeBlock = () => negativeBox().closest('.lora-mixwrap')
-    const preview = screen.getByTestId('lora-negative-preview')
-    expect(negativeBlock()).toHaveAttribute('data-open', 'false')
-    expect(preview.closest('.lora-mixwrap')).toHaveAttribute(
+    expect(negativeBox().closest('.lora-mixwrap')).toHaveAttribute(
       'data-open',
       'true',
     )
-    expect(preview).toHaveTextContent('bad hands, blurry')
-
-    fireEvent.click(preview)
-    expect(negativeBlock()).toHaveAttribute('data-open', 'true')
-    expect(preview.closest('.lora-mixwrap')).toHaveAttribute(
-      'data-open',
-      'false',
-    )
-
-    fireEvent.pointerDown(document.body)
-    expect(negativeBlock()).toHaveAttribute('data-open', 'false')
   })
 
-  it('tucks the applied collocation bar into a toolbar chip at rest', async () => {
+  it('做同款落下后搭配条一直在输入卡里，⛔ 收成一颗小药丸', async () => {
     withNegative()
     await renderBench()
     await applyFirstRecipe()
 
-    const card = screen.getByTestId('lora-composer-card')
-    const chip = () =>
-      within(card).queryByRole('button', {
-        name: /LoraWorkbench\.generate\.collocation:label/,
-      })
-    // 做同款刚落下是「待审阅」、明细开着：整条照常在顶上，⛔ 收成一颗。
-    expect(chip()).not.toBeInTheDocument()
+    const card = within(screen.getByTestId('lora-composer-card'))
     fireEvent.click(
-      within(card).getByRole('button', {
+      card.getByRole('button', {
         name: 'LoraWorkbench.generate.collocation:apply',
       }),
     )
-    const barView = () =>
-      within(card).getByRole('button', {
+    fireEvent.pointerDown(document.body)
+    expect(
+      card.getByRole('button', {
         name: 'LoraWorkbench.generate.collocation:view',
-      })
-    expect(barView().closest('.lora-mixwrap')).toHaveAttribute(
-      'data-open',
-      'false',
-    )
-    fireEvent.click(chip()!)
-    expect(card).toHaveAttribute('data-expanded', 'true')
-    expect(barView().closest('.lora-mixwrap')).toHaveAttribute(
-      'data-open',
-      'true',
-    )
-    expect(chip()).not.toBeInTheDocument()
+      }),
+    ).toBeInTheDocument()
   })
 })
 
@@ -548,7 +512,9 @@ describe('LoraWorkbench GenerateBranch — H1 HF showcase strip', () => {
     openSourceBand()
 
     expect(
-      screen.getByRole('dialog', { name: 'LoraWorkbench.generate.band:title' }),
+      await screen.findByRole('region', {
+        name: 'LoraWorkbench.generate.band:title',
+      }),
     ).toBeInTheDocument()
     expect(
       await screen.findByRole('button', {
@@ -590,12 +556,14 @@ describe('LoraWorkbench GenerateBranch — H1 HF showcase strip', () => {
       expect(server.requests.map((r) => r.path)).toContain(SHOWCASE_PATH),
     )
 
+    openSourceBand()
+
+    expect(
+      await screen.findByText('LoraWorkbench.generate.band:empty'),
+    ).toBeInTheDocument()
     expect(
       screen.queryByText('LoraWorkbench:showcaseTitle'),
     ).not.toBeInTheDocument()
-    expect(
-      screen.getByText('LoraWorkbench.generate.band:empty'),
-    ).toBeInTheDocument()
   })
 
   it('leaves the civitai mined panel untouched for a civitai-provider mount (no regression)', async () => {

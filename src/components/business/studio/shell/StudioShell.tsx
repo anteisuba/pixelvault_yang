@@ -66,6 +66,8 @@ import {
   activeBenchId,
   useStudioBenchMotion,
   useStudioBenchSwipe,
+  useStudioConversationReseat,
+  useStudioPullStarterFade,
   type StudioBenchNav,
 } from '@/components/business/studio/shell/StudioShellBench'
 import {
@@ -242,7 +244,7 @@ export function StudioShell({
     }),
     [isDesk],
   )
-  /** 左栏换台 / 收台借台框的「推 / 滑」（左栏在台框外面，台框在场时把两只手挂上来）。 */
+  /** 左栏换台 / 收台借台框的「让 / 滑」（左栏在台框外面，台框在场时把两只手挂上来）。 */
   const benchNavRef = useRef<StudioBenchNav | null>(null)
 
   /**
@@ -278,7 +280,10 @@ export function StudioShell({
               value={libraryAssistantOpen}
             >
               <StudioLibraryPickProvider>
-                <StudioOperatorHostSlotProvider fallback={homeHost}>
+                <StudioOperatorHostSlotProvider
+                  fallback={homeHost}
+                  benchExpected={kind === 'bench'}
+                >
                   {() => (
                     <div
                       data-testid="studio-shell"
@@ -304,6 +309,7 @@ export function StudioShell({
                           kind={kind}
                           benchPathname={base?.pathname ?? ROUTES.STUDIO}
                           shellDock={placement.owner === 'shell'}
+                          sideBySide={isDesk === true}
                           libraryOpen={libraryOpen}
                           libraryAssistantOpen={libraryAssistantOpen}
                           libraryLayer={libraryLayer}
@@ -370,6 +376,7 @@ function StudioShellStage({
   kind,
   benchPathname,
   shellDock,
+  sideBySide,
   libraryOpen,
   libraryAssistantOpen,
   libraryLayer,
@@ -381,6 +388,8 @@ function StudioShellStage({
   /** 台条认哪一个台：库叠着时地址是 `/library/…`，按底下那一页认。 */
   benchPathname: string
   shellDock: boolean
+  /** ≥768 对话和台并排（手机上台盖满屏，没有「让」这回事）。 */
+  sideBySide: boolean
   libraryOpen: boolean
   /** 库里叫出了助手：对话贴在白板左边（和工作台、首页一致），库往右让出那一块。 */
   libraryAssistantOpen: boolean
@@ -415,9 +424,17 @@ function StudioShellStage({
   }, [bench, setConversationCollapsed])
   const { closeBench, switchBench } = useStudioBenchMotion({
     bench,
+    sideBySide,
     activeId,
-    columnRef,
     contentRef,
+  })
+  useStudioConversationReseat({
+    bench,
+    collapsed: split.conversationCollapsed,
+    covered: !sideBySide || libraryOpen,
+    conversationPx: split.conversationPx,
+    stageRef,
+    conversationRef,
   })
   useStudioBenchSwipe({
     contentRef,
@@ -540,6 +557,7 @@ function StudioShellStage({
       finish,
     )
   }, [pulling, pullAnchor, setConversationCollapsed])
+  useStudioPullStarterFade(pulling, columnRef)
 
   // 库是整页（ui-spec §9）：盖满白板；叫出助手时对话按记住的宽贴在左边、库往右让。
   const conversationHidden =
@@ -741,7 +759,11 @@ function StudioShellStage({
             {dock}
           </div>
         ) : !bench ? (
-          <ChatPageSkeleton withHeader withComposer />
+          <ChatPageSkeleton
+            withHeader
+            withComposer
+            home={conversationIdFromPath(benchPathname) === null}
+          />
         ) : null}
       </section>
 

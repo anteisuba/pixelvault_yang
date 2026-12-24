@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl'
 import { SpecChip } from '@/components/business/studio-shared/spec'
 import { StudioChipZoomProvider } from '@/components/business/studio-shared/primitives/tool-surface'
 import type { AspectRatio } from '@/constants/config'
-import { LORA_GENERATE_ASPECT_RATIOS } from '@/constants/lora'
+import { STUDIO_IMAGE_ASPECT_RATIOS } from '@/constants/studio'
 import type { SpecChipModel } from '@/lib/spec-chip-model'
 
 interface LoraAspectRatioChipProps {
@@ -20,7 +20,7 @@ interface LoraAspectRatioChipProps {
  */
 export function loraAspectSpecModel(aspectRatio: AspectRatio): SpecChipModel {
   return {
-    ratios: LORA_GENERATE_ASPECT_RATIOS.map((value) => ({
+    ratios: STUDIO_IMAGE_ASPECT_RATIOS.map((value) => ({
       value,
       supported: true,
     })),
@@ -37,7 +37,7 @@ export function loraAspectSpecModel(aspectRatio: AspectRatio): SpecChipModel {
 }
 
 export function isLoraAspectRatio(value: string): value is AspectRatio {
-  return (LORA_GENERATE_ASPECT_RATIOS as readonly string[]).includes(value)
+  return (STUDIO_IMAGE_ASPECT_RATIOS as readonly string[]).includes(value)
 }
 
 /**

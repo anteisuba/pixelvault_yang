@@ -1,9 +1,13 @@
 import { animate } from 'motion/react'
 
-import { EASE_STANDARD } from '@/constants/motion'
+import {
+  EASE_STANDARD,
+  EASE_STANDARD_CSS,
+  SHELL_MOTION,
+} from '@/constants/motion'
 
 /**
- * `/studio` 外壳四种动效（推 / 滑 / 叠 / 拉，9f-4）的命令式那一半：台、库叠层进出。
+ * `/studio` 外壳四种动效（让 / 滑 / 叠 / 拉，9f-4）的命令式那一半：台、库叠层进出。
  * 时长从 `SHELL_MOTION` 取，`prefers-reduced-motion` 由调用方先挡掉（直接到位）。
  */
 
@@ -96,3 +100,33 @@ export async function shellLeave(
 
 /** 退场兜底：比动画多等这么久还没播完就不等了。 */
 const LEAVE_GRACE_MS = 150
+
+/**
+ * 「让」：对话栏在「铺满白板」与「台旁边那一栏」之间换宽（owner 12-24 小样）。在 layout effect 里调，
+ * 那时布局已经落定在 `toPx`。
+ * ⭐ 比落定宽多出来的那截用负的右边距抵掉、盖在台上面：台从头到尾只按落定的宽排一次，
+ *   ⛔ 跟着每帧重排（用户 11-18「工作台分一到三步跳过去」）。每帧重排的只有这一栏自己。
+ */
+export function shellReseat(
+  section: HTMLElement,
+  { fromPx, toPx }: { fromPx: number; toPx: number },
+): Animation | null {
+  if (typeof section.animate !== 'function') return null
+  const frame = (widthPx: number) => ({
+    width: `${widthPx}px`,
+    marginRight: `${Math.min(0, toPx - widthPx)}px`,
+    flex: '0 0 auto',
+    maxWidth: 'none',
+    zIndex: 10,
+  })
+  const board = 'var(--background)'
+  const beside = 'var(--surface-companion)'
+  const opening = toPx < fromPx
+  return section.animate(
+    [
+      { ...frame(fromPx), backgroundColor: opening ? board : beside },
+      { ...frame(toPx), backgroundColor: opening ? beside : board },
+    ],
+    { duration: SHELL_MOTION.seatMs, easing: EASE_STANDARD_CSS },
+  )
+}

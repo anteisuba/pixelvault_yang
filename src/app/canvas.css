@@ -839,7 +839,7 @@ body[data-edit-transition-drag] [data-edit-seam='cut'] {
   white-space: pre-wrap;
 }
 
-/* 浮起玻璃容器：顶栏 / 底部胶囊 / 左侧面板共用一套配方（白 84% + blur + 发丝边
+/* 浮起玻璃容器：顶栏 / 底部胶囊共用一套配方（白 84% + blur + 发丝边
    + 柔投影）。⚠ backdrop-filter 不支持时降级成近不透明，否则文字糊在画布上。 */
 .domain-canvas .canvas-glass {
   background: var(--canvas-glass);
@@ -855,6 +855,14 @@ body[data-edit-transition-drag] [data-edit-seam='cut'] {
   .domain-canvas .canvas-glass {
     background: var(--canvas-card-bg);
   }
+}
+
+/* 写着字的浮层（左侧面板）：描边与投影同上，底换成实的 —— 半透明时画布上的卡名
+   会从字行之间透出来。 */
+.domain-canvas .canvas-glass.canvas-glass-solid {
+  background: var(--canvas-pop-bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .domain-canvas .canvas-topbar {

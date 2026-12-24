@@ -224,6 +224,8 @@ function writeWidth(next: number): void {
  */
 export type StudioOperatorDockVariant = 'floating' | 'column'
 
+const NO_ATTACHMENTS: readonly StudioOperatorAttachment[] = []
+
 export function StudioOperatorDock({
   variant = 'floating',
   restore,
@@ -293,10 +295,12 @@ export function StudioOperatorDock({
   const isMobile = useIsMobile()
   const { entries, question, confirm, threadScope, localThreadId, status } =
     useStudioOperatorThread()
-  const attachmentScope =
-    scope && threadScope === scope
-      ? JSON.stringify([scope, localThreadId])
-      : null
+  /** 线程归了当前账号没有：没归之前输入框不收东西。 */
+  const ownsThread = scope !== null && threadScope === scope
+  /** 找到的图「存过没有」跟着那段对话走。 */
+  const webImportScope = ownsThread
+    ? JSON.stringify([scope, localThreadId])
+    : null
   /**
    * 角标的前半：**未答问题 + 未处理确认**。
    *
@@ -692,79 +696,28 @@ export function StudioOperatorDock({
    * ⭐ 草稿与非图片附件住在外壳；图片来自宿主参考图列表：收起会卸载面板，
    * 而「点错工作台一下，刚写的话和刚挂好的素材一起消失」是让位法则最容易踩到的
    * 那一脚。2026-08-30 真机实测过 —— 收起再展开后附件 chip 归零。
+   *
+   * ⭐ **跟着人走，⛔ 跟着对话走**（owner 2026-12-24）：换台、新对话、翻开旧对话，手里
+   * 写到一半的都还在（store 的 `mentions` 早就按这条留着）；只有换账号才清。
    */
   const [composerOwner, setComposerOwner] = useState(userId)
-  const [composers, setComposers] = useState<
-    Record<
-      string,
-      {
-        draft: string
-        attachments: readonly StudioOperatorAttachment[]
-      }
-    >
-  >({})
+  const [draft, setDraftValue] = useState('')
+  const [localAttachments, setLocalAttachmentsValue] =
+    useState<readonly StudioOperatorAttachment[]>(NO_ATTACHMENTS)
   if (composerOwner !== userId) {
     setComposerOwner(userId)
-    setComposers({})
+    setDraftValue('')
+    setLocalAttachmentsValue(NO_ATTACHMENTS)
   }
-  const draft = attachmentScope ? (composers[attachmentScope]?.draft ?? '') : ''
-  const localAttachments = useMemo(
-    () =>
-      attachmentScope ? (composers[attachmentScope]?.attachments ?? []) : [],
-    [attachmentScope, composers],
+  const ownsComposer = useCallback(
+    () => scope !== null && getOperatorState().threadScope === scope,
+    [scope],
   )
-  const ownsComposer = useCallback(() => {
-    const current = getOperatorState()
-    return (
-      scope !== null &&
-      current.threadScope === scope &&
-      current.localThreadId === localThreadId
-    )
-  }, [scope, localThreadId])
   const setDraft = useCallback(
-    (value: string | ((current: string) => string)) => {
-      if (!attachmentScope) return
-      setComposers((current) => {
-        const composer = current[attachmentScope] ?? {
-          draft: '',
-          attachments: [],
-        }
-        return {
-          ...current,
-          [attachmentScope]: {
-            ...composer,
-            draft: typeof value === 'function' ? value(composer.draft) : value,
-          },
-        }
-      })
+    (value: string) => {
+      if (ownsComposer()) setDraftValue(value)
     },
-    [attachmentScope],
-  )
-  const setLocalAttachments = useCallback(
-    (
-      value:
-        | readonly StudioOperatorAttachment[]
-        | ((
-            current: readonly StudioOperatorAttachment[],
-          ) => readonly StudioOperatorAttachment[]),
-    ) => {
-      if (!attachmentScope) return
-      setComposers((current) => {
-        const composer = current[attachmentScope] ?? {
-          draft: '',
-          attachments: [],
-        }
-        return {
-          ...current,
-          [attachmentScope]: {
-            ...composer,
-            attachments:
-              typeof value === 'function' ? value(composer.attachments) : value,
-          },
-        }
-      })
-    },
-    [attachmentScope],
+    [ownsComposer],
   )
   /**
    * ⭐ **刚出的结果自动带进下一句**（owner 2026-10-07）：在工作台出完图直接说「眼睛
@@ -780,13 +733,13 @@ export function StudioOperatorDock({
     setPreviousResultIds(resultIds)
     const seen = new Set(previousResultIds.split('\n'))
     const fresh = results.filter((result) => !seen.has(result.id))
-    if (fresh.length > 0 && !attachmentsMountReferences && attachmentScope) {
+    if (fresh.length > 0 && !attachmentsMountReferences && ownsThread) {
       const replaced = new Set([
         ...autoResultIds,
         ...fresh.map((result) => result.id),
       ])
       setAutoResultIds(fresh.map((result) => result.id))
-      setLocalAttachments((current) => [
+      setLocalAttachmentsValue((current) => [
         ...current.filter((item) => !replaced.has(item.id)),
         ...fresh.map(
           (result): StudioOperatorAttachment => ({
@@ -813,8 +766,8 @@ export function StudioOperatorDock({
   //   能 @，只是不在输入框上方堆成一墙（owner 2026-09-29）。
   const attachments = useMemo<readonly StudioOperatorAttachment[]>(
     () =>
-      !attachmentScope
-        ? []
+      !ownsThread
+        ? NO_ATTACHMENTS
         : // ⭐ 附图只进对话的宿主：输入框里摆的就是这条消息自己的附件，⛔ 不摆挂载的参考图
           //   （那些在工作台自己的参考位上看得见，助手也从快照里读得到）。
           !attachmentsMountReferences
@@ -837,7 +790,7 @@ export function StudioOperatorDock({
               ...localAttachments.filter((item) => item.kind !== 'image'),
             ],
     [
-      attachmentScope,
+      ownsThread,
       attachmentsMountReferences,
       referenceImages,
       localAttachments,
@@ -851,19 +804,19 @@ export function StudioOperatorDock({
         apply.addReference(attachment.url)
         return
       }
-      setLocalAttachments((current) =>
+      setLocalAttachmentsValue((current) =>
         current.some((item) => item.id === attachment.id)
           ? current
           : [...current, attachment],
       )
     },
-    [apply, attachmentsMountReferences, ownsComposer, setLocalAttachments],
+    [apply, attachmentsMountReferences, ownsComposer],
   )
   const handleAttachmentsChange = useCallback(
     (next: readonly StudioOperatorAttachment[]) => {
       if (!ownsComposer()) return
       if (!attachmentsMountReferences) {
-        setLocalAttachments(next)
+        setLocalAttachmentsValue(next)
         return
       }
       const images = next.filter((item) => item.kind === 'image')
@@ -879,19 +832,13 @@ export function StudioOperatorDock({
           apply.addReference(image.url)
         }
       }
-      setLocalAttachments(next.filter((item) => item.kind !== 'image'))
+      setLocalAttachmentsValue(next.filter((item) => item.kind !== 'image'))
     },
-    [
-      apply,
-      attachmentsMountReferences,
-      ownsComposer,
-      referenceImages,
-      setLocalAttachments,
-    ],
+    [apply, attachmentsMountReferences, ownsComposer, referenceImages],
   )
   const upload = useStudioOperatorUpload({
     onUploaded: handleUploaded,
-    scopeKey: attachmentScope,
+    scopeKey: ownsThread ? scope : null,
   })
 
   /**
@@ -936,7 +883,7 @@ export function StudioOperatorDock({
   }, [newThread])
 
   /** 找到的图「保存」= 只进素材库（P4 第 12 项），⛔ 不再挂进附件、不占参考位。 */
-  const webImport = useStudioOperatorWebImport({ scopeKey: attachmentScope })
+  const webImport = useStudioOperatorWebImport({ scopeKey: webImportScope })
   const [isResizing, setIsResizing] = useState(false)
   const dragRef = useRef<{
     pointerId: number
@@ -1057,9 +1004,10 @@ export function StudioOperatorDock({
    */
   const panel = (
     <StudioOperatorPanel
-      key={attachmentScope}
+      /* ⚠ 只按账号换：按对话换会把输入框也重建一遍，焦点和正在用的输入法就断了。 */
+      key={scope}
       operator={operator}
-      draft={draft}
+      draft={ownsThread ? draft : ''}
       onDraftChange={setDraft}
       attachments={attachments}
       onAttachmentsChange={handleAttachmentsChange}

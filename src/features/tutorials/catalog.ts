@@ -17,14 +17,9 @@ function practiceKeys(group: keyof typeof methods): Lesson[] {
   )
 }
 
-export const KLING_PREVIEW = 'kling-4-5-preview'
 export const KLING_OMNI = 'kling-4-0'
+/** 站内没接、只能去官网操作的型号；⛔ 站内已接的别列在这里（会在下拉里出现两次）。 */
 export const WEB_MODELS = [
-  {
-    id: KLING_PREVIEW,
-    label: 'Kling 4.5 Preview',
-    url: 'https://kling.ai/feature/kling-4-5-preview',
-  },
   {
     id: KLING_OMNI,
     label: 'Kling 4.0',
@@ -32,16 +27,12 @@ export const WEB_MODELS = [
   },
 ]
 
-/** 官网教学和站内直连是同一个型号，练习与出处共用。 */
-const isKlingPreview = (id: string): boolean =>
-  id === KLING_PREVIEW || id === AI_MODELS.KLING_45_PREVIEW
-
 export const TUTORIAL_MODELS = MODEL_OPTIONS.filter(
   (model) => model.available && !isRetiredModelId(model.id),
 )
 
 export function tutorialLessons(id: string): Lesson[] {
-  if (isKlingPreview(id))
+  if (id === AI_MODELS.KLING_45_PREVIEW)
     return [...practiceKeys('kling-4-5-preview'), 'volume']
   if (id === KLING_OMNI) return ['omni']
   const model = getModelById(id)
@@ -85,7 +76,7 @@ function videoLessons(id: string): Lesson[] {
 }
 
 export function tutorialSource(model: string, lesson: Lesson) {
-  if (isKlingPreview(model)) {
+  if (model === AI_MODELS.KLING_45_PREVIEW) {
     if (lesson === 'fight')
       return 'https://www.novitckii.com/resources/kling-anime-prompts/'
     if (lesson === 'toon')

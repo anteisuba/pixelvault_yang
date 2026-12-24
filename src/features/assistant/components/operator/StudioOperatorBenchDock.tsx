@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 
 import {
   StudioOperatorHostProvider,
+  useAnnounceHostlessBench,
   useInStudioOperatorShell,
   useStudioOperatorDockPlacement,
   type StudioOperatorHost,
@@ -28,6 +29,7 @@ export function StudioOperatorBenchDock({
   const { owner } = useStudioOperatorDockPlacement()
   // 「没台」是外壳里的说法（兜底那张首页脸住在外壳）：不在外壳里（单测里单挂一个台）⛔ 凭空挂一份。
   const inShell = useInStudioOperatorShell()
+  useAnnounceHostlessBench(benchless && owner === 'shell')
   if (owner !== 'bench') return null
   if (!benchless) return <StudioOperatorDock />
   return inShell ? <StudioOperatorBenchlessDock /> : null

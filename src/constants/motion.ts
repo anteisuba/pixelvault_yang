@@ -446,17 +446,19 @@ export const ASSISTANT_CURSOR_MOTION = {
 } as const
 
 /**
- * `/studio` 外壳的四种动效（第 9f 步方向 E 规矩 5，9f-4）：推 = 台进出、滑 = 换台 / 换库的类、
- * 叠 = 库盖上来、拉 = 分隔线收起 / 展开。都 ≤460ms、同一条 `EASE_STANDARD`；只动 transform /
- * opacity，「拉」那一下动的是对话栏的宽（只在松手之后那一段，拖着时跟手不动画）。
+ * `/studio` 外壳的四种动效（第 9f 步方向 E 规矩 5，9f-4）：让 = 台进出（对话栏换宽、台淡入）、
+ * 滑 = 换台 / 换库的类、叠 = 库盖上来、拉 = 分隔线收起 / 展开。都 ≤460ms、同一条 `EASE_STANDARD`；
+ * 只动 transform / opacity，例外只有「让」那一下动对话栏自己的宽（台不跟着重排，见 `shellReseat`）。
  * `prefers-reduced-motion` 下全部直接到位（调用方读 `useReducedMotion`）。
  */
 export const SHELL_MOTION = {
-  /** 推：台从右边推进来 / 退出去。 */
+  /** 推：手机上台盖满屏，从右边推进来。 */
   pushS: DURATION.slow,
+  /** 让：台自己的内容到了才淡进来（栏换宽那一段用下面的 `seatMs`，和输入框搬位一起走）。 */
+  benchFadeS: DURATION.slow,
   /** 滑：新台 / 新的一类从它在台条上的方向滑进来。 */
   slideS: DURATION.base,
-  /** 滑走：换台时旧台先往反方向滑走这一拍，再换地址。 */
+  /** 滑走：换台时旧台往反方向滑走这一拍；收台时台淡掉也是这一拍。 */
   slideOutS: DURATION.fast,
   slideOffsetPx: 32,
   /** 叠：库从左边盖到对话上 / 退回去。 */
@@ -465,6 +467,15 @@ export const SHELL_MOTION = {
   pullMs: DURATION_MS.slow,
   /** 拖过头、松手就会收起的那一边变淡到多少。 */
   collapsePreviewOpacity: 0.4,
+  /** 首页输入框在「居中」与「沉底」之间搬位，她的话、对话栏的宽同一段时长一起走（owner 12-24）。 */
+  seatMs: DURATION_MS.slow,
+  /** 搬位时换了一句开场（或台到了、才知道说哪句）：新的那句淡进来。 */
+  openingFadeMs: DURATION_MS.base,
+  /** 第一句发出去：你那句晚一拍，从下面这么远处跟上来。 */
+  firstMessageDelayMs: DURATION_MS.fast,
+  firstMessageRisePx: 16,
+  /** 减弱动效：不滑，只淡这么一下。 */
+  seatReducedMs: DURATION_MS.fast,
   /** 换人（用户 10-27 要过渡）：对话头的头像 + 名字，旧的淡出缩小、新的模糊淡入。 */
   personaSwapS: DURATION.base,
   personaSwapScale: 0.85,
@@ -629,13 +640,4 @@ export const COMPARE_JELLY_SPRING = {
   stiffness: 620,
   damping: 44,
   maxBendPx: 42,
-} as const
-
-/**
- * 高斯邻域衰减照片手风琴（`ImageAccordion`）：悬停/聚焦某张时按高斯曲线向相邻项扩散。
- */
-export const IMAGE_ACCORDION_MOTION = {
-  speed: 55,
-  reach: 38,
-  open: 68,
 } as const

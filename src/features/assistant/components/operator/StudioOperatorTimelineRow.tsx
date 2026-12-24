@@ -16,10 +16,18 @@
  * ⚠ 间距只有两档：轮与轮之间 20（`mt-5`），轮内 10（`mt-2.5`）。
  */
 
-import { Fragment, useState, type ComponentProps, type ReactNode } from 'react'
+import {
+  Fragment,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+  type Ref,
+} from 'react'
 import { useTranslations } from 'next-intl'
 
+import { ChatPageSkeleton } from '@/components/business/studio/shell/ChatPageSkeleton'
 import { TimelineAvatar } from '@/features/assistant/components/operator/TimelineAvatar'
+import { cn } from '@/lib/utils'
 import type { AssistantPersona } from '@/types/assistant-persona'
 import type { StudioOperatorStatus } from '@/types/studio-assistant-operator'
 
@@ -126,12 +134,36 @@ const NODE_LABEL_KEYS: Record<StudioOperatorNodeShape, string> = {
  */
 export function StudioOperatorTimelineList({
   children,
+  className,
+  frameRef,
+  loading = false,
   ...props
-}: ComponentProps<'div'>) {
+}: ComponentProps<'div'> & {
+  /** 滚动区外面那一格（首页换位时整格一起滑）。 */
+  frameRef?: Ref<HTMLDivElement>
+  /** 正在换到另一段对话：骨架盖在这一格上，旧内容照排版只是看不见（⛔ 透着底下那段）。 */
+  loading?: boolean
+}) {
   const t = useTranslations('StudioOperator.timeline')
   return (
-    <div role="log" aria-live="off" aria-label={t('listLabel')} {...props}>
-      {children}
+    <div
+      ref={frameRef}
+      data-operator-words
+      inert={loading}
+      className="relative flex min-h-0 flex-1 flex-col"
+    >
+      {loading ? (
+        <ChatPageSkeleton className="absolute inset-0 bg-transparent dark:bg-transparent" />
+      ) : null}
+      <div
+        role="log"
+        aria-live="off"
+        aria-label={t('listLabel')}
+        className={cn(className, loading && 'invisible')}
+        {...props}
+      >
+        {children}
+      </div>
     </div>
   )
 }

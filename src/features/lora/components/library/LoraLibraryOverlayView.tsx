@@ -19,8 +19,10 @@ import {
   useLibraryShowRequest,
   useReportLibraryScreen,
 } from '@/hooks/use-library-view'
+import { writeLibraryQuery } from '@/hooks/use-library-query'
 import { useLoraAssets } from '@/features/lora/hooks/use-lora-assets'
-import { usePathname, useRouter } from '@/i18n/navigation'
+import { useRouter } from '@/i18n/navigation'
+import { MobileDrawerTrigger } from '@/components/layout/MobileDrawerTrigger'
 import {
   LibraryRail,
   LibraryRailRow,
@@ -53,6 +55,9 @@ function isSectionView(value: string | null): value is FavoritesSection {
 }
 
 const NO_STAGE = { base: null, baseLabel: null } as const
+
+/** 手机：左右 16、顶栏到格子 16（工具行自带 12 + 这里 4）。底边不留：格子滚到屏幕底，尾巴由各格自己的 `pb-6` 留。 */
+const PHONE_FRAME_CLASS = 'max-md:gap-1 max-md:px-4 max-md:pt-1.5'
 
 /** 助手按名字换格时晚这么久再换（见 `useLibraryShowRequest` 那一段）。 */
 const LIBRARY_SHOW_SECTION_DELAY_MS = 300
@@ -261,23 +266,17 @@ export function LoraLibrarySectionRail({
 export function LoraLibraryOverlayView() {
   const tShell = useTranslations('StudioShell')
   const benchLabel = useTranslations('StudioTools')('tools.lora.label')
-  const router = useRouter()
-  const pathname = usePathname()
   const searchParams = useSearchParams()
   const pick = useStudioLibraryPick().lora
 
   const rawView = searchParams.get(VIEW_PARAM)
   const view: LoraLibraryView = isSectionView(rawView) ? rawView : 'library'
-  const setView = useCallback(
-    (next: LoraLibraryView) => {
-      // ⚠ 换格把库的筛选参数一起清掉：收藏那一格不认它们，回到库从默认开始。
-      router.replace(
-        next === 'library' ? pathname : `${pathname}?${VIEW_PARAM}=${next}`,
-        { scroll: false },
-      )
-    },
-    [pathname, router],
-  )
+  const setView = useCallback((next: LoraLibraryView) => {
+    // ⚠ 换格把库的筛选参数一起清掉：收藏那一格不认它们，回到库从默认开始。
+    writeLibraryQuery(
+      new URLSearchParams(next === 'library' ? '' : { [VIEW_PARAM]: next }),
+    )
+  }, [])
   const { content, characterLoras, counts, names, loading, refresh } =
     useLoraLibrarySections(view, setView)
   // 屏上那一页（owner 10-28）：哪一格、那一格里有哪几把（Civitai 那一格的结果不在这里，助手用 find 查）。
@@ -336,11 +335,13 @@ export function LoraLibraryOverlayView() {
               />
             ),
             note: pickTarget,
+            leading: <MobileDrawerTrigger />,
+            frameClass: PHONE_FRAME_CLASS,
           }}
         >
           {/* 库骨架（ui-spec §9，样件 E S19）：手机桌面同一份 —— 一行工具行（分组药丸「全部 LoRA ·
               收藏 · 自训 · 角色」打头，各格自己画）+ 格子。 */}
-          <div className="domain-lora lora-library @container flex h-full min-h-0 flex-col px-3 pt-2.5 pb-4 md:px-5.5 md:pt-4 md:pb-0">
+          <div className="domain-lora lora-library @container flex h-full min-h-0 flex-col md:px-5.5 md:pt-4">
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
               {content}
             </div>

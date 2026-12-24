@@ -20,7 +20,7 @@ import { cn } from '@/lib/utils'
  * —— 改了就又变回收口前那八套各长各样的选择器。
  *
  * 四态，右侧写什么：
- * | 默认 | 已选渠道的单价，免费模型写「免费」 |
+ * | 默认 | 已选渠道的单价，免费模型写「免费」；旁边已经写着这一下总价的宿主不写（`hideUnitPrice`） |
  * | 先选渠道 | 「先选渠道」，警告底 |
  * | 缺 key | 「缺 key」，警告底 |
  * | 空 | 什么都不写（名字位写「选模型」） |
@@ -119,7 +119,7 @@ export function ModelChip({
         // 换模型（同系列多选、换系列）= 同一颗 chip 里的字糊一下换掉，宽度跟着字变。
         <BlurSwap
           swapKey={`${modelLabel}:${variantLabel ?? ''}`}
-          className="min-w-0 gap-2"
+          className="min-w-0 gap-2 overflow-hidden"
         >
           {/* 窄了先截后半段：前半段是家族名（NovelAI），截成「No…」就认不出是谁了。
               拆不出型号（整段一个名字）时只能截它自己，⛔ 撑出 chip 盖住隔壁那颗（手机标签台）。 */}
@@ -127,7 +127,12 @@ export function ModelChip({
             {modelLabel}
           </span>
           {variantLabel ? (
-            <span className="min-w-0 truncate text-muted-foreground">
+            <span
+              className={cn(
+                'min-w-0 truncate',
+                active ? 'text-ink-2' : 'text-muted-foreground',
+              )}
+            >
               {variantLabel}
             </span>
           ) : null}
@@ -138,7 +143,11 @@ export function ModelChip({
           swapKey={statusLabel}
           className={cn(
             'shrink-0 font-mono text-2xs tabular-nums',
-            warning ? 'text-status-warning' : 'text-muted-foreground',
+            warning
+              ? 'text-status-warning'
+              : active
+                ? 'text-ink-2'
+                : 'text-muted-foreground',
           )}
         >
           {statusLabel}

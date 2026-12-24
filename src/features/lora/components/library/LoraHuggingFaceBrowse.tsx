@@ -25,6 +25,8 @@ import { useSendToLoraBench } from '@/contexts/studio-library-pick'
 import { useActiveLoraStack } from '@/features/lora/hooks/use-active-lora-stack'
 import { useHuggingFaceLoraLibraryWithUrl } from '@/features/lora/hooks/use-huggingface-lora-library-url'
 import { useHuggingFaceShowcaseCover } from '@/features/lora/hooks/use-huggingface-showcase-cover'
+import { useBackToClose } from '@/hooks/use-back-to-close'
+import { useReportLibraryItem } from '@/hooks/use-library-view'
 import { useLoadMoreOnScroll } from '@/hooks/use-load-more-on-scroll'
 import { useLoraSearchHistory } from '@/features/lora/hooks/use-lora-search-history'
 import { formatCompactNumber } from '@/lib/format-compact-number'
@@ -46,6 +48,7 @@ import type {
 import {
   LibraryGrid,
   LibraryNoResults,
+  LibraryPillSelect,
   LibraryTileSkeletonGrid,
   LibraryToolbar,
 } from '@/components/ui/library-kit'
@@ -137,16 +140,18 @@ interface HuggingFaceTileProps {
   mounted: boolean
   onOpen: () => void
   onMount: () => void
+  onUnmount: () => void
 }
 
 /** 一格：封面是社交横幅兜底的，进视野再去 README 找第一张真图（找到前只铺底色）。 */
-function HuggingFaceTile({
+export function HuggingFaceTile({
   repo,
   mounted,
   onOpen,
   onMount,
+  onUnmount,
 }: HuggingFaceTileProps) {
-  // ⚠ 先拆开再用：整个返回对象当 ref 传会被 react-hooks/refs 判成 ref（见 LoraLibraryCard）。
+  // ⚠ 先拆开再用：整个返回对象当 ref 传会被 react-hooks/refs 判成 ref。
   const tb = useTranslations('LoraWorkbench.browse')
   const { coverUrl, isPending, setObservedElement } =
     useHuggingFaceShowcaseCover(repo.repoId, repo.revision, repo.coverImageUrl)
@@ -166,6 +171,7 @@ function HuggingFaceTile({
         mounted={mounted}
         onOpen={onOpen}
         onMount={onMount}
+        onUnmount={onUnmount}
         mountChooses={repo.files.length > 1}
       />
     </div>
@@ -261,6 +267,11 @@ export function LoraHuggingFaceBrowse({
     },
     [retrievedAtFor, sendToBench, stack, t],
   )
+  /** 这个仓库里挂着的那几个文件一起卸下（一格只有一个「已挂」）。 */
+  const unmountRepo = (repo: HuggingFaceLoraSearchItem) => {
+    for (const entry of stack.items)
+      if (fileOf(repo, entry.asset.loraUrl)) stack.remove(entry.asset.id)
+  }
   const toggleFavorite = useCallback(
     (repo: HuggingFaceLoraSearchItem, file: HuggingFaceLoraFile) => {
       if (isFavorited(file.downloadUrl)) {
@@ -356,14 +367,27 @@ export function LoraHuggingFaceBrowse({
         : false,
     ) ?? openVersions[0]
 
-  const { scope: libraryScope, note: libraryNote } = useLoraLibraryScope()
+  // 系统返回先关详情，⛔ 直接离开库。
+  useBackToClose(openRepo !== null, () => setOpenRepo(null))
+  // 助手认得出「这把」（库开着时报给它，`use-library-view`）。
+  useReportLibraryItem(openItem ? { kind: 'lora', name: openItem.name } : null)
+
+  const {
+    scope: libraryScope,
+    note: libraryNote,
+    leading,
+    frameClass,
+    oneRow,
+  } = useLoraLibraryScope()
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
+    <div className={cn('relative flex min-h-0 flex-1 flex-col', frameClass)}>
       {/* 工具行（ui-spec §9）：（库整页）分组药丸 · 类型切换条 · 底模 · 来源 ……… 搜索 · 排序。Hugging Face 没有分级。 */}
       <div className="flex shrink-0 flex-col gap-3 pb-3">
         <LibraryToolbar
+          leading={leading}
           scope={libraryScope}
+          oneRow={oneRow}
           segments={
             <LiquidSegmented
               ariaLabel={t('typeFilterLabel')}
@@ -373,6 +397,10 @@ export function LoraHuggingFaceBrowse({
             />
           }
           searchFilled={draft !== ''}
+          onSearchClear={() => {
+            setDraft('')
+            commitLibrarySearch('')
+          }}
           searchLabel={t('huggingFaceSearchPlaceholder')}
           search={
             <LoraLibrarySearchBox
@@ -414,15 +442,13 @@ export function LoraHuggingFaceBrowse({
           end={
             <>
               {libraryNote}
-              <LoraLibraryFilterCombobox
+              <LibraryPillSelect
                 label={t('communitySortFilter')}
-                ariaLabel={t('communitySortFilter')}
                 value={library.sort}
                 options={sortOptions}
                 onChange={(value) => {
                   if (isHuggingFaceLoraSort(value)) library.setSort(value)
                 }}
-                changed
               />
             </>
           }
@@ -432,7 +458,7 @@ export function LoraHuggingFaceBrowse({
       <div
         ref={scrollRef}
         aria-busy={library.isRevalidating}
-        className="@container relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-1"
+        className="@container relative -mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1"
       >
         {library.isLoading ? (
           <LibraryTileSkeletonGrid />
@@ -492,6 +518,7 @@ export function LoraHuggingFaceBrowse({
                     if (repo.files.length === 1 && only) mountFile(repo, only)
                     else setOpenRepo(repo)
                   }}
+                  onUnmount={() => unmountRepo(repo)}
                 />
               ))}
             </LibraryGrid>

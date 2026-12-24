@@ -26,6 +26,15 @@ export const GALLERY_GRID_COLUMN_BREAKPOINTS = [
   { minWidth: 1782, columns: 6 },
 ] as const
 
+/**
+ * 手机壳（<768）自己的档：没有左栏，680 宽的窗口图墙只有约 664，按上面那组还停在 2 列、
+ * 每张 324。Tailwind 容器尺寸 `@xl` 576 起 3 列（SSR 写成 `max-md:@xl:grid-cols-3`）。
+ */
+export const GALLERY_GRID_PHONE_COLUMN_BREAKPOINTS = [
+  { minWidth: 0, columns: 2 },
+  { minWidth: 576, columns: 3 },
+] as const
+
 /** 列间距 8（owner 2026-10-08：各档同一个缝，图挨着图）。 */
 export const GALLERY_GRID_GAP_X = 8
 

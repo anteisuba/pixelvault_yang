@@ -33,7 +33,10 @@ import {
   StudioArrivalPendingNote,
   StudioTemplateUndoToast,
 } from '@/features/studio/components/templates/StudioTemplateUndoToast'
-import { StudioStageSwap } from '@/components/business/studio-shared/chrome/StudioStageSwap'
+import {
+  StudioStageSwap,
+  useStageSwap,
+} from '@/components/business/studio-shared/chrome/StudioStageSwap'
 import { StudioImageEditWorkspace } from '@/components/business/studio-shared/editor/StudioImageEditWorkspace'
 import type { StudioImageEditTarget } from '@/components/business/studio-shared/editor/StudioImageEditStage'
 import { StudioOperatorBenchDock } from '@/features/assistant'
@@ -84,7 +87,11 @@ export function StudioWorkspaceUI() {
   const [editOpen, setEditOpen] = useState(false)
   const [editSessionId, setEditSessionId] = useState(0)
   const [editRunning, setEditRunning] = useState(false)
-  const isEditing = state.outputType === 'image' && editOpen
+  // 进出改图与舞台上别的面板同一套换场：先走一个、再来一个。`isEditing` = 此刻画着的是改图。
+  const editSwap = useStageSwap(
+    state.outputType === 'image' && editOpen ? 'edit' : null,
+  )
+  const isEditing = editSwap.shownKey !== null
   /**
    * 操作员在**工作台**这个宿主上的那一份（P4-C）。面板的外壳（`StudioOperatorDock`）
    * 与撤销链从 P4-C 起都读它，因此那颗外壳变成了页面无关的东西 —— 同一个 Dock
@@ -120,7 +127,7 @@ export function StudioWorkspaceUI() {
     (state.outputType === 'image' || state.outputType === 'video')
   /**
    * 自然语言图片台与视频台走「上画下条」（`layout="bottom"`）；
-   * 标签台桌面走方向 1「左编右画」满高双栏（`layout="columns"`, `lg:w-105`，owner 2026-11-27 确认），
+   * 标签台桌面走方向 1「左编右画」满高双栏（`layout="columns"`，owner 2026-11-27 确认），
    * 仅进入改图态时回到 `bottom`。
    */
   const isBottomComposer =
@@ -543,6 +550,7 @@ export function StudioWorkspaceUI() {
               栏位差异归 `StudioPromptArea` 自己按 outputType 分。 */}
           <StudioImageEditWorkspace
             active={isEditing}
+            motionClass={editSwap.panelClass}
             target={state.outputType === 'image' ? editTarget : null}
             sessionId={editSessionId}
             onSelect={beginEdit}
@@ -564,15 +572,12 @@ export function StudioWorkspaceUI() {
                 templatesRestoring={composerRestoring}
                 overlay={undoToast('above')}
                 onEditImage={beginEdit}
+                onEditFromTool={beginEditFromTool}
+                stageClassName={editSwap.resultsClass}
               >
                 {({ stage: tagsStage, composer: tagsComposer }) => (
                   <StudioWorkbenchLayout
                     layout={isBottomComposer ? 'bottom' : 'columns'}
-                    paramsWidthClass={
-                      isTagsWorkbench && !isEditing
-                        ? 'lg:w-100 xl:w-108'
-                        : undefined
-                    }
                     params={
                       useMobileComposer || (isEditing && !editTarget) ? null : (
                         <>
@@ -611,6 +616,7 @@ export function StudioWorkspaceUI() {
                               onOpenPanel={setStagePanel}
                               templates={templatesPanel}
                               onEditImage={beginEdit}
+                              className={editSwap.resultsClass}
                             />
                           ) : (
                             <StudioStageSwap
@@ -634,7 +640,10 @@ export function StudioWorkspaceUI() {
                                   // 输入框自带参考图排 —— 舞台不再画一遍，
                                   // 图按舞台剩下的高度撑满（owner 2026-10-15「看图片作为重点」）。
                                   referenceRail={false}
-                                  className={motionClass}
+                                  className={cn(
+                                    motionClass,
+                                    editSwap.resultsClass,
+                                  )}
                                   onEdit={beginEdit}
                                 />
                               )}
@@ -667,6 +676,9 @@ export function StudioWorkspaceUI() {
                         : null
                     }
                     busy={arriving !== null && !isEditing}
+                    composerMotionClass={
+                      isEditing ? editSwap.panelClass : editSwap.resultsClass
+                    }
                     paramsClassName={
                       composerRestoring
                         ? 'animate-in fade-in-40 duration-base ease-standard motion-reduce:animate-none'

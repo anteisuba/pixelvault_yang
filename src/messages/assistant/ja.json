@@ -419,8 +419,8 @@
       "importFailed": "この画像は取得できませんでした",
       "publisherUnknown": "不明",
       "openPage": "掲載ページを開く",
-      "notUsable": "このサイトは AI での利用を認めていないか、出所の分からない転載サイトです。元ページは開けますが、アセットには保存できません。",
-      "notUsableHotlink": "このサイトは他サイトからの画像取得を受け付けていません。元ページは開けますが、アセットには保存できません。",
+      "notUsable": "このサイトは AI での利用を認めていないか、出所の分からない転載サイトです。元ページは開けますが、素材には保存できません。",
+      "notUsableHotlink": "このサイトは他サイトからの画像取得を受け付けていません。元ページは開けますが、素材には保存できません。",
       "videosFound": "動画を検索：{query} · {count} 本",
       "videosSearching": "動画を検索中：{query}…",
       "videoPlay": "ここで再生：{title}",
@@ -448,7 +448,7 @@
       "videoModePlaying": "下で再生中",
       "viewOnlyBadge": "元ページのみ",
       "viewOnlyOpen": "{handle} は元ページでのみ閲覧できます（{reason}）— 新しいタブで開く",
-      "blockedSummary": "{count} 枚は元ページでのみ閲覧でき、アセットには保存できません（{domains}）。ホバーで理由、クリックで元サイトを開きます。"
+      "blockedSummary": "{count} 枚は元ページでのみ閲覧でき、素材には保存できません（{domains}）。ホバーで理由、クリックで元サイトを開きます。"
     },
     "queue": {
       "badge": "順番待ち",
@@ -845,11 +845,6 @@
         "free": "無料",
         "pro": "Pro",
         "drama": "Drama 3"
-      },
-      "shortModels": {
-        "free": "無料",
-        "pro": "Pro",
-        "drama": "D3"
       },
       "pending": "読み上げ中…",
       "replay": "もう一度聞く",

@@ -262,6 +262,20 @@ export function fillCardMacros(
 }
 
 /**
+ * 给人看的那一份：宏换成名字，对话示例的分块记号 `<START>` 换成空一行。
+ * ⚠ 只管显示，⛔ 写回卡里（卡上原样存）。
+ */
+export function readableCardText(
+  text: string,
+  char: string,
+  user: string,
+): string {
+  return fillCardMacros(text, char, user)
+    .replace(/\s*<START>\s*/gi, '\n\n')
+    .trim()
+}
+
+/**
  * 新聊天里她先说的那一句的各版（酒馆：first_mes 是对话里真的第一条，alternate_greetings 是它左右切的版本）：
  * 开场白在前、备选跟在后面；宏换成名字，空的、重复的不要。没写开场白 = 空（维持现状，不开口）。
  * ⚠ `*动作*` 原样留着（显示用；进下一轮对白时由 `historyMessages` 洗掉）。

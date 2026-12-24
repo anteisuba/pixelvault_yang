@@ -49,6 +49,20 @@ export function useIsMobile() {
   return useMediaFlag(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`, isMobileWidth)
 }
 
+const NARROW_PHONE_BREAKPOINT = 640
+const isNarrowPhoneWidth = (width: number) => width < NARROW_PHONE_BREAKPOINT
+
+/**
+ * 真手机那么窄（<640，Tailwind `max-sm:`）。640–767 是手机壳、但横向放得下（桌面上的窄窗口）：
+ * 小菜单够用的地方 ⛔ 还升一张整宽抽屉。
+ */
+export function useIsNarrowPhone() {
+  return useMediaFlag(
+    `(max-width: ${NARROW_PHONE_BREAKPOINT - 1}px)`,
+    isNarrowPhoneWidth,
+  )
+}
+
 /** 平板（768–1023）：桌面壳的窄档。首帧 false，与 SSR 一致。 */
 export function useIsTablet() {
   return useMediaFlag(

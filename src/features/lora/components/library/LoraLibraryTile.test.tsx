@@ -128,3 +128,87 @@ describe('LoraLibraryTile（挑选框 ui-spec ㉔）', () => {
     expect(onMount).toHaveBeenCalled()
   })
 })
+
+/** 名字那一行右端的 ⋯（窄或触屏才画，条件在类名上）：打开它，念出每一行。 */
+function openNameMenu() {
+  fireEvent.keyDown(
+    screen.getByRole('button', { name: 'LoraWorkbench.browse:more: Sue' }),
+    { key: 'Enter' },
+  )
+  return screen.getAllByRole('menuitem').map((item) => item.textContent)
+}
+const quickMount = () =>
+  screen.queryByRole('button', {
+    name: 'LoraWorkbench.benchLibrary:quickMount(Sue)',
+  })
+const ACTIONS = {
+  favorite: { saved: false, onToggle: vi.fn() },
+  onHandToAssistant: vi.fn(),
+}
+
+describe('LoraLibraryTile（触屏：动作收进名字旁的 ⋯）', () => {
+  it('⋯ 在窄或触屏时画，⛔ 只按宽度', () => {
+    render(<LoraLibraryTile {...base} mounted={false} onOpen={vi.fn()} />)
+    const slot = screen.getByRole('button', {
+      name: 'LoraWorkbench.browse:more: Sue',
+    }).parentElement
+    expect(slot).toHaveClass('hidden', 'max-md:block', 'coarse:block')
+  })
+
+  it('从左栏进的库：四件事都在 ⋯ 里，图上那颗触屏不画', () => {
+    render(
+      <StudioLibraryPickProvider>
+        <LoraLibraryTile
+          {...base}
+          {...ACTIONS}
+          mounted={false}
+          onOpen={vi.fn()}
+          onMount={vi.fn()}
+        />
+      </StudioLibraryPickProvider>,
+    )
+    expect(quickMount()).toHaveClass('coarse:hidden')
+    expect(openNameMenu()).toEqual([
+      'LoraWorkbench.browse:useOnBench',
+      'LoraWorkbench.browse:handToAssistant',
+      'LoraWorkbench.browse:favorite',
+      'LoraWorkbench.browse:openDetail',
+    ])
+  })
+
+  it('从 LoRA 台拉起来挑：「＋ 挂上」留在图上，⋯ 里不再写一遍', () => {
+    render(
+      <LoraLibraryTile
+        {...base}
+        {...ACTIONS}
+        mounted={false}
+        onOpen={vi.fn()}
+        onMount={vi.fn()}
+        onUnmount={vi.fn()}
+      />,
+    )
+    expect(quickMount()).toHaveClass('coarse:opacity-100')
+    expect(openNameMenu()).toEqual([
+      'LoraWorkbench.browse:handToAssistant',
+      'LoraWorkbench.browse:favorite',
+      'LoraWorkbench.browse:openDetail',
+    ])
+  })
+
+  it('要先选文件的：图上没有「挂上」，⋯ 里写「挂载…」', () => {
+    render(
+      <LoraLibraryTile
+        {...base}
+        mounted={false}
+        mountChooses
+        onOpen={vi.fn()}
+        onMount={vi.fn()}
+      />,
+    )
+    expect(quickMount()).toBeNull()
+    expect(openNameMenu()).toEqual([
+      'LoraWorkbench.browse:mountChoose',
+      'LoraWorkbench.browse:openDetail',
+    ])
+  })
+})

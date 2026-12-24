@@ -6,7 +6,9 @@ import { ROUTES } from '@/constants/routes'
 import {
   STUDIO_LIBRARY_CATEGORY_IDS,
   STUDIO_LIBRARY_TAB_IDS,
+  STUDIO_RAIL_MINE_IDS,
   STUDIO_SHELL_BENCH_IDS,
+  type StudioLibraryCategoryId,
 } from '@/constants/studio-shell'
 
 import {
@@ -233,84 +235,70 @@ export const STUDIO_LIBRARY_ITEMS = STUDIO_LIBRARY_CATEGORY_IDS.flatMap((id) =>
     .map((item) => ({ ...item, id })),
 )
 
-/**
- * 手机底栏（<768）：浮起的胶囊 `素材 · 画廊 · 角色 · 我的` + 旁边一颗黑圆 ＋
- * （iOS 稿，owner 2026-10-16 选 B），默认进素材。＋ 是 `SHELL_NAV_TOOLS` 那一组。
- * 条目从「去处」那份清单里按 id 取，⛔ 不另抄一份；提示词收进「我的」，不上底栏。
- */
-export const MOBILE_TAB_IDS = ['assets', 'gallery', 'cards', 'profile'] as const
+const pickLibraryItems = (ids: readonly StudioLibraryCategoryId[]) =>
+  ids.flatMap((id) => STUDIO_LIBRARY_ITEMS.filter((item) => item.id === id))
 
-function pickGoItems(ids: readonly string[]): readonly ShellNavItem[] {
-  return ids.flatMap((id) => SHELL_NAV_GO.filter((item) => item.id === id))
-}
+/** 「我的」那一组：画廊 · 素材 · 提示词 · 角色（桌面左栏与手机抽屉同一份、同一个顺序）。 */
+export const STUDIO_MINE_ITEMS = pickLibraryItems(STUDIO_RAIL_MINE_IDS)
 
-/** 手机底栏的本地记忆（`hooks/use-mobile-nav-memory.ts`）。 */
+/** 「库」那一组：教程 · LoRA 模型 · 酒馆 · 标签词库 · 音色（桌面左栏、库顶栏与手机抽屉同一份）。 */
+export const STUDIO_LIBRARY_TAB_ITEMS = pickLibraryItems(STUDIO_LIBRARY_TAB_IDS)
+
+/** 手机导航的本地记忆（`hooks/use-mobile-nav-memory.ts`）。 */
 export const MOBILE_NAV_LAST_TOOL_STORAGE_KEY = 'pv:mobile-nav:last-tool'
 export const MOBILE_NAV_RETURN_STORAGE_KEY = 'pv:mobile-nav:return'
 export const MOBILE_NAV_LAST_CHAT_STORAGE_KEY = 'pv:mobile-nav:last-chat'
 
-/** 长按 ＋ 多久算长按（直接进上次的工具）。 */
-export const MOBILE_CREATE_LONG_PRESS_MS = 450
-
 /**
- * 台上从屏幕左缘往右划 = 返回（只在装到主屏、没有浏览器自带返回手势时接）：
- * 起手离左缘不超过 `edgePx`，往右划够 `triggerPx`，上下偏不超过 `slopPx`。
+ * 从屏幕左缘往右划 = 拉开抽屉（`MobileChatDrawer`）：起手离左缘不超过 `edgePx`，
+ * 往右划够 `triggerPx`，上下偏不超过 `slopPx`。
  */
 export const MOBILE_EDGE_SWIPE = {
-  edgePx: 24,
-  triggerPx: 72,
+  edgePx: 28,
+  triggerPx: 64,
   slopPx: 48,
 } as const
 
 /** 看大图（`ImagePreviewDialog`）里左右划翻张：横向划够这么多、且横向多于纵向才算。 */
 export const PREVIEW_SWIPE_MIN_PX = 48
 
-/**
- * 手机「我的」那一格进的是 `/settings` 一级列表（iOS 稿 owner 2026-10-16：设置页取消，
- * 内容全部摊在「我的」上），主页、提示词与「库」那几页都从那张列表点进去，所以连它们一起算激活。
- * 桌面侧栏那一项照旧去 `/u/me`。
- */
-const MOBILE_ME_TAB_PATHS = [
-  ROUTES.SETTINGS,
-  ROUTES.MY_PROFILE,
-  ROUTES.PROMPTS,
-  // 「我的」里那组「库」（2026-11-12）：进去以后底栏照旧亮着「我的」。
-  ...STUDIO_LIBRARY_TAB_IDS.map((id) => `${ROUTES.LIBRARY}/${id}`),
-] as const
-
-/**
- * 手机底栏第一格「对话」（2026-11-12 手机端重排）：助手是这个产品的主角，手机上却只能从台右上角
- * 的头像叫出来。对话页（`/studio`、`/studio/c/<编号>`）是一页，带底栏；进台才换顶栏。
- */
-const MOBILE_CHAT_TAB: ShellNavItem = {
+/** 手机抽屉（<768，`MobileChatDrawer`）第一行「对话」：在不在这一页看 `isStudioChatPath`。 */
+export const MOBILE_DRAWER_CHAT_ITEM: ShellNavItem = {
   id: 'chat',
   href: ROUTES.STUDIO,
   icon: ChatCircle,
   labelKey: 'MobileNav.tabs.chat',
-  // 前缀连台一起认没关系：台上没有底栏。
+}
+
+/**
+ * 手机抽屉最底下那一行「我的」：进的是 `/settings` 一级列表（iOS 稿 owner 2026-10-16：设置页
+ * 取消，内容全部摊在「我的」上），主页从那张列表点进去，所以也算在这里。桌面侧栏那一项照旧去 `/u/me`。
+ */
+export const MOBILE_DRAWER_ME_ITEM: ShellNavItem = {
+  id: 'profile',
+  href: ROUTES.SETTINGS,
+  icon: User,
+  labelKey: 'MobileNav.tabs.profile',
+  activePaths: [ROUTES.SETTINGS, ROUTES.MY_PROFILE],
   match: 'prefix',
 }
 
-export const MOBILE_TABS: readonly ShellNavItem[] = [
-  MOBILE_CHAT_TAB,
-  ...pickGoItems(MOBILE_TAB_IDS).map((item) =>
-    item.id === 'profile'
-      ? {
-          ...item,
-          href: ROUTES.SETTINGS,
-          activePaths: MOBILE_ME_TAB_PATHS,
-          match: 'prefix' as const,
-        }
-      : item,
-  ),
-]
+/**
+ * 手机抽屉里「工作台」「库」拉开时默认展不展开：屏幕要高到摊开以后历史对话还露得出三行，
+ * 不够就先收着。`FOLDED` 是两组都收着、下面还有三行历史的高度，照抽屉从上到下加出来：
+ * 顶条 61 · 留白 8 · 五行去处 220 · 两行标题 88 · 历史标题 28 · 三行历史 132 · 最底一行 69；
+ * 另外两个是各自摊开多占的那一截。⚠ 改了抽屉的行高 / 条目数要跟着改。
+ */
+export const MOBILE_DRAWER_FOLDED_HEIGHT = 606
+export const MOBILE_DRAWER_STUDIOS_HEIGHT = 164
+export const MOBILE_DRAWER_LIBRARY_HEIGHT = 124
 
 /** `/studio/**`：桌面上整片归外壳（第 9f 步）。 */
 export function isStudioPath(pathname: string): boolean {
   return pathname === ROUTES.STUDIO || pathname.startsWith(`${ROUTES.STUDIO}/`)
 }
 
-/** 对话页：`/studio` 与 `/studio/c/<编号>`（手机上是带底栏的一页，不是台）。 */
+/** 对话页：`/studio` 与 `/studio/c/<编号>`（手机上是一页，不是台）。 */
 export function isStudioChatPath(pathname: string): boolean {
   return (
     pathname === ROUTES.STUDIO ||
@@ -319,7 +307,7 @@ export function isStudioChatPath(pathname: string): boolean {
   )
 }
 
-/** 台（`/studio/**` 里除了对话页）：手机上底栏收起，换成顶上一条「← · 图片 ▾」。 */
+/** 台（`/studio/**` 里除了对话页）：手机上顶上一条「抽屉键 · 图片 ▾ · 助手」。 */
 export function isStudioBenchPath(pathname: string): boolean {
   return isStudioPath(pathname) && !isStudioChatPath(pathname)
 }

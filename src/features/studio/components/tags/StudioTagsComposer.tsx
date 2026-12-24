@@ -27,13 +27,14 @@ import { useComposerSubmit } from '@/hooks/use-composer-submit'
 import { openImageRecipePicker } from '@/hooks/use-image-recipe-import'
 import { useNovelAiCharacters } from '@/hooks/use-novelai-characters'
 import { useTagLookupAdder } from '@/hooks/use-tag-lookup-adder'
-import { useReferenceReceiverNotice } from '@/hooks/use-reference-receiver-notice'
 import { useStudioGenerateAction } from '@/hooks/use-studio-generate-action'
+import { useNovelAiPreciseReferences } from '@/features/studio/hooks/use-novelai-precise-references'
 import { useStudioCharacterOutlet } from '@/features/studio/hooks/use-studio-character-outlet'
 import { useStudioShortcuts } from '@/features/studio/hooks/use-studio-shortcuts'
 import { useTagTargetFlash } from '@/hooks/use-tag-target-flash'
 import { useTagCarryTranslation } from '@/hooks/use-tag-carry-translation'
 import { useTagPromptBlocks } from '@/hooks/use-tag-prompt-blocks'
+import { cardImageDropProps } from '@/lib/card-image-drop'
 import {
   getCapabilityChipValue,
   isCapabilityChipSet,
@@ -41,13 +42,18 @@ import {
 } from '@/lib/model-capability-chips'
 import { getTranslatedModelLabel } from '@/lib/model-options'
 import { parseTagChips, serializeTagChips } from '@/lib/tag-composer'
-import { getTagWorkbenchControls } from '@/lib/tag-workbench-controls'
+import {
+  getTagWorkbenchControls,
+  isReferenceRowControl,
+} from '@/lib/tag-workbench-controls'
 import { cn } from '@/lib/utils'
 import {
   Blocks,
   ChevronDown,
   FileText,
   Grid2x2,
+  Image as ImageIcon,
+  Layers,
   PenTool,
   Plus,
   ScanText,
@@ -58,9 +64,9 @@ import {
 } from '@/components/icons'
 import { STUDIO_TEMPLATES_PANEL_ID } from '@/constants/studio'
 import { Button } from '@/components/ui/button'
+import { DropOverlay } from '@/components/ui/drop-overlay'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
 import { ResponsivePopoverContent } from '@/components/ui/responsive-popover'
-import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
 import { MainModelPicker } from '@/components/business/studio-shared/pickers'
 import {
@@ -78,19 +84,30 @@ import {
   studioToolSurfaceMobileClass,
   useStudioChipPopoverMotion,
 } from '@/components/business/studio-shared/primitives/tool-surface'
+import {
+  STUDIO_BENCH_TOOL_ROW_CLASS,
+  StudioBenchFoot,
+  StudioBenchToolKey,
+} from '@/components/business/studio-shared/chrome/StudioBenchFoot'
+import { AssetSelectorDialog } from '@/features/assets'
+import { StudioMobileChipRow } from '@/components/business/studio-shared/chrome/StudioMobileChipRow'
 import { StudioGenerateButton } from '@/components/business/studio-shared/workflow/StudioGenerateButton'
 import { StudioCostPreview } from '@/features/studio/components/StudioCostPreview'
 import { StudioSpecChip } from '@/features/studio/components/StudioSpecChip'
 import {
-  StudioMobileAddSheet,
-  type StudioMobileAddRow,
-} from '@/features/studio/components/StudioMobileAddSheet'
+  StudioAddMenu,
+  type StudioAddMenuRow,
+} from '@/features/studio/components/StudioAddMenu'
+import {
+  ReferenceImageLibraryDialog,
+  ReferenceImagePickerBody,
+} from '@/features/studio/components/ReferenceImageChip'
 import { StudioDialectJumpHint } from './StudioDialectJumpHint'
+import { StudioPreciseReferencePicker } from './StudioPreciseReferencePicker'
 import {
   StudioTagCharacterExtras,
   StudioTagCountHint,
   StudioTagSceneTexts,
-  tagToolClass,
 } from './StudioTagCast'
 import { StudioTagCarryNote } from './StudioTagCarryNote'
 import { StudioTagTextField } from './StudioTagTextField'
@@ -98,27 +115,25 @@ import { StudioTagPresetNote } from './StudioTagPresetNote'
 import { StudioTagsControlColumn } from './StudioTagsControlColumn'
 import { StudioTagsDesktopEditor } from './StudioTagsDesktopEditor'
 import { StudioTagActiveBlocksBar } from './StudioTagBlocksPanel'
-import { StudioNovelAiReferenceSection } from './StudioNovelAiReferenceSection'
+import { StudioTagReferenceRows } from './StudioTagReferenceRows'
 import type { TagWorkbenchPanel } from './StudioTagsWorkbench'
 
 /** 分页里「整体」那一格的值（角色页用下标）。 */
 const WHOLE = 'whole'
 
 /**
- * 标签台共用的底部输入框；手机默认折叠负向，工具分两行。
+ * 标签台的输入：桌面 = 左栏那张满高白卡（与 LoRA 台同一副，owner 2026-12-24），手机 =
+ * 底部输入条（`StudioTagsPromptArea` 定位外壳），默认折叠负向。
  *
- * - 第一行：**整体 / 角色 1 / 角色 2 …** 分页 +「加人」—— 同一对正负两栏，换页只换
- *   编辑的是谁；正在编辑的角色与角色构图面板里点中的那一位是同一份状态
- *   （`activeTagCharacterIndex`）。
- * - 正向 · 负向（UC）两栏，行内排，⛔ 不再各套一个框。正在出图时照样能写（改的是
- *   下一张），只锁模型 · 规格 · 专属 · 预设 · 参考图。角色页下面是「互动」
- *   「台词」两行，整体页下面是「画面文字」（`StudioTagCast`，2026-10-07 C）；
- *   人数提示挂在正向栏正下方。
- * - 工具行：左 = 参考图 · 模板 · 查资料 · 角色构图（查资料与构图在舞台上开面板）；
- *   右 = 模型 · 规格 · 专属 · 额度 · 圆键。⛔ 没有「画风串」：2026-09-27 取消，画师词
- *   就是普通标签，画风在查资料的「画风」页里挑。
+ * - **整体 / 角色 1 / 角色 2 …** 分页 +「加人」—— 同一对正负两栏，换页只换编辑的是谁；
+ *   正在编辑的角色与角色构图面板里点中的那一位是同一份状态（`activeTagCharacterIndex`）。
+ * - 正在出图时照样能写（改的是下一张），只锁模型 · 规格 · 专属 · 预设 · 参考图。
+ * - 「＋」菜单装所有「往这一枪里加东西」的入口：底图重绘 · 精确参考 · 从图读串 · 改图 ·
+ *   角色构图；挂上的图在卡里各占一行（`StudioTagReferenceRows`）。
+ * - 桌面工具行：＋ · 模板 · 查资料 · 收藏 · 积木 ……… 规格 · 专属；底栏 = 模型 …… 额度
+ *   （或还差什么）· 生成。⛔ 没有「画风串」：2026-09-27 取消，画师词就是普通标签。
  *
- * `StudioTagsPromptArea` 是手机定位外壳，生成动作只由这里挂载。
+ * 生成动作只由这里挂载。
  */
 export function StudioTagsComposer({
   onOpenPanel,
@@ -142,7 +157,7 @@ export function StudioTagsComposer({
   onExpand?: () => void
   /** 手机展开态右上角显式收起（避免软键盘弹起后上方舞台窄缝难盲点）。 */
   onCollapse?: () => void
-  /** 工具行「改图」（owner 11-04，与图片台同一颗）。不给 = 不画。 */
+  /** 「＋」里的「改图」（owner 11-04，与图片台同一个入口）。不给 = 不画。 */
   onEditImage?: () => void
 }) {
   const [negativeOpen, setNegativeOpen] = useState(false)
@@ -160,11 +175,15 @@ export function StudioTagsComposer({
   const tStudio = useTranslations('StudioV2')
   const tForm = useTranslations('StudioForm')
   const tModels = useTranslations('Models')
-  const tImageUpload = useTranslations('ImageUpload')
+  const tReferences = useTranslations('StudioTags.references')
+  const tDrop = useTranslations('DropZone')
   const tCancel = useTranslations('GenerationCancel')
   const reducedMotion = useReducedMotion()
   const { state, dispatch } = useStudioForm()
   const { imageUpload } = useStudioData()
+  const precise = useNovelAiPreciseReferences()
+  const [baseLibraryOpen, setBaseLibraryOpen] = useState(false)
+  const [preciseLibraryOpen, setPreciseLibraryOpen] = useState(false)
   const { cancelAllRunItems } = useStudioGen()
   const {
     runModels,
@@ -198,10 +217,6 @@ export function StudioTagsComposer({
   const { activeBlocks } = useTagPromptBlocks()
   /** 查资料刚往哪一位角色里加了标签（那一页亮个小点）。 */
   const flashing = useTagTargetFlash()
-  const referenceNotice = useReferenceReceiverNotice(
-    runModels,
-    imageUpload.referenceEntries.length,
-  )
 
   const tagModelId = runModels.find(
     (model) => NovelAiTagModelSchema.safeParse(model.modelId).success,
@@ -242,73 +257,131 @@ export function StudioTagsComposer({
     )
   }
 
-  const referenceStatus = (
-    <>
-      {referenceNotice ? (
-        <p className="text-2xs text-muted-foreground">{referenceNotice}</p>
-      ) : null}
-      {imageUpload.isUploading ? (
-        <div
-          role="status"
-          className="flex items-center gap-2 text-2sm text-muted-foreground"
-        >
-          <Spinner aria-hidden="true" className="size-4 shrink-0" />
-          {tImageUpload('uploading')}
-        </div>
-      ) : null}
-    </>
-  )
-
-  // 手机「＋」下半截：模板 · 查资料 ·（角色构图）。
-  const addRows: StudioMobileAddRow[] = [
-    {
-      key: 'templates',
-      icon: <FileText className="size-4" />,
-      label: tTemplates('templatePicker'),
-      onSelect: () => onOpenPanel('templates'),
-    },
-    {
-      key: 'catalog',
-      icon: <Search className="size-4" />,
-      label: t('workbench.lookup'),
-      onSelect: () => onOpenPanel('catalog'),
-    },
-    {
-      key: 'favorites',
-      icon: <Bookmark className="size-4" />,
-      label: t('favoritesPanel.title'),
-      onSelect: () => onOpenPanel('favorites'),
-    },
-    {
-      key: 'blocks',
-      icon: <Blocks className="size-4" />,
-      label: t('blocksPanel.title'),
-      onSelect: () => onOpenPanel('blocks'),
-    },
+  const takesBase = imageUpload.maxImages > 0
+  // 「＋」里往这一枪加图 / 读图的入口（桌面菜单与手机抽屉同一份）。
+  const attachRows: StudioAddMenuRow[] = [
+    ...(takesBase
+      ? [
+          {
+            key: 'base-image',
+            icon: <ImageIcon className="size-4.25" />,
+            label: tReferences('baseSlotTitle'),
+            page: (close: () => void) => (
+              <ReferenceImagePickerBody
+                disabled={isGenerating}
+                onDone={close}
+                onOpenLibrary={() => {
+                  close()
+                  setBaseLibraryOpen(true)
+                }}
+              />
+            ),
+          },
+        ]
+      : []),
+    ...(precise.contract
+      ? [
+          {
+            key: 'precise-reference',
+            icon: <Layers className="size-4.25" />,
+            label: tReferences('preciseTitle'),
+            detail:
+              precise.count > 0
+                ? `${precise.count}/${precise.max}`
+                : `+${getNovelAiPreciseReferenceAnlasCost(1)} Anlas`,
+            page: (close: () => void) => (
+              <StudioPreciseReferencePicker
+                precise={precise}
+                disabled={isGenerating}
+                onDone={close}
+                onOpenLibrary={() => {
+                  close()
+                  setPreciseLibraryOpen(true)
+                }}
+              />
+            ),
+          },
+        ]
+      : []),
     {
       key: 'recipe-import',
-      icon: <ScanText className="size-4" />,
+      icon: <ScanText className="size-4.25" />,
       label: tRecipe('button'),
       onSelect: openImageRecipePicker,
     },
+    ...(onEditImage
+      ? [
+          {
+            key: 'edit-image',
+            icon: <PenTool className="size-4.25" />,
+            label: tImageEdit('toolChip'),
+            onSelect: onEditImage,
+          },
+        ]
+      : []),
     ...(characters.mode
       ? [
           {
             key: 'composition',
-            icon: <Grid2x2 className="size-4" />,
+            icon: <Grid2x2 className="size-4.25" />,
             label: t('workbench.composition'),
             onSelect: () => onOpenPanel('composition'),
           },
         ]
       : []),
   ]
+  // 手机没有工具行，模板 · 查资料 · 收藏 · 积木也在「＋」里。
+  const phoneRows: StudioAddMenuRow[] = [
+    ...attachRows,
+    {
+      key: 'templates',
+      icon: <FileText className="size-4.25" />,
+      label: tTemplates('templatePicker'),
+      onSelect: () => onOpenPanel('templates'),
+    },
+    {
+      key: 'catalog',
+      icon: <Search className="size-4.25" />,
+      label: t('workbench.lookup'),
+      onSelect: () => onOpenPanel('catalog'),
+    },
+    {
+      key: 'favorites',
+      icon: <Bookmark className="size-4.25" />,
+      label: t('favoritesPanel.title'),
+      onSelect: () => onOpenPanel('favorites'),
+    },
+    {
+      key: 'blocks',
+      icon: <Blocks className="size-4.25" />,
+      label: t('blocksPanel.title'),
+      onSelect: () => onOpenPanel('blocks'),
+    },
+  ]
+
+  const collapseKey = onCollapse ? (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      onClick={onCollapse}
+      aria-label={t('compactCollapse')}
+      className="shrink-0"
+    >
+      <ChevronDown aria-hidden />
+    </Button>
+  ) : null
 
   return (
     <>
       <div
         className={cn(
-          'flex min-h-0 flex-col gap-2',
-          !mobile && 'h-full flex-1 gap-0',
+          'flex min-h-0 flex-col',
+          mobile ? 'gap-2' : 'relative flex-1',
+        )}
+        {...cardImageDropProps(
+          imageUpload,
+          !mobile && takesBase && !isGenerating,
         )}
       >
         {mobile && compact ? (
@@ -353,79 +426,66 @@ export function StudioTagsComposer({
           </button>
         ) : mobile ? (
           <div className="flex min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain">
-            {/* 编辑谁 + 右端显式收起键（手机展开态）。 */}
-            {characters.mode || onCollapse ? (
+            {/* 编辑谁 + 右端显式收起键。没有角色时这一行不画，收起键住在底下那行按键里
+                （⛔ 整整一行只放一个箭头）。 */}
+            {characters.mode ? (
               <div className="flex shrink-0 items-center gap-2">
-                {characters.mode ? (
-                  <div className="scrollbar-none flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
-                    <LiquidSegmented
-                      ariaLabel={t('characterTitle')}
-                      size="row"
-                      value={activeIndex === null ? WHOLE : String(activeIndex)}
-                      items={[
-                        { value: WHOLE, label: t('wholeTab') },
-                        ...characters.characters.map((_, index) => ({
-                          value: String(index),
-                          label: t('workbench.characterNumber', {
-                            number: index + 1,
-                          }),
-                          indicator: flashing === index,
-                        })),
-                      ]}
-                      onChange={(next) =>
-                        characters.select(next === WHOLE ? null : Number(next))
-                      }
-                    />
-                    <button
-                      type="button"
-                      disabled={characters.characters.length >= characters.max}
-                      onClick={() => characters.add()}
-                      // 与 PC 同一档（owner 2026-10-04：手机上那颗 44 高的黑丸太重）；触屏命中区
-                      // 由 `touch-target-y` 补到 44，⛔ 不把丸画大。
-                      className={cn(studioOutlineChipClass, 'gap-1 px-2.5')}
-                    >
-                      <Plus aria-hidden />
-                      {t('addCharacter')}
-                    </button>
-                    {activeIndex !== null ? (
-                      <span className="flex shrink-0 items-center gap-1.5">
-                        <Switch
-                          aria-label={t('workbench.enableCharacter', {
-                            number: activeIndex + 1,
-                          })}
-                          checked={!characterDisabled}
-                          onCheckedChange={(enabled) =>
-                            characters.update(activeIndex, { enabled })
-                          }
-                        />
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={t('removeCharacter', {
-                            number: activeIndex + 1,
-                          })}
-                          onClick={() => characters.remove(activeIndex)}
-                        >
-                          <X aria-hidden />
-                        </Button>
-                      </span>
-                    ) : null}
-                  </div>
-                ) : (
-                  <span className="flex-1" />
-                )}
-                {onCollapse ? (
-                  <Button
+                <StudioMobileChipRow className="flex-1 gap-2">
+                  <LiquidSegmented
+                    ariaLabel={t('characterTitle')}
+                    size="row"
+                    value={activeIndex === null ? WHOLE : String(activeIndex)}
+                    items={[
+                      { value: WHOLE, label: t('wholeTab') },
+                      ...characters.characters.map((_, index) => ({
+                        value: String(index),
+                        label: t('workbench.characterNumber', {
+                          number: index + 1,
+                        }),
+                        indicator: flashing === index,
+                      })),
+                    ]}
+                    onChange={(next) =>
+                      characters.select(next === WHOLE ? null : Number(next))
+                    }
+                  />
+                  <button
                     type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={onCollapse}
-                    aria-label={t('compactCollapse')}
+                    disabled={characters.characters.length >= characters.max}
+                    onClick={() => characters.add()}
+                    // 与 PC 同一档（owner 2026-10-04：手机上那颗 44 高的黑丸太重）；触屏命中区
+                    // 由 `touch-target-y` 补到 44，⛔ 不把丸画大。
+                    className={cn(studioOutlineChipClass, 'gap-1 px-2.5')}
                   >
-                    <ChevronDown aria-hidden />
-                  </Button>
-                ) : null}
+                    <Plus aria-hidden />
+                    {t('addCharacter')}
+                  </button>
+                  {activeIndex !== null ? (
+                    <span className="flex shrink-0 items-center gap-1.5">
+                      <Switch
+                        aria-label={t('workbench.enableCharacter', {
+                          number: activeIndex + 1,
+                        })}
+                        checked={!characterDisabled}
+                        onCheckedChange={(enabled) =>
+                          characters.update(activeIndex, { enabled })
+                        }
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={t('removeCharacter', {
+                          number: activeIndex + 1,
+                        })}
+                        onClick={() => characters.remove(activeIndex)}
+                      >
+                        <X aria-hidden />
+                      </Button>
+                    </span>
+                  ) : null}
+                </StudioMobileChipRow>
+                {collapseKey}
               </div>
             ) : null}
 
@@ -578,8 +638,11 @@ export function StudioTagsComposer({
                 )
               ) : null}
             </motion.div>
-            <StudioNovelAiReferenceSection compact disabled={isGenerating} />
-            {referenceStatus}
+            <StudioTagReferenceRows
+              precise={precise}
+              disabled={isGenerating}
+              listClassName="-mt-2"
+            />
           </div>
         ) : (
           <StudioTagsDesktopEditor
@@ -593,62 +656,18 @@ export function StudioTagsComposer({
                 onRetry={carry.retry}
               />
             }
-            secondaryActions={
-              <>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={isGenerating}
-                  onClick={openImageRecipePicker}
-                  className={tagToolClass}
-                >
-                  <ScanText className="size-3.75" aria-hidden />
-                  {tRecipe('button')}
-                </Button>
-                {onEditImage ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={isGenerating}
-                    onClick={onEditImage}
-                    className={tagToolClass}
-                  >
-                    <PenTool className="size-3.75" aria-hidden />
-                    {tImageEdit('toolChip')}
-                  </Button>
-                ) : null}
-                {characters.mode ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-label={t('workbench.composition')}
-                    aria-pressed={activePanel === 'composition'}
-                    onClick={() =>
-                      onOpenPanel(
-                        activePanel === 'composition' ? null : 'composition',
-                      )
-                    }
-                    className={tagToolClass}
-                  >
-                    <Grid2x2 className="size-3.75" aria-hidden />
-                    {t('workbench.compositionShort')}
-                  </Button>
-                ) : null}
-              </>
-            }
           >
-            {/* 统一参考区：双槽底图重绘 + 多图精确参考 */}
-            <StudioNovelAiReferenceSection disabled={isGenerating} />
-            {referenceStatus}
+            <StudioTagReferenceRows
+              precise={precise}
+              disabled={isGenerating}
+              listClassName="-mt-3"
+            />
           </StudioTagsDesktopEditor>
         )}
 
         {mobile ? (
-          // 手机一行（owner 2026-10-04「和图片台一样」）：＋（图像 · 模板 · 查资料 ·
-          // 角色构图 · 画中文字）· 模型 · 规格 · 参数 ……… 生成；药丸同桌面，模型只写一行。
+          // 手机一行（owner 2026-10-04「和图片台一样」）：＋（挂图 · 读图 · 模板 · 查资料…）·
+          // 模型 · 规格 · 参数 ……… 生成；药丸同桌面，模型只写一行。
           <div className="flex shrink-0 flex-col gap-1 pb-2">
             {hintVisible && blockedReason ? (
               <span
@@ -659,11 +678,12 @@ export function StudioTagsComposer({
               </span>
             ) : null}
             <StudioChipLookProvider value="outline">
-              <div className="flex min-w-0 items-center gap-2">
-                <div className="studio-mobile-chip-row flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
-                  <StudioMobileAddSheet
+              <div className="@container flex min-w-0 items-center gap-2">
+                <StudioMobileChipRow className="flex-1 gap-1.5">
+                  <StudioAddMenu
                     disabled={isGenerating}
-                    rows={addRows}
+                    rows={phoneRows}
+                    attachments={false}
                   />
                   <span
                     data-assistant-field="model"
@@ -689,22 +709,20 @@ export function StudioTagsComposer({
                       contentClassName="w-80"
                       disabled={isGenerating}
                       triggerVariantOnly
-                      className="max-w-40"
+                      className="max-w-40 @lg:max-w-none"
                     />
                   </span>
                   <span data-assistant-field="specs" className="shrink-0">
                     {/* 与图片台手机同一颗：只写比例，张数在生成键角标上。 */}
-                    <StudioSpecChip
-                      disabled={isGenerating}
-                      popoverAlign="end"
-                    />
+                    <StudioSpecChip disabled={isGenerating} />
                   </span>
                   <TagCapabilityChip
                     mobile
                     runModels={runModels}
                     disabled={isGenerating}
                   />
-                </div>
+                </StudioMobileChipRow>
+                {!compact && !characters.mode ? collapseKey : null}
                 <StudioGenerateButton
                   variant="round"
                   className="size-9"
@@ -725,85 +743,79 @@ export function StudioTagsComposer({
             </StudioChipLookProvider>
           </div>
         ) : (
-          /* 与 LoRA 台 1:1 统一的 Option 2 紧凑双层底栏：无框微工具条（词库资源 + 比例/参数微控件）+ 44px 单行吸底栏（幽灵模型下拉 + 紧凑药丸生成键）。 */
           <StudioChipLookProvider value="outline">
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 px-3.5 pt-1 pb-2">
-              <Toolbar.Root
-                aria-label={t('dialect.tags')}
-                className="flex shrink-0 items-center gap-0.5"
-              >
-                <Toolbar.Button asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={isGenerating}
-                    aria-expanded={activePanel === 'templates'}
-                    aria-controls={
-                      activePanel === 'templates'
-                        ? STUDIO_TEMPLATES_PANEL_ID
-                        : undefined
-                    }
-                    onClick={() =>
-                      onOpenPanel(
-                        activePanel === 'templates' ? null : 'templates',
-                      )
-                    }
-                    className={tagToolClass}
-                  >
-                    <FileText className="size-3.75" aria-hidden />
-                    {tTemplates('templatePicker')}
-                  </Button>
-                </Toolbar.Button>
-                <Toolbar.Button asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-pressed={activePanel === 'catalog'}
-                    onClick={openLookup}
-                    className={tagToolClass}
-                  >
-                    <Search className="size-3.75" aria-hidden />
-                    {t('workbench.lookup')}
-                  </Button>
-                </Toolbar.Button>
-                <Toolbar.Button asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-pressed={activePanel === 'favorites'}
-                    onClick={openFavorites}
-                    className={tagToolClass}
-                  >
-                    <Bookmark className="size-3.75" aria-hidden />
-                    {t('favoritesPanel.title')}
-                  </Button>
-                </Toolbar.Button>
-                <Toolbar.Button asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-label={t('blocksPanel.title')}
-                    aria-pressed={activePanel === 'blocks'}
-                    onClick={openBlocks}
-                    className={cn(
-                      tagToolClass,
-                      activeBlocks.length > 0 && 'text-foreground',
-                    )}
-                  >
-                    <Blocks className="size-3.75" aria-hidden />
-                    {activeBlocks.length > 0
-                      ? `${t('blocksPanel.shortTitle')} · ${activeBlocks.length}`
-                      : t('blocksPanel.shortTitle')}
-                  </Button>
-                </Toolbar.Button>
-              </Toolbar.Root>
+            <DropOverlay
+              active={imageUpload.isDragging}
+              label={tDrop('toReferences')}
+              className="rounded-20"
+            />
+            <div className={STUDIO_BENCH_TOOL_ROW_CLASS}>
+              <div className="flex shrink-0 items-center gap-0.5">
+                <StudioAddMenu
+                  look="bench"
+                  disabled={isGenerating}
+                  rows={attachRows}
+                  attachments={false}
+                />
+                <Toolbar.Root
+                  aria-label={t('dialect.tags')}
+                  className="flex shrink-0 items-center gap-0.5"
+                >
+                  <Toolbar.Button asChild disabled={isGenerating}>
+                    <StudioBenchToolKey
+                      label={tTemplates('templatePicker')}
+                      active={activePanel === 'templates'}
+                      aria-expanded={activePanel === 'templates'}
+                      aria-controls={
+                        activePanel === 'templates'
+                          ? STUDIO_TEMPLATES_PANEL_ID
+                          : undefined
+                      }
+                      onClick={() =>
+                        onOpenPanel(
+                          activePanel === 'templates' ? null : 'templates',
+                        )
+                      }
+                    >
+                      <FileText aria-hidden />
+                    </StudioBenchToolKey>
+                  </Toolbar.Button>
+                  <Toolbar.Button asChild>
+                    <StudioBenchToolKey
+                      label={t('workbench.lookup')}
+                      active={activePanel === 'catalog'}
+                      aria-pressed={activePanel === 'catalog'}
+                      onClick={openLookup}
+                    >
+                      <Search aria-hidden />
+                    </StudioBenchToolKey>
+                  </Toolbar.Button>
+                  <Toolbar.Button asChild>
+                    <StudioBenchToolKey
+                      label={t('favoritesPanel.title')}
+                      active={activePanel === 'favorites'}
+                      aria-pressed={activePanel === 'favorites'}
+                      onClick={openFavorites}
+                    >
+                      <Bookmark aria-hidden />
+                    </StudioBenchToolKey>
+                  </Toolbar.Button>
+                  <Toolbar.Button asChild>
+                    <StudioBenchToolKey
+                      label={t('blocksPanel.title')}
+                      active={activePanel === 'blocks'}
+                      count={activeBlocks.length}
+                      aria-pressed={activePanel === 'blocks'}
+                      onClick={openBlocks}
+                    >
+                      <Blocks aria-hidden />
+                    </StudioBenchToolKey>
+                  </Toolbar.Button>
+                </Toolbar.Root>
+              </div>
 
-              <div className="ml-auto flex min-w-0 items-center gap-0.5 text-2xs">
-                <span data-assistant-field="specs" className="shrink-0">
+              <div className="flex min-w-0 items-center gap-0.5">
+                <span data-assistant-field="specs" className="min-w-0">
                   <StudioSpecChip
                     disabled={isGenerating}
                     showCount
@@ -811,102 +823,112 @@ export function StudioTagsComposer({
                     popoverAlign="end"
                   />
                 </span>
-                <span
-                  aria-hidden
-                  className="px-0.5 text-muted-foreground select-none"
-                >
-                  ·
-                </span>
                 <TagCapabilityChip
-                  micro
                   runModels={runModels}
                   disabled={isGenerating}
                 />
-                {hintVisible && blockedReason ? (
-                  <span
-                    aria-live="polite"
-                    className="ml-1.5 min-w-0 truncate text-2xs text-muted-foreground"
-                  >
-                    {blockedReason.message}
-                  </span>
-                ) : (
-                  <span className="ml-1.5 shrink-0">
-                    <TagQuotaLine runModels={runModels} />
-                  </span>
-                )}
               </div>
             </div>
 
-            <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-t border-border bg-card px-4.5">
-              <div data-assistant-field="model" className="min-w-0 flex-1">
-                <MainModelPicker
-                  modality="image"
-                  memoryScope="image-tags"
-                  value={runModels[0]?.optionId ?? null}
-                  onChange={handleReplaceRunModel}
-                  filterOption={filterModelByDialect}
-                  renderSearchFallback={(query, close) => (
-                    <StudioDialectJumpHint query={query} close={close} />
-                  )}
-                  triggerEmptyLabel={modelSummary}
-                  searchPlaceholder={tForm('modelSelector.searchPlaceholder')}
-                  emptySearchText={tForm('modelSelector.emptySearch')}
-                  popoverSide="top"
-                  popoverAlign="start"
-                  contentClassName="w-80"
-                  disabled={isGenerating}
-                  className="-ml-2.5 h-8 max-w-full justify-start gap-1.5 rounded-full border-0 bg-transparent px-2.5 text-2sm text-foreground shadow-none hover:tint-hover data-[state=open]:bg-fill-strong"
-                />
-              </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                {isGenerating ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={cancelAllRunItems}
-                  >
-                    {tCancel('cancelAll')}
-                  </Button>
-                ) : null}
-                <StudioGenerateButton
-                  variant="pill"
-                  className="h-8 px-4 text-2sm font-semibold"
-                  count={imageCount}
-                  ariaLabel={tStudio('generate')}
-                  isGenerating={isGenerating}
-                  elapsedSeconds={elapsedSeconds}
-                  canGenerate={canGenerate}
-                  disabled={isGenerating || isImagePromptOverLimit}
-                  blockedMessage={blockedReason?.message}
-                  busyLabel={tStudio('generating')}
-                  label={tStudio('generateCount', { count: imageCount })}
-                  onGenerate={submit}
-                />
-              </div>
-            </div>
+            <StudioBenchFoot
+              model={
+                <div data-assistant-field="model" className="min-w-0">
+                  <MainModelPicker
+                    modality="image"
+                    memoryScope="image-tags"
+                    value={runModels[0]?.optionId ?? null}
+                    onChange={handleReplaceRunModel}
+                    filterOption={filterModelByDialect}
+                    renderSearchFallback={(query, close) => (
+                      <StudioDialectJumpHint query={query} close={close} />
+                    )}
+                    triggerEmptyLabel={modelSummary}
+                    searchPlaceholder={tForm('modelSelector.searchPlaceholder')}
+                    emptySearchText={tForm('modelSelector.emptySearch')}
+                    popoverSide="top"
+                    popoverAlign="start"
+                    contentClassName="w-80"
+                    disabled={isGenerating}
+                    className="h-8 max-w-full justify-start gap-1.5 rounded-full border-0 bg-transparent px-2.5 text-2sm text-foreground shadow-none hover:tint-hover data-[state=open]:bg-fill-strong"
+                  />
+                </div>
+              }
+              note={
+                isGenerating || !runModels[0]
+                  ? null
+                  : (blockedReason?.message ?? (
+                      <TagQuotaLine runModels={runModels} />
+                    ))
+              }
+              action={
+                <>
+                  {isGenerating ? (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={cancelAllRunItems}
+                    >
+                      {tCancel('cancelAll')}
+                    </Button>
+                  ) : null}
+                  <StudioGenerateButton
+                    variant="pill"
+                    ariaLabel={tStudio('generate')}
+                    isGenerating={isGenerating}
+                    elapsedSeconds={elapsedSeconds}
+                    canGenerate={canGenerate}
+                    disabled={isGenerating || isImagePromptOverLimit}
+                    blockedMessage={
+                      runModels[0] ? blockedReason?.message : undefined
+                    }
+                    busyLabel={tStudio('generating')}
+                    label={tStudio('generate')}
+                    onGenerate={submit}
+                  />
+                </>
+              }
+            />
           </StudioChipLookProvider>
         )}
       </div>
+      {/* 素材库弹窗挂在菜单外面：点「素材库」先收菜单再开弹窗，⛔ 跟着菜单一起卸载。 */}
+      <ReferenceImageLibraryDialog
+        open={baseLibraryOpen}
+        onOpenChange={setBaseLibraryOpen}
+      />
+      <AssetSelectorDialog
+        open={preciseLibraryOpen}
+        onOpenChange={setPreciseLibraryOpen}
+        title={tReferences('pickPreciseTitle')}
+        description={tReferences('pickPreciseDescription')}
+        mediaType="image"
+        multiSelect
+        maxSelection={precise.remaining}
+        onConfirmMany={(generations) =>
+          precise.addUrls(
+            generations
+              .filter((generation) => generation.outputType === 'IMAGE')
+              .map((generation) => generation.url),
+          )
+        }
+      />
     </>
   )
 }
 
 /**
- * 专属 —— 一颗 chip，弹层里是这一轮所有标签模型的能力并集（只对部分模型生效的
- * 那几项照旧注明）。chip 上写 NAI 画板那一句「采样器 · 步数」，其余改过的记 +N。
+ * 专属 —— 一颗只有图标的键，弹层里是这一轮所有标签模型的能力并集（只对部分模型生效的
+ * 那几项照旧注明）。眼下的「采样器 · 步数」与其余改过几项写在提示里。
  */
 function TagCapabilityChip({
   runModels,
   disabled,
   mobile = false,
-  micro = false,
 }: {
   runModels: readonly StudioModelOption[]
   disabled: boolean
   mobile?: boolean
-  /** 与 LoRA 台 `LoraParamsChip variant="micro"` 一致的无框紧凑触发器。 */
-  micro?: boolean
 }) {
   const t = useTranslations('StudioTags')
   const tCapability = useTranslations('StudioCapabilityChips')
@@ -914,9 +936,11 @@ function TagCapabilityChip({
   const { state } = useStudioForm()
   const { imageUpload } = useStudioData()
   const chipClasses = useStudioChipClasses()
+  // 手机这颗跟在左边一串后面，左缘对齐自己；桌面这颗在工具行右端，往左展开。
+  const align = mobile ? 'start' : 'end'
   const popoverMotion = useStudioChipPopoverMotion({
     side: 'top',
-    align: 'end',
+    align,
     sideOffset: 8,
   })
 
@@ -925,12 +949,14 @@ function TagCapabilityChip({
     [runModels],
   )
   const params = state.advancedParams
-  const visible = controls.filter((control) =>
-    isCapabilityChipVisible(
-      control.chip,
-      params,
-      imageUpload.referenceImages.length > 0,
-    ),
+  const visible = controls.filter(
+    (control) =>
+      !isReferenceRowControl(control) &&
+      isCapabilityChipVisible(
+        control.chip,
+        params,
+        imageUpload.referenceImages.length > 0,
+      ),
   )
   const takesSeed = runModels.some((model) =>
     getCapabilityConfig(model.adapterType, model.modelId).capabilities.includes(
@@ -946,8 +972,6 @@ function TagCapabilityChip({
   const samplerValue = sampler
     ? String(getCapabilityChipValue(sampler.chip, params))
     : null
-  // 画板 A：chip 上只写「Euler a · 28 步」—— 图标已经说了这是专属参数，⛔ 不再
-  // 前缀「专属 ·」；采样器有简写就用简写（`samplerShort`），一行才放得下。
   const facts = [
     ...(samplerValue
       ? [
@@ -964,8 +988,6 @@ function TagCapabilityChip({
         ]
       : []),
   ]
-  const summary =
-    facts.length > 0 ? facts.join(' · ') : tCapability('singleChipLabel')
   const otherSet = visible.filter(
     (control) =>
       control !== sampler &&
@@ -975,48 +997,47 @@ function TagCapabilityChip({
   const anySet =
     params.seed !== undefined ||
     visible.some((control) => isCapabilityChipSet(control.chip, params))
+  const label = [
+    tCapability('singleChipLabel'),
+    ...facts,
+    ...(otherSet > 0 ? [`+${otherSet}`] : []),
+  ].join(' · ')
 
   return (
     <StudioToolSurface>
       <StudioToolSurfaceTrigger asChild>
-        <button
-          type="button"
-          disabled={disabled}
-          data-assistant-field="capabilities"
-          aria-label={
-            mobile
-              ? t('parameters')
-              : facts.length > 0
-                ? `${tCapability('singleChipLabel')} · ${summary}`
-                : undefined
-          }
-          className={cn(
-            micro
-              ? cn(
-                  'touch-target-y relative inline-flex h-7 min-w-0 max-w-44 items-center gap-1.5 rounded-full px-2 text-2sm text-ink-2 transition-colors duration-fast ease-standard hover:tint-hover hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-45',
-                  anySet && 'text-foreground',
-                )
-              : cn(
-                  chipClasses.trigger,
-                  'max-w-64 px-2.5',
-                  anySet && chipClasses.set,
-                ),
-            'data-[state=open]:bg-fill-strong data-[state=open]:text-foreground',
-          )}
-        >
-          <SlidersHorizontal className="size-3.75 shrink-0" aria-hidden />
-          {/* 手机只留图标（名字在 aria-label 里），把那一行让给模型名（2026-11-12 英文实测）。 */}
-          {mobile ? null : (
-            <span className="truncate">
-              {otherSet > 0 ? `${summary} +${otherSet}` : summary}
-            </span>
-          )}
-        </button>
+        {mobile ? (
+          <button
+            type="button"
+            disabled={disabled}
+            data-assistant-field="capabilities"
+            aria-label={t('parameters')}
+            className={cn(
+              chipClasses.trigger,
+              'px-2.5 data-[state=open]:bg-fill-strong data-[state=open]:text-foreground',
+              anySet && chipClasses.set,
+            )}
+          >
+            <SlidersHorizontal className="size-3.75 shrink-0" aria-hidden />
+          </button>
+        ) : (
+          <StudioBenchToolKey
+            label={label}
+            disabled={disabled}
+            data-assistant-field="capabilities"
+            className={cn(
+              'data-[state=open]:bg-fill-strong data-[state=open]:text-foreground',
+              anySet && 'text-foreground',
+            )}
+          >
+            <SlidersHorizontal aria-hidden />
+          </StudioBenchToolKey>
+        )}
       </StudioToolSurfaceTrigger>
       <ResponsivePopoverContent
         style={popoverMotion.style}
         label={mobile ? t('parameters') : tCapability('singleChipLabel')}
-        align="end"
+        align={align}
         side="top"
         sideOffset={8}
         className={cn(
@@ -1105,16 +1126,17 @@ function TagQuotaLine({
   )
   const message = {
     free: ['opusFree', 'opusFreeShort'],
-    usageLimited: ['opusUsageLimited', 'opusUsageLimitedShort'],
+    // 都免 Anlas；计不计用量条写在悬停提示里。
+    usageLimited: ['opusUsageLimited', 'opusFreeShort'],
     metered: ['opusMetered', 'opusMeteredShort'],
   } as const
   return (
     <span
       title={t(message[cost][0])}
       className={cn(
-        'whitespace-nowrap text-2xs tabular-nums',
+        'text-2xs whitespace-nowrap tabular-nums',
         preciseAnlasCost > 0
-          ? 'font-mono font-semibold text-foreground'
+          ? 'font-semibold text-foreground'
           : 'text-muted-foreground',
       )}
     >

@@ -2,12 +2,7 @@
 
 import { useTranslations } from 'next-intl'
 
-import {
-  ResponsiveDialog,
-  ResponsiveDialogContent,
-  ResponsiveDialogDescription,
-  ResponsiveDialogTitle,
-} from '@/components/ui/responsive-dialog'
+import { FormDialog } from '@/components/ui/form-dialog'
 import { VoiceTrainer } from '@/components/business/voices/VoiceTrainer'
 
 /**
@@ -26,14 +21,13 @@ export function VoiceCloneDialog({
 }) {
   const t = useTranslations('VoicesPage')
   return (
-    <ResponsiveDialog open={open} onOpenChange={onOpenChange}>
-      <ResponsiveDialogContent className="sm:max-w-xl">
-        <ResponsiveDialogTitle>{t('clone')}</ResponsiveDialogTitle>
-        <ResponsiveDialogDescription className="sr-only">
-          {t('clone')}
-        </ResponsiveDialogDescription>
-        <VoiceTrainer onCreated={onCreated} />
-      </ResponsiveDialogContent>
-    </ResponsiveDialog>
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t('clone')}
+      description={t('clone')}
+    >
+      <VoiceTrainer onCreated={onCreated} />
+    </FormDialog>
   )
 }

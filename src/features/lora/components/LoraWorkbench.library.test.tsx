@@ -518,8 +518,10 @@ describe('LoraWorkbench 手机公开库 — 卡面', () => {
     ]
     renderWorkbench()
 
-    const card = await screen.findByRole('button', { name: 'Pony Card' })
-    expect(within(card).getByText('Pony')).toBeInTheDocument()
+    expect(
+      await screen.findByRole('button', { name: 'Pony Card' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/^Pony · /)).toBeInTheDocument()
     expect(
       screen.queryByRole('button', { name: 'LoraWorkbench:favorite' }),
     ).not.toBeInTheDocument()

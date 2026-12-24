@@ -39,6 +39,7 @@ import {
   type LoraRecipeViewerOrigin,
 } from '@/features/lora/components/LoraRecipeViewer'
 import { FavoriteBookmark } from '@/components/ui/favorite-bookmark'
+import { LoadReveal, useArrivedAfterWait } from '@/components/ui/load-reveal'
 import { useLoraStage } from '@/features/lora/components/lora-stage-context'
 import { useLoraBenchHandoff } from '@/contexts/studio-library-pick'
 import { useActiveLoraStack } from '@/features/lora/hooks/use-active-lora-stack'
@@ -342,7 +343,13 @@ export function LoraLibraryDetailPage({
         settled: mined.hasFetched && !mined.isLoading && !mined.error,
       })
     : null
+  // 三份都到齐了才画样例，画一次：版本取回会换掉手上这一版、跟着再挖一次配方，⛔ 边到边换
+  // （先六张没比例的预览、再一批、再一批带配方的 —— 连第一张都换，整墙跳三次）。
+  const samplesLoading =
+    detail.isLoading || mined.isLoading || showcase.isLoading
+  const samplesArrived = useArrivedAfterWait(samplesLoading)
   const samples = useMemo<readonly Sample[]>(() => {
+    if (samplesLoading) return []
     const withRecipe = visibleRecipes.map((recipe) => ({
       url: recipe.imageUrl,
       hasRecipe: true,
@@ -372,11 +379,11 @@ export function LoraLibraryDetailPage({
   }, [
     current.previewImageUrls,
     mined.previewImages.length,
+    samplesLoading,
     showcase.images,
     visiblePreviewImages,
     visibleRecipes,
   ])
-  const samplesLoading = mined.isLoading || showcase.isLoading
   // 查看器吃的是「配方」：没配方的样例补成只有图的一条（右栏写「这张没有公开配方」）。
   const viewerRecipes = useMemo<readonly CivitaiImageRecipe[]>(
     () => [
@@ -485,7 +492,8 @@ export function LoraLibraryDetailPage({
       }
       className="absolute inset-0 z-20 flex flex-col bg-card"
     >
-      {/* 手机上一行放不下：名字一行，动作换到下面一整行（主钮撑满），⛔ 挤出屏幕右边（2026-11-12）。 */}
+      {/* 手机上一行放不下：名字一行，动作换到下面一整行（主钮撑满），⛔ 挤出屏幕右边（2026-11-12）。
+          640 起放得下（680 宽的窗口）：和桌面一样同一行，键按字宽，⛔ 把主钮拉到近五百宽。 */}
       <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border/70 py-3 pl-3 pr-5 max-md:gap-y-2.5 max-md:pr-3">
         <Button
           type="button"
@@ -534,7 +542,7 @@ export function LoraLibraryDetailPage({
             ) : null}
           </div>
         </div>
-        <div className="ml-auto flex shrink-0 items-center gap-2 max-md:ml-0 max-md:w-full">
+        <div className="ml-auto flex shrink-0 items-center gap-2 max-sm:ml-0 max-sm:w-full">
           {mounted && !handoff ? (
             onUnmount ? (
               <KeyTip label={t('benchLibrary.unmount')}>
@@ -546,14 +554,14 @@ export function LoraLibraryDetailPage({
                   aria-label={t('benchLibrary.quickUnmount', {
                     name: displayName,
                   })}
-                  className="max-md:flex-1"
+                  className="max-sm:flex-1"
                 >
                   <Check className="text-status-applied" aria-hidden />
                   {tb('mounted')}
                 </Button>
               </KeyTip>
             ) : (
-              <span className="inline-flex h-8 items-center justify-center gap-1.5 rounded-full bg-muted px-3 text-2sm text-foreground max-md:flex-1">
+              <span className="inline-flex h-8 items-center justify-center gap-1.5 rounded-full bg-muted px-3 text-2sm text-foreground max-sm:flex-1">
                 <Check className="size-4 text-status-applied" aria-hidden />
                 {tb('mounted')}
               </span>
@@ -565,7 +573,7 @@ export function LoraLibraryDetailPage({
               onClick={() => onMount(current)}
               aria-busy={mountingId === current.id || undefined}
               className={cn(
-                'max-md:flex-1',
+                'max-sm:flex-1',
                 mountingId === current.id && 'opacity-45',
               )}
             >
@@ -581,11 +589,11 @@ export function LoraLibraryDetailPage({
               aria-pressed={favorited}
               onClick={() => onToggleFavorite(current)}
               // 手机只留书签（名字给读屏）：日文「お気に入り」会把主钮挤成两行（2026-11-12）。
-              className="max-md:w-8 max-md:px-0 max-md:has-[>svg]:px-0"
+              className="max-sm:w-8 max-sm:px-0 max-sm:has-[>svg]:px-0"
             >
               {/* 收藏一律是书签（ui-spec §9 ⑳），⛔ 心。 */}
               <FavoriteBookmark saved={favorited} className="size-4" />
-              <span className="max-md:sr-only">
+              <span className="max-sm:sr-only">
                 {favorited ? t('favorited') : t('favorite')}
               </span>
             </Button>
@@ -679,7 +687,7 @@ export function LoraLibraryDetailPage({
             className="flex flex-col gap-6 pb-5 @2xl:flex-row"
           >
             <div className="min-w-0 flex-1">
-              {samplesLoading && samples.length === 0 ? (
+              {samplesLoading ? (
                 <div className="columns-2 gap-3 @xl:columns-3" aria-hidden>
                   {[3 / 4, 2 / 3, 1, 4 / 5, 2 / 3, 3 / 4].map(
                     (ratio, index) => (
@@ -696,7 +704,10 @@ export function LoraLibraryDetailPage({
                   {tb('samplesEmpty')}
                 </p>
               ) : (
-                <div className="columns-2 gap-3 @xl:columns-3">
+                <LoadReveal
+                  play={samplesArrived}
+                  className="columns-2 gap-3 @xl:columns-3"
+                >
                   {samples.map((sample, index) => (
                     <button
                       key={sample.url}
@@ -736,7 +747,7 @@ export function LoraLibraryDetailPage({
                       )}
                     </button>
                   ))}
-                </div>
+                </LoadReveal>
               )}
             </div>
 

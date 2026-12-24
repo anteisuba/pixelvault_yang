@@ -34,6 +34,7 @@ import {
   ResponsiveMenu,
   ResponsiveMenuContent,
   ResponsiveMenuItem,
+  ResponsiveMenuTrigger,
 } from '@/components/ui/responsive-menu'
 import { AssetSelectorDialog } from '@/features/assets'
 import {
@@ -151,34 +152,32 @@ export function CharacterDraftBody({
 }) {
   const t = useTranslations('CharacterRoster')
   return (
-    <div className="h-full overflow-y-auto px-5 pb-12 pt-6 sm:px-8 sm:pt-7">
-      <section className="mb-7 flex h-5/12 min-h-60 flex-col gap-2.5">
-        <div className="flex items-center gap-2.5">
-          <h3 className="text-md font-semibold">{t('imagesTitle')}</h3>
-          <span className="font-mono text-2xs tabular-nums text-muted-foreground">
-            0
-          </span>
-        </div>
-        <div className="flex min-h-0 flex-1 pb-1.5">
+    // 左右各让出 12：名字格的焦点环不被滚动容器裁掉，左缘仍与「‹ 角色」同一条线。
+    <div className="-mx-3 flex h-full flex-col gap-7 overflow-y-auto px-3 pt-3 pb-12 max-md:mx-0">
+      <label className="flex max-w-sm shrink-0 flex-col gap-2 text-2sm font-semibold">
+        {t('fieldName')}
+        <CharacterInlineField
+          autoFocus
+          boxed
+          value=""
+          label={t('fieldName')}
+          placeholder={t('fieldName')}
+          onCommit={onCreate}
+          className="font-normal"
+        />
+      </label>
+      <section className="flex h-5/12 min-h-60 shrink-0 flex-col gap-2.5">
+        <h3 className="text-2sm font-semibold">{t('imagesTitle')}</h3>
+        <div className="flex min-h-0 flex-1">
           <div
             aria-disabled
-            className="flex aspect-4/5 h-full shrink-0 flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-border text-2sm text-muted-foreground opacity-60"
+            className="flex aspect-4/5 h-full shrink-0 flex-col items-center justify-center gap-1.5 rounded-xl bg-muted text-2sm text-muted-foreground opacity-50"
           >
             <Plus className="size-5" aria-hidden />
             {t('addImage')}
           </div>
         </div>
       </section>
-      <div className="flex max-w-3xl flex-col gap-1">
-        <CharacterInlineField
-          autoFocus
-          value=""
-          label={t('fieldName')}
-          placeholder={t('fieldName')}
-          onCommit={onCreate}
-          className="text-xl font-semibold tracking-tight"
-        />
-      </div>
     </div>
   )
 }
@@ -444,7 +443,8 @@ function ImageBand({
     { value: 'made', label: t('imagesMade', { count: madeCount }) },
   ]
   const showCard = scope !== 'made'
-  const menuSlot = slots.find((slot) => slot.id === menuSlotId) ?? null
+  const slotLabel = (slot: (typeof slots)[number]) =>
+    slot.isPrimary ? t('primary') : t('onCard')
   const madeImages = scope === 'card' ? [] : usage.generations
 
   return (
@@ -468,28 +468,63 @@ function ImageBand({
       <div className="scrollbar-none -mx-3.5 flex h-56 gap-2.5 overflow-x-auto overflow-y-hidden px-3.5">
         {showCard
           ? slots.map((slot) => (
-              // 手机：点一张，从底下升起「换一张 · 设为主图 · 移除」（11-13 owner「看着挤」）。
+              // 点一张，就地展开「换一张 · 设为主图 · 移除」（11-13 owner「看着挤」）。
               // ⛔ 每张图上常驻两三颗小白钮：两张并排时一屏六七颗，点中靠运气。
-              <button
+              <ResponsiveMenu
                 key={slot.id}
-                type="button"
-                onClick={() => setMenuSlotId(slot.id)}
-                aria-label={t('imageActions', {
-                  label: slot.isPrimary ? t('primary') : t('onCard'),
-                })}
-                className="touch-target relative aspect-4/5 h-full shrink-0 overflow-hidden rounded-xl bg-muted ring-1 ring-inset ring-foreground/8 outline-none transition-transform duration-fast ease-standard active:scale-98 focus-visible:shadow-focus motion-reduce:transition-none"
+                open={menuSlotId === slot.id}
+                onOpenChange={(open) => setMenuSlotId(open ? slot.id : null)}
               >
-                <Image
-                  src={slot.url}
-                  alt=""
-                  fill
-                  sizes="(min-width: 1024px) 280px, 45vw"
-                  className="object-cover object-top"
-                />
-                <span className="absolute left-2 top-2 rounded-full bg-black/55 px-2 py-0.5 text-2xs text-white backdrop-blur-md">
-                  {slot.isPrimary ? t('primary') : t('onCard')}
-                </span>
-              </button>
+                <ResponsiveMenuTrigger
+                  // 这一行左右滑：按下不开、点完才开，⛔ 手指一搭上去就弹菜单。
+                  onPointerDown={(event) => event.preventDefault()}
+                  onClick={() => setMenuSlotId(slot.id)}
+                  aria-label={t('imageActions', { label: slotLabel(slot) })}
+                  className="touch-target relative aspect-4/5 h-full shrink-0 overflow-hidden rounded-xl bg-muted ring-1 ring-inset ring-foreground/8 outline-none transition-transform duration-fast ease-standard active:scale-98 focus-visible:shadow-focus motion-reduce:transition-none"
+                >
+                  <Image
+                    src={slot.url}
+                    alt=""
+                    fill
+                    sizes="(min-width: 1024px) 280px, 45vw"
+                    className="object-cover object-top"
+                  />
+                  <span className="absolute left-2 top-2 rounded-full bg-black/55 px-2 py-0.5 text-2xs text-white backdrop-blur-md">
+                    {slotLabel(slot)}
+                  </span>
+                </ResponsiveMenuTrigger>
+                <ResponsiveMenuContent
+                  align="start"
+                  label={t('imageActions', { label: slotLabel(slot) })}
+                >
+                  <ResponsiveMenuItem
+                    onSelect={() =>
+                      setPicking({ kind: 'replace', slotId: slot.id })
+                    }
+                  >
+                    {t('replaceImage')}
+                  </ResponsiveMenuItem>
+                  {!slot.isPrimary ? (
+                    <ResponsiveMenuItem
+                      onSelect={() =>
+                        void save({ slots: makePrimary(slots, slot.id) })
+                      }
+                    >
+                      {t('makePrimary')}
+                    </ResponsiveMenuItem>
+                  ) : null}
+                  {slots.length > 1 ? (
+                    <ResponsiveMenuItem
+                      variant="destructive"
+                      onSelect={() =>
+                        void save({ slots: removeSlot(slots, slot.id) })
+                      }
+                    >
+                      {t('removeImage')}
+                    </ResponsiveMenuItem>
+                  ) : null}
+                </ResponsiveMenuContent>
+              </ResponsiveMenu>
             ))
           : null}
         {madeImages.map((generation) => (
@@ -527,46 +562,6 @@ function ImageBand({
           {t('imagesMore', { count: usage.total - madeImages.length })}
         </p>
       ) : null}
-
-      <ResponsiveMenu
-        open={menuSlot !== null}
-        onOpenChange={(open) => {
-          if (!open) setMenuSlotId(null)
-        }}
-      >
-        <ResponsiveMenuContent
-          label={t('imageActions', {
-            label: menuSlot?.isPrimary ? t('primary') : t('onCard'),
-          })}
-        >
-          <ResponsiveMenuItem
-            onSelect={() => {
-              if (menuSlot) setPicking({ kind: 'replace', slotId: menuSlot.id })
-            }}
-          >
-            {t('replaceImage')}
-          </ResponsiveMenuItem>
-          {menuSlot && !menuSlot.isPrimary ? (
-            <ResponsiveMenuItem
-              onSelect={() =>
-                void save({ slots: makePrimary(slots, menuSlot.id) })
-              }
-            >
-              {t('makePrimary')}
-            </ResponsiveMenuItem>
-          ) : null}
-          {menuSlot && slots.length > 1 ? (
-            <ResponsiveMenuItem
-              variant="destructive"
-              onSelect={() =>
-                void save({ slots: removeSlot(slots, menuSlot.id) })
-              }
-            >
-              {t('removeImage')}
-            </ResponsiveMenuItem>
-          ) : null}
-        </ResponsiveMenuContent>
-      </ResponsiveMenu>
 
       <AssetSelectorDialog
         open={picking !== null}
@@ -719,6 +714,7 @@ function CharacterVoiceField({
       <VoicePickerDialog
         open={picking}
         onOpenChange={setPicking}
+        currentId={card.voiceCardId}
         onPick={(picked) => {
           preview.stop()
           void save({ voiceCardId: picked.id })
@@ -781,7 +777,7 @@ export function CharacterSettingModule({
   return (
     // 阅读态里 `{{char}}` / `{{user}}` 换成名字（编辑框里仍是原样的宏）。
     <CardMacroNamesProvider char={card.name}>
-      <section className="mb-8 flex flex-col gap-3 max-md:mb-0">
+      <section className="mb-8 flex flex-col gap-3 max-md:mb-3">
         <h3 className="text-md font-semibold max-md:px-1 max-md:text-2xs max-md:font-normal max-md:text-muted-foreground">
           {t('setting')}
         </h3>
@@ -1122,7 +1118,7 @@ function TagsModule({
       className={cn(
         'flex flex-col gap-4',
         !bare &&
-          'mb-8 border-t border-border pt-6 max-md:mb-0 max-md:rounded-2xl max-md:border-0 max-md:bg-card max-md:p-3.5 max-md:shadow-ring',
+          'mb-8 border-t border-border pt-6 max-md:mb-3 max-md:rounded-2xl max-md:border-0 max-md:bg-card max-md:p-3.5 max-md:shadow-ring',
       )}
     >
       <div className="flex flex-col gap-1.5">
@@ -1174,7 +1170,7 @@ function LorasModule({ card }: { card: CharacterCardRecord }) {
     return look ? lookLabel(look, card.looks, tLooks) : null
   }
   return (
-    <section className="mb-8 flex flex-col gap-3 border-t border-border pt-6 max-md:mb-0 max-md:rounded-2xl max-md:border-0 max-md:bg-card max-md:p-3.5 max-md:shadow-ring">
+    <section className="mb-8 flex flex-col gap-3 border-t border-border pt-6 max-md:mb-3 max-md:rounded-2xl max-md:border-0 max-md:bg-card max-md:p-3.5 max-md:shadow-ring">
       <p className="text-2xs text-muted-foreground">{t('fieldLoras')}</p>
       {isLoading && loras.length === 0 ? (
         <Spinner />

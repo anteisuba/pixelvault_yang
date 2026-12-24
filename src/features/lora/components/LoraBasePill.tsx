@@ -43,8 +43,9 @@ interface LoraBasePillProps {
   footer?: ReactNode
   /** `ghost` = 贴底 44px 单行栏里的无框紧凑底模触发器。 */
   variant?: 'pill' | 'ghost'
-  /** 弹层对齐，默认 `end`；底模在左端时传 `start` 防止贴出左边界。 */
-  popoverAlign?: 'start' | 'end'
+  /** 受控开合：LoRA 台的生成键在没有底模时打开这张列表。 */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
   disabled?: boolean
   className?: string
 }
@@ -64,20 +65,28 @@ export function LoraBasePill({
   triggerLabel,
   footer,
   variant = 'pill',
-  popoverAlign = 'end',
+  open: controlledOpen,
+  onOpenChange,
   disabled = false,
   className,
 }: LoraBasePillProps) {
   const t = useTranslations('LoraWorkbench')
-  const [open, setOpen] = useState(false)
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
+  const open = controlledOpen ?? uncontrolledOpen
+  const setOpen = (next: boolean) => {
+    if (controlledOpen === undefined) setUncontrolledOpen(next)
+    onOpenChange?.(next)
+  }
   const [onlyCompatible, setOnlyCompatible] = useState(true)
   const motion = useStudioChipPopoverMotion({
     side: 'top',
-    align: popoverAlign,
+    align: 'start',
     sideOffset: 8,
   })
   const compatibleIds = new Set(compatibleBases.map((base) => base.id))
-  const showAll = hasMountedLora && !onlyCompatible
+  // 挂着的 LoRA 一个能装的底模都没有时整份摆出来（都标「装不上」），⛔ 点开是空的。
+  const noneCompatible = compatibleBases.length === 0
+  const showAll = noneCompatible || (hasMountedLora && !onlyCompatible)
   const bases = showAll ? LORA_BASE_MODELS : compatibleBases
   const groups = GROUP_ORDER.map((group) => ({
     group,
@@ -85,14 +94,6 @@ export function LoraBasePill({
       (base) => getLoraBaseArchitectureGroup(base.family) === group,
     ),
   })).filter(({ list }) => list.length > 0)
-
-  if (compatibleBases.length === 0) {
-    return (
-      <span className={cn(studioOutlineChipClass, 'text-muted-foreground')}>
-        {t('spine.baseModelPending')}
-      </span>
-    )
-  }
 
   return (
     <ResponsivePopover open={open} onOpenChange={setOpen}>
@@ -102,7 +103,7 @@ export function LoraBasePill({
           disabled={disabled}
           data-assistant-field="base"
           aria-label={`${t('spine.baseModel')} · ${
-            selectedBase ? baseLabel(selectedBase) : ''
+            selectedBase ? baseLabel(selectedBase) : t('spine.baseModelPending')
           }`}
           className={cn(
             variant === 'ghost'
@@ -135,7 +136,7 @@ export function LoraBasePill({
       <ResponsivePopoverContent
         label={t('spine.baseModel')}
         side="top"
-        align={popoverAlign}
+        align="start"
         sideOffset={8}
         collisionPadding={12}
         style={motion.style}
@@ -146,7 +147,7 @@ export function LoraBasePill({
           motion.className,
         )}
       >
-        {hasMountedLora ? (
+        {hasMountedLora && !noneCompatible ? (
           <label className="flex h-9 shrink-0 cursor-pointer items-center justify-between gap-2 border-b border-border px-2.5 text-2sm text-foreground coarse:h-11">
             {t('baseModal.onlyCompatible')}
             <Switch

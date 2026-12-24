@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -55,6 +56,8 @@ const api = vi.hoisted(() => ({
   versions: [] as unknown[],
   showcaseImages: [] as string[],
   recipes: [] as CivitaiImageRecipe[],
+  /** 挖配方那一跳换成别的回法（分几次回、按文件指纹回）。 */
+  mine: null as null | ((fileHash: string | undefined) => Promise<unknown>),
 }))
 vi.mock('@/lib/api-client/lora-assets', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api-client/lora-assets')>()),
@@ -66,10 +69,10 @@ vi.mock('@/lib/api-client/lora-assets', async (importOriginal) => ({
     success: true,
     data: { images: api.showcaseImages, prompts: [] },
   }),
-  mineCivitaiLoraPromptsAPI: async () => ({
-    success: true,
-    data: { recipes: api.recipes, previewImages: [] },
-  }),
+  mineCivitaiLoraPromptsAPI: async (input: { fileHash?: string }) =>
+    api.mine
+      ? api.mine(input.fileHash)
+      : { success: true, data: { recipes: api.recipes, previewImages: [] } },
 }))
 
 function makeVersion(
@@ -152,6 +155,7 @@ describe('LoraLibraryDetailPage（库 B 详情页）', () => {
     api.versions = []
     api.showcaseImages = []
     api.recipes = []
+    api.mine = null
   })
 
   /** 一张带配方的样例（Civitai 数值分级）。 */
@@ -181,6 +185,49 @@ describe('LoraLibraryDetailPage（库 B 详情页）', () => {
       await screen.findByText('LoraWorkbench.browse:ratingMature'),
     ).toBeInTheDocument()
     expect(screen.queryByText('LoraWorkbench.browse:ratingSafe')).toBeNull()
+  })
+
+  it('draws the samples once, when everything is in — never the previews or the first batch', async () => {
+    const listed = {
+      ...makeVersion(2, 'Illustrious', 'roccia'),
+      previewImageUrls: ['https://image.civitai.com/x/preview.jpeg'],
+    }
+    // 取回的那一版多一个文件指纹：手上这一版换了，配方跟着再挖一次。
+    api.versions = [{ ...listed, fileHashAutoV3: 'abc' }]
+    const answers = new Map<string, (value: unknown) => void>()
+    api.mine = (hash) =>
+      new Promise((resolve) => answers.set(hash ?? 'listed', resolve))
+    const shown = () =>
+      [...document.querySelectorAll('.columns-2 img')].map((image) =>
+        image.getAttribute('src'),
+      )
+    const answer = (key: string, n: number) =>
+      act(async () => {
+        answers.get(key)?.({
+          success: true,
+          data: { recipes: [recipe(n, 1)], previewImages: [] },
+        })
+      })
+
+    renderPage(listed)
+    expect(shown()).toEqual([])
+    await waitFor(() => expect([...answers.keys()]).toEqual(['listed', 'abc']))
+    await answer('listed', 1)
+    expect(shown()).toEqual([])
+
+    await answer('abc', 2)
+    expect(shown()).toEqual([expect.stringContaining('/2.jpeg')])
+  })
+
+  it('falls back to the previews only when nothing else came back', async () => {
+    renderPage({
+      ...makeVersion(2, 'Illustrious', 'roccia'),
+      previewImageUrls: ['https://image.civitai.com/x/preview.jpeg'],
+    })
+    expect(document.querySelectorAll('.columns-2 img')).toHaveLength(0)
+    await waitFor(() =>
+      expect(document.querySelectorAll('.columns-2 img')).toHaveLength(1),
+    )
   })
 
   it('offers “use this recipe” in the sample viewer when the host can take it to the bench', async () => {

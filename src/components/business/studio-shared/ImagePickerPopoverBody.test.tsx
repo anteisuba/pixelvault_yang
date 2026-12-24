@@ -31,7 +31,7 @@ describe('ImagePickerPopoverBody', () => {
     )
 
     expect(screen.getByText('The reference image limit is full')).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Upload image' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Upload image/ })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Open library' })).toBeDisabled()
     expect(await screen.findByText('Empty')).toBeVisible()
   })
@@ -56,7 +56,7 @@ describe('ImagePickerPopoverBody', () => {
     expect(headerButton.closest('[aria-disabled="true"]')).toBeNull()
     expect(
       screen
-        .getByRole('button', { name: 'Upload image' })
+        .getByRole('button', { name: /Upload image/ })
         .closest('[aria-disabled="true"]'),
     ).not.toBeNull()
     expect(await screen.findByText('Empty')).toBeVisible()

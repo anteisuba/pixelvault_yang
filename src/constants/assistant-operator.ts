@@ -2057,8 +2057,8 @@ export const ASSISTANT_OPERATOR_TOOLS_BY_DOMAIN: Record<
    * ── 通用件为什么是这九条，以及**缺的那两条为什么缺** ──────────────────
    * `/studio/lora` 的界面上真有：提示词框、负面框（可折叠）、底模选择器、参考图卡
    * （逐底模按能力开关）、装配台挂载栈、出图键。所以九条通用件一条不少。
-   * ⛔ **没有 `set_count`**：装配台是单次出图，界面上压根没有张数控件
-   *    （`LoraWorkbench` 里那句「本域是单次出图，压根没有张数字段」）。
+   * ⭐ 张数（`set_count`）与规格 chip 里那排 1 / 2 / 4 是同一个值；同 Seed 权重对比
+   *    开着时张数被它锁住，快照只给那一档。
    * ⛔ **没有 `set_specs`**：装配台有比例（`LoraAspectRatioChip`）却**没有清晰度**
    *    —— 而 `set_specs` 的两个字段都是必填（台账 AE/BG/BS：只给比例不是真比例）。
    *    摆一条这里永远无解的工具，正是 2026-08-30「三连红而表单没动」那个形状。
@@ -2067,6 +2067,7 @@ export const ASSISTANT_OPERATOR_TOOLS_BY_DOMAIN: Record<
    */
   [ASSISTANT_PROTOCOL_DOMAIN_IDS.lora]: [
     ...COMMON_DOMAIN_TOOLS,
+    ASSISTANT_OPERATOR_TOOL_IDS.setCount,
     ASSISTANT_OPERATOR_TOOL_IDS.analyzeReferences,
     ASSISTANT_OPERATOR_TOOL_IDS.critiqueResult,
     ASSISTANT_OPERATOR_TOOL_IDS.searchLoras,

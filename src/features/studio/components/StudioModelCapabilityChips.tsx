@@ -425,9 +425,11 @@ function CapabilitySingleChip({
   const t = useTranslations('StudioCapabilityChips')
   const tAdvanced = useTranslations('AdvancedSettings')
   const chipClasses = useStudioChipClasses()
+  // `iconOnly` = 手机那一行（跟在左边一串后面），左缘对齐自己；桌面这颗在右组，往左展开。
+  const align = iconOnly ? 'start' : 'end'
   const popoverMotion = useStudioChipPopoverMotion({
     side: 'top',
-    align: 'end',
+    align,
     sideOffset: 8,
   })
 
@@ -459,7 +461,7 @@ function CapabilitySingleChip({
       <ResponsivePopoverContent
         style={popoverMotion.style}
         label={sectionLabel}
-        align="end"
+        align={align}
         side="top"
         sideOffset={8}
         className={cn(

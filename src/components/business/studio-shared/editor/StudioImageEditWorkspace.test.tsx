@@ -82,7 +82,7 @@ function renderSlots({
   )
 }
 
-function renderPicker() {
+function renderPicker(onBack = vi.fn()) {
   const onSelect = vi.fn()
   renderWithStudio(
     <StudioImageEditWorkspace
@@ -91,7 +91,7 @@ function renderPicker() {
       sessionId={0}
       onSelect={onSelect}
       onTargetChange={vi.fn()}
-      onBack={vi.fn()}
+      onBack={onBack}
       onChangeSource={vi.fn()}
       onRunStateChange={vi.fn()}
       references={[
@@ -122,6 +122,21 @@ describe('StudioImageEditWorkspace 源图选择', () => {
     expect(new URL(galleryUrl!, 'http://x').searchParams.get('type')).toBe(
       'image',
     )
+  })
+
+  it('还没挑图也收得掉：头上那颗「返回结果」与 Esc；挑图弹窗开着时 Esc 只归弹窗', () => {
+    const onBack = vi.fn()
+    renderPicker(onBack)
+    expect(screen.getByRole('heading', { name: T('toolChip') })).toHaveFocus()
+    fireEvent.click(
+      screen.getByRole('button', { name: text('StudioShell.backToResults') }),
+    )
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(onBack).toHaveBeenCalledTimes(2)
+
+    fireEvent.click(screen.getByRole('button', { name: T('chooseSource') }))
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    expect(onBack).toHaveBeenCalledTimes(2)
   })
 
   it('点哪一张参考图就编哪一张，⛔ 默认拿第一张', () => {

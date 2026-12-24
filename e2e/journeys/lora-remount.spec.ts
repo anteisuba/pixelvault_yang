@@ -58,7 +58,9 @@ test('LoRA：挂上 → 卸下 → 再挂回', async ({ page }) => {
       .click()
     await expect(pill).toBeVisible({ timeout: 15_000 })
     // 收起面板：详情里此时也有一颗「Unmount」，不收起药丸那颗会撞名。
-    await panel.getByRole('button', { name: 'Close', exact: true }).click()
+    await panel
+      .getByRole('button', { name: 'Back to results', exact: true })
+      .click()
     await expect(panel).toHaveCount(0)
   }
 

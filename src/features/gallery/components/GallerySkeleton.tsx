@@ -21,7 +21,7 @@ const FALLBACK_RATIOS = [3 / 4, 1, 4 / 3, 2 / 3, 1, 3 / 4] as const
 const ROW_SLOT_VISIBILITY = [
   '',
   '',
-  'hidden @2xl:block',
+  'hidden max-md:@xl:block @2xl:block',
   'hidden @4xl:block',
   'hidden 2xl:@7xl:block',
   'hidden 3xl:@7xl:block',
@@ -50,8 +50,8 @@ export function GallerySkeletonGrid({
         className={cn(
           // 一排 = 网格（每列一块）；多排 = 分栏，像瀑布流那样各列各自往下排。
           rows === 1
-            ? 'grid grid-cols-2 items-start gap-2 @2xl:grid-cols-3 @4xl:grid-cols-4 2xl:@7xl:grid-cols-5 3xl:@7xl:grid-cols-6'
-            : 'columns-2 gap-2 @2xl:columns-3 @4xl:columns-4 2xl:@7xl:columns-5 3xl:@7xl:columns-6',
+            ? 'grid grid-cols-2 items-start gap-2 max-md:@xl:grid-cols-3 @2xl:grid-cols-3 @4xl:grid-cols-4 2xl:@7xl:grid-cols-5 3xl:@7xl:grid-cols-6'
+            : 'columns-2 gap-2 max-md:@xl:columns-3 @2xl:columns-3 @4xl:columns-4 2xl:@7xl:columns-5 3xl:@7xl:columns-6',
           className,
         )}
       >

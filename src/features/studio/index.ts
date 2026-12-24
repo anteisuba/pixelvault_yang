@@ -10,7 +10,7 @@ export {
   type InpaintMaskDraft,
   StudioInpaintEditor,
 } from './components/StudioInpaintEditor'
-export { StudioMobileAddSheet } from './components/StudioMobileAddSheet'
+export { StudioAddMenu } from './components/StudioAddMenu'
 export { StudioModeSync } from './components/StudioModeSync'
 export { ModelCapabilityControlPanel } from './components/StudioModelCapabilityChips'
 export { StudioWorkspaceUI } from './components/StudioWorkspaceUI'
@@ -25,6 +25,5 @@ export { StudioTagTextField } from './components/tags/StudioTagTextField'
 export { TagLibraryView } from './components/tags/library/TagLibraryView'
 export { TagLibrarySkeleton } from './components/tags/library/TagLibraryDesk'
 export { StudioTemplateUndoToast } from './components/templates/StudioTemplateUndoToast'
-export { StudioTemplatesChip } from './components/templates/StudioTemplatesChip'
 export { StudioTemplatesPanel } from './components/templates/StudioTemplatesPanel'
 export { VoiceBench } from './components/voice-bench/VoiceBench'

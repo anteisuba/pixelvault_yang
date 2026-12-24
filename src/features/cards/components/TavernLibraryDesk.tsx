@@ -32,10 +32,10 @@ export function TavernLibraryDesk() {
   }
 
   return (
-    <main className="flex h-page bg-background px-3 pt-2.5 text-foreground md:px-5.5 md:pt-4">
+    <main className="flex h-page bg-background px-4 pt-1.5 text-foreground md:px-5.5 md:pt-4">
       <div className="flex min-w-0 flex-1 flex-col">
         <CharacterLibraryToolbar library={library} />
-        <div className="mt-2.5 min-h-0 flex-1 overflow-y-auto pb-6 md:mt-3">
+        <div className="mt-4 min-h-0 flex-1 overflow-y-auto pb-6 md:mt-3">
           <CharacterLibrary
             library={library}
             sortChips={false}

@@ -304,6 +304,16 @@ describe('VoiceBench（配音台 ③）', () => {
     expect(box.value).toBe('别回头[sighing]走吧')
   })
 
+  it('语气菜单按整张输入卡定位：打开时量的是输入卡，⛔ 量不到就跑去屏幕左上角', async () => {
+    renderBench()
+    await lineRow()
+    const card = screen.getByTestId('voice-bench-composer')
+    const measured = vi.spyOn(card, 'getBoundingClientRect')
+    fireEvent.click(screen.getByTestId('voice-bench-cues'))
+    await screen.findByRole('dialog', { name: T('cue') })
+    await waitFor(() => expect(measured).toHaveBeenCalled())
+  })
+
   it('语气药丸显示台词里已写的语气（11-17：选了开心按钮还写着「语气」）；删了字就回到「语气」', async () => {
     renderBench()
     await lineRow()

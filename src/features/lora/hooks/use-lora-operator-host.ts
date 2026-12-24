@@ -125,6 +125,12 @@ export interface UseLoraOperatorHostInput {
   /** 能切到哪些底模 —— 就是界面上底模选择器里列的那些。 */
   availableBases: readonly { id: string; label: string }[]
   selectBase(id: string): void
+  /** 一次出几张（规格 chip 里那一排）。锁住时 `options` 只剩实际会出的那一档。 */
+  count?: {
+    value: number
+    options: readonly number[]
+    set(value: number): void
+  }
   /** 挂载栈。⚠ `null` = 缺 `LoraStackProvider`（不该发生，但不该因此整页崩）。 */
   stack: {
     items: readonly LoraOperatorHostMount[]
@@ -311,6 +317,7 @@ export function useLoraOperatorHost(
         : null,
       availableBases: current.availableBases,
       baseFamily,
+      count: current.count,
       loras: (current.stack?.items ?? []).map((item) => {
         const family = item.asset.baseModelFamily ?? null
         return {
@@ -498,9 +505,12 @@ export function useLoraOperatorHost(
           case 'SET_OPTION_ID':
             if (action.payload) latest.current.selectBase(action.payload)
             return
+          case 'SET_IMAGE_BATCH_COUNT':
+            latest.current.count?.set(action.payload)
+            return
           default:
             /**
-             * ⚠ 这里是**真的到不了**，不是兜底：比例 / 清晰度 / 张数 / 视频那几条
+             * ⚠ 这里是**真的到不了**，不是兜底：比例 / 清晰度 / 视频那几条
              * 的工具都不在 LoRA 域的工具表里（`ASSISTANT_OPERATOR_TOOLS_BY_DOMAIN`），
              * 服务端还会按 `noSuchControl` 再拒一道。留一句注释而不是抛，是因为
              * 抛会把「协议多了一条我们没接的动作」变成用户面前的一次崩溃。

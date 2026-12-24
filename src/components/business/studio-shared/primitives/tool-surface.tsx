@@ -201,12 +201,8 @@ export const StudioToolSurfaceTrigger = ResponsivePopoverTrigger
 export type StudioToolSurfaceSize = 'small' | 'action' | 'medium'
 
 export const studioToolPopoverMaxHeightClass = studioDialogMaxHeightClass
-export const studioToolPopoverBaseClass = cn(
-  // 菜单 / 弹层：圆角 12、`float` 底 + `pop` 影（ui-spec.md §9「菜单」）。
-  'rounded-12 bg-popover shadow-pop',
-  'data-[state=open]:duration-fast data-[state=closed]:duration-fast',
-  'data-[side=top]:slide-in-from-bottom-1 data-[side=bottom]:slide-in-from-top-1',
-)
+/** 菜单 / 弹层：圆角 12、`float` 底 + `pop` 影（ui-spec.md §9「菜单」）；开合跟弹层原语。 */
+export const studioToolPopoverBaseClass = 'rounded-12 bg-popover shadow-pop'
 export const studioToolPopoverWidthClass: Record<
   StudioToolSurfaceSize,
   string

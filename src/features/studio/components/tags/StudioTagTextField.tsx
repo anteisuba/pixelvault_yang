@@ -454,7 +454,11 @@ export function StudioTagTextField({
                 {parsed.prefix ? (
                   <span
                     className={
-                      isNegative ? 'opacity-75' : 'text-muted-foreground'
+                      isNegative
+                        ? 'opacity-75'
+                        : isCurrent
+                          ? 'text-ink-2'
+                          : 'text-muted-foreground'
                     }
                   >
                     {parsed.prefix}
@@ -464,7 +468,11 @@ export function StudioTagTextField({
                 {parsed.suffix ? (
                   <span
                     className={
-                      isNegative ? 'opacity-75' : 'text-muted-foreground'
+                      isNegative
+                        ? 'opacity-75'
+                        : isCurrent
+                          ? 'text-ink-2'
+                          : 'text-muted-foreground'
                     }
                   >
                     {parsed.suffix}
@@ -482,10 +490,10 @@ export function StudioTagTextField({
   })
 
   const boxHeightClass = {
-    // 占满：高度从 0 起按剩下的地方长，写多了在框里滚；grid 让字那一层至少和框一样高
-    // （空白处点下去也是在写字）。
-    panel: 'grid h-0 min-h-20 grow pr-1',
-    'panel-compact': 'max-h-28 min-h-14 pr-1',
+    // 占满左栏剩下的高：从 0 起按剩下的地方长，写多了在框里滚；grid 让字那一层至少和框一样
+    // 高（空白处点下去也是在写字）。上下摆的窄台没有「剩下的高」，就跟着字长、卡里滚。
+    panel: 'grid min-h-20 grow pr-1 @4xl/bench:h-0',
+    'panel-compact': 'max-h-28 min-h-11 pr-1',
     composer: 'max-h-24 min-h-8 flex-1 pr-1',
     // 填字框（ui-spec §9）：浅灰底、没边、圆角 16。
     form: cn(
@@ -633,7 +641,7 @@ export function StudioTagTextField({
               !hasCjkOrNonAscii(activeWeightChip.text) &&
               !/^year \d{4}$/i.test(activeWeightChip.text) &&
               !activeWeightChip.text.includes('|') ? (
-              <span className="shrink-0 rounded-full bg-fill-strong px-1.5">
+              <span className="shrink-0 rounded-full bg-fill-strong px-1.5 text-ink-2">
                 {t('recognition.unknownShort')}
               </span>
             ) : null}

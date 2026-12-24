@@ -954,7 +954,7 @@ function OutingDialog({
             type="button"
             disabled={starting || points === null}
             onClick={() => void start()}
-            className="touch-target-y h-9 rounded-full bg-primary px-5 text-2sm font-semibold text-primary-foreground outline-none transition-transform duration-fast ease-standard hover:tint-hover active:scale-98 focus-visible:shadow-focus disabled:opacity-45 max-md:mb-3 max-md:h-11 max-md:w-full max-md:text-md"
+            className="touch-target-y h-9 rounded-full bg-primary px-5 text-2sm font-semibold text-primary-foreground outline-none transition-transform duration-fast ease-standard hover:tint-hover active:scale-98 focus-visible:shadow-focus disabled:bg-muted disabled:text-muted-foreground max-md:mb-3 max-md:h-11 max-md:w-full max-md:text-md"
           >
             {tOuting('start')}
           </button>

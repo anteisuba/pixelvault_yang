@@ -261,8 +261,10 @@ export function openSourceBand() {
   )
 }
 
-/** 来源图缩略 → 共享配方框 → 做同款（只挖到一张配方时）。 */
+/** 打开「出过的图」→ 来源图缩略 → 共享配方框 → 做同款（只挖到一张配方时）。 */
 export async function applyFirstRecipe() {
+  await screen.findByTestId('lora-source-band')
+  if (!screen.queryByTestId('lora-source-band-overlay')) openSourceBand()
   fireEvent.click(
     await screen.findByLabelText(
       /LoraPromptControl\.generate:sourceImagePreviewLabel/,

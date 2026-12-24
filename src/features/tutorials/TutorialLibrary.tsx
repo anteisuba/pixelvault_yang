@@ -5,15 +5,18 @@ import { useSearchParams } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
 
 import { AI_MODELS, getModelById } from '@/constants/models'
-import { Button } from '@/components/ui/button'
+import { MobileDrawerTrigger } from '@/components/layout/MobileDrawerTrigger'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { LibraryToolbar } from '@/components/ui/library-kit'
+import { LiquidSegmented } from '@/components/ui/liquid-segmented'
 import { Textarea } from '@/components/ui/textarea'
 import { useReportLibraryScreen } from '@/hooks/use-library-view'
 import {
   getTranslatedModelDescription,
   getTranslatedModelLabel,
 } from '@/lib/model-options'
+import { cn } from '@/lib/utils'
 import {
-  KLING_PREVIEW,
   TUTORIAL_MODELS,
   WEB_MODELS,
   tutorialLessons,
@@ -23,6 +26,7 @@ import {
 import prompts from './prompts.json'
 import { Artwork, PairedViewer } from './PairedViewer'
 import { StyleDeck } from './StyleDeck'
+import { TutorialPicker } from './TutorialPicker'
 import { familyId, modelGroup } from './paired'
 import { connectLibrary, disconnectLibrary, useLocalLibrary } from './hooks'
 
@@ -41,12 +45,15 @@ export function TutorialLibrary() {
   const locale = useLocale()
   const style = params.get('style') ?? ''
   const requested = params.get('model') ?? ''
-  const id = tutorialLessons(requested).length ? requested : KLING_PREVIEW
+  const id = tutorialLessons(requested).length
+    ? requested
+    : AI_MODELS.KLING_45_PREVIEW
   const lesson =
     tutorialLessons(id).find((key) => key === params.get('lesson')) ??
     tutorialLessons(id)[0]
   const caseId = params.get('case') ?? ''
   const t = useTranslations('Tutorials')
+  const tNav = useTranslations('Navbar.links')
   const library = useLocalLibrary()
   const [viewed, setViewed] = useState('')
   const practiceId =
@@ -75,34 +82,38 @@ export function TutorialLibrary() {
   }
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-3 px-4 pt-4 md:px-8">
+      <div className="shrink-0 px-4 pt-1.5 md:hidden">
+        <LibraryToolbar
+          leading={<MobileDrawerTrigger />}
+          mobileTitle={tNav('tutorials')}
+        />
+      </div>
+      <div className="flex flex-wrap items-center gap-3 px-4 pt-2.5 md:px-5.5 md:pt-4">
         {library ? (
           <>
-            <Button
-              variant={
-                view === 'cases' || (view === 'styles' && !library.styles)
-                  ? 'default'
-                  : 'secondary'
-              }
-              onClick={() => setView('cases')}
-            >
-              {t('collection')} · {library.cases.length}
-            </Button>
-            <Button
-              variant={view === 'practice' ? 'default' : 'secondary'}
-              onClick={() => setView('practice')}
-            >
-              {t('practice')}
-            </Button>
-            {library.styles && (
-              <Button
-                variant={view === 'styles' ? 'default' : 'secondary'}
-                onClick={() => setView('styles')}
-              >
-                {t('styleBook.title')} ·{' '}
-                {Object.keys(library.styles.images).length}
-              </Button>
-            )}
+            <LiquidSegmented
+              ariaLabel={tNav('tutorials')}
+              value={view === 'styles' && !library.styles ? 'cases' : view}
+              onChange={setView}
+              className="max-w-full overflow-x-auto scrollbar-none"
+              items={[
+                {
+                  value: 'cases',
+                  label: t('collection'),
+                  count: library.cases.length,
+                },
+                { value: 'practice', label: t('practice') },
+                ...(library.styles
+                  ? [
+                      {
+                        value: 'styles' as const,
+                        label: t('styleBook.title'),
+                        count: Object.keys(library.styles.images).length,
+                      },
+                    ]
+                  : []),
+              ]}
+            />
             <Button
               className="ms-auto"
               variant="ghost"
@@ -113,7 +124,11 @@ export function TutorialLibrary() {
           </>
         ) : (
           <>
-            <Button disabled={state === 'busy'} onClick={connect}>
+            <Button
+              variant="secondary"
+              disabled={state === 'busy'}
+              onClick={connect}
+            >
               {t(state === 'busy' ? 'loadingFile' : 'connect')}
             </Button>
             <span role="status" className="text-2sm text-muted-foreground">
@@ -194,30 +209,24 @@ function TutorialDesk({
   }
   return (
     <div className="h-full overflow-y-auto overscroll-contain">
-      <div className="mx-auto max-w-5xl px-4 py-5 md:px-8 md:py-8">
+      <div className="max-w-5xl px-4 py-5 md:px-5.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <select
-            className="h-11 max-w-full min-w-0 truncate rounded-xl border bg-background px-3 text-2sm font-semibold"
-            aria-label={t('model')}
+          <TutorialPicker
+            label={t('model')}
             value={id}
-            onChange={(e) => {
-              const next = e.target.value
+            options={[
+              ...TUTORIAL_MODELS.map((m) => ({
+                value: m.id,
+                label: getTranslatedModelLabel(models, m.id),
+              })),
+              ...WEB_MODELS.map((m) => ({ value: m.id, label: m.label })),
+            ]}
+            onChange={(next) => {
               setId(next)
               setLesson(tutorialLessons(next)[0])
               setCopied(false)
             }}
-          >
-            {WEB_MODELS.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.label}
-              </option>
-            ))}
-            {TUTORIAL_MODELS.map((m) => (
-              <option key={m.id} value={m.id}>
-                {getTranslatedModelLabel(models, m.id)}
-              </option>
-            ))}
-          </select>
+          />
           {guide && (
             <a
               className="text-2sm text-muted-foreground hover:text-foreground"
@@ -233,15 +242,18 @@ function TutorialDesk({
           {entry ? t('web') : getTranslatedModelDescription(models, id)}
         </p>
         <div
-          className="mt-5 flex flex-wrap gap-2"
+          className="mt-5 -ml-3.5 flex flex-wrap gap-1"
           role="group"
           aria-label={t('examples')}
         >
           {options.map((key) => (
             <Button
               key={key}
-              variant={lesson === key ? 'default' : 'secondary'}
-              className="min-h-10 rounded-full"
+              variant="ghost"
+              // 选中 = 灰底 600，和顶栏那排库名同一种。
+              className={cn(
+                lesson === key && 'bg-muted font-semibold text-foreground',
+              )}
               aria-pressed={lesson === key}
               onClick={() => {
                 setLesson(key)
@@ -298,7 +310,6 @@ function TutorialDesk({
             />
             <div className="mt-2 flex items-center gap-2">
               <Button
-                className="min-h-10 rounded-full"
                 disabled={!text.trim()}
                 onClick={async () => {
                   try {
@@ -313,11 +324,7 @@ function TutorialDesk({
               >
                 {copied ? t('copied') : t('copy')}
               </Button>
-              <Button
-                className="min-h-10 rounded-full"
-                variant="ghost"
-                onClick={() => edit(prompts[lesson])}
-              >
+              <Button variant="ghost" onClick={() => edit(prompts[lesson])}>
                 {t('reset')}
               </Button>
             </div>
@@ -363,7 +370,12 @@ function LocalExample() {
             src={media.url}
           />
         ))}
-      <label className="inline-flex min-h-10 cursor-pointer items-center rounded-full border px-4 text-2sm focus-within:ring-2">
+      <label
+        className={cn(
+          buttonVariants({ variant: 'secondary' }),
+          'cursor-pointer focus-within:shadow-focus',
+        )}
+      >
         {t('openLocal')}
         <input
           type="file"

@@ -520,7 +520,8 @@ export function QuickSetupDialog({
           <Button
             type="submit"
             disabled={busy}
-            className="w-full disabled:opacity-100 sm:w-auto"
+            // 验证中 / 通过了：键上写的就是进展，⛔ 退成点不了的浅灰。
+            className="w-full disabled:bg-primary disabled:text-primary-foreground sm:w-auto"
           >
             <BlurSwap swapKey={step} className="gap-2">
               {step === 'verifying' ? (

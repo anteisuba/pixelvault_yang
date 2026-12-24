@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 
 import { getModelById } from '@/constants/models'
@@ -83,10 +83,13 @@ export function StudioInpaintMaskChip({ disabled }: { disabled?: boolean }) {
   )
 
   // 底图换掉 / 拿掉之后那张遮罩就不再对应任何东西了 —— 留着它会让下一枪带着
-  // 一张对不上的遮罩跑，⛔ 不能只是不显示。
+  // 一张对不上的遮罩跑，⛔ 不能只是不显示。直接换成另一张图也算换掉。
+  const maskedImage = useRef(sourceImage)
   useEffect(() => {
+    const swapped = maskedImage.current !== sourceImage
+    maskedImage.current = sourceImage
     if (!mask) return
-    if (!sourceImage || !supportsInpaint) setMask(undefined)
+    if (swapped || !sourceImage || !supportsInpaint) setMask(undefined)
   }, [mask, setMask, sourceImage, supportsInpaint])
 
   useEffect(() => {

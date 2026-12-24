@@ -7,6 +7,7 @@ import { useTranslations } from 'next-intl'
 import { ChevronDown } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { streamRun, useStreamText } from '@/components/ui/stream-text'
+import { OPERATOR_OPENING_ATTR } from '@/features/assistant/components/operator/StudioOperatorSeatMotion'
 import { chatBubbles, greetingParagraphs, stickerUrlOf } from '@/lib/chat-voice'
 import { cn } from '@/lib/utils'
 
@@ -159,6 +160,7 @@ function GreetingBody({
   return (
     <div
       data-testid="operator-greeting-text"
+      {...{ [OPERATOR_OPENING_ATTR]: '' }}
       {...(folded ? { 'data-folded': 'true' } : {})}
       className={BUBBLE_CLASS}
     >

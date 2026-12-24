@@ -83,7 +83,7 @@ export function StudioStarterState({
               size="sm"
               data-starter-example={example.id}
               onClick={() => onPickExample?.(example.text)}
-              className="h-9 max-w-full border border-border/80 bg-surface-companion px-4 shadow-ring dark:bg-muted"
+              className="h-9 max-w-full px-4"
             >
               <span className="truncate">{example.text}</span>
             </Button>

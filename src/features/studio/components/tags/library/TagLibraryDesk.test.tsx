@@ -2,24 +2,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 
 import type { DanbooruCatalogCandidate } from '@/types/danbooru-catalog'
+import { openAddress } from '@/test/address-bar'
 import { renderWithApp } from '@/test/app-harness'
 
 import { TagLibraryDesk } from './TagLibraryDesk'
 import { TAG_LIBRARY_PARAM } from './tag-library-params'
 
 /**
- * 全程真 hook：真 `useTagLibraryParams`（读地址栏、`router.replace` 写回）、真分页 /
+ * 全程真 hook：真 `useTagLibraryParams`（读写地址栏）、真分页 /
  * 预览 / 详情 / 收藏 hook、真 library-kit。只假 api-client 那两跳与地址栏。
  */
 
-const nav = vi.hoisted(() => ({ query: '', replace: vi.fn() }))
 vi.mock('next/navigation', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/navigation')>()),
-  useSearchParams: () => new URLSearchParams(nav.query),
+  ...(await import('@/test/address-bar')).nextNavigation,
 }))
 vi.mock('@/i18n/navigation', () => ({
-  usePathname: () => '/library/tags',
-  useRouter: () => ({ replace: nav.replace, push: vi.fn() }),
+  useRouter: () => ({ back: vi.fn() }),
 }))
 vi.mock('@clerk/nextjs', () => ({
   useAuth: () => ({ isLoaded: true, isSignedIn: true, userId: 'user-a' }),
@@ -64,8 +63,7 @@ const candidate = (
 
 describe('TagLibraryDesk（ui-spec §9 ㊴ 左列表 + 右详情）', () => {
   beforeEach(() => {
-    nav.query = ''
-    nav.replace.mockReset()
+    openAddress('/library/tags')
     const pages = [
       candidate('hatsune_miku', '初音未来'),
       candidate('kagamine_rin', null),
@@ -119,14 +117,15 @@ describe('TagLibraryDesk（ui-spec §9 ㊴ 左列表 + 右详情）', () => {
     renderWithApp(<TagLibraryDesk />)
     await rows()
     fireEvent.click(screen.getByRole('button', { name: /kagamine rin/ }))
-    const [url] = nav.replace.mock.lastCall!
-    const params = new URL(url as string, 'https://x.test').searchParams
+    const params = new URLSearchParams(window.location.search)
     expect(params.get(TAG_LIBRARY_PARAM.tag)).toBe('kagamine_rin')
     expect(params.get(TAG_LIBRARY_PARAM.of)).toBe('character')
   })
 
   it('地址里记着的那一个就是选中的', async () => {
-    nav.query = `${TAG_LIBRARY_PARAM.tag}=kagamine_rin&${TAG_LIBRARY_PARAM.of}=character`
+    openAddress(
+      `/library/tags?${TAG_LIBRARY_PARAM.tag}=kagamine_rin&${TAG_LIBRARY_PARAM.of}=character`,
+    )
     renderWithApp(<TagLibraryDesk />)
     await rows()
     expect(

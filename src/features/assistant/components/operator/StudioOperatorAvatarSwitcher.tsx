@@ -29,10 +29,13 @@ import { useStudioOperatorActions } from '@/features/assistant/hooks/use-studio-
 import { useStudioOperatorSelector } from '@/hooks/use-studio-operator-store'
 import { cn } from '@/lib/utils'
 
-/** 收起 / 展开时飞来飞去的那一颗（对话头 ↔ 台左上角）。 */
-
 /** 角色超过这么多才在列表顶上出搜索。 */
 const SEARCH_THRESHOLD = 8
+
+/** 菜单里每一行的 cmdk `value`：行和「打开停在谁」用同一份。 */
+const ASSISTANT_ROW_VALUE = '__assistant'
+const characterRowValue = (character: { id: string; name: string }) =>
+  `${character.name} ${character.id}`
 
 /** 平圆灰底（ui-spec ㉗）：有图铺图，没图写首字；助手没传图用默认那一款。 */
 export function AvatarDisc({
@@ -56,7 +59,8 @@ export function AvatarDisc({
           unoptimized
           loading="eager"
           decoding="sync"
-          className="size-full object-cover"
+          // 立绘的脸在上半截：从顶上裁，⛔ 居中裁掉头。
+          className="size-full object-cover object-top"
         />
       ) : assistantPreset !== undefined ? (
         <AssistantAvatarGlyph
@@ -148,13 +152,20 @@ export function StudioOperatorAvatarSwitcher({
         mobileClassName="px-2"
       >
         <Command
+          // 打开就停在现在这一位那一行（cmdk 默认停第一行，和头像上那一圈各指一个）。
+          // 角色名单晚一拍才到，所以按 persona 自己拼，⛔ 等名单。
+          defaultValue={
+            persona.character
+              ? characterRowValue(persona.character)
+              : ASSISTANT_ROW_VALUE
+          }
           aria-label={t('mode.pickCharacter')}
           data-testid="operator-avatar-switcher"
           className="max-h-96 md:max-h-(--radix-popover-content-available-height)"
         >
           <CommandList className="max-h-none flex-1 p-1.5">
             <PickItem
-              value="__assistant"
+              value={ASSISTANT_ROW_VALUE}
               label={t('mode.defaultAssistant')}
               current={currentId === null}
               onSelect={() => pick(null)}
@@ -177,7 +188,7 @@ export function StudioOperatorAvatarSwitcher({
             {characters.characters.map((chat) => (
               <PickItem
                 key={chat.character.id}
-                value={`${chat.character.name} ${chat.character.id}`}
+                value={characterRowValue(chat.character)}
                 label={chat.character.name}
                 current={currentId === chat.character.id}
                 onSelect={() => pick(chat.character.id)}
@@ -192,7 +203,7 @@ export function StudioOperatorAvatarSwitcher({
   )
 }
 
-/** 菜单一行（ui-spec §9 菜单）：头像 32 + 名字；现在是谁，头像套一圈（㉗）。 */
+/** 菜单一行（ui-spec §9 菜单，行高 32）：头像 24 + 名字；现在是谁，头像套一圈（㉗）。 */
 function PickItem({
   value,
   label,
@@ -215,12 +226,12 @@ function PickItem({
       aria-current={current ? 'true' : undefined}
       data-testid={testId}
       onSelect={onSelect}
-      className="h-10 px-1.5 coarse:h-11"
+      className="px-1.5"
     >
       <span
         className={cn(
-          'size-8 shrink-0 rounded-full',
-          current && 'ring-2 ring-foreground ring-offset-2 ring-offset-popover',
+          'size-6 shrink-0 rounded-full',
+          current && 'ring-2 ring-foreground ring-offset-1 ring-offset-popover',
         )}
       >
         {children}

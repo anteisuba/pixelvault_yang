@@ -127,7 +127,6 @@
     "lorebookCount": "{count} 件",
     "phone": {
       "search": "検索",
-      "searchCancel": "キャンセル",
       "add": "新規キャラクターまたは読み込み",
       "actions": "{name} の操作",
       "edit": "編集",

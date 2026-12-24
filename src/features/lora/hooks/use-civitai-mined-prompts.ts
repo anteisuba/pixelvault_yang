@@ -164,23 +164,26 @@ export function __resetMinedPromptsCacheForTests(): void {
 // the (loading, error, data) transitions into a single dispatch.
 type Action =
   | { type: 'idle' }
-  | { type: 'loading'; preserveOutfits?: boolean }
-  | { type: 'success'; data: CivitaiMinedPromptsResult }
-  | { type: 'error'; message: string }
+  | { type: 'loading'; key: string; preserveOutfits?: boolean }
+  | { type: 'success'; key: string; data: CivitaiMinedPromptsResult }
+  | { type: 'error'; key: string; message: string }
 
-function reducer(
-  state: UseCivitaiMinedPromptsReturn,
-  action: Action,
-): UseCivitaiMinedPromptsReturn {
+/** `key` = 手上这份是哪一版的（`cacheKey`）；换了版本、effect 还没跑那一拍靠它认出来。 */
+type State = UseCivitaiMinedPromptsReturn & { key: string | null }
+
+const IDLE: State = { ...EMPTY, key: null }
+
+function reducer(state: State, action: Action): State {
   switch (action.type) {
     case 'idle':
-      return EMPTY
+      return IDLE
     case 'loading':
       return action.preserveOutfits
-        ? { ...state, isLoading: true, error: null }
-        : { ...EMPTY, isLoading: true }
+        ? { ...state, key: action.key, isLoading: true, error: null }
+        : { ...EMPTY, key: action.key, isLoading: true }
     case 'success':
       return {
+        key: action.key,
         outfits: action.data.outfits,
         recipes: action.data.recipes ?? [],
         previewImages: action.data.previewImages ?? [],
@@ -192,6 +195,7 @@ function reducer(
       }
     case 'error':
       return {
+        key: action.key,
         outfits: [],
         recipes: [],
         previewImages: [],
@@ -217,13 +221,21 @@ function reducer(
  *
  * Stale-while-revalidate friendly: a previous result keeps rendering
  * while a new selection is loading (`isLoading: true`, outfits kept).
+ *
+ * `isLoading` is already true on the render that asks for something new, and
+ * already false on the first render when the cache has it: callers can switch
+ * between a skeleton and the content on it without a frame of the wrong one.
  */
 export function useCivitaiMinedPrompts(
   item: MinedPromptsInputItem | null,
 ): UseCivitaiMinedPromptsReturn {
   const t = useTranslations('LoraWorkbench')
   const errText = useErrorText()
-  const [state, dispatch] = useReducer(reducer, EMPTY)
+  const [state, dispatch] = useReducer(reducer, item, (first): State => {
+    const key = resolveKey(first)
+    const data = readCachedMinedPrompts(first)
+    return key && data ? reducer(IDLE, { type: 'success', key, data }) : IDLE
+  })
   const requestIdRef = useRef(0)
 
   // Effect depends on **primitive** identifiers, not the item object,
@@ -253,18 +265,19 @@ export function useCivitaiMinedPrompts(
     // Synchronous cache hit — apply immediately, no loading flash.
     const cached = cache.get(key)
     if (cached?.result) {
-      dispatch({ type: 'success', data: cached.result })
+      dispatch({ type: 'success', key, data: cached.result })
       return
     }
     if (cached?.error) {
       dispatch({
         type: 'error',
+        key,
         message: errText.api(cached.error, t('minedPromptsUnknownError')),
       })
       return
     }
 
-    dispatch({ type: 'loading', preserveOutfits: true })
+    dispatch({ type: 'loading', key, preserveOutfits: true })
 
     return deferEffectTask(() => {
       // Reuse in-flight promise if another consumer (or a strict-mode
@@ -278,10 +291,11 @@ export function useCivitaiMinedPrompts(
       void inflight.then((result) => {
         if (requestIdRef.current !== requestId) return
         if (result) {
-          dispatch({ type: 'success', data: result })
+          dispatch({ type: 'success', key, data: result })
         } else {
           dispatch({
             type: 'error',
+            key,
             message: errText.api(
               cache.get(key)?.error ?? {},
               t('minedPromptsFailed'),
@@ -292,5 +306,5 @@ export function useCivitaiMinedPrompts(
     })
   }, [modelId, modelVersionId, fileHashAutoV3, t, errText])
 
-  return state
+  return state.key === resolveKey(item) ? state : { ...state, isLoading: true }
 }

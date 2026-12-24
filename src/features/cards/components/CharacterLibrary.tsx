@@ -30,6 +30,7 @@ import {
   ResponsiveMenuItem,
   ResponsiveMenuTrigger,
 } from '@/components/ui/responsive-menu'
+import { MobileDrawerTrigger } from '@/components/layout/MobileDrawerTrigger'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   LIBRARY_PILL_CLASS,
@@ -65,7 +66,7 @@ const RATING_LABEL_KEYS: Record<LoraNsfwFilter, string> = {
 }
 
 /**
- * 酒馆库的工具行：分级 · 标签 ……… 搜 chub · 热门 / 最新（手机桌面同一份）。
+ * 酒馆库的工具行：分级 · 标签 ……… 搜 chub · 热门 / 最新（手机两行，第一行写库名）。
  */
 export function CharacterLibraryToolbar({
   library,
@@ -75,9 +76,12 @@ export function CharacterLibraryToolbar({
   const t = useTranslations('CharacterRoster')
   // 分级药丸与 LoRA 库同一颗（同一套三档、同一组文案），⛔ 另起一套词。
   const tLora = useTranslations('LoraWorkbench')
+  const tNav = useTranslations('Navbar.links')
   return (
     <LibraryToolbar
       className="shrink-0"
+      leading={<MobileDrawerTrigger />}
+      mobileTitle={tNav('tavern')}
       search={{
         value: library.query,
         onChange: library.setQuery,
@@ -166,11 +170,10 @@ function LibraryTagMenu({
             data-testid={`library-tag-${tag ?? 'all'}`}
             onSelect={() => pick(tag)}
           >
-            <Check
-              aria-hidden
-              className={cn(library.tag === tag ? 'opacity-100' : 'opacity-0')}
-            />
             {tag ?? t('libraryTagAll')}
+            {library.tag === tag ? (
+              <Check className="ml-auto size-4" aria-hidden />
+            ) : null}
           </ResponsiveMenuItem>
         ))}
       </ResponsiveMenuContent>
@@ -356,6 +359,7 @@ function LibraryDetail({
         data-testid="library-detail"
         className="gap-0 overflow-hidden p-0 sm:flex sm:max-h-9/10 sm:max-w-4xl"
         mobileBodyClassName="px-0 pt-0"
+        flushMobileBottom
       >
         <ChubImage
           card={current}
@@ -441,7 +445,7 @@ function LibraryDetail({
               </div>
             )}
           </div>
-          <div className="sticky bottom-0 flex items-center gap-3 border-t bg-background px-5 py-3 sm:px-6">
+          <div className="sticky bottom-0 flex items-center gap-3 border-t bg-background px-5 py-3 max-md:pb-safe-bottom sm:px-6">
             <a
               href={`${CHUB_LIBRARY.SITE_URL}/${current.fullPath}`}
               target="_blank"

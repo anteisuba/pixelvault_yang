@@ -1,5 +1,3 @@
-import type { AspectRatio } from '@/constants/config'
-
 export const LORA_WORKBENCH_SECTIONS = {
   // GENERATE 是新一等 surface（LoRA 域拥有生成，见 lora-domain-split）。
   // mine/community 保留为「库」tab 的两个子态（公开/我的），深链不破坏。
@@ -23,17 +21,6 @@ export const LORA_WORKBENCH_SEARCH_PARAM = 'section'
 // D7③：生成页结果历史 filmstrip 的会话级上限。超过后 FIFO 丢最旧一张——
 // 只在内存里存本会话结果，刷新清空（正片在素材库/画廊里另有长期归档）。
 export const LORA_RESULT_HISTORY_MAX = 12
-
-// P1-10（D7①）：生成页比例 chip 的值域与展示顺序。LoRA 出图主流是 3:4 立绘，
-// 故 3:4 紧跟 1:1 排在前面（与 Studio 的 STUDIO_IMAGE_ASPECT_RATIOS 值域相同、
-// 顺序不同——LoRA 域偏向竖构图）。默认值仍是 1:1，见 DEFAULT_ASPECT_RATIO。
-export const LORA_GENERATE_ASPECT_RATIOS = [
-  '1:1',
-  '3:4',
-  '4:3',
-  '16:9',
-  '9:16',
-] as const satisfies readonly AspectRatio[]
 
 // ── 库筛选深链（P1-5 方案 A + S1 §2.5 扩展）──────────────────────────────
 // family/q/sort/nsfw/source 全部入 URL query，与上面的 section 参数同一套
@@ -69,9 +56,6 @@ export const LORA_LIBRARY_DETAIL_DRAWER_CLASS = 'lora-detail-drawer'
 
 // ── 库筛选行移动端形制（<768：桌面那几行控件收成一条药丸行 + 底部 sheet）──
 // 药丸本身就是各个库共用的那一颗（`LIBRARY_PILL_CLASS`）。
-/** 横向可滚、不换行——换行就等于又长回两行，把结果区往下挤。 */
-export const LORA_LIBRARY_MOBILE_CHIP_ROW_CLASS =
-  'studio-mobile-chip-row flex items-center gap-2 overflow-x-auto whitespace-nowrap'
 /** 筛选 sheet 的高度：按内容自撑，只给一个不超出视口的上限。 */
 export const LORA_LIBRARY_FILTER_SHEET_CLASS = 'max-h-svh'
 /** sheet 内每个分区里的选项药丸。 */

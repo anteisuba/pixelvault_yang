@@ -337,11 +337,11 @@ function GalleryViewerAside({
             label={t('more')}
             align="end"
             sideOffset={6}
-            className={cn('w-50 rounded-2xl p-1.5', menuZoom.className)}
+            className={cn('w-50', menuZoom.className)}
             style={menuZoom.style}
           >
             {promptPublic ? (
-              <ResponsiveMenuItem asChild className="rounded-xl">
+              <ResponsiveMenuItem asChild>
                 <Link
                   href={promptCreatePath({
                     prompt: generation.prompt,
@@ -358,17 +358,13 @@ function GalleryViewerAside({
               </ResponsiveMenuItem>
             ) : null}
             {pin ? (
-              <ResponsiveMenuItem
-                onSelect={pin.onToggle}
-                className="rounded-xl"
-              >
+              <ResponsiveMenuItem onSelect={pin.onToggle}>
                 <Pin aria-hidden />
                 {pin.pinned ? tProfile('unpin') : tProfile('pin')}
               </ResponsiveMenuItem>
             ) : null}
             <ResponsiveMenuItem
               onSelect={() => openExternalAsset(generation.url)}
-              className="rounded-xl"
             >
               <ArrowUpRight aria-hidden />
               {t('openOriginal')}

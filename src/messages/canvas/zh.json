@@ -1822,8 +1822,7 @@
         "audio": "台词",
         "music": "配乐",
         "empty": "把素材拖到这里",
-        "text": "字幕",
-        "textEmpty": "在左边「文字」里加一条"
+        "text": "字幕"
       },
       "tools": {
         "split": "分割",
@@ -2110,7 +2109,7 @@
         "remove": "从这镜移除",
         "addTitle": "加素材到镜 {shotNo}",
         "removeFromFilm": "从全片素材移出「{name}」",
-        "pickMore": "从画布 /<br></br>角色库拿",
+        "pickMore": "从画布 / 角色库拿",
         "pickCanvas": "画布上的",
         "pickLibrary": "角色库",
         "pickEmpty": "画布上和角色库里都没有别的素材了",

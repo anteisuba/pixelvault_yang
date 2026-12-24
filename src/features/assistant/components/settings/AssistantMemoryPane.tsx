@@ -586,7 +586,6 @@ function MemoryRow({
                 {projectLabel ? (
                   <DropdownMenuRadioItem
                     value={PROJECT_SCOPE_VALUE}
-                    indicator="check-end"
                     className="coarse:min-h-11"
                   >
                     {projectLabel}
@@ -596,7 +595,6 @@ function MemoryRow({
                   <DropdownMenuRadioItem
                     key={scope}
                     value={scope}
-                    indicator="check-end"
                     className="coarse:min-h-11"
                   >
                     {t(`memory.scope.${scope}`)}

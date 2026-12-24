@@ -1,9 +1,12 @@
+import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 
 import { VOICE_CARD_PROVIDER } from '@/constants/voice-cards'
+import { Drawer, DrawerContent, DrawerTitle } from '@/components/ui/drawer'
 import type { VoiceCardRecord } from '@/types'
 import { renderWithApp } from '@/test/app-harness'
+import { MOBILE_WIDTH, setViewportWidth } from '@/test/viewport'
 
 import { VoicePickerDialog } from './VoicePickerDialog'
 
@@ -79,7 +82,7 @@ function renderPicker(props: Partial<Parameters<typeof VoicePickerDialog>[0]>) {
 describe('VoicePickerDialog（挑音色 ui-spec ㉔ · S26）', () => {
   it('点一格就选上、框关掉；已在场的写「已在」点不了', async () => {
     const { onPick, onOpenChange } = renderPicker({
-      takenIds: new Set(['v1']),
+      currentId: 'v1',
     })
     expect(screen.getAllByText('挑音色').length).toBeGreaterThan(0)
     expect(await screen.findByText('已在')).toBeInTheDocument()
@@ -178,5 +181,93 @@ describe('VoicePickerDialog（挑音色 ui-spec ㉔ · S26）', () => {
     await waitFor(() => expect(api.listVoicesAPI).toHaveBeenCalled())
     expect(await screen.findAllByText('Calm')).not.toHaveLength(0)
     expect(screen.queryByRole('button', { name: /^挑 / })).toBeNull()
+  })
+})
+
+describe('VoicePickerDialog · 手机（底部抽屉 + 一行一副）', () => {
+  beforeEach(() => setViewportWidth(MOBILE_WIDTH))
+
+  const rowOf = (name: string) =>
+    screen.getByText(name).closest<HTMLElement>('[data-testid="voice-tile"]')!
+
+  it('点一行就选上、抽屉关掉；点头像只试听；正在用的写「已在」点不了；⛔ 收藏与 ⋯', async () => {
+    api.listVoiceCardsAPI.mockResolvedValue({
+      success: true,
+      data: {
+        items: [
+          voice('v1', 'Warm'),
+          {
+            ...voice('v2', 'Calm'),
+            sampleAudioUrl: 'https://cdn.example/calm.mp3',
+          },
+        ],
+        total: 2,
+      },
+    })
+    const play = vi
+      .spyOn(HTMLMediaElement.prototype, 'play')
+      .mockResolvedValue(undefined)
+    const { onPick, onOpenChange } = renderPicker({ currentId: 'v1' })
+
+    expect(await screen.findByText('已在')).toBeInTheDocument()
+    expect(rowOf('Warm')).toHaveTextContent('已在')
+    expect(screen.queryByRole('button', { name: '挑 Warm' })).toBeNull()
+
+    const calm = within(rowOf('Calm'))
+    // 头像 + 这一行，⛔ 第三颗键。
+    expect(calm.getAllByRole('button')).toHaveLength(2)
+    fireEvent.click(calm.getByRole('button', { name: '试听' }))
+    await waitFor(() => expect(play).toHaveBeenCalled())
+    expect(onPick).not.toHaveBeenCalled()
+
+    fireEvent.click(calm.getByRole('button', { name: '挑 Calm' }))
+    expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ id: 'v2' }))
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+    play.mockRestore()
+  })
+
+  it('「克隆音色」在搜索那一行', async () => {
+    renderPicker({})
+    await screen.findByRole('button', { name: '挑 Calm' })
+    fireEvent.click(screen.getByRole('button', { name: '克隆音色' }))
+    expect(
+      await screen.findByRole('heading', { name: '克隆音色' }),
+    ).toBeInTheDocument()
+  })
+
+  it('叠在另一张抽屉里：系统返回只关挑音色这一层', async () => {
+    // 返回手势只在触屏生效；jsdom 的 history.back() 不发 popstate，手动发。
+    setViewportWidth(MOBILE_WIDTH, { touch: true })
+    const closeOuter = vi.fn()
+    function Nested() {
+      const [picking, setPicking] = useState(false)
+      return (
+        <Drawer open onOpenChange={closeOuter} modal={false}>
+          <DrawerContent aria-describedby={undefined}>
+            <DrawerTitle>outer</DrawerTitle>
+            <button type="button" onClick={() => setPicking(true)}>
+              open picker
+            </button>
+            <VoicePickerDialog
+              open={picking}
+              onOpenChange={setPicking}
+              onPick={() => {}}
+            />
+          </DrawerContent>
+        </Drawer>
+      )
+    }
+    renderWithApp(<Nested />)
+    fireEvent.click(screen.getByRole('button', { name: 'open picker' }))
+    const picker = (
+      await screen.findByRole('button', { name: '挑 Calm' })
+    ).closest('[role="dialog"]')
+    expect(picker).toHaveAttribute('data-state', 'open')
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate', { state: null }))
+    })
+    // 离场动画在 jsdom 里不会播完，读状态不等它卸载。
+    expect(picker).toHaveAttribute('data-state', 'closed')
+    expect(closeOuter).not.toHaveBeenCalled()
   })
 })

@@ -1,6 +1,13 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import { useTranslations } from 'next-intl'
 import { animate, useReducedMotion } from 'motion/react'
 import { toast } from 'sonner'
@@ -30,6 +37,7 @@ import {
 } from '@/features/assistant'
 import { studioOutlineChipClass } from '@/components/ui/chip'
 import { QuickSetupDialog } from '@/components/business/studio-shared/setup/QuickSetupDialog'
+import { StudioMobileChipRow } from '@/components/business/studio-shared/chrome/StudioMobileChipRow'
 import { STUDIO_COMPOSER_CARD_RESPONSIVE_CLASS } from '@/components/business/studio-shared/chrome/studio-composer-card'
 import { StudioStarterState } from '@/components/business/studio-shared/chrome/StudioStarterState'
 import { VoicePickerDialog } from '@/components/business/voices/VoicePickerDialog'
@@ -50,6 +58,7 @@ import {
 import { EmptyState } from '@/components/ui/empty-state'
 import {
   ResponsivePopover,
+  ResponsivePopoverAnchor,
   ResponsivePopoverContent,
   ResponsivePopoverTrigger,
 } from '@/components/ui/responsive-popover'
@@ -67,6 +76,7 @@ import {
   usePlayingOperatorVoice,
 } from '@/features/assistant/hooks'
 import { usePersonaVoice } from '@/hooks/use-persona-voice'
+import { useToastLift } from '@/hooks/use-toast-lift'
 import { useVoiceBench, type VoiceBenchPending } from '@/hooks/use-voice-bench'
 import {
   toVoiceBenchView,
@@ -156,6 +166,8 @@ export function VoiceBench() {
   } | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
+  const composerRef = useRef<HTMLFormElement>(null)
+  useToastLift(composerRef)
   const [rewriting, setRewriting] = useState(false)
   const reduceMotion = useReducedMotion()
 
@@ -429,6 +441,7 @@ export function VoiceBench() {
           </div>
 
           <form
+            ref={composerRef}
             data-testid="voice-bench-composer"
             onSubmit={(event) => {
               event.preventDefault()
@@ -471,8 +484,12 @@ export function VoiceBench() {
               className="max-h-40 min-h-14 resize-none leading-reading md:text-md"
             />
             <div className="flex min-w-0 items-center gap-2">
-              <div className="studio-mobile-chip-row scrollbar-none -my-1 flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1 pr-1 lg:gap-1.5">
-                <CueMenu picked={voiceCueIdsIn(draft)} onPick={insertCue} />
+              <StudioMobileChipRow className="scrollbar-none -my-1 flex-1 gap-1 py-1 pr-1 lg:gap-1.5">
+                <CueMenu
+                  picked={voiceCueIdsIn(draft)}
+                  onPick={insertCue}
+                  composerRef={composerRef}
+                />
                 <ChipMenu
                   label={tv(
                     `models.${MODEL_LABEL_KEYS[STUDIO_OPERATOR_VOICE.modelIds.indexOf(modelId)] ?? 'free'}`,
@@ -513,7 +530,7 @@ export function VoiceBench() {
                   {rewriting ? <Spinner size="sm" /> : <Sparkles aria-hidden />}
                   {t('rewrite')}
                 </Button>
-              </div>
+              </StudioMobileChipRow>
               {/* 和对话输入框同一颗发送键（用户 10-27「换成通用的」），手机端恒钉在最右不挤出屏。 */}
               <IconTooltip label={t('speak')}>
                 <Button
@@ -537,6 +554,7 @@ export function VoiceBench() {
         onOpenChange={(next) => {
           if (!next) setDialog(null)
         }}
+        currentId={tempVoice?.id ?? voice.voiceCardId}
         onPick={(card) => {
           const retryKey = dialog?.retryKey
           void voice.bind(card).then((bound) => {
@@ -639,19 +657,31 @@ function TempVoiceNote({
 function CueMenu({
   picked,
   onPick,
+  composerRef,
 }: {
   picked: readonly string[]
   onPick(tag: string): void
+  composerRef: RefObject<HTMLFormElement | null>
 }) {
   const t = useTranslations('VoiceBench')
   const [open, setOpen] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  // 语气要插进正在写的那句：浮层与药丸左缘对齐、停在整张输入卡上面，⛔ 贴着药丸把字盖住。
+  const anchorRef = useRef({
+    getBoundingClientRect: () => {
+      const pill = triggerRef.current?.getBoundingClientRect() ?? new DOMRect()
+      const card = composerRef.current?.getBoundingClientRect() ?? pill
+      return new DOMRect(pill.left, card.top, pill.width, card.height)
+    },
+  })
   const label = picked.length
     ? picked.map((id) => t(`cues.${id}`)).join(' · ')
     : t('cue')
   return (
-    <ResponsivePopover open={open} onOpenChange={setOpen} modal={false}>
+    <ResponsivePopover open={open} onOpenChange={setOpen}>
       <ResponsivePopoverTrigger asChild>
         <button
+          ref={triggerRef}
           type="button"
           data-testid="voice-bench-cues"
           data-picked={picked.length ? picked.join(' ') : undefined}
@@ -666,10 +696,12 @@ function CueMenu({
           <ChevronDown className="size-3 shrink-0" aria-hidden />
         </button>
       </ResponsivePopoverTrigger>
+      <ResponsivePopoverAnchor virtualRef={anchorRef} />
       <ResponsivePopoverContent
         label={t('cue')}
         align="start"
         side="top"
+        sideOffset={8}
         // 点完药丸焦点回到输入框，⛔ 被浮层抢走。
         onCloseAutoFocus={(event) => event.preventDefault()}
         className="flex max-h-(--radix-popover-content-available-height) w-96 max-w-(--radix-popover-content-available-width) flex-col gap-3 overflow-y-auto p-3"
@@ -741,11 +773,7 @@ function ChipMenu({
       <DropdownMenuContent align="start" className="min-w-36">
         <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
           {options.map((option) => (
-            <DropdownMenuRadioItem
-              key={option.id}
-              value={option.id}
-              indicator="check-end"
-            >
+            <DropdownMenuRadioItem key={option.id} value={option.id}>
               {option.label}
             </DropdownMenuRadioItem>
           ))}

@@ -46,7 +46,7 @@ export function AssistantHerPane() {
               <img
                 src={avatarUrl}
                 alt=""
-                className="size-8 rounded-full object-cover"
+                className="size-8 rounded-full object-cover object-top"
               />
             ) : (
               <span className="size-8 rounded-full bg-muted" aria-hidden />

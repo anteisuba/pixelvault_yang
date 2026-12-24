@@ -521,7 +521,7 @@ describe('节点打磨 ② · 文本文档是一张纸', () => {
     const actionChip = writingBar.querySelector('[data-assist-action]')!
     expect(actionChip).toHaveClass('h-8', 'rounded-full', 'bg-muted')
     const send = writingBar.querySelector('[data-prompt-bar-send]')!
-    expect(send).toHaveClass('bg-primary', 'disabled:opacity-100')
+    expect(send).toHaveClass('bg-primary', 'disabled:bg-muted')
   })
 
   it('画布密度下文档纸那一排同高 32：续写 / 改写 · 写作模型 chip · 发送（⛔ 模型 chip 掉回 28）', () => {

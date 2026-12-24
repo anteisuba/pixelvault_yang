@@ -15,6 +15,7 @@ import { useWindowVirtualizer } from '@tanstack/react-virtual'
 
 import {
   GALLERY_GRID_COLUMN_BREAKPOINTS,
+  GALLERY_GRID_PHONE_COLUMN_BREAKPOINTS,
   GALLERY_GRID_GAP_X,
   GALLERY_GRID_GAP_Y,
   GALLERY_GRID_OVERSCAN,
@@ -32,6 +33,7 @@ import {
   getGenerationThumbnailUrl,
   isAudioGenerationCard,
 } from '@/lib/generation-media'
+import { useIsMobile } from '@/hooks/use-mobile'
 import type { GenerationRecord } from '@/types'
 
 interface GalleryGridProps {
@@ -109,9 +111,12 @@ function getSpatialNavigationTarget(
 }
 
 /** 取最后一个满足 `containerWidth >= minWidth` 的档（量图墙自己，⛔ 量视口）。 */
-function getColumnCount(containerWidth: number): number {
-  let columns: number = GALLERY_GRID_COLUMN_BREAKPOINTS[0].columns
-  for (const step of GALLERY_GRID_COLUMN_BREAKPOINTS) {
+function getColumnCount(containerWidth: number, isPhone: boolean): number {
+  const steps = isPhone
+    ? GALLERY_GRID_PHONE_COLUMN_BREAKPOINTS
+    : GALLERY_GRID_COLUMN_BREAKPOINTS
+  let columns: number = steps[0].columns
+  for (const step of steps) {
     if (containerWidth >= step.minWidth) columns = step.columns
   }
   return columns
@@ -200,8 +205,9 @@ export function GalleryGrid({
     }
   }, [])
 
+  const isPhone = useIsMobile()
   const isVirtualized = metrics.containerWidth > 0
-  const columnCount = getColumnCount(metrics.containerWidth)
+  const columnCount = getColumnCount(metrics.containerWidth, isPhone)
   const gapX = GALLERY_GRID_GAP_X
   const columnWidth = isVirtualized
     ? (metrics.containerWidth - gapX * (columnCount - 1)) / columnCount
@@ -298,7 +304,7 @@ export function GalleryGrid({
         className="@container"
         onKeyDown={handleGalleryKeyDown}
       >
-        <div className="grid grid-cols-2 items-start gap-2 @2xl:grid-cols-3 @4xl:grid-cols-4 2xl:@7xl:grid-cols-5 3xl:@7xl:grid-cols-6">
+        <div className="grid grid-cols-2 items-start gap-2 max-md:@xl:grid-cols-3 @2xl:grid-cols-3 @4xl:grid-cols-4 2xl:@7xl:grid-cols-5 3xl:@7xl:grid-cols-6">
           {ssrGenerations.map((generation, index) => (
             <GalleryGridItem
               key={generation.id}

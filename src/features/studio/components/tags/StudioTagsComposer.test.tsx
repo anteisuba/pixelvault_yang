@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AI_MODELS } from '@/constants/models'
@@ -135,6 +135,10 @@ const layoutOf = (studio: { current: StudioHandle }) =>
   studio.current.state.advancedParams.novelAiLayout?.characters ?? []
 const tagsOf = (studio: { current: StudioHandle }) =>
   studio.current.state.tagChips.map((chip) => chip.text)
+
+/** 挂着的图那一行里展开 / 收起设置的那颗键（缩略图是另一颗：看大图）。 */
+const rowToggle = (row: HTMLElement) =>
+  row.querySelector<HTMLElement>('button[aria-expanded]')!
 
 describe('标签台底部输入框 · 编辑谁（桌面）', () => {
   it('整体页改的是全局标签，⛔ 碰角色', async () => {
@@ -273,14 +277,13 @@ describe('标签台底部输入框 · 编辑谁（桌面）', () => {
         },
       })
     })
-    expect(screen.getAllByTestId('novelai-precise-ref-card')).toHaveLength(2)
-    // ≥2 张精确参考时展示高斯手风琴预览条，点任意切片同步展开对应微调卡。
-    const accordion = screen.getByRole('group', {
-      name: T('references.preciseTitle'),
-    })
-    expect(
-      accordion.querySelectorAll('[data-slot="image-accordion-slice"]'),
-    ).toHaveLength(2)
+    // 一张一行，行上就写着类型与强度；收着的时候设置点不到。
+    const rows = screen.getAllByTestId('novelai-precise-ref-card')
+    expect(rows).toHaveLength(2)
+    expect(rows[1]).toHaveTextContent(T('references.kinds.outfit'))
+    expect(rows[0]).toHaveTextContent(
+      T('references.strengthSummary', { value: 1.5 }),
+    )
     // V5 遮罩重绘与精确参考冲突提示出现，点一键清除后遮罩消失且恢复 +10 Anlas 计费显示。
     expect(
       screen.getByText(T('references.v5InpaintConflict')),
@@ -293,18 +296,20 @@ describe('标签台底部输入框 · 编辑谁（桌面）', () => {
     expect(studio.current.state.advancedParams.inpaintMask).toBeUndefined()
     expect(screen.getByText('+10 Anlas')).toBeInTheDocument()
 
-    // 点手风琴第一片展开第一张卡，可切换类型、看到强度滑杆与同套服装开关（V5 含「服装」且无 V4.5 保真度滑杆）。
-    fireEvent.click(
-      accordion.querySelectorAll('[data-slot="image-accordion-slice"]')[0]!,
-    )
+    // 点第一行展开它自己的设置：类型、强度滑杆与同套服装开关（V5 含「服装」、没有 V4.5 的保真度滑杆）。
+    fireEvent.click(rowToggle(rows[0]!))
+    const settings = within(rows[0]!)
+    expect(rowToggle(rows[0]!)).toHaveAttribute('aria-expanded', 'true')
     expect(
-      screen.getByRole('radio', { name: T('references.kinds.outfit') }),
+      settings.getByRole('radio', { name: T('references.kinds.outfit') }),
     ).toBeInTheDocument()
-    expect(screen.getByText(T('references.strengthLabel'))).toBeInTheDocument()
     expect(
-      screen.getByText(T('references.preferSameOutfit')),
+      settings.getByText(T('references.strengthLabel')),
     ).toBeInTheDocument()
-    expect(screen.queryByText(T('references.fidelityLabel'))).toBeNull()
+    expect(
+      settings.getByText(T('references.preferSameOutfit')),
+    ).toBeInTheDocument()
+    expect(settings.queryByText(T('references.fidelityLabel'))).toBeNull()
   })
 
   it('V4.5 Full 精确参考卡展示保真度滑杆且不展示 V5 专属服装类型', async () => {
@@ -334,9 +339,7 @@ describe('标签台底部输入框 · 编辑谁（桌面）', () => {
         },
       })
     })
-    fireEvent.click(
-      screen.getByTestId('novelai-precise-ref-card').querySelector('button')!,
-    )
+    fireEvent.click(rowToggle(screen.getByTestId('novelai-precise-ref-card')))
     expect(screen.getByText(T('references.fidelityLabel'))).toBeInTheDocument()
     expect(
       screen.queryByRole('radio', { name: T('references.kinds.outfit') }),
@@ -417,6 +420,153 @@ describe('标签台底部输入框 · 编辑谁（桌面）', () => {
       }),
     )
     expect(tagsOf(studio)).toEqual(['2girls'])
+  })
+})
+
+/** owner 2026-12-24 共用左栏：加图读图的入口都在「＋」，挂上的图在卡里各占一行。 */
+describe('标签台输入卡 · 「＋」与挂着的图（桌面）', () => {
+  const REF = (key: string, values?: Record<string, string | number>) =>
+    T(`references.${key}`, values)
+  const openAdd = async () => {
+    fireEvent.click(screen.getByTestId('studio-mobile-add'))
+    await screen.findByTestId('studio-mobile-add-recipe-import')
+  }
+  const pageBack = () =>
+    screen.queryByRole('button', { name: text('StudioMobile.back') })
+
+  it('「＋」里是底图重绘 · 精确参考 · 从图读串 · 改图 · 角色构图，工具行上没有它们', async () => {
+    const onEditImage = vi.fn()
+    await renderComposer({ onEditImage })
+    expect(
+      screen.queryByRole('button', { name: text('ImageRecipeImport.button') }),
+    ).toBeNull()
+    await openAdd()
+    const keys = screen
+      .getAllByTestId(/^studio-mobile-add-/)
+      .map((row) => row.dataset.testid?.replace('studio-mobile-add-', ''))
+    expect(keys).toEqual([
+      'base-image',
+      'precise-reference',
+      'recipe-import',
+      'edit-image',
+      'composition',
+    ])
+
+    fireEvent.click(screen.getByTestId('studio-mobile-add-edit-image'))
+    expect(onEditImage).toHaveBeenCalledTimes(1)
+  })
+
+  it('不收精确参考的模型：菜单里没有那一行，⛔ 点了才说不行', async () => {
+    await renderComposer({}, { modelId: AI_MODELS.NOVELAI_V5_FULL_MEDIUM })
+    await openAdd()
+    expect(
+      screen.queryByTestId('studio-mobile-add-precise-reference'),
+    ).toBeNull()
+    expect(screen.getByTestId('studio-mobile-add-base-image')).toBeVisible()
+  })
+
+  it('点「精确参考」在菜单里推进到挑图那一页', async () => {
+    await renderComposer()
+    await openAdd()
+    fireEvent.click(screen.getByTestId('studio-mobile-add-precise-reference'))
+    expect(pageBack()).toBeInTheDocument()
+  })
+
+  it('挂上底图出一行，写着重绘强度；去掉就没有了', async () => {
+    const studio = await renderComposer()
+    act(() => {
+      studio.current.imageUpload.addFromUrl('https://cdn.example.com/base.png')
+    })
+    const row = await screen.findByTestId('studio-tag-base-ref')
+    expect(row).toHaveTextContent(REF('baseImg2ImgLabel'))
+    expect(row.textContent).toMatch(/0\.\d+/)
+    // 刚挂上的自己展开：遮罩和强度就在手边。
+    expect(rowToggle(row)).toHaveAttribute('aria-expanded', 'true')
+
+    fireEvent.click(
+      within(row).getByRole('button', { name: REF('removeBaseCanvas') }),
+    )
+    expect(studio.current.imageUpload.referenceEntries).toHaveLength(0)
+    await waitFor(() =>
+      expect(screen.queryByTestId('studio-tag-base-ref')).toBeNull(),
+    )
+  })
+
+  it('底图直接换成另一张：旧遮罩跟着清掉', async () => {
+    const studio = await renderComposer()
+    act(() => {
+      studio.current.imageUpload.addFromUrl('https://cdn.example.com/a.png')
+    })
+    await screen.findByTestId('studio-tag-base-ref')
+    act(() => {
+      const { dispatch, state } = studio.current
+      dispatch({
+        type: 'SET_ADVANCED_PARAMS',
+        payload: {
+          ...state.advancedParams,
+          inpaintMask: 'data:image/png;base64,AAA',
+        },
+      })
+    })
+    expect(studio.current.state.advancedParams.inpaintMask).toBeDefined()
+    expect(screen.getByTestId('studio-tag-base-ref')).toHaveTextContent(
+      REF('baseInpaintLabel'),
+    )
+    act(() => {
+      studio.current.imageUpload.replaceReferenceImage(
+        0,
+        'https://cdn.example.com/b.png',
+      )
+    })
+    await waitFor(() =>
+      expect(studio.current.state.advancedParams.inpaintMask).toBeUndefined(),
+    )
+  })
+})
+
+/** 生成键任何时候都写「生成」；缺什么写在它左边。 */
+describe('标签台输入卡 · 底栏（桌面）', () => {
+  const foot = () => within(screen.getByTestId('studio-bench-foot'))
+  const generate = () =>
+    foot().getByRole('button', {
+      name: new RegExp(`^${text('StudioV2.generate')}`),
+    })
+
+  it('还没选模型：只剩「选模型」与「生成」，按「生成」打开模型列表', async () => {
+    const studio = await renderComposer()
+    act(() => {
+      studio.current.dispatch({ type: 'SET_OPTION_ID', payload: null })
+    })
+    expect(screen.getByTestId('studio-bench-foot').textContent).toBe(
+      `${text('StudioV2.noModelHint')}${text('StudioV2.generate')}`,
+    )
+    expect(generate()).toBeEnabled()
+    fireEvent.click(generate())
+    expect(
+      await screen.findByPlaceholderText(
+        text('StudioForm.modelSelector.searchPlaceholder'),
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('选了模型、还没写：差什么写在键左边，键上照旧是「生成」', async () => {
+    const PROMPT = text('StudioPromptArea.blocked.promptRequired')
+    await renderComposer({}, { tags: [], characters: [] })
+    expect(screen.getByTestId('studio-bench-foot')).toHaveTextContent(PROMPT)
+    expect(generate()).toHaveTextContent(text('StudioV2.generate'))
+    expect(generate()).toHaveAccessibleName(
+      `${text('StudioV2.generate')} · ${PROMPT}`,
+    )
+    // 按得动：把光标送进正向框。
+    fireEvent.click(generate())
+    expect(field(T('positiveLabel'))).toHaveFocus()
+  })
+
+  it('写好了：键左边换成额度', async () => {
+    await renderComposer({}, { modelId: AI_MODELS.NOVELAI_V45_FULL })
+    expect(screen.getByTestId('studio-bench-foot')).toHaveTextContent(
+      T('opusFreeShort'),
+    )
   })
 })
 

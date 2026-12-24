@@ -18,7 +18,7 @@ import {
  * ⚠ 执行器的文件都叫 `assistant-operator-*.service.ts`：钱闸测试按这个前缀收源码。
  */
 
-/** 这一枪的张数 —— 没有张数控件的域（视频 / 装配台）恒 1。 */
+/** 这一枪的张数 —— 没有张数控件的域（视频）恒 1。 */
 function currentGenerationCount(run: OperatorRun): number {
   if (!run.state.hasCountControl) return 1
   return run.state.count && run.state.count > 0 ? run.state.count : 1

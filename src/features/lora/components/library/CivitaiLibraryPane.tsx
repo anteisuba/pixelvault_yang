@@ -45,11 +45,11 @@ import { PageLoadError } from '@/components/business/PageLoadError'
 import { civitaiDisplayImageUrl } from '@/features/lora/lib/civitai-image-url'
 import { cn } from '@/lib/utils'
 import { LoraSourceRecipeModal } from '@/features/lora/components/LoraSourceRecipeModal'
-import { LoraLibraryGridCard } from './LoraLibraryCard'
 import { LoraLibraryDetailDrawer } from './LoraLibraryDetailDrawer'
 import { LoraLibraryMobileFilters } from './LoraLibraryMobileFilters'
 import { LoraLibraryPagination } from './LoraLibraryPagination'
 import { LoraLibrarySearchBox } from './LoraLibrarySearchBox'
+import { LoraLibraryTile, civitaiTileFacts } from './LoraLibraryTile'
 import {
   LoraLibraryRowDetail,
   type LoraLibrarySampleImage,
@@ -87,7 +87,8 @@ const NSFW_FILTER_LABEL_KEYS: Record<LoraNsfwFilter, string> = {
 }
 
 /**
- * 手机（<768）的 Civitai 库：封面网格 + 底部详情抽屉 + 翻页（lora-library.md §8）。
+ * 手机（<768）LoRA 台「库」页签的 Civitai：封面网格 + 底部详情抽屉 + 翻页（lora-library.md §8）。
+ * 图格和库整页是同一个 `LoraLibraryTile`。
  * 桌面是库 B（`LoraLibraryBrowse`），不走这里。
  */
 export function CivitaiCommunityBranch({
@@ -124,11 +125,12 @@ export function CivitaiCommunityBranch({
   // （换排序 / 筛选 / 翻页 / 重拉）选中项就会换人，抽屉跟着静默换成另一把的详情。
   const [expandedItemId, setExpandedItemId] = useState<string | null>(null)
 
-  const handleUse = useCallback(
+  /** 挂上这一把：过下载闸、能出图的家族才挂。挂不上（闸拦了 / 去 Civitai 站内出图）= `false`。 */
+  const mountItem = useCallback(
     async (item: CivitaiLoraLibraryItem) => {
       // ⛔ 作者在 Civitai 关掉下载的 LoRA 挂上去只是个陷阱——判据与原因写在
       // useCivitaiDownloadGate 里（与库 modal 共用同一实现，别在这里再写一份）。
-      if (!(await ensureMountable(item))) return
+      if (!(await ensureMountable(item))) return false
 
       // External base models: no working inference endpoint / license forbids
       // hosted generation — send to Civitai rather than a guaranteed failure.
@@ -137,10 +139,18 @@ export function CivitaiCommunityBranch({
         toast.info(t('externalUseRedirect', { name: item.name }), {
           duration: LORA_TOAST_DURATION_MS,
         })
-        return
+        return false
       }
-      const fresh = !stack.items.some((entry) => entry.asset.id === item.id)
       stack.push(item)
+      return true
+    },
+    [ensureMountable, stack, t],
+  )
+  /** 图上那颗「＋ 挂上」留在原地（一次要挂好几把）；详情里的「使用此 LoRA」才跳去生成。 */
+  const handleUse = useCallback(
+    async (item: CivitaiLoraLibraryItem) => {
+      const fresh = !stack.items.some((entry) => entry.asset.id === item.id)
+      if (!(await mountItem(item))) return
       // 键随页面一起走了（跳去生成台），结果放进底部黑条（ui-defaults §7.1）；
       // 这一下新挂上的带一个「撤销」。
       toast.success(t('addedToStack', { name: item.name }), {
@@ -158,7 +168,7 @@ export function CivitaiCommunityBranch({
         `${ROUTES.STUDIO_LORA}?${LORA_WORKBENCH_SEARCH_PARAM}=${LORA_WORKBENCH_SECTIONS.GENERATE}`,
       )
     },
-    [ensureMountable, router, stack, t, tFeedback],
+    [mountItem, router, stack, t, tFeedback],
   )
 
   const handleFavoriteToggle = useCallback(
@@ -413,11 +423,20 @@ export function CivitaiCommunityBranch({
           <div className="flex flex-col gap-3">
             <LibraryGrid>
               {library.items.map((item) => (
-                <LoraLibraryGridCard
+                <LoraLibraryTile
                   key={item.id}
-                  source="civitai"
-                  item={item}
+                  {...civitaiTileFacts(item)}
+                  coverVideoActive={drawerItem === null}
+                  mounted={stack.items.some(
+                    (entry) => entry.asset.id === item.id,
+                  )}
                   onOpen={() => handleOpenItem(item)}
+                  onMount={() => void mountItem(item)}
+                  onUnmount={() => stack.remove(item.id)}
+                  favorite={{
+                    saved: isFavorited(item.loraUrl),
+                    onToggle: () => void handleFavoriteToggle(item),
+                  }}
                 />
               ))}
             </LibraryGrid>

@@ -271,8 +271,9 @@ export function ProfileHeader({
       </div>
 
       {/* Edit modal */}
-      {showEditModal && (
+      {isOwnProfile ? (
         <ProfileEditModal
+          open={showEditModal}
           currentProfile={{
             username: profile.username,
             displayName: profile.displayName,
@@ -287,7 +288,7 @@ export function ProfileHeader({
             onProfileUpdate?.()
           }}
         />
-      )}
+      ) : null}
     </>
   )
 }

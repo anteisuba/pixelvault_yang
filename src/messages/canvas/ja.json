@@ -1089,9 +1089,9 @@
         "mentionPicker": "メンション候補",
         "mediaMissing": {
           "gone": {
-            "image": "この画像はアセットから削除されました",
-            "video": "この動画はアセットから削除されました",
-            "audio": "この音声はアセットから削除されました"
+            "image": "この画像は素材から削除されました",
+            "video": "この動画は素材から削除されました",
+            "audio": "この音声は素材から削除されました"
           },
           "unreachable": {
             "image": "この画像を今は読み込めません",
@@ -1822,8 +1822,7 @@
         "audio": "セリフ",
         "music": "音楽",
         "empty": "ここに素材をドロップ",
-        "text": "字幕",
-        "textEmpty": "左の「テキスト」から追加"
+        "text": "字幕"
       },
       "tools": {
         "split": "分割",
@@ -2110,7 +2109,7 @@
         "remove": "このカットから外す",
         "addTitle": "カット {shotNo} に素材を追加",
         "removeFromFilm": "「{name}」を全体の素材から外す",
-        "pickMore": "キャンバス /<br></br>キャラから",
+        "pickMore": "キャンバス / キャラから",
         "pickCanvas": "キャンバス上",
         "pickLibrary": "キャラクター",
         "pickEmpty": "キャンバスにもキャラクターにも、ほかの素材はありません",

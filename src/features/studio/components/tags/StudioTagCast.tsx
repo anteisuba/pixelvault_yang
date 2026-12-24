@@ -72,7 +72,7 @@ import {
  * 输入框里的无框小工具（`Button variant="ghost" size="sm"` 上叠这一串）：加互动 / 台词 /
  * 画面文字和桌面那两排工具同一副，桌面 28 高（与 LoRA 台那一排同高）、手机 32。
  */
-export const tagToolClass =
+const tagToolClass =
   'px-2.5 has-[>svg]:px-2.5 aria-expanded:bg-fill-strong aria-expanded:text-foreground aria-pressed:bg-fill-strong aria-pressed:text-foreground lg:h-7'
 const pillClass = cn(studioOutlineChipClass, 'gap-1 px-2.5')
 const fieldClass =
@@ -194,7 +194,10 @@ function InteractionPicker({
               <span className="text-2sm">{t(`actions.${preset.key}`)}</span>
               <span
                 title={preset.tag}
-                className="max-w-full truncate font-mono text-2xs font-normal text-muted-foreground"
+                className={cn(
+                  'max-w-full truncate font-mono text-2xs font-normal',
+                  selected ? 'text-ink-2' : 'text-muted-foreground',
+                )}
               >
                 {preset.tag}
               </span>

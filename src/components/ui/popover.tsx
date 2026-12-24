@@ -5,6 +5,7 @@ import { Popover as PopoverPrimitive } from 'radix-ui'
 
 import { cn } from '@/lib/utils'
 import { isTouchPrimary } from '@/lib/touch'
+import { MENU_MOTION_CLASS } from '@/components/ui/menu-spec'
 
 interface PopoverInteractionGuard {
   markInternalInteraction: () => void
@@ -97,6 +98,7 @@ function PopoverContent({
   className,
   align = 'center',
   sideOffset = 4,
+  collisionPadding = 12,
   onFocusCapture,
   onPointerDownCapture,
   onFocusOutside,
@@ -142,8 +144,10 @@ function PopoverContent({
         data-slot="popover-content"
         align={align}
         sideOffset={sideOffset}
+        collisionPadding={collisionPadding}
         className={cn(
-          'z-50 w-72 origin-(--radix-popover-content-transform-origin) rounded-12 bg-popover p-4 text-popover-foreground shadow-pop outline-hidden data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 duration-base ease-standard data-[state=closed]:duration-fast data-[state=closed]:ease-in',
+          'z-50 w-72 origin-(--radix-popover-content-transform-origin) rounded-12 bg-popover p-4 text-popover-foreground shadow-pop outline-hidden',
+          MENU_MOTION_CLASS,
           className,
         )}
         onFocusCapture={(event) => {

@@ -1,9 +1,12 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
 import type { useImageUpload } from '@/hooks/use-image-upload'
 
-import { LoraReferenceImageCards } from './LoraReferenceImageCards'
+import {
+  LoraReferenceImageCards,
+  LoraReferenceRows,
+} from './LoraReferenceImageCards'
 
 // 弹层、素材库选择器都是真的，只把「最近素材」那一次取数换掉。
 vi.mock('next-intl', () => ({
@@ -65,37 +68,92 @@ beforeAll(() => {
   )
 })
 
-async function openPicker(referenceImages: string[]) {
-  render(
-    <LoraReferenceImageCards
-      imageUpload={makeImageUpload(referenceImages)}
-      strength={0.7}
-      onStrengthChange={vi.fn()}
-      strengthConfig={STRENGTH}
-    />,
-  )
-  fireEvent.click(
-    screen.getByRole('button', { name: 'ImageChip:referenceLabel' }),
-  )
-  await screen.findByText('ImageChip:recentAssetsEmpty')
+const SETTINGS = {
+  strength: 0.7,
+  onStrengthChange: vi.fn(),
+  strengthConfig: STRENGTH,
 }
 
-describe('LoraReferenceImageCards', () => {
-  it('没挂参考图：弹层里只有加图的路子，不给无效的强度', async () => {
-    await openPicker([])
+describe('LoraReferenceImageCards · 挑图', () => {
+  const open = async (
+    props: Partial<Parameters<typeof LoraReferenceImageCards>[0]>,
+  ) => {
+    render(
+      <LoraReferenceImageCards
+        imageUpload={makeImageUpload(['https://example.com/a.png'])}
+        {...props}
+      />,
+    )
+    fireEvent.click(
+      screen.getByRole('button', { name: 'ImageChip:referenceLabel' }),
+    )
+    await screen.findByText('ImageChip:recentAssetsEmpty')
+  }
 
+  it('桌面：弹层里只有加图的路子，强度在挂上的那一行里调', async () => {
+    await open({})
     expect(
       screen.getByRole('button', { name: 'ImageChip:openLibrary' }),
     ).toBeInTheDocument()
-    expect(
-      screen.queryByText('ImageChip:referenceStrength'),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByText('ImageChip:referenceStrength')).toBeNull()
   })
 
-  it('挂了参考图：弹层里多一条参考强度', async () => {
-    await openPicker(['https://example.com/a.png'])
-
+  it('手机：挂了图，挑图页顶上带着强度；没挂就不给', async () => {
+    await open({ settings: SETTINGS })
     expect(screen.getByText('ImageChip:referenceStrength')).toBeInTheDocument()
     expect(screen.getByText('0.70')).toBeInTheDocument()
+    cleanup()
+    await open({ settings: SETTINGS, imageUpload: makeImageUpload([]) })
+    expect(screen.queryByText('ImageChip:referenceStrength')).toBeNull()
+  })
+})
+
+describe('LoraReferenceRows', () => {
+  const upload = (
+    entries: { url: string; disabledReason: string | null }[],
+    patch = {},
+  ) =>
+    ({
+      ...makeImageUpload([]),
+      referenceEntries: entries,
+      ...patch,
+    }) as unknown as ReturnType<typeof useImageUpload>
+
+  it('一张一行：写着强度，刚挂上的自己展开；用不上的说明原因、不给调', () => {
+    const removeReferenceImage = vi.fn()
+    render(
+      <LoraReferenceRows
+        {...SETTINGS}
+        imageUpload={upload(
+          [
+            { url: 'https://example.com/a.png', disabledReason: null },
+            { url: 'https://example.com/b.png', disabledReason: 'over_limit' },
+          ],
+          { removeReferenceImage },
+        )}
+      />,
+    )
+    const rows = screen.getAllByTestId('lora-reference-row')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toHaveTextContent('0.70')
+    expect(rows[1]).toHaveTextContent('ImageChip:disabledOverLimit')
+    expect(rows[1]).not.toHaveTextContent('0.70')
+
+    fireEvent.click(
+      screen.getAllByRole('button', {
+        name: 'ImageChip:removeReferenceImage',
+      })[1]!,
+    )
+    expect(removeReferenceImage).toHaveBeenCalledWith(1)
+  })
+
+  it('还在传：那一行下面写着上传中', () => {
+    render(
+      <LoraReferenceRows
+        {...SETTINGS}
+        imageUpload={upload([], { isUploading: true })}
+      />,
+    )
+    expect(screen.getByRole('status')).toHaveTextContent('ImageChip:uploading')
   })
 })

@@ -128,6 +128,15 @@ export const RODIN_TIERS = [
 
 export type RodinTier = (typeof RODIN_TIERS)[number]
 
+/** 档位在 `Model3DGenerate.rodinTiers.*` 里的键。 */
+export const RODIN_TIER_MESSAGE_KEY = {
+  [RODIN_TIER.EXTREME_LOW]: 'extremeLow',
+  [RODIN_TIER.LOW]: 'low',
+  [RODIN_TIER.MEDIUM]: 'medium',
+  [RODIN_TIER.HIGH]: 'high',
+  [RODIN_TIER.EXTREME_HIGH]: 'extremeHigh',
+} as const satisfies Record<RodinTier, string>
+
 /** Credit costs by tier. HighPack always adds +1.0 cr on top. */
 export const RODIN_TIER_CREDITS: Record<RodinTier, number> = {
   [RODIN_TIER.EXTREME_LOW]: 0.5,

@@ -24,10 +24,50 @@ function Tooltip({
   return <TooltipPrimitive.Root data-slot="tooltip" {...props} />
 }
 
+/** 把焦点「走」到一颗键上的那几个键。 */
+const FOCUS_MOVE_KEYS: readonly string[] = [
+  'Tab',
+  'ArrowLeft',
+  'ArrowRight',
+  'ArrowUp',
+  'ArrowDown',
+  'Home',
+  'End',
+]
+
+let lastKey = ''
+if (typeof document !== 'undefined') {
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      lastKey = event.key
+    },
+    true,
+  )
+}
+
+/**
+ * 菜单、弹窗关上时焦点会回到打开它的那颗键：那一次 ⛔ 出提示，键盘自己走到才出。
+ * ⚠ 只看 `:focus-visible` 不够 —— 用 Esc / 回车关上的，浏览器也算键盘聚焦。
+ */
 function TooltipTrigger({
+  onFocus,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
-  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />
+  return (
+    <TooltipPrimitive.Trigger
+      data-slot="tooltip-trigger"
+      onFocus={(event) => {
+        onFocus?.(event)
+        if (
+          !FOCUS_MOVE_KEYS.includes(lastKey) ||
+          !event.currentTarget.matches(':focus-visible')
+        )
+          event.preventDefault()
+      }}
+      {...props}
+    />
+  )
 }
 
 /**
@@ -74,16 +114,7 @@ function IconTooltip({
   return (
     <TooltipProvider>
       <Tooltip>
-        <TooltipTrigger
-          asChild
-          // 菜单关上时焦点会回到这颗键：鼠标点的那一次不出提示，键盘走到才出。
-          onFocus={(event) => {
-            if (!event.currentTarget.matches(':focus-visible'))
-              event.preventDefault()
-          }}
-        >
-          {children}
-        </TooltipTrigger>
+        <TooltipTrigger asChild>{children}</TooltipTrigger>
         <TooltipContent side={side}>{label}</TooltipContent>
       </Tooltip>
     </TooltipProvider>

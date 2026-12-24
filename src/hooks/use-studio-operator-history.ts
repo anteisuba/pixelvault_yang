@@ -236,6 +236,8 @@ export interface UseStudioOperatorHistoryResult {
   /** 当前这条线程在库里的行；`null` = 还没落过库。 */
   currentSessionId: string | null
   loadingSessionId: string | null
+  /** 一进来地址就带着一段对话，还没载到（或确定载不到）：⛔ 把这段空档当成「新对话」。 */
+  restoring: boolean
   renamingSessionId: string | null
   renameSession(
     session: AssistantConversationSummary,
@@ -340,6 +342,10 @@ export function useStudioOperatorHistory({
   const domain = assistantWorkspaceDomain(workspace)
   const [isHydrating, setIsHydrating] = useState(
     scope !== null && !hydratedScopes.has(scope),
+  )
+  const [restoring, setRestoring] = useState(
+    typeof restore === 'object' &&
+      !(scope !== null && hydratedScopes.has(scope)),
   )
   const [error, setError] = useState<string | null>(null)
   const isActive = useCallback(
@@ -547,6 +553,7 @@ export function useStudioOperatorHistory({
       Date.now() - (lastListedAt.current?.at ?? 0) <
         STUDIO_OPERATOR_HISTORY.listFreshMs
     setIsHydrating(scope !== null && !sameScope)
+    if (scope && !restoreLatest) setRestoring(false)
 
     if (scope && !listFresh)
       void (async () => {
@@ -578,7 +585,10 @@ export function useStudioOperatorHistory({
         } catch {
           if (isActive(epoch)) setError(t('loadFailed'))
         } finally {
-          if (isActive(epoch)) setIsHydrating(false)
+          if (isActive(epoch)) {
+            setIsHydrating(false)
+            setRestoring(false)
+          }
         }
       })()
     return () => {
@@ -739,6 +749,7 @@ export function useStudioOperatorHistory({
       currentSessionId: sessionId,
       isHydrating,
       loadingSessionId,
+      restoring,
       renamingSessionId,
       renameSession,
       error: visibleError,
@@ -754,6 +765,7 @@ export function useStudioOperatorHistory({
       sessionId,
       isHydrating,
       loadingSessionId,
+      restoring,
       renamingSessionId,
       renameSession,
       visibleError,

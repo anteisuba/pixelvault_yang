@@ -22,7 +22,6 @@ import {
   LORA_LIBRARY_FAMILY_VALUES_BY_SOURCE,
   LORA_LIBRARY_SOURCES,
   LORA_NSFW_FILTER_VALUES,
-  LORA_SAMPLE_THUMBNAIL_WIDTH,
   LORA_TOAST_DURATION_MS,
   civitaiBaseModelToFamilySlug,
   familySlugToCivitaiBaseModel,
@@ -39,7 +38,9 @@ import {
 import { useActiveLoraStack } from '@/features/lora/hooks/use-active-lora-stack'
 import { useCivitaiDownloadGate } from '@/features/lora/hooks/use-civitai-download-gate'
 import { useCivitaiLoraLibraryWithUrl } from '@/features/lora/hooks/use-civitai-lora-library-url'
-import { useLibraryQuery } from '@/hooks/use-library-query'
+import { useBackToClose } from '@/hooks/use-back-to-close'
+import { useLibraryDetailKey, useLibraryQuery } from '@/hooks/use-library-query'
+import { useReportLibraryItem } from '@/hooks/use-library-view'
 import { useLoadMoreOnScroll } from '@/hooks/use-load-more-on-scroll'
 import {
   consumeLoraLibrarySearch,
@@ -57,9 +58,6 @@ import {
   parseCivitaiLibraryItemId,
   resolvedAssetToLibraryItem,
 } from '@/features/lora/lib/lora-asset-library-item'
-import { civitaiDisplayImageUrl } from '@/features/lora/lib/civitai-image-url'
-import { formatLoraDisplayName } from '@/features/lora/lib/lora-display-name'
-import { formatCompactNumber } from '@/lib/format-compact-number'
 import { cn } from '@/lib/utils'
 import type {
   CivitaiImageRecipe,
@@ -70,6 +68,7 @@ import type {
 import {
   LibraryGrid,
   LibraryNoResults,
+  LibraryPillSelect,
   LibraryTileSkeletonGrid,
   LibraryToolbar,
 } from '@/components/ui/library-kit'
@@ -85,7 +84,11 @@ import {
 } from './lora-library-filter-labels'
 import { LoraLibraryFilterCombobox } from './LoraLibraryFilterCombobox'
 import { LoraLibrarySearchBox } from './LoraLibrarySearchBox'
-import { LoraLibraryTile, loraMention } from './LoraLibraryTile'
+import {
+  LoraLibraryTile,
+  civitaiTileFacts,
+  loraMention,
+} from './LoraLibraryTile'
 import { LoraLibraryTypeSparseCard } from './LoraLibraryTypeStates'
 
 const NSFW_FILTER_LABEL_KEYS: Record<LoraNsfwFilter, string> = {
@@ -146,13 +149,15 @@ export function LoraLibraryBrowse({
   // 打开的详情页记在网址里（`?lora=<条目 id>`，刷新 / 分享回到它、浏览器后退关掉它）；
   // 条目本身另存一份（往下滚接了新的一段、或换了筛选，它都还在）。
   const query = useLibraryQuery()
-  const openKey = query.params.get(LORA_LIBRARY_DETAIL_PARAM)
+  const {
+    openKey,
+    open: openKeyed,
+    close: closeDetail,
+  } = useLibraryDetailKey(LORA_LIBRARY_DETAIL_PARAM)
   const [opened, setOpened] = useState<{
     key: string
     item: CivitaiLoraLibraryItem
   } | null>(null)
-  /** 这一次是点开的（记了一步历史）：关的时候后退，⛔ 再叠一步。 */
-  const pushedKeyRef = useRef<string | null>(null)
   const openItem = openKey
     ? opened?.key === openKey
       ? opened.item
@@ -161,24 +166,14 @@ export function LoraLibraryBrowse({
   const openDetail = useCallback(
     (item: CivitaiLoraLibraryItem) => {
       setOpened({ key: item.id, item })
-      const params = new URLSearchParams(query.params.toString())
-      params.set(LORA_LIBRARY_DETAIL_PARAM, item.id)
-      pushedKeyRef.current = item.id
-      query.push(params)
+      openKeyed(item.id)
     },
-    [query],
+    [openKeyed],
   )
-  const closeDetail = useCallback(() => {
-    if (query.back && pushedKeyRef.current === openKey) {
-      pushedKeyRef.current = null
-      query.back()
-      return
-    }
-    pushedKeyRef.current = null
-    const params = new URLSearchParams(query.params.toString())
-    params.delete(LORA_LIBRARY_DETAIL_PARAM)
-    query.replace(params)
-  }, [openKey, query])
+  // 整页：详情记了一步历史，系统返回本来就先关它；框里没有历史，这里压一层。
+  useBackToClose(openItem !== null && query.back === null, closeDetail)
+  // 助手认得出「这把」（库开着时报给它，`use-library-view`）。
+  useReportLibraryItem(openItem ? { kind: 'lora', name: openItem.name } : null)
   // 刷新 / 贴来的链接：列表里没有这一把就按版本号取回来（取不到 = 去掉参数、说一声）。
   const missingKey = openKey && !openItem && !library.isLoading ? openKey : null
   const { replace: replaceQuery, params: queryParams } = query
@@ -546,18 +541,9 @@ export function LoraLibraryBrowse({
     .join(' · ')
 
   const renderTile = (item: CivitaiLoraLibraryItem) => {
-    const cover = item.cardImageUrl ?? item.thumbImageUrl ?? item.coverImageUrl
     return (
       <LoraLibraryTile
-        name={formatLoraDisplayName(item.name)}
-        meta={`${item.baseModelFamily} · ↓ ${formatCompactNumber(item.downloadCount)}`}
-        coverUrl={
-          cover
-            ? civitaiDisplayImageUrl(cover, LORA_SAMPLE_THUMBNAIL_WIDTH)
-            : null
-        }
-        coverColor={item.coverColor ?? null}
-        coverVideoUrl={item.cardVideoUrl ?? null}
+        {...civitaiTileFacts(item)}
         coverVideoActive={openItem === null}
         mounted={isMounted(item)}
         mounting={mountingId === item.id}
@@ -619,14 +605,22 @@ export function LoraLibraryBrowse({
     }
   }
 
-  const { scope: libraryScope, note: libraryNote } = useLoraLibraryScope()
+  const {
+    scope: libraryScope,
+    note: libraryNote,
+    leading,
+    frameClass,
+    oneRow,
+  } = useLoraLibraryScope()
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
+    <div className={cn('relative flex min-h-0 flex-1 flex-col', frameClass)}>
       {/* 工具行（ui-spec §9）：（库整页）分组药丸 · 类型切换条 · 底模 · 分级 · 来源 ……… 搜索 · 排序。 */}
       <div className="flex shrink-0 flex-col gap-3 pb-3">
         <LibraryToolbar
+          leading={leading}
           scope={libraryScope}
+          oneRow={oneRow}
           segments={
             <LiquidSegmented
               ariaLabel={t('typeFilterLabel')}
@@ -636,6 +630,7 @@ export function LoraLibraryBrowse({
             />
           }
           searchFilled={library.search !== ''}
+          onSearchClear={() => library.setSearch('')}
           searchLabel={t('communitySearch')}
           search={
             <LoraLibrarySearchBox
@@ -684,15 +679,13 @@ export function LoraLibraryBrowse({
           end={
             <>
               {libraryNote}
-              <LoraLibraryFilterCombobox
+              <LibraryPillSelect
                 label={t('communitySortFilter')}
-                ariaLabel={t('communitySortFilter')}
                 value={library.sort}
                 options={sortOptions}
                 onChange={(value) => {
                   if (isCivitaiLoraSort(value)) library.setSort(value)
                 }}
-                changed
               />
             </>
           }
@@ -702,8 +695,8 @@ export function LoraLibraryBrowse({
       <div
         ref={scrollRef}
         aria-busy={library.isRevalidating}
-        // `pt-1`：助手推荐那圈外扩 4px（2 白 + 2 黑），顶上不留这一截第一排会被裁掉。
-        className="@container relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pt-1"
+        // 助手推荐那圈外扩 4px（2 白 + 2 黑）：左右和顶上让出这一截免得被裁，再抵回来，图格才和工具行左缘对齐。
+        className="@container relative -mx-1 -mt-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pt-1"
       >
         {library.isLoading ? (
           <LibraryTileSkeletonGrid />

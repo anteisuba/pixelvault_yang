@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useState, type Ref } from 'react'
+import { useCallback, useRef, useState, type Ref } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useLocale, useTranslations } from 'next-intl'
 
@@ -22,7 +22,10 @@ import {
   DanbooruCatalogKindSchema,
   type DanbooruCatalogKind,
 } from '@/types/danbooru-catalog'
+import { StudioStageBackButton } from '@/components/business/studio-shared/chrome/StudioStageBackButton'
+import { useStagePanelEscape } from '@/components/business/studio-shared/chrome/use-stage-panel'
 import { Button } from '@/components/ui/button'
+import { EdgeFadeRow } from '@/components/ui/edge-fade-row'
 import { SearchField } from '@/components/ui/search-field'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
 import { LookupRows, LookupSay, LookupSkeletonRows } from './lookup/LookupList'
@@ -102,6 +105,10 @@ export function StudioDanbooruPanel({
     Readonly<Record<string, readonly string[]>>
   >({})
   const [phoneDetail, setPhoneDetail] = useState(false)
+  const panelRef = useRef<HTMLElement>(null)
+  useStagePanelEscape(phoneDetail ? () => setPhoneDetail(false) : onClose, {
+    panelRef,
+  })
   const focusPhoneDetail = useCallback((node: HTMLHeadingElement | null) => {
     if (!node) return
     node.focus({ preventScroll: true })
@@ -429,6 +436,7 @@ export function StudioDanbooruPanel({
 
   return (
     <section
+      ref={panelRef}
       aria-labelledby="studio-lookup-title"
       className={cn(
         'relative flex min-h-0 flex-col',
@@ -436,26 +444,12 @@ export function StudioDanbooruPanel({
           ? 'studio-mobile-stage-panel flex-none scroll-mt-16 gap-3'
           : 'flex-1 gap-3.5',
       )}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape') return
-        event.stopPropagation()
-        if (phoneDetail) setPhoneDetail(false)
-        else onClose()
-      }}
     >
       {phone ? (
         <>
           {/* 五个页签一行放不下标题，单独占下一行；英文等长文案等分放不下时横向滑。 */}
           <div className="-ml-2 flex h-11 shrink-0 items-center gap-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={t('backToResults')}
-              onClick={onClose}
-            >
-              <ChevronLeft aria-hidden />
-            </Button>
+            <StudioStageBackButton phone onClick={onClose} />
             <h2
               ref={headingRef}
               id="studio-lookup-title"
@@ -465,7 +459,7 @@ export function StudioDanbooruPanel({
               {t('title')}
             </h2>
           </div>
-          <div className="-mx-3 flex shrink-0 overflow-x-auto px-3">{tabs}</div>
+          <EdgeFadeRow className="-mx-3 shrink-0 px-3">{tabs}</EdgeFadeRow>
         </>
       ) : (
         <div className="flex h-9 shrink-0 items-center gap-2.5">
@@ -480,9 +474,7 @@ export function StudioDanbooruPanel({
           </h2>
           {tabs}
           <span className="flex-1" />
-          <Button type="button" variant="secondary" size="sm" onClick={onClose}>
-            {t('backToResults')}
-          </Button>
+          <StudioStageBackButton onClick={onClose} />
         </div>
       )}
 

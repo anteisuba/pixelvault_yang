@@ -42,6 +42,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -162,6 +163,7 @@ import { StudioOperatorQuestionBlock } from '@/features/assistant/components/ope
 import { StudioOperatorResearchProgress } from '@/features/assistant/components/operator/StudioOperatorResearchProgress'
 import { StudioOperatorQueueBar } from '@/features/assistant/components/operator/StudioOperatorQueueBar'
 import { StudioOperatorEmptyState } from '@/features/assistant/components/operator/StudioOperatorEmptyState'
+import { StudioOperatorHomeLine } from '@/features/assistant/components/operator/StudioOperatorHomeLine'
 import { StudioOperatorErrorBar } from '@/features/assistant/components/operator/StudioOperatorErrorBar'
 import { StudioOperatorJumpToLatest } from '@/features/assistant/components/operator/StudioOperatorJumpToLatest'
 import {
@@ -178,6 +180,7 @@ import {
   StudioOperatorTimelineRow,
   type StudioOperatorCardKind,
 } from '@/features/assistant/components/operator/StudioOperatorTimelineRow'
+import { StudioOperatorSeatMotion } from '@/features/assistant/components/operator/StudioOperatorSeatMotion'
 import { StudioOperatorResumeChip } from '@/features/assistant/components/operator/StudioOperatorResumeChip'
 import {
   operatorAbsorbedThoughtOf,
@@ -193,14 +196,16 @@ import { openOperatorLightbox } from '@/features/assistant/components/operator/S
 import { DropOverlay } from '@/components/ui/drop-overlay'
 import { BlurSwap } from '@/components/ui/blur-swap'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { ChatPageSkeleton } from '@/components/business/studio/shell/ChatPageSkeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { IconTooltip } from '@/components/ui/tooltip'
 import { ResponsivePopoverPhoneCard } from '@/components/ui/responsive-popover'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { readLibraryCardHands, useLibraryPills } from '@/hooks/use-library-view'
 import { StudioOperatorPhoneAddCard } from '@/features/assistant/components/operator/StudioOperatorPhoneAddCard'
-import { useStudioOperatorHost } from '@/contexts/studio-operator-host'
+import {
+  useStudioOperatorBenchPending,
+  useStudioOperatorHost,
+} from '@/contexts/studio-operator-host'
 import { useStudioOperatorRestoredUndo } from '@/features/assistant/hooks/use-studio-operator-restored-undo'
 import type { UseAssistantOperatorResult } from '@/features/assistant/hooks/use-assistant-operator'
 import type { UseStudioOperatorHistoryResult } from '@/hooks/use-studio-operator-history'
@@ -516,12 +521,14 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
     saveFailed,
     chatCharacter,
     sessionId: threadSessionId,
+    localThreadId,
   } = useStudioOperatorThread()
   /**
    * 有没有台（owner 11-18 去掉「聊天 / 工作」手动切换）：与规格行同一个判据 —— 工具脸 `specLine` 为真
    * = 在台上，首页那张脸 = 没台。占位、开场白都按它分叉，⛔ 再看档位。
    */
-  const onHome = !operatorHost.face.specLine
+  const benchPending = useStudioOperatorBenchPending()
+  const onHome = !operatorHost.face.specLine && !benchPending
   /** 没台又选着角色：「让她帮你改…」那句会骗人（没台她只看不改），换成和她说话的那句。 */
   const chattingPlaceholder =
     onHome && persona?.character && chatCharacter === null
@@ -600,6 +607,22 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
   const threadEmpty = entries.length === 0 && historyEntries.length === 0
   /** 和她聊的新会话：她卡上的开场白摆在空态的位置上（发第一句时才接进线程，见 hook 头注）。 */
   const greeting = useOperatorGreeting(threadEmpty, onHome)
+  /** 首页那一整栏（⛔ 台 / 库旁边的窄栏）。 */
+  const homeBoard = headerAvatar === 'boardStatic'
+  /** 那段对话还在路上：正在换过去，或地址带着一段、首屏还没载到。 */
+  const threadLoading =
+    Boolean(history.loadingSessionId) ||
+    (homeBoard && history.restoring && threadEmpty)
+  /**
+   * 空线程此刻摆哪句开场；`null` = 什么都不摆：有对话了、对话还在路上、台还没到、
+   * 或还不知道该不该由她开口（⛔ 先摆一句再换掉）。
+   */
+  const opening =
+    threadEmpty && !threadLoading && !benchPending && !greeting.pending
+      ? (greeting.entry?.text ?? operatorHost.face.emptyLine)
+      : null
+  /** 首页空着：她的话和输入框成一组居中；其余一律输入框沉底。 */
+  const centered = homeBoard && threadEmpty && !threadLoading
   /**
    * 库页报的药丸（角色库「缺什么出什么」，第 ⑩ 步）—— 这是对话里唯一还在的一排药丸。
    * ⛔ 台上的空态起手药丸已删（ui-spec §2「对话里不放建议按钮」，owner 11-04）：
@@ -679,7 +702,7 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
   const [libraryOpen, setLibraryOpen] = useState(false)
   // 手机输入栏：三颗裸图标收进一颗 ＋ 小卡片（iOS 稿 v16）。
   const isMobile = useIsMobile()
-  const mobileChatWindow = isMobile && headerAvatar === 'boardStatic'
+  const mobileChatWindow = isMobile && homeBoard
   /**
    * 错误条上「配置 Key」就地打开的那一家（Hard Rule 8，⛔ 跳 `/settings/keys`）：
    * 一把 key 都没有 → Gemini 免费档；选定的模型缺 key → 就是它那一家（owner 2026-10-15）。
@@ -715,10 +738,13 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
   }, [])
   useEffect(() => {
     if (status === 'working') retryOnSwitchRef.current = false
-  }, [status])
+  }, [status, localThreadId])
   /** 回形针那颗按钮背后的文件选择器（上传三通道的第一条）。 */
   const uploadInputRef = useRef<HTMLInputElement>(null)
   const threadRef = useRef<HTMLDivElement>(null)
+  /** 换位那一下要动的两块（`StudioOperatorSeatMotion`）。 */
+  const wordsRef = useRef<HTMLDivElement>(null)
+  const dockRef = useRef<HTMLDivElement>(null)
   /**
    * 用户此刻**贴着底**没有 —— 决定新条目要不要把视图拽到底（2026-09-07 真机）。
    * ⚠ 初值 `true`：第一屏还没滚过，那时当然该跟着落到底。
@@ -726,6 +752,16 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
   const stickRef = useRef(true)
   const lastScrollTop = useRef(0)
   const [away, setAway] = useState(false)
+  // 换了一段对话：从底下看起，上一段停在哪不算数（面板不按对话重挂）。
+  const [readingThread, setReadingThread] = useState(localThreadId)
+  if (readingThread !== localThreadId) {
+    setReadingThread(localThreadId)
+    setAway(false)
+  }
+  useLayoutEffect(() => {
+    stickRef.current = true
+    lastScrollTop.current = 0
+  }, [localThreadId])
   const [writers, setWriters] = useState(0)
   const updateWriters = useCallback(
     (change: number) => setWriters((n) => n + change),
@@ -740,7 +776,8 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
   }
   const handleThreadScroll = useCallback(() => {
     const node = threadRef.current
-    if (!node) return
+    // 空着时滚的是她那段长开场白：没有「最新」可跟，⛔ 因此记成「离开了底部」。
+    if (!node || threadEmpty) return
     const scrollingUp =
       node.scrollTop < lastScrollTop.current &&
       node.scrollHeight - node.scrollTop - node.clientHeight > 1
@@ -753,11 +790,12 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
         clientHeight: node.clientHeight,
       })
     setAway(!stickRef.current)
-  }, [])
+  }, [threadEmpty])
   // 当底部规格行出现 / 隐藏或窗口缩放令容器变矮时，若原本贴着底则保持贴底，避免裁掉最后半行字。
   useEffect(() => {
     const node = threadRef.current
-    if (!node || typeof ResizeObserver === 'undefined') return
+    // 空着时从头读：⛔ 把长开场白滚到末尾。
+    if (!node || threadEmpty || typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(() => {
       if (stickRef.current) {
         node.scrollTop = node.scrollHeight
@@ -766,7 +804,7 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
     observer.observe(node)
     if (node.firstElementChild) observer.observe(node.firstElementChild)
     return () => observer.disconnect()
-  }, [])
+  }, [threadEmpty])
   // 「问助手」/「按这张继续」按完要把焦点还给输入框（§3.1 ⑲「chip 插入并聚焦」）
   // —— 不还的话用户得再点一次输入框才能接着说，而他刚刚明明就在说话。
   const inputRef = useRef<MentionInputHandle>(null)
@@ -1030,16 +1068,18 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
    */
   useEffect(() => {
     const node = threadRef.current
-    if (!node || !stickRef.current) return
+    if (!node) return
     /**
      * ⚠ **空态不滚**（手机 Sheet 实测）：空态里没有「最新一条」可跟，而它在矮
      * 容器里比时间线净高还高一点 —— 滚到底把头像和那句话的上半截卷到头部底下，
      * 看起来就是「助手开着但什么都没有」。空态的可读点在**顶端**。
      */
     if (threadEmpty) {
+      stickRef.current = true
       node.scrollTop = 0
       return
     }
+    if (!stickRef.current) return
     node.scrollTop = node.scrollHeight
   }, [entries, historyEntries, confirm?.id, confirm?.status, threadEmpty])
 
@@ -1048,7 +1088,8 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
       const value = text.trim()
       if (!value) return
       // 见上面 `uploading` 的注释：在飞的上传是发送的硬前提。
-      if (uploading) return
+      // 要去的那段对话还没载到：这时说的话会落进换走的那一段。
+      if (uploading || threadLoading) return
       /**
        * ⭐ 发送前每一枚胶囊按 id 去**此刻还在的东西**里找（§10b）：手打的 `@图1` /
        * `@名字` 先换成记号；指的东西没了 = 整条拦下并说清楚（⛔ 不悄悄少带一张）。
@@ -1134,6 +1175,7 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
       send,
       t,
       tReference,
+      threadLoading,
       uploading,
     ],
   )
@@ -2488,7 +2530,6 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
               ),
             }
           : {})}
-        {...(persona ? { persona } : {})}
         /* ⚠ 续跑 chip 的正位是**结论记录块的尾部**（§3.6）——头部这一颗只在
            一条结论记录都没有时出现（见 `resumeHost` 的头注）。 */
         {...(resumeStepNumber === null || resumeHost !== null
@@ -2513,7 +2554,7 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
         onUnpin={unpinEvidence}
       />
 
-      {history.loadingSessionId ? (
+      {threadLoading ? (
         <div role="status" className="sr-only">
           {t('history.switching')}
         </div>
@@ -2538,25 +2579,32 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
       ) : null}
       {/* D12 U1：对话区与输入区在浮层宿主里用实底 bg-card；在 /studio 外壳里继承左栏暖石材面（board）或主白板（boardStatic）。 */}
       <div
+        data-testid="operator-body"
+        data-seat={centered ? 'center' : 'bottom'}
         className={cn(
-          'relative flex min-h-0 flex-1 flex-col',
-          headerAvatar === 'board' || headerAvatar === 'boardStatic'
-            ? 'bg-transparent'
-            : 'bg-card',
+          'relative min-h-0 flex-1',
+          centered ? 'operator-seat-center' : 'flex flex-col',
+          headerAvatar === 'board' || homeBoard ? 'bg-transparent' : 'bg-card',
         )}
-        inert={Boolean(history.loadingSessionId)}
-        aria-busy={Boolean(history.loadingSessionId)}
+        aria-busy={threadLoading}
       >
-        {history.loadingSessionId ? (
-          <div className="absolute inset-0 z-10 flex flex-col">
-            <ChatPageSkeleton withComposer className="flex-1" />
-          </div>
-        ) : null}
+        <StudioOperatorSeatMotion
+          seat={centered ? 'center' : 'bottom'}
+          opening={opening}
+          threadRef={threadRef}
+          wordsRef={wordsRef}
+          dockRef={dockRef}
+          boxRef={inputAreaRef}
+        />
         {/* ── 时间线沟（§11.3）──────────────────────────────────────
           ⚠ 滚的是外面这一层，贯穿竖线画在里面那一层：线要跟着内容一起滚，
-            画在滚动容器上会得到一条钉在视口里、内容从它旁边流过去的假线。 */}
+            画在滚动容器上会得到一条钉在视口里、内容从它旁边流过去的假线。
+          ⚠ 换对话时只有这一格换成骨架、不可点；输入框 ⛔ 跟着 `inert`：那会掐掉焦点和
+            正在用的输入法（发送由 `threadLoading` 拦着）。 */}
         <StudioOperatorTimelineList
           ref={threadRef}
+          frameRef={wordsRef}
+          loading={threadLoading}
           aria-busy={working || draining}
           data-testid="operator-thread"
           onScroll={handleThreadScroll}
@@ -2574,15 +2622,22 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
                一套 flex 语义。 */
             className={cn(
               'relative px-4 pt-4 pb-8',
-              headerAvatar === 'boardStatic' &&
+              homeBoard &&
                 'mx-auto w-full max-w-3xl px-4 pt-3 pb-4 md:px-6 md:pt-8 md:pb-10',
-              threadEmpty && !greeting.entry && 'flex h-full min-h-0 flex-col',
+              // 521–767 居中那一组收到 576 宽（两边各 12 的留白算在 600 里）；手机本来就没这么宽。
+              centered && 'max-w-150 pt-4 pb-4 md:max-w-3xl md:pt-4 md:pb-4',
+              centered && !greeting.entry && 'pb-6 md:pb-6',
+              threadEmpty &&
+                !centered &&
+                !greeting.entry &&
+                'flex h-full min-h-0 flex-col',
             )}
           >
-            <div>
+            {/* 每段对话自己一份：展开着的过程、正在写的字都不带到下一段。 */}
+            <div key={localThreadId}>
               {/* ── 空态（§4.2）—— ⛔ 不再是一行灰字：头像 + 自我介绍 + 三颗起手势。
                 和她聊的新会话里换成她卡上的开场白（她先开口，酒馆 first_mes）。 */}
-              {threadEmpty && greeting.entry ? (
+              {opening === null ? null : greeting.entry ? (
                 <StudioOperatorTimelineRow
                   card={STUDIO_OPERATOR_CARD_KINDS.message}
                   {...(persona ? { persona } : {})}
@@ -2609,12 +2664,17 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
                     </div>
                   </div>
                 </StudioOperatorTimelineRow>
-              ) : threadEmpty ? (
+              ) : centered ? (
+                <StudioOperatorHomeLine
+                  face={operatorHost.face}
+                  {...(persona ? { persona } : {})}
+                />
+              ) : (
                 <StudioOperatorEmptyState
                   face={operatorHost.face}
                   {...(persona ? { persona } : {})}
                 />
-              ) : null}
+              )}
 
               {/* ── 日期分隔线（D12 B3 / S14）：排在那一天的**第一条之前**。
               ⚠ 日期取的是这条会话的 `updatedAt`（库里没有逐条时刻）——⛔ 不拿
@@ -3037,7 +3097,9 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
                             'mx-auto flex w-fit cursor-pointer list-none',
                           )}
                         >
-                          {t('history.earlierRounds', { count: historyCutoff })}
+                          {t('history.earlierRounds', {
+                            count: historyCutoff,
+                          })}
                         </summary>
                         <StudioOperatorTurns
                           items={renderHistoryGroups(older)}
@@ -3079,224 +3141,18 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
           ⚠ 长在输入框**上方**（不是线程末尾）：它说的是「你刚打的这句还在手上」，
             而线程里的一切都是「已经发生的事」。 */}
         <div
+          ref={dockRef}
+          data-operator-dock
+          /* 问题块答的是换走的那一段：路上 ⛔ 让它收答案。 */
+          inert={threadLoading && question !== null}
           className={cn(
             'flex shrink-0 flex-col',
-            headerAvatar === 'boardStatic' &&
+            homeBoard &&
               'mx-auto w-full max-w-3xl px-3 pt-1 pb-safe-bottom md:px-3 md:pt-0 md:pb-3',
+            centered && 'max-w-150 md:max-w-3xl',
           )}
         >
           <StudioOperatorQueueBar items={queue} onCancel={cancelQueued} />
-
-          {/* ── 上传中 / 上传失败的 chip（P3-A）──────────────────────
-          ⭐ 与下面「已挂上的附件」是同一排、同一种形状：对用户来说这就是
-          「我加进来的东西」的那一行，只是有的还在路上。
-          ⛔ 但它们在**代码里**是两个类型（见 `types/studio-assistant-operator.ts`
-          的 `StudioOperatorUpload` 头注）：没有 https URL 的东西进不了附件数组，
-          于是 `blob:` 地址在结构上不可能被发出去。 */}
-          {upload.uploads.length > 0 ? (
-            <div
-              data-testid="operator-upload-row"
-              className="flex shrink-0 flex-wrap gap-1.5 px-3 pb-1.5"
-            >
-              {upload.uploads.map((item) => {
-                const failed = item.status === 'error'
-                return (
-                  <span
-                    key={item.id}
-                    data-testid={
-                      failed
-                        ? 'operator-upload-error'
-                        : 'operator-upload-pending'
-                    }
-                    data-progress={item.progress}
-                    title={item.error ?? item.fileName}
-                    className={cn(
-                      'flex items-center gap-1.5 rounded-md bg-muted p-1 text-2sm',
-                      failed ? 'text-status-risk' : 'text-muted-foreground',
-                    )}
-                  >
-                    <span className="relative grid size-5 place-items-center overflow-hidden rounded-sm bg-background">
-                      {/* 本地预览（只有图片有）—— 还没上传完就已经看得见自己加了什么。 */}
-                      {item.previewUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={item.previewUrl}
-                          alt=""
-                          className={cn(
-                            'size-full object-cover',
-                            !failed && 'opacity-50',
-                          )}
-                        />
-                      ) : null}
-                      <span className="absolute inset-0 grid place-items-center">
-                        {failed ? (
-                          <TriangleAlert className="size-3" aria-hidden />
-                        ) : (
-                          <Spinner size="sm" className="size-3" />
-                        )}
-                      </span>
-                    </span>
-                    <span className="max-w-24 truncate">{item.fileName}</span>
-                    {/* 真进度（R2 直传的 XHR 事件），不是假动画。 */}
-                    {failed ? null : (
-                      <span className="tabular-nums">
-                        {`${item.progress}%`}
-                      </span>
-                    )}
-                    {failed ? (
-                      <IconTooltip
-                        label={item.error ?? t('attach.upload.retry')}
-                      >
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-xs"
-                          data-testid="operator-upload-retry"
-                          aria-label={t('attach.upload.retry')}
-                          onClick={() => upload.retryUpload(item.id)}
-                        >
-                          <RotateCw aria-hidden />
-                        </Button>
-                      </IconTooltip>
-                    ) : null}
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      data-testid="operator-upload-dismiss"
-                      aria-label={t('attach.remove')}
-                      onClick={() => upload.dismissUpload(item.id)}
-                    >
-                      <X aria-hidden />
-                    </Button>
-                  </span>
-                )
-              })}
-            </div>
-          ) : null}
-
-          {/* ── 已挂上的附件 chip（可摘）──────────────────────────── */}
-          {attachments.length > 0 ? (
-            <div className="flex shrink-0 flex-wrap gap-1.5 px-3 pb-1.5">
-              {attachments.map((attachment) =>
-                /* 图只放图（u-thumbnails，owner 11-02）：名字退到悬停提示，点开看大图。
-                图片的 url 本身就是图，没缩略图时直接用它（⛔ 别落回 ▶ 图标 + 名字）。 */
-                attachment.kind === 'image' ? (
-                  <span
-                    key={attachment.id}
-                    data-testid="operator-attachment-chip"
-                    data-image-only="true"
-                    className="group relative size-10 shrink-0"
-                  >
-                    <IconTooltip label={attachment.label}>
-                      <button
-                        type="button"
-                        aria-label={attachment.label}
-                        onClick={() =>
-                          openOperatorLightbox(attachment.url, attachment.label)
-                        }
-                        className="touch-target size-full cursor-zoom-in overflow-hidden rounded-md bg-muted focus-visible:outline-none focus-visible:shadow-focus"
-                      >
-                        <Image
-                          src={attachment.thumbnailUrl ?? attachment.url}
-                          alt=""
-                          width={80}
-                          height={80}
-                          className="size-full object-cover"
-                        />
-                      </button>
-                    </IconTooltip>
-                    <button
-                      type="button"
-                      aria-label={t('attach.remove')}
-                      onClick={() =>
-                        onAttachmentsChange(
-                          attachments.filter(
-                            (item) => item.id !== attachment.id,
-                          ),
-                        )
-                      }
-                      className="touch-target absolute -right-1.5 -top-1.5 flex size-4.5 items-center justify-center rounded-full bg-raise text-ink-2 opacity-0 shadow-soft transition-opacity group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:shadow-focus coarse:opacity-100"
-                    >
-                      <X className="size-3" aria-hidden />
-                    </button>
-                  </span>
-                ) : (
-                  <span
-                    key={attachment.id}
-                    data-testid="operator-attachment-chip"
-                    className="flex items-center gap-1.5 rounded-md bg-muted p-1 text-2sm text-foreground"
-                  >
-                    {/* ⚠ 预览走 `thumbnailUrl`，**不是 `url`** —— 视频 / 音频的 url
-                  是媒体文件本身，喂给 `next/image` 得到的是一个碎图标。 */}
-                    {attachment.thumbnailUrl ? (
-                      <Image
-                        src={attachment.thumbnailUrl}
-                        alt={attachment.label}
-                        width={40}
-                        height={40}
-                        className="size-5 rounded-sm object-cover"
-                      />
-                    ) : (
-                      <span className="grid size-5 place-items-center rounded-sm bg-background">
-                        <AttachKindGlyph kind={attachment.kind} />
-                      </span>
-                    )}
-                    <span className="max-w-24 truncate">
-                      {attachment.label}
-                    </span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label={t('attach.remove')}
-                      onClick={() =>
-                        onAttachmentsChange(
-                          attachments.filter(
-                            (item) => item.id !== attachment.id,
-                          ),
-                        )
-                      }
-                    >
-                      <X aria-hidden />
-                    </Button>
-                  </span>
-                ),
-              )}
-            </div>
-          ) : null}
-
-          {/* ── 「将看 N 张」（§10b「看图上限统一为一个数」）────────────────
-          ⭐ 胶囊就在正文里（一套 chip），这里只剩那一句承诺：`@` 的图 + 📎 的图按地址
-            去重后一共几张。超过 `lookImages` 转 warning 并**明说只细看前 N 张** ——
-            与发给模型的那句、`look` 工具的上限是同一个数（⛔ 界面说 8 张实际看 6 张）。
-            ⛔ 不拦发送（owner 2026-09-06「不设硬上限」）。 */}
-          {composer.lookCount > 0 ? (
-            <div
-              data-testid="operator-mention-row"
-              className="flex shrink-0 items-center px-4 pb-1"
-            >
-              <span
-                data-testid="operator-mention-count"
-                data-over-limit={
-                  composer.lookCount > ASSISTANT_MENTION_LIMITS.lookImages
-                }
-                className={cn(
-                  'ml-auto text-2xs tabular-nums',
-                  composer.lookCount > ASSISTANT_MENTION_LIMITS.lookImages
-                    ? 'text-status-warning'
-                    : 'text-muted-foreground',
-                )}
-              >
-                {composer.lookCount > ASSISTANT_MENTION_LIMITS.lookImages
-                  ? t('mention.countWarn', {
-                      count: composer.lookCount,
-                      limit: ASSISTANT_MENTION_LIMITS.lookImages,
-                    })
-                  : t('mention.count', { count: composer.lookCount })}
-              </span>
-            </div>
-          ) : null}
 
           {/* 以前「和角色聊」的那几段只能看（用户 10-25 去掉聊天模式）：输入区换成一条「去她的配音间」。 */}
           {chatCharacter ? (
@@ -3386,13 +3242,12 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
                   if (files.length > 0) upload.uploadFiles(files)
                 }}
                 className={cn(
-                  'relative flex shrink-0 flex-col',
+                  'float-surface relative flex shrink-0 flex-col',
                   mobileChatWindow
-                    ? 'mx-0 mb-0 gap-1.5 rounded-24 bg-card px-2.5 py-2 shadow-lift ring-1 ring-border/75 dark:bg-muted dark:ring-white/10'
+                    ? 'mx-0 mb-0 gap-1.5 rounded-24 bg-card px-2.5 py-2 shadow-lift ring-1 ring-border/75 dark:bg-popover dark:ring-white/10'
                     : cn(
                         'mx-3 mb-4 gap-2 rounded-2xl bg-card px-4 py-3 shadow-card',
-                        headerAvatar === 'boardStatic' &&
-                          'mx-3 mb-2 rounded-24 px-4.5 py-3',
+                        homeBoard && 'mx-3 mb-2 rounded-24 px-4.5 py-3',
                       ),
                 )}
               >
@@ -3482,6 +3337,221 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
                         })
                     }}
                   />
+                ) : null}
+                {/* 加进来的东西排在字上面、框里头（ui-spec §9「输入框」，和台上一样）：框往下长，
+            ⛔ 摆在框外 —— 首页居中时那会把输入框的上沿往下推。 */}
+                {upload.uploads.length > 0 ||
+                attachments.length > 0 ||
+                composer.lookCount > 0 ? (
+                  <div
+                    data-testid="operator-attachment-row"
+                    className="flex shrink-0 flex-wrap items-center gap-1.5 px-1 pt-1"
+                  >
+                    {/* ── 上传中 / 上传失败的 chip（P3-A）──────────────────────
+          ⭐ 与下面「已挂上的附件」是同一排、同一种形状：对用户来说这就是
+          「我加进来的东西」的那一行，只是有的还在路上。
+          ⛔ 但它们在**代码里**是两个类型（见 `types/studio-assistant-operator.ts`
+          的 `StudioOperatorUpload` 头注）：没有 https URL 的东西进不了附件数组，
+          于是 `blob:` 地址在结构上不可能被发出去。 */}
+                    {upload.uploads.map((item) => {
+                      const failed = item.status === 'error'
+                      return (
+                        <span
+                          key={item.id}
+                          data-testid={
+                            failed
+                              ? 'operator-upload-error'
+                              : 'operator-upload-pending'
+                          }
+                          data-progress={item.progress}
+                          title={item.error ?? item.fileName}
+                          className={cn(
+                            'flex items-center gap-1.5 rounded-md bg-muted p-1 text-2sm',
+                            failed
+                              ? 'text-status-risk'
+                              : 'text-muted-foreground',
+                          )}
+                        >
+                          <span className="relative grid size-5 place-items-center overflow-hidden rounded-sm bg-background">
+                            {/* 本地预览（只有图片有）—— 还没上传完就已经看得见自己加了什么。 */}
+                            {item.previewUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={item.previewUrl}
+                                alt=""
+                                className={cn(
+                                  'size-full object-cover',
+                                  !failed && 'opacity-50',
+                                )}
+                              />
+                            ) : null}
+                            <span className="absolute inset-0 grid place-items-center">
+                              {failed ? (
+                                <TriangleAlert className="size-3" aria-hidden />
+                              ) : (
+                                <Spinner size="sm" className="size-3" />
+                              )}
+                            </span>
+                          </span>
+                          <span className="max-w-24 truncate">
+                            {item.fileName}
+                          </span>
+                          {/* 真进度（R2 直传的 XHR 事件），不是假动画。 */}
+                          {failed ? null : (
+                            <span className="tabular-nums">
+                              {`${item.progress}%`}
+                            </span>
+                          )}
+                          {failed ? (
+                            <IconTooltip
+                              label={item.error ?? t('attach.upload.retry')}
+                            >
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-xs"
+                                data-testid="operator-upload-retry"
+                                aria-label={t('attach.upload.retry')}
+                                onClick={() => upload.retryUpload(item.id)}
+                              >
+                                <RotateCw aria-hidden />
+                              </Button>
+                            </IconTooltip>
+                          ) : null}
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-xs"
+                            data-testid="operator-upload-dismiss"
+                            aria-label={t('attach.remove')}
+                            onClick={() => upload.dismissUpload(item.id)}
+                          >
+                            <X aria-hidden />
+                          </Button>
+                        </span>
+                      )
+                    })}
+
+                    {/* ── 已挂上的附件 chip（可摘）──────────────────────────── */}
+                    {attachments.map((attachment) =>
+                      /* 图只放图（u-thumbnails，owner 11-02）：名字退到悬停提示，点开看大图。
+                图片的 url 本身就是图，没缩略图时直接用它（⛔ 别落回 ▶ 图标 + 名字）。 */
+                      attachment.kind === 'image' ? (
+                        <span
+                          key={attachment.id}
+                          data-testid="operator-attachment-chip"
+                          data-image-only="true"
+                          className="group relative size-10 shrink-0"
+                        >
+                          <IconTooltip label={attachment.label}>
+                            <button
+                              type="button"
+                              aria-label={attachment.label}
+                              onClick={() =>
+                                openOperatorLightbox(
+                                  attachment.url,
+                                  attachment.label,
+                                )
+                              }
+                              className="touch-target size-full cursor-zoom-in overflow-hidden rounded-md bg-muted focus-visible:outline-none focus-visible:shadow-focus"
+                            >
+                              <Image
+                                src={attachment.thumbnailUrl ?? attachment.url}
+                                alt=""
+                                width={80}
+                                height={80}
+                                className="size-full object-cover"
+                              />
+                            </button>
+                          </IconTooltip>
+                          <button
+                            type="button"
+                            aria-label={t('attach.remove')}
+                            onClick={() =>
+                              onAttachmentsChange(
+                                attachments.filter(
+                                  (item) => item.id !== attachment.id,
+                                ),
+                              )
+                            }
+                            className="touch-target absolute -right-1.5 -top-1.5 flex size-4.5 items-center justify-center rounded-full bg-raise text-ink-2 opacity-0 shadow-soft transition-opacity group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:shadow-focus coarse:opacity-100"
+                          >
+                            <X className="size-3" aria-hidden />
+                          </button>
+                        </span>
+                      ) : (
+                        <span
+                          key={attachment.id}
+                          data-testid="operator-attachment-chip"
+                          className="flex items-center gap-1.5 rounded-md bg-muted p-1 text-2sm text-foreground"
+                        >
+                          {/* ⚠ 预览走 `thumbnailUrl`，**不是 `url`** —— 视频 / 音频的 url
+                  是媒体文件本身，喂给 `next/image` 得到的是一个碎图标。 */}
+                          {attachment.thumbnailUrl ? (
+                            <Image
+                              src={attachment.thumbnailUrl}
+                              alt={attachment.label}
+                              width={40}
+                              height={40}
+                              className="size-5 rounded-sm object-cover"
+                            />
+                          ) : (
+                            <span className="grid size-5 place-items-center rounded-sm bg-background">
+                              <AttachKindGlyph kind={attachment.kind} />
+                            </span>
+                          )}
+                          <span className="max-w-24 truncate">
+                            {attachment.label}
+                          </span>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-xs"
+                            aria-label={t('attach.remove')}
+                            onClick={() =>
+                              onAttachmentsChange(
+                                attachments.filter(
+                                  (item) => item.id !== attachment.id,
+                                ),
+                              )
+                            }
+                          >
+                            <X aria-hidden />
+                          </Button>
+                        </span>
+                      ),
+                    )}
+
+                    {/* ── 「将看 N 张」（§10b「看图上限统一为一个数」）────────────────
+          ⭐ 胶囊就在正文里（一套 chip），这里只剩那一句承诺：`@` 的图 + 📎 的图按地址
+            去重后一共几张。超过 `lookImages` 转 warning 并**明说只细看前 N 张** ——
+            与发给模型的那句、`look` 工具的上限是同一个数（⛔ 界面说 8 张实际看 6 张）。
+            ⛔ 不拦发送（owner 2026-09-06「不设硬上限」）。 */}
+                    {composer.lookCount > 0 ? (
+                      <span
+                        data-testid="operator-mention-count"
+                        data-over-limit={
+                          composer.lookCount >
+                          ASSISTANT_MENTION_LIMITS.lookImages
+                        }
+                        className={cn(
+                          'ml-auto text-2xs tabular-nums',
+                          composer.lookCount >
+                            ASSISTANT_MENTION_LIMITS.lookImages
+                            ? 'text-status-warning'
+                            : 'text-muted-foreground',
+                        )}
+                      >
+                        {composer.lookCount >
+                        ASSISTANT_MENTION_LIMITS.lookImages
+                          ? t('mention.countWarn', {
+                              count: composer.lookCount,
+                              limit: ASSISTANT_MENTION_LIMITS.lookImages,
+                            })
+                          : t('mention.count', { count: composer.lookCount })}
+                      </span>
+                    ) : null}
+                  </div>
                 ) : null}
                 {(() => {
                   const uploadInput = (
@@ -3615,7 +3685,7 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
                         data-testid={
                           showStop ? 'operator-stop' : 'operator-send'
                         }
-                        disabled={!showStop && uploading}
+                        disabled={!showStop && (uploading || threadLoading)}
                         aria-label={showStop ? t('stop') : sendLabel}
                         onClick={showStop ? stop : () => submit(draft)}
                         initial={false}
@@ -3626,7 +3696,7 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
                           reducedMotion ? { duration: 0 } : SPRING.slot
                         }
                         className={cn(
-                          'touch-target flex shrink-0 items-center justify-center whitespace-nowrap rounded-full transition-[background-color,color,transform] duration-fast ease-standard active:scale-98 focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none disabled:cursor-not-allowed disabled:bg-surface-fill-track disabled:text-muted-foreground',
+                          'touch-target flex shrink-0 items-center justify-center whitespace-nowrap rounded-full transition-[background-color,color,transform] duration-fast ease-standard active:scale-98 focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground',
                           mobileChatWindow ? 'h-9' : 'h-8',
                           showStop || hasInput || uploading
                             ? 'bg-foreground text-background hover:tint-hover'

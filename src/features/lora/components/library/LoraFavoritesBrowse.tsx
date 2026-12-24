@@ -22,6 +22,7 @@ import { useActiveLoraStack } from '@/features/lora/hooks/use-active-lora-stack'
 import { useCivitaiDownloadGate } from '@/features/lora/hooks/use-civitai-download-gate'
 import { useHandMentionToAssistant } from '@/features/assistant/hooks'
 import { useLocalPreference } from '@/hooks/use-local-preference'
+import { useBackToClose } from '@/hooks/use-back-to-close'
 import { useReportLibraryItem } from '@/hooks/use-library-view'
 import { useSearchExpansion } from '@/hooks/use-search-expansion'
 import { civitaiDisplayImageUrl } from '@/features/lora/lib/civitai-image-url'
@@ -30,6 +31,7 @@ import { assetToLibraryItem } from '@/features/lora/lib/lora-asset-library-item'
 import { formatLoraDisplayName } from '@/features/lora/lib/lora-display-name'
 import { buildLibraryFavoriteRequest } from '@/features/lora/lib/lora-source-snapshot'
 import { withWordMatches } from '@/lib/search-words'
+import { cn } from '@/lib/utils'
 import type {
   CharacterLoraGroup,
   CivitaiImageRecipe,
@@ -53,6 +55,7 @@ import {
   LibraryGrid,
   LibraryNewTile,
   LibraryNoResults,
+  LibraryPillSelect,
   LibraryTileSkeletonGrid,
   LibraryToolbar,
 } from '@/components/ui/library-kit'
@@ -395,6 +398,8 @@ export function LoraFavoritesBrowse({
   )
 
   const detailItem = openAsset ? assetToLibraryItem(openAsset) : null
+  // 系统返回先关详情，⛔ 直接离开库。
+  useBackToClose(openAsset !== null, () => setOpenAsset(null))
   // 助手认得出「这把」（库开着时报给它，`use-library-view`）。
   useReportLibraryItem(
     openAsset ? { kind: 'lora', name: openAsset.name } : null,
@@ -420,14 +425,22 @@ export function LoraFavoritesBrowse({
         ]
       : []
 
-  const { scope: libraryScope, note: libraryNote } = useLoraLibraryScope()
+  const {
+    scope: libraryScope,
+    note: libraryNote,
+    leading,
+    frameClass,
+    oneRow,
+  } = useLoraLibraryScope()
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
+    <div className={cn('relative flex min-h-0 flex-1 flex-col', frameClass)}>
       {/* 工具行（ui-spec §9）：（库整页）分组药丸 · （角色那一格）角色切换条 · 底模 ……… 搜索 · 排序。 */}
       <div className="flex shrink-0 flex-col gap-3 pb-3">
         <LibraryToolbar
+          leading={leading}
           scope={libraryScope}
+          oneRow={oneRow}
           segments={
             section === 'characters' && characterGroups.length > 1 ? (
               <LiquidSegmented
@@ -463,20 +476,18 @@ export function LoraFavoritesBrowse({
           end={
             <>
               {libraryNote}
-              <LoraLibraryFilterCombobox
+              <LibraryPillSelect
                 label={t('myLorasSortLabel')}
-                ariaLabel={t('myLorasSortLabel')}
                 value={sort}
                 options={sortOptions}
                 onChange={setSort}
-                changed
               />
             </>
           }
         />
       </div>
 
-      <div className="@container relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pt-1">
+      <div className="@container relative -mx-1 -mt-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pt-1">
         {error && source.length === 0 ? (
           <PageLoadError
             title={t('myLorasErrorTitle')}
@@ -520,7 +531,7 @@ export function LoraFavoritesBrowse({
               >
                 {section === 'trained'
                   ? t('myLorasEmptyCtaTrain')
-                  : t('myLorasEmptyCtaBrowse')}
+                  : t('librarySectionAllLoras')}
               </Button>
             }
           />

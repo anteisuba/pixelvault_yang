@@ -11,8 +11,8 @@ import { StudioVideoAssetChip } from './StudioVideoAssetChip'
 
 /**
  * 视频台工具行的「素材」chip（owner 2026-09-27 视频台 A）：
- *  ① 四样都在菜单里：上传图片 / 从素材库选图 / 选参考视频 / 添加音频；
- *  ② 挂满了、这个型号不收、还没选型号 —— 那一项灰着写原因（⛔ 不藏）；
+ *  ① 四样都在菜单里：上传图片 / 从素材库选图 / 选参考视频 / 添加音频，每行一个图标；
+ *  ② 这个型号不收的不画；挂满了的灰着写几个；原因整张菜单最多一句；
  *  ③ 上传与素材库都走宿主那一份 assets（与输入框里的素材排同一份）。
  */
 
@@ -79,18 +79,22 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('视频台 · 「素材」chip', () => {
-  it('这个型号不收参考视频和音频：那两项灰着写原因（⛔ 不藏）', () => {
+  it('这个型号不收参考视频和音频：那两行不画，也⛔ 各带一句原因', () => {
     renderChip({ modelId: AI_MODELS.KLING_O3_PRO })
-    expect(item('uploadImage')).toBeEnabled()
-    const video = item('pickVideo')
-    expect(video).toBeDisabled()
-    expect(video).toHaveTextContent(T('menu.noVideo', { model: KLING() }))
-    expect(item('addAudio')).toHaveTextContent(
-      T('menu.noAudio', { model: KLING() }),
-    )
+    const rows = [item('uploadImage'), item('pickImage')]
+    for (const row of rows) {
+      expect(row).toBeEnabled()
+      expect(row.querySelector('svg')).not.toBeNull()
+    }
+    expect(screen.queryByText(T('pickVideo'))).not.toBeInTheDocument()
+    expect(screen.queryByText(T('addAudio'))).not.toBeInTheDocument()
+    expect(
+      screen.queryByText(T('menu.noVideo', { model: KLING() })),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByTestId('studio-video-add-note')).toBeNull()
   })
 
-  it('首尾帧两格都占了：上传与选图灰着，说挂了几张、最多几张', () => {
+  it('首尾帧两格都占了：上传与选图灰着写 2/2，原因只在底下写一句', () => {
     renderChip({
       modelId: AI_MODELS.KLING_O3_PRO,
       frames: [
@@ -100,13 +104,18 @@ describe('视频台 · 「素材」chip', () => {
     })
     const upload = item('uploadImage')
     expect(upload).toBeDisabled()
-    expect(upload).toHaveTextContent(T('menu.imagesFull', { count: 2, max: 2 }))
+    expect(upload).toHaveTextContent('2/2')
     expect(item('pickImage')).toBeDisabled()
+    expect(
+      screen.getAllByText(T('menu.imagesFull', { count: 2, max: 2 })),
+    ).toHaveLength(1)
   })
 
-  it('还没选型号：说「先选型号」，⛔ 不说一个空名字「不收」', () => {
+  it('还没选型号：只说「先选型号」，⛔ 不说一个空名字「不收」', () => {
     renderChip()
-    expect(item('uploadImage')).toHaveTextContent(T('menu.pickModel'))
+    expect(screen.getByTestId('studio-video-add-note')).toHaveTextContent(
+      T('menu.pickModel'),
+    )
     expect(
       screen.queryByText(T('menu.noImage', { model: '' })),
     ).not.toBeInTheDocument()

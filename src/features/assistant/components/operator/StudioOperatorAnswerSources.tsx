@@ -32,6 +32,7 @@ import {
   ASSISTANT_OPERATOR_STEP_STATUS_IDS,
   ASSISTANT_OPERATOR_TOOL_IDS,
 } from '@/constants/assistant-operator'
+import { useEdgeFade } from '@/hooks/use-edge-fade'
 import { cn } from '@/lib/utils'
 import type { StudioOperatorStepEntry } from '@/types/studio-assistant-operator'
 import { flyCloneToTarget } from '@/lib/fly-to-composer'
@@ -183,6 +184,7 @@ export function StudioOperatorAnswerSources({
 }: StudioOperatorAnswerSourcesProps) {
   const t = useTranslations('StudioOperator')
   const pillsRef = useRef<HTMLDivElement>(null)
+  const pillsFade = useEdgeFade(pillsRef)
   /**
    * 正在播的那一条（按 `cite` 认）。再点同一条 = 收起。
    * ⚠ 播放器跟着这一块走：回答底下这一块重挂（换会话）就收起。
@@ -232,7 +234,10 @@ export function StudioOperatorAnswerSources({
           ref={pillsRef}
           data-testid="operator-answer-source-cards"
           aria-label={t('answer.sources')}
-          className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto"
+          className={cn(
+            'flex min-w-0 flex-1 gap-1.5 overflow-x-auto',
+            pillsFade,
+          )}
         >
           {sources.map((source) => {
             const active = activeCite === source.cite

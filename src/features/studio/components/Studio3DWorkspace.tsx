@@ -22,7 +22,6 @@ import {
   SlidersHorizontal,
   Plus,
   Upload,
-  Wand2,
   X,
 } from '@/components/icons'
 import Image from 'next/image'
@@ -63,6 +62,7 @@ import {
   RODIN_TEXTURE_MODES,
   RODIN_TIER,
   RODIN_TIER_CREDITS,
+  RODIN_TIER_MESSAGE_KEY,
   RODIN_TIER_ESTIMATED_SECONDS,
   RODIN_HIGHPACK_EXTRA_CREDITS,
   RODIN_TIERS,
@@ -90,7 +90,10 @@ import { StudioGenerateButton } from '@/components/business/studio-shared/workfl
 import { ModelViewer } from '@/components/business/ModelViewer'
 import { StageStepperBar } from '@/components/business/StageStepperBar'
 import { WireframeModelPreview } from '@/components/business/WireframeModelPreview'
-import { MainModelPicker } from '@/components/business/studio-shared/pickers'
+import {
+  MainModelPicker,
+  type MainModelPickerProps,
+} from '@/components/business/studio-shared/pickers'
 import { Button, buttonVariants } from '@/components/ui/button'
 import {
   studioOutlineChipClass,
@@ -106,7 +109,10 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Label } from '@/components/ui/label'
-import { LiquidSegmented } from '@/components/ui/liquid-segmented'
+import {
+  LiquidSegmented,
+  type LiquidSegmentedItem,
+} from '@/components/ui/liquid-segmented'
 import { MEDIA_TILE_ROUND_CLASS } from '@/components/ui/media-tile'
 import {
   Popover,
@@ -118,13 +124,13 @@ import {
   SelectContent,
   SelectItem,
   SelectTrigger,
-  SelectValue,
 } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { useApiKeysContext } from '@/contexts/api-keys-context'
+import { use3DModelOptions } from '@/hooks/use-3d-model-options'
 import { useIsMobile } from '@/hooks/use-mobile'
 import {
   ResponsiveDialog,
@@ -154,6 +160,7 @@ import type {
   MultiViewImageRecord,
 } from '@/types'
 import { useErrorText } from '@/hooks/use-error-text'
+import { useToastLift } from '@/hooks/use-toast-lift'
 
 interface Studio3DWorkspaceProps {
   initialGenerations: GenerationRecord[]
@@ -319,6 +326,43 @@ function ViewTile({
   )
 }
 
+/** 参数里的一行单选：名字（右边可带一截说明）+ 一条切换条，⛔ 下拉框。 */
+function ChoiceField<T extends string>({
+  label,
+  note,
+  value,
+  onChange,
+  items,
+}: {
+  label: string
+  note?: string
+  value: T
+  onChange: (value: T) => void
+  items: readonly LiquidSegmentedItem<T>[]
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-baseline justify-between gap-2">
+        <Label>{label}</Label>
+        {note ? (
+          <span className="font-mono text-2xs text-muted-foreground">
+            {note}
+          </span>
+        ) : null}
+      </div>
+      <LiquidSegmented
+        semantics="radio"
+        size="xs"
+        fill
+        ariaLabel={label}
+        value={value}
+        onChange={onChange}
+        items={items}
+      />
+    </div>
+  )
+}
+
 /** 参数里的一行开关：左边名字、右边开关，整行 36（触屏 44）。 */
 function SwitchRow({
   id,
@@ -370,7 +414,6 @@ export function Studio3DWorkspace({
   // Rodin「高级设置」收合行（ui-spec §9）：默认收着。
   const [rodinAdvancedOpen, setRodinAdvancedOpen] = useState(false)
   const rodinAdvancedId = useId()
-  const [modelPickerOpen, setModelPickerOpen] = useState(false)
   const [cameraView, setCameraView] = useState<{
     view: 'front' | 'side' | 'reset'
     revision: number
@@ -400,6 +443,8 @@ export function Studio3DWorkspace({
   const [uploading, setUploading] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const rodinPromptRef = useRef<HTMLTextAreaElement>(null)
+  const composerRef = useRef<HTMLElement>(null)
+  useToastLift(composerRef)
   const [selectedModelId, setSelectedModelId] = useState<string>(
     AI_MODELS.RODIN_GEN_2_5,
   )
@@ -679,6 +724,7 @@ export function Studio3DWorkspace({
     () => models.find((m) => m.id === selectedModelId),
     [models, selectedModelId],
   )
+  const { modelOptions } = use3DModelOptions()
   const isHunyuanV3 = HUNYUAN3D_V3_MODEL_IDS.has(selectedModelId)
   const isTrellis2 = selectedModelId === AI_MODELS.TRELLIS_2
   const isTriposr = selectedModelId === AI_MODELS.TRIPOSR
@@ -1235,51 +1281,39 @@ export function Studio3DWorkspace({
     isRodin && rodinTextMode
       ? rodinPrompt.trim().length > 0
       : Boolean(sourceImage) && sourceQualityIssues.length === 0
-  const modelButton = (
-    <>
-      <button
-        type="button"
-        className="touch-target-y relative flex w-full items-center justify-between gap-3 rounded-12 bg-muted px-4 py-3 transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus"
-        onClick={() => setModelPickerOpen(true)}
-        aria-label={t('changeModelButton')}
-      >
-        <span className="min-w-0 text-left">
-          <span className="block truncate text-2sm font-semibold">
-            {tModels(`${getModelMessageKey(selectedModelId)}.label`)}
-          </span>
-          <span className="mt-1 block text-2xs text-muted-foreground">
-            {selectedModel?.adapterType === AI_ADAPTER_TYPES.HYPER3D_RODIN
-              ? 'Hyper3D'
-              : selectedModel?.adapterType === AI_ADAPTER_TYPES.FAL
-                ? 'fal.ai'
-                : selectedModel?.adapterType}
-          </span>
-        </span>
-        <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
-      </button>
-    </>
+  const modelPickerProps = {
+    modality: 'model_3d',
+    // ⚠ 自己存了 key 的那条路，optionId 是 `key:…`：按型号去名单里认，⛔ 拼 `workspace:`。
+    value:
+      modelOptions.find((option) => option.modelId === selectedModelId)
+        ?.optionId ?? null,
+    triggerEmptyLabel: tModels(`${getModelMessageKey(selectedModelId)}.label`),
+    onChange: (option) => setSelectedModelId(option.modelId),
+    searchPlaceholder: tForm('modelSelector.searchPlaceholder'),
+    emptySearchText: tForm('modelSelector.emptySearch'),
+  } satisfies MainModelPickerProps
+  const modelField = (
+    <div className="flex flex-col gap-2">
+      <Label>{t('changeModelButton')}</Label>
+      <MainModelPicker
+        {...modelPickerProps}
+        className="h-11 w-full max-w-none justify-between px-4"
+      />
+    </div>
   )
   const modeField = (
     <>
       {isRodin && (
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="rodin-input-mode">{t('rodinModeLabel')}</Label>
-          <Select
-            value={rodinMode}
-            onValueChange={(value) => setRodinMode(value as typeof rodinMode)}
-          >
-            <SelectTrigger id="rodin-input-mode" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="image">{t('rodinModeImageLabel')}</SelectItem>
-              <SelectItem value="text">{t('rodinModeTextLabel')}</SelectItem>
-              <SelectItem value="mesh_first">
-                {t('rodinModeMeshFirstLabel')}
-              </SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+        <ChoiceField
+          label={t('rodinModeLabel')}
+          value={rodinMode}
+          onChange={setRodinMode}
+          items={[
+            { value: 'image', label: t('rodinModeImageLabel') },
+            { value: 'text', label: t('rodinModeTextLabel') },
+            { value: 'mesh_first', label: t('rodinModeMeshFirstLabel') },
+          ]}
+        />
       )}
     </>
   )
@@ -1430,30 +1464,15 @@ export function Studio3DWorkspace({
        */}
       {supportsMultiViewInput && (
         <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <Label className="gap-1.5">
-              <Wand2 className="size-3.75" />
-              {t('multiViewLabel')}
-            </Label>
-            <Select
-              value={selectedMultiViewModelId}
-              onValueChange={(v) => setSelectedMultiViewModelId(v)}
-            >
-              <SelectTrigger size="sm" className="max-w-37.5">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {MODEL_3D_MULTIVIEW_MODEL_IDS.map((modelId) => {
-                  const messageKey = getModelMessageKey(modelId)
-                  return (
-                    <SelectItem key={modelId} value={modelId}>
-                      {tModels(`${messageKey}.label`)}
-                    </SelectItem>
-                  )
-                })}
-              </SelectContent>
-            </Select>
-          </div>
+          <ChoiceField
+            label={t('multiViewLabel')}
+            value={selectedMultiViewModelId}
+            onChange={setSelectedMultiViewModelId}
+            items={MODEL_3D_MULTIVIEW_MODEL_IDS.map((modelId) => ({
+              value: modelId,
+              label: tModels(`${getModelMessageKey(modelId)}.label`),
+            }))}
+          />
 
           {sourceImage && (
             <>
@@ -1666,24 +1685,15 @@ export function Studio3DWorkspace({
                 checked={enablePbr}
                 onCheckedChange={setEnablePbr}
               />
-              <div className="flex flex-col gap-2">
-                <Label>{t('faceCountLabel')}</Label>
-                <Select
-                  value={String(faceCount)}
-                  onValueChange={(v) => setFaceCount(Number(v))}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {FACE_COUNT_OPTIONS.map((opt) => (
-                      <SelectItem key={opt.value} value={String(opt.value)}>
-                        {opt.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+              <ChoiceField
+                label={t('faceCountLabel')}
+                value={String(faceCount)}
+                onChange={(value) => setFaceCount(Number(value))}
+                items={FACE_COUNT_OPTIONS.map((option) => ({
+                  value: String(option.value),
+                  label: option.label,
+                }))}
+              />
             </div>
           </div>
           <SwitchRow
@@ -1698,72 +1708,41 @@ export function Studio3DWorkspace({
       {/* Trellis 2 controls */}
       {isTrellis2 && (
         <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-2">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="flex flex-col gap-2">
-                <Label>{t('trellisResolutionLabel')}</Label>
-                <Select
-                  value={String(trellisResolution)}
-                  onValueChange={(v) =>
-                    setTrellisResolution(
-                      Number(v) as (typeof TRELLIS_2_RESOLUTIONS)[number],
-                    )
-                  }
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {TRELLIS_2_RESOLUTIONS.map((value) => (
-                      <SelectItem key={value} value={String(value)}>
-                        {value}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label>{t('trellisTextureLabel')}</Label>
-                <Select
-                  value={String(trellisTextureSize)}
-                  onValueChange={(v) =>
-                    setTrellisTextureSize(
-                      Number(v) as (typeof TRELLIS_2_TEXTURE_SIZES)[number],
-                    )
-                  }
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {TRELLIS_2_TEXTURE_SIZES.map((value) => (
-                      <SelectItem key={value} value={String(value)}>
-                        {value}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label>{t('trellisDecimationLabel')}</Label>
-            <Select
-              value={String(trellisDecimationTarget)}
-              onValueChange={(v) => setTrellisDecimationTarget(Number(v))}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {TRELLIS_DECIMATION_OPTIONS.map((opt) => (
-                  <SelectItem key={opt.value} value={String(opt.value)}>
-                    {opt.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <ChoiceField
+            label={t('trellisResolutionLabel')}
+            value={String(trellisResolution)}
+            onChange={(value) =>
+              setTrellisResolution(
+                Number(value) as (typeof TRELLIS_2_RESOLUTIONS)[number],
+              )
+            }
+            items={TRELLIS_2_RESOLUTIONS.map((value) => ({
+              value: String(value),
+              label: String(value),
+            }))}
+          />
+          <ChoiceField
+            label={t('trellisTextureLabel')}
+            value={String(trellisTextureSize)}
+            onChange={(value) =>
+              setTrellisTextureSize(
+                Number(value) as (typeof TRELLIS_2_TEXTURE_SIZES)[number],
+              )
+            }
+            items={TRELLIS_2_TEXTURE_SIZES.map((value) => ({
+              value: String(value),
+              label: String(value),
+            }))}
+          />
+          <ChoiceField
+            label={t('trellisDecimationLabel')}
+            value={String(trellisDecimationTarget)}
+            onChange={(value) => setTrellisDecimationTarget(Number(value))}
+            items={TRELLIS_DECIMATION_OPTIONS.map((option) => ({
+              value: String(option.value),
+              label: option.label,
+            }))}
+          />
           <SwitchRow
             id="trellis-remesh"
             label={t('trellisRemeshLabel')}
@@ -1800,47 +1779,25 @@ export function Studio3DWorkspace({
       {/* T11: Rodin Inspector — Quality / Geometry / Texture & Material */}
       {isRodin && (
         <div className="flex flex-col gap-5">
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="rodin-tier">{t('rodinTierLabel')}</Label>
-            <Select
-              value={rodinTier}
-              onValueChange={(value) => setRodinTier(value as RodinTier)}
-            >
-              <SelectTrigger id="rodin-tier" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {RODIN_TIERS.map((tier) => (
-                  <SelectItem key={tier} value={tier}>
-                    {tier.replace('Gen-2.5-', '')} ·{' '}
-                    {t('creditAmount', { credits: RODIN_TIER_CREDITS[tier] })}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="rodin-format">
-              {t('rodinGeometryFileFormatLabel')}
-            </Label>
-            <Select
-              value={rodinGeometryFileFormat}
-              onValueChange={(value) =>
-                setRodinGeometryFileFormat(value as RodinGeometryFileFormat)
-              }
-            >
-              <SelectTrigger id="rodin-format" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {RODIN_GEOMETRY_FILE_FORMATS.map((format) => (
-                  <SelectItem key={format} value={format}>
-                    {format.toUpperCase()}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <ChoiceField
+            label={t('rodinTierLabel')}
+            note={t('creditAmount', { credits: RODIN_TIER_CREDITS[rodinTier] })}
+            value={rodinTier}
+            onChange={setRodinTier}
+            items={RODIN_TIERS.map((tier) => ({
+              value: tier,
+              label: t(`rodinTiers.${RODIN_TIER_MESSAGE_KEY[tier]}`),
+            }))}
+          />
+          <ChoiceField
+            label={t('rodinGeometryFileFormatLabel')}
+            value={rodinGeometryFileFormat}
+            onChange={setRodinGeometryFileFormat}
+            items={RODIN_GEOMETRY_FILE_FORMATS.map((format) => ({
+              value: format,
+              label: format.toUpperCase(),
+            }))}
+          />
 
           <div className="border-t border-border pt-3">
             {/* 收合行照 ui-spec §9（同 AssistantPersonaPane「高级」）：默认收着、
@@ -1896,7 +1853,14 @@ export function Studio3DWorkspace({
                             )}
                           >
                             <span>{faceLabel}</span>
-                            <span className="text-2xs font-normal text-muted-foreground">
+                            <span
+                              className={cn(
+                                'text-2xs font-normal',
+                                isActive
+                                  ? 'text-ink-2'
+                                  : 'text-muted-foreground',
+                              )}
+                            >
                               {mode === RODIN_MESH_MODE.QUAD
                                 ? t('rodinTopologyQuad')
                                 : t('rodinTopologyTriangle')}
@@ -2016,41 +1980,29 @@ export function Studio3DWorkspace({
                 )}
 
                 {/* Geometry instruction — faithful vs creative */}
-                <div className="flex flex-col gap-2">
-                  <Label>{t('rodinGeometryInstructModeLabel')}</Label>
-                  <LiquidSegmented
-                    semantics="radio"
-                    size="xs"
-                    fill
-                    ariaLabel={t('rodinGeometryInstructModeLabel')}
-                    value={rodinGeometryInstructMode}
-                    onChange={setRodinGeometryInstructMode}
-                    items={RODIN_GEOMETRY_INSTRUCT_MODES.map((value) => ({
-                      value,
-                      label:
-                        value === RODIN_GEOMETRY_INSTRUCT_MODE.FAITHFUL
-                          ? t('rodinFaithfulLabel')
-                          : t('rodinCreativeLabel'),
-                    }))}
-                  />
-                </div>
+                <ChoiceField
+                  label={t('rodinGeometryInstructModeLabel')}
+                  value={rodinGeometryInstructMode}
+                  onChange={setRodinGeometryInstructMode}
+                  items={RODIN_GEOMETRY_INSTRUCT_MODES.map((value) => ({
+                    value,
+                    label:
+                      value === RODIN_GEOMETRY_INSTRUCT_MODE.FAITHFUL
+                        ? t('rodinFaithfulLabel')
+                        : t('rodinCreativeLabel'),
+                  }))}
+                />
 
                 {/* Texture quality */}
-                <div className="flex flex-col gap-2">
-                  <Label>{t('rodinTextureModeLabel')}</Label>
-                  <LiquidSegmented
-                    semantics="radio"
-                    size="xs"
-                    fill
-                    ariaLabel={t('rodinTextureModeLabel')}
-                    value={rodinTextureMode}
-                    onChange={setRodinTextureMode}
-                    items={RODIN_TEXTURE_MODES.map((value) => ({
-                      value,
-                      label: t(`rodinTextureModes.${value}`),
-                    }))}
-                  />
-                </div>
+                <ChoiceField
+                  label={t('rodinTextureModeLabel')}
+                  value={rodinTextureMode}
+                  onChange={setRodinTextureMode}
+                  items={RODIN_TEXTURE_MODES.map((value) => ({
+                    value,
+                    label: t(`rodinTextureModes.${value}`),
+                  }))}
+                />
 
                 <div className="flex flex-col gap-4 border-t border-border pt-3">
                   <div className="flex flex-col">
@@ -2228,7 +2180,7 @@ export function Studio3DWorkspace({
       (rodinHighPack ? RODIN_HIGHPACK_EXTRA_CREDITS : 0)
     : (selectedModel?.cost ?? 0)
   const paramsSummary = isRodin
-    ? `${rodinTier.replace('Gen-2.5-', '')} · ${rodinGeometryFileFormat.toUpperCase()}`
+    ? `${t(`rodinTiers.${RODIN_TIER_MESSAGE_KEY[rodinTier]}`)} · ${rodinGeometryFileFormat.toUpperCase()}`
     : null
   const rodinModeLabel =
     rodinMode === 'text'
@@ -2241,13 +2193,11 @@ export function Studio3DWorkspace({
       ? t('enterPromptToGenerate')
       : t('selectImageToGenerate')
     : undefined
-  const costText = `${
-    isRodin
-      ? `${t('estimatedMinutes', {
-          minutes: Math.round(RODIN_TIER_ESTIMATED_SECONDS[rodinTier] / 60),
-        })} · `
-      : ''
-  }${t('creditAmount', { credits: generationCost })}`
+  const estimateText = isRodin
+    ? t('estimatedMinutes', {
+        minutes: Math.round(RODIN_TIER_ESTIMATED_SECONDS[rodinTier] / 60),
+      })
+    : null
   /**
    * 手机那颗圆键（和图像 / 视频 / 配音同一颗 `StudioGenerateButton`）。⛔ 硬禁用：
    * 缺 key → 就地弹 QuickSetup（Hard Rule 8，键上 ⛔ 写「API Key」）；缺输入 → 文字模式
@@ -2269,6 +2219,7 @@ export function Studio3DWorkspace({
   // `useIsMobile` 分两棵树 —— 那个钩子首帧恒为 false，手机会先闪一帧桌面版再换。
   const composer = (
     <section
+      ref={composerRef}
       aria-label={t('settingsTitle')}
       className={cn(
         'flex shrink-0 flex-col gap-2.5 pb-2 lg:gap-3',
@@ -2455,23 +2406,23 @@ export function Studio3DWorkspace({
             {paramFields}
           </PopoverContent>
         </Popover>
-        <span className="ml-auto min-w-0 truncate font-mono text-2xs text-muted-foreground">
-          {costText}
-        </span>
-        <button
-          type="button"
-          onClick={() => setModelPickerOpen(true)}
-          aria-label={t('changeModelButton')}
-          className={cn(
-            studioOutlineChipClass,
-            'max-w-44 shrink text-foreground max-lg:hidden',
-          )}
+        {/* 「约 4 分钟 · 0.5 credits」：放不下时整段时间折到看不见的第二行，⛔ 切掉价钱。 */}
+        <span
+          data-testid="studio-3d-cost"
+          className="ml-auto flex h-4 min-w-0 flex-row-reverse flex-wrap overflow-hidden font-mono text-2xs leading-4 whitespace-pre text-muted-foreground"
         >
-          <span className="truncate">
-            {tModels(`${getModelMessageKey(selectedModelId)}.label`)}
-          </span>
-          <ChevronDown className="size-3.5 shrink-0" aria-hidden />
-        </button>
+          <span>{t('creditAmount', { credits: generationCost })}</span>
+          {estimateText ? <span>{`${estimateText} · `}</span> : null}
+        </span>
+        <MainModelPicker
+          {...modelPickerProps}
+          popoverSide="top"
+          popoverAlign="end"
+          contentClassName="w-80"
+          // 这一下要花多少就写在左边。
+          hideUnitPrice
+          className="max-w-44 shrink max-lg:hidden"
+        />
         <StudioGenerateButton
           variant="round"
           className="lg:hidden"
@@ -2528,7 +2479,7 @@ export function Studio3DWorkspace({
   // 手机：输入卡上那颗「模型设置」药丸打开的抽屉 —— 模型 / 模式 / 参考图 / 参数一整列。
   const settingsFields = (
     <div className={styles.fields}>
-      {modelButton}
+      {modelField}
       {modeField}
       {textPromptField}
       {sourceField}
@@ -2941,32 +2892,6 @@ export function Studio3DWorkspace({
           </ResponsiveDialog>
         </>
       )}
-      <ResponsiveDialog
-        open={modelPickerOpen}
-        onOpenChange={setModelPickerOpen}
-      >
-        <ResponsiveDialogContent className="sm:max-w-xl">
-          <ResponsiveDialogHeader>
-            <ResponsiveDialogTitle>
-              {t('changeModelButton')}
-            </ResponsiveDialogTitle>
-            <ResponsiveDialogDescription className="sr-only">
-              {t('settingsTitle')}
-            </ResponsiveDialogDescription>
-          </ResponsiveDialogHeader>
-          <MainModelPicker
-            modality="model_3d"
-            inline
-            value={`workspace:${selectedModelId}`}
-            onChange={(option) => {
-              setSelectedModelId(option.modelId)
-              setModelPickerOpen(false)
-            }}
-            searchPlaceholder={tForm('modelSelector.searchPlaceholder')}
-            emptySearchText={tForm('modelSelector.emptySearch')}
-          />
-        </ResponsiveDialogContent>
-      </ResponsiveDialog>
       <AssetSelectorDialog
         open={pickerOpen}
         onOpenChange={setPickerOpen}

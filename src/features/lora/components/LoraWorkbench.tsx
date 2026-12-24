@@ -12,20 +12,14 @@ import {
 import { createPortal } from 'react-dom'
 import { useSearchParams } from 'next/navigation'
 import { useUser } from '@clerk/nextjs'
-import * as Toolbar from '@radix-ui/react-toolbar'
-import {
-  AnimatePresence,
-  motion,
-  useReducedMotion,
-  useTransform,
-} from 'motion/react'
+import { motion, useTransform } from 'motion/react'
 import {
   AlertCircle,
   Ban,
   ArrowUpRight,
   ChevronLeft,
-  ChevronRight,
   Compass,
+  FileText,
   ImageIcon,
   Plus,
   RefreshCw,
@@ -71,12 +65,9 @@ import {
 } from '@/constants/runner-checkpoints'
 import { getRunnerNativeDimensions } from '@/constants/runner-dimensions'
 import { STUDIO_OPERATOR_WORKBENCH_COLUMN_ANCHOR } from '@/constants/studio-assistant-operator'
-import {
-  studioLibraryPath,
-  studioShellPullAnchorProps,
-} from '@/constants/studio-shell'
+import { studioLibraryPath } from '@/constants/studio-shell'
 import { usePathname, useRouter } from '@/i18n/navigation'
-import { VARIANT_MAX_SEED } from '@/constants/studio'
+import { STUDIO_TEMPLATES_PANEL_ID, VARIANT_MAX_SEED } from '@/constants/studio'
 import type { AspectRatio } from '@/constants/config'
 import {
   AdvancedParamsSchema,
@@ -92,15 +83,23 @@ import {
   type StudioGenerateRequest,
 } from '@/types'
 import { useActiveLoraStack } from '@/features/lora/hooks/use-active-lora-stack'
-import { DURATION, EASE_STANDARD } from '@/constants/motion'
 import { useStudioGenerationSession } from '@/contexts/studio-generation-sessions'
 import { CommunitySourceBranch } from '@/features/lora/components/library/LoraLibraryTabs'
 import { LoraBenchLibraryPanel } from '@/features/lora/components/library/LoraBenchLibraryPanel'
 import { BenchLibrarySheet } from '@/components/business/studio-shared/chrome/BenchLibrarySheet'
 import {
-  STUDIO_COMPOSER_CARD_CLASS,
-  STUDIO_MOBILE_COMPOSER_CARD_CLASS,
-} from '@/components/business/studio-shared/chrome/studio-composer-card'
+  STUDIO_BENCH_CARD_BODY_CLASS,
+  STUDIO_BENCH_CARD_CLASS,
+  StudioBenchColumns,
+} from '@/components/business/studio-shared/chrome/StudioBenchColumns'
+import { StudioStageSwap } from '@/components/business/studio-shared/chrome/StudioStageSwap'
+import {
+  STUDIO_BENCH_TOOL_ROW_CLASS,
+  StudioBenchFoot,
+  StudioBenchToolKey,
+} from '@/components/business/studio-shared/chrome/StudioBenchFoot'
+import { StudioMobileChipRow } from '@/components/business/studio-shared/chrome/StudioMobileChipRow'
+import { STUDIO_MOBILE_COMPOSER_CARD_CLASS } from '@/components/business/studio-shared/chrome/studio-composer-card'
 import { StudioStarterState } from '@/components/business/studio-shared/chrome/StudioStarterState'
 import { useCivitaiMinedPrompts } from '@/features/lora/hooks/use-civitai-mined-prompts'
 import { useHuggingFaceLoraShowcase } from '@/features/lora/hooks/use-huggingface-lora-showcase'
@@ -134,7 +133,6 @@ import {
   type LoraResultBatchTile,
 } from '@/features/lora/components/LoraResultStage'
 import {
-  StudioTemplatesChip,
   StudioTemplatesPanel,
   StudioTemplateUndoToast,
 } from '@/features/studio'
@@ -218,7 +216,7 @@ import { QuickSetupDialog } from '@/components/business/studio-shared/setup/Quic
 import { StudioGeneratingProgress } from '@/components/business/studio-shared'
 import { SpecChip } from '@/components/business/studio-shared/spec'
 import { StudioGenerateButton } from '@/components/business/studio-shared/workflow/StudioGenerateButton'
-import { StudioMobileAddSheet } from '@/features/studio'
+import { StudioAddMenu } from '@/features/studio'
 import { AI_ADAPTER_TYPES, getProviderLabel } from '@/constants/providers'
 import {
   getAvailableImageModels,
@@ -240,31 +238,27 @@ import { useLoraLibraryFilterSnapshot } from '@/features/lora/hooks/use-civitai-
 import { usePromptTagStack } from '@/hooks/use-prompt-tag-stack'
 import { useStudioOperatorYield } from '@/features/assistant/hooks'
 import { requestOperatorAttachment } from '@/hooks/use-studio-operator-store'
+import { useToastLift } from '@/hooks/use-toast-lift'
 import type { StudioOperatorResultOwner } from '@/types/studio-assistant-operator'
 import { StudioOperatorBenchDock } from '@/features/assistant'
 import {
   isLoraAspectRatio,
   loraAspectSpecModel,
 } from '@/features/lora/components/LoraAspectRatioChip'
-import {
-  LoraCollocationBar,
-  LoraCollocationChip,
-} from '@/features/lora/components/LoraCollocationStatusBar'
+import { LoraCollocationBar } from '@/features/lora/components/LoraCollocationStatusBar'
 import { AssistantLoraParametersSchema } from '@/types/assistant-operator'
 import { PromptTriggerHighlight } from '@/features/lora/components/PromptTriggerHighlight'
 import {
   LoraReferenceImageCards,
+  LoraReferenceRows,
   type LoraReferenceFitMode,
 } from '@/features/lora/components/LoraReferenceImageCards'
 import {
+  LoraBenchHandoffOff,
   useLoraBenchArrival,
   useRegisterLoraLibraryPick,
 } from '@/contexts/studio-library-pick'
-import {
-  StudioChipLookProvider,
-  studioToolRowClass,
-} from '@/components/ui/chip'
-import { useStudioToolRow } from '@/components/business/studio-shared/primitives/use-studio-tool-row'
+import { StudioChipLookProvider } from '@/components/ui/chip'
 import {
   buildSavedModelOptionsForModels,
   getTranslatedModelLabel,
@@ -282,6 +276,8 @@ import {
 import { getImageFileFromDataTransfer } from '@/lib/image-input'
 import { hasVerifiedLoraTrigger } from '@/features/lora/lib/lora-trigger-clean'
 import { compilePromptTags } from '@/lib/prompt-tag-compiler'
+import { cardImageDropProps } from '@/lib/card-image-drop'
+import { focusUnlessTouch } from '@/lib/touch'
 import { cn } from '@/lib/utils'
 
 import '@/app/lora.css'
@@ -442,13 +438,16 @@ export function LoraWorkbench() {
             isFavorited={isFavorited}
           />
         ) : (
-          <CommunitySourceBranch
-            onFavorite={favoriteCivitaiLora}
-            onImport={favoriteExternalLora}
-            onUnfavoriteByUrl={unfavoriteByUrl}
-            isFavorited={isFavorited}
-            searchSlotNode={librarySearchSlot}
-          />
+          // 就在台里挑：图上留「＋ 挂上」，⛔ 写成「去 LoRA 台用」。
+          <LoraBenchHandoffOff>
+            <CommunitySourceBranch
+              onFavorite={favoriteCivitaiLora}
+              onImport={favoriteExternalLora}
+              onUnfavoriteByUrl={unfavoriteByUrl}
+              isFavorited={isFavorited}
+              searchSlotNode={librarySearchSlot}
+            />
+          </LoraBenchHandoffOff>
         )}
       </div>
     </section>
@@ -470,8 +469,6 @@ export function LoraWorkbench() {
       <CharacterLorasProvider value={characterLoras}>
         <motion.div
           style={{ paddingRight: groundPaddingRight }}
-          // ⚠ 顶上一行定高 `h-9`、行距 `gap-3`：助手面板按这两个数对齐舞台顶边
-          //   （`STUDIO_OPERATOR_WORKBENCH_COLUMN_ANCHOR`），改这里必须改那边。
           className="domain-lora lora-bench lora-locked-height flex w-full min-h-0 flex-col gap-3 overflow-hidden"
         >
           {isGenerate || isLibrary ? (
@@ -748,9 +745,9 @@ function GenerateBranch({
   const tImageChip = useTranslations('ImageChip')
   const tImageUpload = useTranslations('ImageUpload')
   const tDrop = useTranslations('DropZone')
-  const reducedMotion = useReducedMotion()
+  const tTemplates = useTranslations('PromptLibrary')
+  const tPromptArea = useTranslations('StudioPromptArea')
   const stack = useActiveLoraStack()
-  const { ref: toolRowRef, compact: toolRowCompact } = useStudioToolRow()
   const {
     generate,
     isGenerating,
@@ -1139,19 +1136,17 @@ function GenerateBranch({
   const [negativePrompt, setNegativePrompt] = useState('')
   // 用户反馈：一键同款/忠实还原/URL 回放都会把负面 prompt 写进这个 state，
   // 但 composer 之前只有一个正向文本框——负面词悄悄生效但用户看不见、改不了。
-  // 默认折叠，一旦有内容（无论是手动展开还是套用配方带出来的）就一直显示。
+  // 默认折叠；配方 / 模板 / 助手 / 地址带进来的负面词写进来时一起展开。
   const [negativePromptExpanded, setNegativePromptExpanded] = useState(false)
 
-  // 输入框平时收薄（lora-generate §2.4，owner 2026-09-29 第二轮 A 的共用约定）：没在写字时
-  // 提示词只露 2 行、负面收成一行预览、触发词行与「搭配」条收起；点进提示词 / 负面 /
-  // 「搭配」长回，点输入框以外（chip 弹层与标签补全除外）、焦点离开或按出图就缩回。
-  // 桌面才用（手机那套输入条不变）。
+  // 手机输入条在写字时才露出「触发词」那一行；点输入框以外（chip 弹层与标签补全除外）或按
+  // 出图就收回。桌面那张满高卡不收（owner 2026-12-24）。
   const composerCardRef = useRef<HTMLDivElement>(null)
+  // 底部黑条（「已挂上 … 撤销」）浮在这张卡之上，⛔ 盖住按键行。
+  useToastLift(composerCardRef, mobileComposerSlot !== null)
   const [composerExpanded, setComposerExpanded] = useState(false)
-  const [promptClamped, setPromptClamped] = useState(false)
   const collapseComposer = useCallback(() => {
     setComposerExpanded(false)
-    // 点开「负面」却没写：收回时一起合上（写了的收成一行预览）。
     setNegativePromptExpanded(false)
   }, [])
   const isInsideComposer = useCallback(
@@ -1171,23 +1166,6 @@ function GenerateBranch({
     document.addEventListener('pointerdown', onPointerDown)
     return () => document.removeEventListener('pointerdown', onPointerDown)
   }, [collapseComposer, composerExpanded, isInsideComposer])
-  // 收薄时回到开头两行；真的截断了才挂下沿渐隐（刚好两行不糊掉第二行）。按行高算
-  // 两行的高度，⛔ 读 clientHeight —— 收回那 240 里它还在变。
-  useLayoutEffect(() => {
-    const el = promptTextareaRef.current
-    if (!el || composerExpanded) {
-      setPromptClamped(false)
-      return
-    }
-    el.scrollTop = 0
-    if (promptBackdropRef.current) promptBackdropRef.current.scrollTop = 0
-    const style = getComputedStyle(el)
-    const restHeight =
-      2 * parseFloat(style.lineHeight) +
-      parseFloat(style.paddingTop) +
-      parseFloat(style.paddingBottom)
-    setPromptClamped(el.scrollHeight > restHeight + 1)
-  }, [composerExpanded, prompt])
 
   // B10 (D7④/§2①) 多挂载配方分组：来源图 strip 一次只展示一个挂载的源图集，
   // 上方分组 chips 切换（单挂时隐藏）。recipeGroupAsset = 当前被选中的分组，
@@ -1273,6 +1251,12 @@ function GenerateBranch({
   const effectiveRunCount = effectiveWeightSweep
     ? LORA_WEIGHT_SWEEP_SCALES.length
     : batchCount
+  const handleBatchCountChange = (next: number) => {
+    if (next === 1 || next === 2 || next === 4) {
+      setBatchCount(next)
+      setWeightSweep(false)
+    }
+  }
   // G3b-2b 搭配状态条：appliedRecipe 除了给生成携带高级参数（params），还兼作
   // 「已应用来源配方」的状态源——加 assetName（摘要显示）、appliedParamLabels
   // （展开列出的配方参数名）、snapshot（做同款前的输入快照，撤销回滚用）。
@@ -1574,6 +1558,7 @@ function GenerateBranch({
     if (promptParam && promptParam.trim()) setPrompt(promptParam)
     if (negativePromptParam && negativePromptParam.trim()) {
       setNegativePrompt(negativePromptParam)
+      setNegativePromptExpanded(true)
     }
     if (
       aspectRatioParam &&
@@ -1978,6 +1963,7 @@ function GenerateBranch({
     }
     setPrompt((prev) => keepPromptTriggers(prev, plan.prompt))
     setNegativePrompt(plan.negativePrompt)
+    if (plan.negativePrompt.trim()) setNegativePromptExpanded(true)
     toast.info(
       plan.reliable
         ? t('generate.restoreApproximate')
@@ -2204,29 +2190,31 @@ function GenerateBranch({
   useRegisterLoraLibraryPick(stageContext)
   // 「＋ LoRA」= 工作台里开库（11-18）：桌面盖在舞台上（左格右详情），手机换接近满屏的
   // 底部抽屉；台不动。药丸小卡「看详情」带着那一把进来。助手「打开库」照旧去库整页。
-  const [libraryPanel, setLibraryPanel] = useState<{
-    focus: LoraAssetRecord | null
-  } | null>(null)
+  // ⚠ 开合和「带着哪一把」分开记：收起那一拍面板还画着，⛔ 先把内容清掉。
+  const [libraryOpen, setLibraryOpen] = useState(false)
+  const [libraryFocus, setLibraryFocus] = useState<LoraAssetRecord | null>(null)
   const addLora = useCallback(() => {
     setBandExpanded(false)
     setTemplatesOpen(false)
     setViewerOpen(false)
-    setLibraryPanel({ focus: null })
+    setLibraryFocus(null)
+    setLibraryOpen(true)
   }, [])
   const openLoraDetail = useCallback((asset: LoraAssetRecord) => {
     setBandExpanded(false)
     setTemplatesOpen(false)
     setViewerOpen(false)
-    setLibraryPanel({ focus: asset })
+    setLibraryFocus(asset)
+    setLibraryOpen(true)
   }, [])
   const closeLibraryPanel = useCallback(() => {
-    setLibraryPanel(null)
+    setLibraryOpen(false)
     // 收起台内选库面板时清理面板内悬空焦点，避免键盘/聚焦回退落到工具行 `(+)` 参考图按钮上。
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur()
     }
   }, [])
-  const libraryOverStage = libraryPanel !== null && !isMobile
+  const libraryOverStage = libraryOpen && !isMobile
   // 面板示例图「做同款」：面板先挂上那把，这里把来源图分组切到它，等它真成了
   // `recipeGroupAsset` 再走台上原有的 `handleApplyRecipe`（⛔ 另写一份做同款）。
   // 库整页「用这张的配方」也走这一条（带着「用 seed」与勾中的额外 LoRA）。
@@ -2325,21 +2313,20 @@ function GenerateBranch({
     tBrowse,
     tFeedback,
   ])
-  const libraryPanelElement = (variant: 'stage' | 'sheet') =>
-    libraryPanel ? (
-      <LoraBenchLibraryPanel
-        key={libraryPanel.focus?.id ?? 'browse'}
-        variant={variant}
-        stage={stageContext}
-        initialAsset={libraryPanel.focus}
-        onClose={closeLibraryPanel}
-        onOpenFullLibrary={() => {
-          closeLibraryPanel()
-          onOpenLibrary()
-        }}
-        onMakeSame={makeSameFromLibrary}
-      />
-    ) : null
+  const libraryPanelElement = (variant: 'stage' | 'sheet') => (
+    <LoraBenchLibraryPanel
+      key={libraryFocus?.id ?? 'browse'}
+      variant={variant}
+      stage={stageContext}
+      initialAsset={libraryFocus}
+      onClose={closeLibraryPanel}
+      onOpenFullLibrary={() => {
+        closeLibraryPanel()
+        onOpenLibrary()
+      }}
+      onMakeSame={makeSameFromLibrary}
+    />
+  )
   /**
    * 装配台自己那条结果列 → 结果行卡（§2.11，切片 3b）。
    *
@@ -2459,6 +2446,13 @@ function GenerateBranch({
       : null,
     availableBases: operatorBases,
     selectBase: handleSelectBase,
+    count: {
+      value: effectiveRunCount,
+      options: effectiveWeightSweep
+        ? [effectiveRunCount]
+        : LORA_BATCH_COUNT_OPTIONS,
+      set: handleBatchCountChange,
+    },
     stack: operatorStack,
     imageUpload,
     results: operatorResults,
@@ -2676,7 +2670,7 @@ function GenerateBranch({
       // 点「出图」这一刻结果卡就是主角：右侧舞台切回结果图。
       setBandExpanded(false)
       setTemplatesOpen(false)
-      setLibraryPanel(null)
+      setLibraryOpen(false)
       // 挂着她独有的 LoRA = 这张记到她名下（只归属，⛔ 不编她的卡进正文，11-17）。
       const attributedCharacterIds = characterAttributionIds(
         characterLorasContext?.groups ?? [],
@@ -2898,12 +2892,13 @@ function GenerateBranch({
         openKeySetupFor(workspaceOptionForBase)
         return
       }
-      collapseComposer()
+      if (isMobile) collapseComposer()
       void handleGenerate(operatorResultOwner)
     },
     [
       collapseComposer,
       handleGenerate,
+      isMobile,
       needsKeySetup,
       openKeySetupFor,
       workspaceOptionForBase,
@@ -3223,12 +3218,7 @@ function GenerateBranch({
     note: effectiveWeightSweep
       ? t('generate.weightSweep.countLocked')
       : t('generate.batchCountHint'),
-    onChange: (next: number) => {
-      if (next === 1 || next === 2 || next === 4) {
-        setBatchCount(next)
-        setWeightSweep(false)
-      }
-    },
+    onChange: handleBatchCountChange,
   }
   const exactSizeStep = selectedBase?.family === 'moss-image' ? 16 : 8
   const exactSizeFields = isRunnerBase ? (
@@ -3307,8 +3297,13 @@ function GenerateBranch({
     </div>
   )
 
-  const negativeShown =
-    !negativeInert && (negativePromptExpanded || negativePrompt.trim() !== '')
+  const negativeShown = !negativeInert && negativePromptExpanded
+  // 桌面：负面收起来了、里面还有字 —— 键上垫一块灰、名字后面说一声，⛔ 悄悄带着它出图。
+  const negativeTucked =
+    !negativeInert && !negativeShown && negativePrompt.trim() !== ''
+  const negativeKeyLabel = negativeTucked
+    ? t('generate.negativeWritten')
+    : t('generate.negativePromptLabel')
   // 参考图只在底模吃参考图时出现（能力位驱动）。
   const referencesSupported =
     maxReferenceImages > 0 && referenceStrengthConfig !== undefined
@@ -3338,14 +3333,17 @@ function GenerateBranch({
   }, [collocationRecipeApplied, operatorBaseLabel, selectedBase, t])
   const collocationVisible =
     hasLora && (collocationRecipeApplied || incompatibleCount > 0)
-  // 「搭配」条平时收成工具行最左一颗；有装不上的、待审阅、或点开了明细时照常整行（§2.4）。
-  const collocationSlim =
-    collocationRecipeApplied &&
-    incompatibleCount === 0 &&
-    !collocationPending &&
-    !collocationExpanded
-  const negativePreviewShown =
-    negativeShown && !composerExpanded && negativePrompt.trim() !== ''
+  // 桌面生成键：没有底模时按它打开底模列表，没写提示词时按它把光标送进框里。
+  const [baseListOpen, setBaseListOpen] = useState(false)
+  const baseMissing = !selectedBase && !isGenerating
+  const promptMissing =
+    Boolean(selectedBase?.available && selectedBase.providerModelId) &&
+    !isGenerating &&
+    !isMountingExtras &&
+    runnerParameterError === null &&
+    !needsKeySetup &&
+    prompt.trim().length === 0
+  const promptMissingNote = tPromptArea('blocked.promptRequired')
 
   /**
    * 结果卡第四态「失败」——**仅移动端**（owner 2026-09-03）。
@@ -3470,19 +3468,21 @@ function GenerateBranch({
           open={mobileReferenceOpen}
           onOpenChange={setMobileReferenceOpen}
           imageUpload={imageUpload}
-          strength={referenceStrength}
-          onStrengthChange={setReferenceStrength}
-          strengthConfig={referenceStrengthConfig}
-          referenceFit={isRunnerBase ? runnerReferenceFit : undefined}
-          onReferenceFitChange={
-            isRunnerBase ? setRunnerReferenceFit : undefined
-          }
+          settings={{
+            strength: referenceStrength,
+            onStrengthChange: setReferenceStrength,
+            strengthConfig: referenceStrengthConfig,
+            referenceFit: isRunnerBase ? runnerReferenceFit : undefined,
+            onReferenceFitChange: isRunnerBase
+              ? setRunnerReferenceFit
+              : undefined,
+          }}
           disabled={!selectedBase?.available || isGenerating}
         />
       ) : null}
       {isMobile ? (
         <BenchLibrarySheet
-          open={libraryPanel !== null}
+          open={libraryOpen}
           onOpenChange={(open) => {
             if (!open) closeLibraryPanel()
           }}
@@ -3647,11 +3647,6 @@ function GenerateBranch({
     ) : null
   const loraParamsChip = renderLoraParamsChip('default')
   const desktopLoraParamsChip = renderLoraParamsChip('micro')
-  const desktopRunLabel = effectiveWeightSweep
-    ? t('generate.runSweep', { count: LORA_WEIGHT_SWEEP_SCALES.length })
-    : batchCount > 1
-      ? t('generate.runBatch', { count: batchCount })
-      : t('generate.runShort')
   const stopCurrentRun =
     activeRun?.mode === 'variant'
       ? cancelAllRunItems
@@ -4179,9 +4174,9 @@ function GenerateBranch({
                         />
                       </div>
                     </div>
-                    {/* 未写进正文的触发词（未认领或被手删）：聚焦提示词输入时按需露出「＋词」，静止态不增高卡片（与桌面一致）。 */}
+                    {/* 未写进正文的触发词（未认领或被手删）：聚焦提示词输入时按需露出「＋词」，静止态不增高卡片。 */}
                     <div
-                      className="lora-mixwrap lora-mixwrap--composer"
+                      className="lora-mixwrap"
                       data-open={
                         missingTriggers.length > 0 && composerExpanded
                           ? 'true'
@@ -4193,7 +4188,7 @@ function GenerateBranch({
                           missingTriggers.length === 0 || !composerExpanded
                         }
                       >
-                        <div className="studio-mobile-chip-row flex min-w-0 items-center gap-1.5 overflow-x-auto text-2xs">
+                        <StudioMobileChipRow className="gap-1.5 text-2xs">
                           <span className="mr-0.5 shrink-0 text-muted-foreground">
                             {t('spine.triggerWords')}
                           </span>
@@ -4216,7 +4211,7 @@ function GenerateBranch({
                               </span>
                             </Button>
                           ))}
-                        </div>
+                        </StudioMobileChipRow>
                       </div>
                     </div>
                     {runnerDimensionError ? (
@@ -4229,9 +4224,9 @@ function GenerateBranch({
                     ) : null}
                     {/* 第三层：统一底部工具行（＋ · 底模 · 比例 · 参数 ……… 出图），与图片台 / 标签台完全同构。 */}
                     <StudioChipLookProvider value="outline">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <div className="studio-mobile-chip-row flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
-                          <StudioMobileAddSheet
+                      <div className="@container flex min-w-0 items-center gap-2">
+                        <StudioMobileChipRow className="flex-1 gap-1.5">
+                          <StudioAddMenu
                             attachments={false}
                             disabled={isGenerating}
                             hasHiddenSetting={
@@ -4306,7 +4301,8 @@ function GenerateBranch({
                             triggerLabel={basePillTriggerLabel}
                             footer={runnerBudgetNote ?? undefined}
                             disabled={isGenerating}
-                            className="max-w-34"
+                            // 只在输入卡真窄的时候截名字（<512），窄窗口里整个名字都放得下。
+                            className="max-w-34 @lg:max-w-none"
                           />
                           <SpecChip
                             model={specModel}
@@ -4323,10 +4319,9 @@ function GenerateBranch({
                             disabled={isGenerating}
                             ariaLabel={t('generate.aspectRatioLabel')}
                             summarySuffix={specSummarySuffix}
-                            popoverAlign="end"
                           />
                           {loraParamsChip}
-                        </div>
+                        </StudioMobileChipRow>
                         {loraGenerateButton}
                       </div>
                     </StudioChipLookProvider>
@@ -4385,6 +4380,13 @@ function GenerateBranch({
   // 顶上一行「{LoRA} 出过的图 N ›」：没挂 LoRA 不出现，点它在右侧舞台展开样例墙 + 同挂筛选。
   const bandPanelOpen =
     hasLora && bandExpanded && !templatesOpen && !libraryOverStage
+  const stagePanelKey = libraryOverStage
+    ? 'library'
+    : templatesOpen
+      ? 'templates'
+      : bandPanelOpen
+        ? 'samples'
+        : null
   const bandMode: LoraSourceBandMode = !hasLora
     ? 'hidden'
     : bandPanelOpen
@@ -4482,106 +4484,136 @@ function GenerateBranch({
     <StudioOperatorHostProvider host={shellHost}>
       {sharedDialogs}
 
-      {/* 顶上一行：左端「{LoRA} 出过的图 N ›」入口药丸；右端留给助手头像开关。
-          ⚠ 定高 `h-9`、与主体隔 `gap-3`：助手面板按这两个数对齐舞台顶边
-          （`STUDIO_OPERATOR_WORKBENCH_COLUMN_ANCHOR`），改这里必须改那边。 */}
-      <div
-        data-bench-header
-        {...studioShellPullAnchorProps('start')}
-        className="flex h-9 shrink-0 items-center"
-      >
-        <LoraSourceBand
-          mode={bandMode}
-          onExpand={() => {
-            if (viewerOpen) setViewerOpen(false)
-            if (templatesOpen) setTemplatesOpen(false)
-            if (libraryOverStage) closeLibraryPanel()
-            setBandExpanded(true)
-          }}
-          onFold={() => {
-            if (viewerOpen) setViewerOpen(false)
-            setBandExpanded(false)
-          }}
-          groups={bandGroups}
-          activeGroupId={recipeGroupKey}
-          count={bandKind === 'loading' ? null : bandImages.length}
-          lineThumbs={bandImages.slice(0, 3)}
-        />
-      </div>
-
-      {/* 主工作区（方案 A）：外层挂 `@container/bench`，内层吃 `@4xl/bench:flex-row`
-          （CSS 容器查询不匹配自身，必须分两层）：宽屏左输入装配栏 + 右全高多用途舞台；
-          容器变窄（窄窗或同时打开右侧助手把主体挤窄）时自动回落上下布局，防结果图压扁。 */}
-      <div className="@container/bench flex min-h-0 flex-1 flex-col">
-        <div className="flex min-h-0 flex-1 flex-col gap-4 @4xl/bench:flex-row">
-          {/* 右侧全高多用途舞台：默认放 3:4 竖版主图；按需整块切出「出过的图 / 模板 / + LoRA / 配方查看器」。 */}
+      <StudioBenchColumns
+        topFilled={bandMode !== 'hidden'}
+        top={
+          <LoraSourceBand
+            mode={bandMode}
+            onExpand={() => {
+              if (viewerOpen) setViewerOpen(false)
+              if (templatesOpen) setTemplatesOpen(false)
+              if (libraryOverStage) closeLibraryPanel()
+              setBandExpanded(true)
+            }}
+            onFold={() => {
+              if (viewerOpen) setViewerOpen(false)
+              setBandExpanded(false)
+            }}
+            groups={bandGroups}
+            activeGroupId={recipeGroupKey}
+            count={bandKind === 'loading' ? null : bandImages.length}
+            lineThumbs={bandImages.slice(0, 3)}
+          />
+        }
+        stage={
           <section
             ref={stageRightRef}
             aria-label={t('stageLabel')}
-            className="relative flex min-h-0 min-w-0 flex-1 flex-col @4xl/bench:order-2"
+            className="relative flex min-h-0 min-w-0 flex-1 flex-col"
           >
-            <LoraResultStage
-              round={resultRound}
-              batchTiles={batchTiles}
-              generating={showGeneratingOverlay}
-              isCompleting={isCompletingGeneration}
-              completionReleased={completionReleased}
-              onEdgeRelease={() => setCompletionReleased(true)}
-              onCompleteAnimationDone={() => setIsCompletingGeneration(false)}
-              elapsedSeconds={elapsedSeconds}
-              stageLabel={generatingStageLabel}
-              paramsLine={generatingParamsLine}
-              failure={
-                !isGenerating && generateError
-                  ? {
-                      message: generateError,
-                      retryLabel: t('generate.resultFailedRetry'),
-                      ...(canGenerate ? { onRetry: handleGenerateClick } : {}),
-                    }
-                  : null
-              }
-              onCancel={isGenerating ? stopCurrentRun : undefined}
-              onOpen={(id) => {
-                setSelectedResultId(id)
-                setResultPreviewOpen(true)
-              }}
-              onAskAssistant={handleAskAssistantAboutResult}
-              templateSaveFor={(id) => {
-                const item = resultHistory.find((entry) => entry.id === id)
-                return item
-                  ? {
-                      state: templateSaves[item.id] ?? 'idle',
-                      onSave: () => void handleSaveTemplate(item),
-                    }
-                  : undefined
-              }}
-              starter={starter}
-              eta={
-                isGenerating && isRunnerBase
-                  ? isRunnerColdStart
-                    ? t('generate.etaColdStart', LORA_RUNNER_COLD_START_MINUTES)
-                    : t('generate.eta', LORA_RUNNER_ETA_SECONDS)
-                  : null
+            {/* 三块互斥的面板与结果同一套换场（标签台、图片台也是它），直接落在白板上，
+                ⛔ 再套一张带影子的卡。结果层不卸载，收起就回到原来那一屏。 */}
+            <StudioStageSwap
+              panelKey={stagePanelKey}
+              renderResults={(motionClass) => (
+                <LoraResultStage
+                  className={motionClass}
+                  round={resultRound}
+                  batchTiles={batchTiles}
+                  generating={showGeneratingOverlay}
+                  isCompleting={isCompletingGeneration}
+                  completionReleased={completionReleased}
+                  onEdgeRelease={() => setCompletionReleased(true)}
+                  onCompleteAnimationDone={() =>
+                    setIsCompletingGeneration(false)
+                  }
+                  elapsedSeconds={elapsedSeconds}
+                  stageLabel={generatingStageLabel}
+                  paramsLine={generatingParamsLine}
+                  failure={
+                    !isGenerating && generateError
+                      ? {
+                          message: generateError,
+                          retryLabel: t('generate.resultFailedRetry'),
+                          ...(canGenerate
+                            ? { onRetry: handleGenerateClick }
+                            : {}),
+                        }
+                      : null
+                  }
+                  onCancel={isGenerating ? stopCurrentRun : undefined}
+                  onOpen={(id) => {
+                    setSelectedResultId(id)
+                    setResultPreviewOpen(true)
+                  }}
+                  onAskAssistant={handleAskAssistantAboutResult}
+                  templateSaveFor={(id) => {
+                    const item = resultHistory.find((entry) => entry.id === id)
+                    return item
+                      ? {
+                          state: templateSaves[item.id] ?? 'idle',
+                          onSave: () => void handleSaveTemplate(item),
+                        }
+                      : undefined
+                  }}
+                  starter={starter}
+                  eta={
+                    isGenerating && isRunnerBase
+                      ? isRunnerColdStart
+                        ? t(
+                            'generate.etaColdStart',
+                            LORA_RUNNER_COLD_START_MINUTES,
+                          )
+                        : t('generate.eta', LORA_RUNNER_ETA_SECONDS)
+                      : null
+                  }
+                />
+              )}
+              renderPanel={(key) =>
+                key === 'library' ? (
+                  libraryPanelElement('stage')
+                ) : key === 'templates' ? (
+                  <StudioTemplatesPanel
+                    dialect="tags"
+                    bench="lora"
+                    save={{
+                      outputType: 'IMAGE',
+                      prompt,
+                      params: templateSaveParams,
+                      modelId: selectedBase?.providerModelId,
+                      provider: templateProviderConfig
+                        ? getProviderLabel(templateProviderConfig)
+                        : undefined,
+                      lastGeneration: latestResult
+                        ? {
+                            id: latestResult.id,
+                            outputType: 'IMAGE',
+                            url: latestResult.url,
+                          }
+                        : null,
+                    }}
+                    onApply={handleApplyTemplate}
+                    onClose={() => setTemplatesOpen(false)}
+                  />
+                ) : (
+                  <LoraSourceStagePanel
+                    onClose={() => setBandExpanded(false)}
+                    dismissible={!viewerOpen}
+                    groups={bandGroups}
+                    activeGroupId={recipeGroupKey}
+                    onSelectGroup={setRecipeGroupAssetId}
+                    bandKind={bandKind}
+                    assetName={recipeGroupAsset?.name ?? ''}
+                    recipes={mined.recipes}
+                    oftenMountedExtras={oftenMountedExtras}
+                    extraMountStatusByKey={extraMountStatusByKey}
+                    onMountExtra={handleMountExtraLora}
+                    onOpenViewer={openViewer}
+                    fallbackContent={bandFallbackContent}
+                  />
+                )
               }
             />
-            {hasLora ? (
-              <LoraSourceStagePanel
-                open={bandPanelOpen}
-                onClose={() => setBandExpanded(false)}
-                dismissible={!viewerOpen}
-                groups={bandGroups}
-                activeGroupId={recipeGroupKey}
-                onSelectGroup={setRecipeGroupAssetId}
-                bandKind={bandKind}
-                assetName={recipeGroupAsset?.name ?? ''}
-                recipes={mined.recipes}
-                oftenMountedExtras={oftenMountedExtras}
-                extraMountStatusByKey={extraMountStatusByKey}
-                onMountExtra={handleMountExtraLora}
-                onOpenViewer={openViewer}
-                fallbackContent={bandFallbackContent}
-              />
-            ) : null}
             <LoraRecipeViewer
               open={viewerOpen && bandKind === 'recipes'}
               origin={viewerOrigin}
@@ -4605,53 +4637,10 @@ function GenerateBranch({
                 handleApplyRecipe(recipe, { includeSeed, extraLoras })
               }}
             />
-            {templatesOpen ? (
-              // 盖在结果上（结果层不卸载，收起就回到原来那一屏）。
-              <div className="absolute inset-0 z-10 flex flex-col overflow-hidden rounded-20 bg-card shadow-pop">
-                <StudioTemplatesPanel
-                  dialect="tags"
-                  bench="lora"
-                  save={{
-                    outputType: 'IMAGE',
-                    prompt,
-                    params: templateSaveParams,
-                    modelId: selectedBase?.providerModelId,
-                    provider: templateProviderConfig
-                      ? getProviderLabel(templateProviderConfig)
-                      : undefined,
-                    lastGeneration: latestResult
-                      ? {
-                          id: latestResult.id,
-                          outputType: 'IMAGE',
-                          url: latestResult.url,
-                        }
-                      : null,
-                  }}
-                  onApply={handleApplyTemplate}
-                  onClose={() => setTemplatesOpen(false)}
-                />
-              </div>
-            ) : null}
-            <AnimatePresence>
-              {libraryOverStage ? (
-                // 「+ LoRA」：原地铺满右侧舞台，左侧输入装配栏与提示词始终可见、实时反馈挂载变化。
-                <motion.div
-                  key="library-over-stage"
-                  initial={{ opacity: 0, y: reducedMotion ? 0 : 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: reducedMotion ? 0 : 8 }}
-                  transition={{ duration: DURATION.base, ease: EASE_STANDARD }}
-                  className="absolute inset-0 z-10 flex flex-col overflow-hidden rounded-20 bg-card shadow-pop"
-                >
-                  {libraryPanelElement('stage')}
-                </motion.div>
-              ) : null}
-            </AnimatePresence>
           </section>
-
-          {/* 左侧输入装配栏（方案 A）：卡片按内容收高、贴着舞台顶边（⛔ 撑满整栏 —— 只有一行占位字时
-              是一大块空白）；挂载栈 + 提示词 + 负面词长到比这一栏还高时在卡内滚，底部参数与生成键一直看得见。 */}
-          <div className="relative flex min-h-0 shrink-0 flex-col @4xl/bench:order-1 @4xl/bench:w-100 @6xl/bench:w-108">
+        }
+        card={
+          <>
             {templateUndo ? (
               <StudioTemplateUndoToast
                 key={templateUndo.key}
@@ -4661,37 +4650,9 @@ function GenerateBranch({
               />
             ) : null}
             <div
-              ref={composerCardRef}
               data-testid="lora-composer-card"
-              data-expanded={composerExpanded ? 'true' : 'false'}
-              onBlur={(event) => {
-                // 键盘 Tab 出输入框也算「离开」；焦点进 chip 弹层 / 标签补全不算。
-                if (
-                  composerExpanded &&
-                  event.relatedTarget &&
-                  !isInsideComposer(event.relatedTarget)
-                ) {
-                  collapseComposer()
-                }
-              }}
-              onDragEnter={
-                referencesSupported ? imageUpload.handleDragEnter : undefined
-              }
-              onDragOver={
-                referencesSupported ? imageUpload.handleDragOver : undefined
-              }
-              onDragLeave={
-                referencesSupported ? imageUpload.handleDragLeave : undefined
-              }
-              onDrop={
-                referencesSupported
-                  ? (event) => void imageUpload.handleDrop(event)
-                  : undefined
-              }
-              className={cn(
-                STUDIO_COMPOSER_CARD_CLASS,
-                '@container/composer relative flex min-h-0 flex-col gap-0 overflow-hidden p-0 @4xl/bench:mx-0 @4xl/bench:max-w-none',
-              )}
+              className={STUDIO_BENCH_CARD_CLASS}
+              {...cardImageDropProps(imageUpload, referencesSupported)}
             >
               {referencesSupported ? (
                 <DropOverlay
@@ -4700,8 +4661,9 @@ function GenerateBranch({
                   className="rounded-20"
                 />
               ) : null}
-              <div className="flex min-h-0 flex-1 flex-col gap-2.5 px-4.5 pt-4.5 pb-1 @4xl/bench:gap-3 @4xl/bench:overflow-y-auto @4xl/bench:overscroll-contain @4xl/bench:pb-1.5">
-                {/* 挂上的 LoRA 自动换行 + 超多挂载时纵向滚动（PC 不藏溢出）。 */}
+              <div
+                className={cn(STUDIO_BENCH_CARD_BODY_CLASS, 'lora-bench-rows')}
+              >
                 <LoraMountPills
                   selectedBase={selectedBase}
                   loraScaleConfig={loraScaleConfig}
@@ -4716,98 +4678,34 @@ function GenerateBranch({
                   </p>
                 ) : null}
                 {collocationVisible ? (
-                  <div
-                    className="lora-mixwrap lora-mixwrap--composer"
-                    data-open={
-                      composerExpanded || !collocationSlim ? 'true' : 'false'
+                  <LoraCollocationBar
+                    sourceKind="recipe"
+                    recipeApplied={collocationRecipeApplied}
+                    recipeName={collocationRecipe?.assetName ?? null}
+                    appliedParamLabels={
+                      collocationRecipe?.appliedParamLabels ?? []
                     }
-                  >
-                    <div inert={!(composerExpanded || !collocationSlim)}>
-                      <div className="flex flex-col gap-2.5">
-                        <LoraCollocationBar
-                          sourceKind="recipe"
-                          recipeApplied={collocationRecipeApplied}
-                          recipeName={collocationRecipe?.assetName ?? null}
-                          appliedParamLabels={
-                            collocationRecipe?.appliedParamLabels ?? []
-                          }
-                          changedParams={collocationChanges.changed}
-                          addedPromptTags={collocationChanges.addedPrompt}
-                          keptLabels={collocationChanges.kept}
-                          onUndo={handleUndoRecipe}
-                          pendingReview={collocationPending}
-                          onApplyPending={handleApplyPendingCollocation}
-                          expanded={collocationExpanded}
-                          onExpandedChange={setCollocationExpanded}
-                          incompatibleCount={incompatibleCount}
-                          mutuallyExclusive={mountsMutuallyExclusive}
-                          onSwitchBase={
-                            canSuggestBaseSwitch
-                              ? handleSwitchToSuggestedBase
-                              : undefined
-                          }
-                        />
-                      </div>
-                    </div>
-                  </div>
+                    changedParams={collocationChanges.changed}
+                    addedPromptTags={collocationChanges.addedPrompt}
+                    keptLabels={collocationChanges.kept}
+                    onUndo={handleUndoRecipe}
+                    pendingReview={collocationPending}
+                    onApplyPending={handleApplyPendingCollocation}
+                    expanded={collocationExpanded}
+                    onExpandedChange={setCollocationExpanded}
+                    incompatibleCount={incompatibleCount}
+                    mutuallyExclusive={mountsMutuallyExclusive}
+                    onSwitchBase={
+                      canSuggestBaseSwitch
+                        ? handleSwitchToSuggestedBase
+                        : undefined
+                    }
+                  />
                 ) : null}
-                {referencesSupported ? (
-                  <>
-                    <div
-                      className="lora-mixwrap"
-                      data-open={
-                        imageUpload.referenceEntries.length > 0
-                          ? 'true'
-                          : 'false'
-                      }
-                    >
-                      <div inert={imageUpload.referenceEntries.length === 0}>
-                        <ImageAttachmentPreviewStrip
-                          entries={
-                            imageUpload.referenceEntries.length > 0
-                              ? imageUpload.referenceEntries
-                              : lastReferences.entries
-                          }
-                          previewAlt={tImageChip('referenceLabel')}
-                          previewLabel={(index) =>
-                            tImageChip('previewReferenceImage', { index })
-                          }
-                          previewDescription={tImageChip(
-                            'previewReferenceDescription',
-                          )}
-                          previewCloseLabel={tImageChip(
-                            'closeReferencePreview',
-                          )}
-                          removeLabel={(index) =>
-                            tImageChip('removeReferenceImage', { index })
-                          }
-                          onRemove={imageUpload.removeReferenceImage}
-                          overLimitTooltip={tImageChip('disabledOverLimit')}
-                          unsupportedTooltip={tImageChip('disabledUnsupported')}
-                          variant="composer"
-                          className="px-0.5 pt-0 pb-0"
-                        />
-                      </div>
-                    </div>
-                    {imageUpload.isUploading ? (
-                      <p
-                        role="status"
-                        className="flex items-center gap-2 text-2xs text-muted-foreground"
-                      >
-                        <Spinner
-                          aria-hidden="true"
-                          className="size-3.5 shrink-0"
-                        />
-                        {tImageUpload('uploading')}
-                      </p>
-                    ) : null}
-                  </>
-                ) : null}
-                {/* 提示词：左右分栏下始终可见、起步 8 行、写多了跟着长；仅窄回退态开库时让位。 */}
+                {/* 提示词占满左栏剩下的高、写多了在框里滚，点哪都能写；上下摆的窄台跟着字长。 */}
                 <div
                   className={cn(
-                    'relative min-w-0 shrink-0',
-                    promptClamped && 'lora-prompt-clamped',
+                    'relative min-h-20 min-w-0 shrink-0 grow @4xl/bench:h-0',
                     libraryOverStage && 'hidden @4xl/bench:block',
                   )}
                 >
@@ -4825,27 +4723,9 @@ function GenerateBranch({
                     value={prompt}
                     onChange={(event) => setPrompt(event.target.value)}
                     onScroll={handlePromptScroll}
-                    onFocus={() => setComposerExpanded(true)}
-                    onPaste={
-                      referencesSupported
-                        ? (event) => {
-                            const file = getImageFileFromDataTransfer(
-                              event.clipboardData,
-                            )
-                            if (!file) return
-                            event.preventDefault()
-                            void imageUpload.handleFileChange(file)
-                          }
-                        : undefined
-                    }
                     placeholder={t('generate.promptPlaceholder')}
                     rows={2}
-                    className={cn(
-                      'lora-prompt-layout lora-prompt-slim relative block min-h-16 w-full resize-none bg-transparent text-base leading-reading text-foreground outline-none field-sizing-content placeholder:text-muted-foreground md:text-md @4xl/bench:min-h-54 @4xl/bench:max-h-none',
-                      composerExpanded
-                        ? 'max-h-28.5 overflow-y-auto'
-                        : 'max-h-16 cursor-text overflow-y-hidden',
-                    )}
+                    className="lora-prompt-layout relative block min-h-20 w-full resize-none bg-transparent text-base leading-reading text-foreground outline-none field-sizing-content placeholder:text-muted-foreground md:text-md @4xl/bench:absolute @4xl/bench:inset-0 @4xl/bench:h-full @4xl/bench:min-h-0 @4xl/bench:overflow-y-auto @4xl/bench:overscroll-contain"
                   />
                   <PromptTagAutocomplete
                     textareaRef={promptTextareaRef}
@@ -4855,16 +4735,10 @@ function GenerateBranch({
                   />
                 </div>
                 <div
-                  className="lora-mixwrap lora-mixwrap--composer"
-                  data-open={
-                    missingTriggers.length > 0 && composerExpanded
-                      ? 'true'
-                      : 'false'
-                  }
+                  className="lora-mixwrap"
+                  data-open={missingTriggers.length > 0 ? 'true' : 'false'}
                 >
-                  <div
-                    inert={missingTriggers.length === 0 || !composerExpanded}
-                  >
+                  <div inert={missingTriggers.length === 0}>
                     <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-2xs">
                       <span className="mr-0.5 text-muted-foreground">
                         {t('spine.triggerWords')}
@@ -4891,128 +4765,83 @@ function GenerateBranch({
                   </div>
                 </div>
                 <div
-                  className="lora-mixwrap lora-mixwrap--composer"
-                  data-open={
-                    negativeShown && composerExpanded ? 'true' : 'false'
-                  }
+                  className="lora-mixwrap"
+                  data-open={negativeShown ? 'true' : 'false'}
                 >
-                  <div inert={!(negativeShown && composerExpanded)}>
-                    <div className="flex items-start gap-2.5 rounded-16 bg-muted px-3 py-2">
-                      <label
-                        htmlFor="lora-negative-prompt"
-                        className="shrink-0 pt-0.5 text-2xs text-muted-foreground"
-                      >
-                        {t('generate.negativePromptLabel')}
-                      </label>
-                      <div className="relative min-w-0 flex-1">
-                        <textarea
-                          id="lora-negative-prompt"
-                          ref={negativePromptTextareaRef}
-                          value={negativePrompt}
-                          onChange={(event) =>
-                            setNegativePrompt(event.target.value)
-                          }
-                          onFocus={() => setComposerExpanded(true)}
-                          placeholder={t('generate.negativePromptPlaceholder')}
-                          rows={1}
-                          className="block max-h-24 min-h-5 w-full resize-none bg-transparent text-base leading-5 outline-none field-sizing-content placeholder:text-muted-foreground md:text-2sm @4xl/bench:max-h-36"
-                        />
-                        <PromptTagAutocomplete
-                          textareaRef={negativePromptTextareaRef}
-                          value={negativePrompt}
-                          onChange={setNegativePrompt}
-                          polarity="negative"
-                        />
-                      </div>
+                  <div inert={!negativeShown}>
+                    <div className="relative border-t border-border pt-3">
+                      <textarea
+                        id="lora-negative-prompt"
+                        ref={negativePromptTextareaRef}
+                        aria-label={t('generate.negativePromptLabel')}
+                        value={negativePrompt}
+                        onChange={(event) =>
+                          setNegativePrompt(event.target.value)
+                        }
+                        placeholder={t('generate.negativePromptPlaceholder')}
+                        rows={2}
+                        className="block max-h-28 min-h-11 w-full resize-none bg-transparent px-0.5 text-base outline-none field-sizing-content placeholder:text-muted-foreground md:text-2sm"
+                      />
+                      <PromptTagAutocomplete
+                        textareaRef={negativePromptTextareaRef}
+                        value={negativePrompt}
+                        onChange={setNegativePrompt}
+                        polarity="negative"
+                      />
                     </div>
                   </div>
                 </div>
-                <div
-                  className="lora-mixwrap lora-mixwrap--composer"
-                  data-open={negativePreviewShown ? 'true' : 'false'}
-                >
-                  <div inert={!negativePreviewShown}>
-                    <button
-                      type="button"
-                      data-testid="lora-negative-preview"
-                      onClick={() => {
-                        setComposerExpanded(true)
-                        requestAnimationFrame(() =>
-                          negativePromptTextareaRef.current?.focus(),
-                        )
-                      }}
-                      className="flex h-6 w-full min-w-0 cursor-text items-center gap-2.5 rounded-sm text-left text-2sm whitespace-nowrap text-muted-foreground focus-visible:outline-none focus-visible:shadow-focus"
-                    >
-                      <span className="shrink-0 font-semibold text-foreground">
-                        {t('generate.negativeShort')}
-                      </span>
-                      <span className="min-w-0 truncate">{negativePrompt}</span>
-                      <ChevronRight className="size-3 shrink-0" aria-hidden />
-                    </button>
-                  </div>
-                </div>
-                {runnerDimensionError ? (
+                {referencesSupported && referenceStrengthConfig ? (
+                  <LoraReferenceRows
+                    imageUpload={imageUpload}
+                    strength={referenceStrength}
+                    onStrengthChange={setReferenceStrength}
+                    strengthConfig={referenceStrengthConfig}
+                    referenceFit={isRunnerBase ? runnerReferenceFit : undefined}
+                    onReferenceFitChange={
+                      isRunnerBase ? setRunnerReferenceFit : undefined
+                    }
+                    disabled={isGenerating}
+                  />
+                ) : null}
+                {runnerParameterError ? (
                   <p
                     role="alert"
                     className="rounded-lg bg-status-risk-surface px-2.5 py-1.5 text-2xs text-status-risk"
                   >
-                    {runnerDimensionError}
+                    {runnerParameterError}
                   </p>
                 ) : null}
               </div>
 
-              {/* Option 2 紧凑底栏（2026-11-29 owner 拍板）：输入区底边浮条（无框小图标 + 比例/参数微控件）+ 贴底 44px 单行栏（底模 + 生成）。 */}
               <StudioChipLookProvider value="outline">
-                <div
-                  ref={toolRowRef}
-                  data-compact={toolRowCompact || undefined}
-                  className={cn(
-                    studioToolRowClass,
-                    'flex shrink-0 flex-wrap items-center justify-between gap-1.5 px-3 pt-1 pb-2 @4xl/bench:px-3.5',
-                  )}
-                >
-                  <div className="flex shrink-0 items-center gap-0.5 text-muted-foreground">
-                    {collocationVisible &&
-                    collocationSlim &&
-                    !composerExpanded ? (
-                      <LoraCollocationChip
-                        sourceKind="recipe"
-                        onClick={() => setComposerExpanded(true)}
-                      />
-                    ) : null}
-                    {referencesSupported && referenceStrengthConfig ? (
+                <div className={STUDIO_BENCH_TOOL_ROW_CLASS}>
+                  <div className="flex shrink-0 items-center gap-0.5">
+                    {referencesSupported ? (
                       <LoraReferenceImageCards
                         imageUpload={imageUpload}
-                        strength={referenceStrength}
-                        onStrengthChange={setReferenceStrength}
-                        strengthConfig={referenceStrengthConfig}
-                        referenceFit={
-                          isRunnerBase ? runnerReferenceFit : undefined
-                        }
-                        onReferenceFitChange={
-                          isRunnerBase ? setRunnerReferenceFit : undefined
-                        }
                         disabled={!selectedBase?.available || isGenerating}
                       />
                     ) : null}
-                    <Toolbar.Root className="flex">
-                      <StudioTemplatesChip
-                        variant="micro"
-                        open={templatesOpen}
-                        onToggle={() =>
-                          setTemplatesOpen((open) => {
-                            const next = !open
-                            if (next) {
-                              setBandExpanded(false)
-                              setViewerOpen(false)
-                              setLibraryPanel(null)
-                            }
-                            return next
-                          })
+                    <StudioBenchToolKey
+                      label={tTemplates('templatePicker')}
+                      active={templatesOpen}
+                      aria-expanded={templatesOpen}
+                      aria-controls={
+                        templatesOpen ? STUDIO_TEMPLATES_PANEL_ID : undefined
+                      }
+                      disabled={isGenerating}
+                      onClick={() => {
+                        if (!templatesOpen) {
+                          setBandExpanded(false)
+                          setViewerOpen(false)
+                          setLibraryOpen(false)
                         }
-                        disabled={isGenerating}
-                      />
-                    </Toolbar.Root>
+                        setTemplatesOpen(!templatesOpen)
+                      }}
+                    >
+                      <FileText aria-hidden />
+                    </StudioBenchToolKey>
                     <KeyTip
                       label={
                         activeAsset
@@ -5045,7 +4874,7 @@ function GenerateBranch({
                     <LoraNegativeInertHint
                       inert={negativeInert}
                       hint={t('generate.negativeInert')}
-                      label={t('generate.negativePromptLabel')}
+                      label={negativeKeyLabel}
                     >
                       <Button
                         type="button"
@@ -5054,24 +4883,17 @@ function GenerateBranch({
                         aria-pressed={negativeShown}
                         aria-disabled={negativeInert}
                         aria-controls="lora-negative-prompt"
-                        aria-label={t('generate.negativePromptLabel')}
+                        aria-label={negativeKeyLabel}
                         onClick={() => {
                           if (negativeInert) return
-                          if (
-                            composerExpanded &&
-                            negativeShown &&
-                            negativePrompt.trim() === ''
-                          ) {
-                            setNegativePromptExpanded(false)
-                            return
-                          }
-                          setNegativePromptExpanded(true)
-                          setComposerExpanded(true)
+                          setNegativePromptExpanded(!negativeShown)
+                          if (negativeShown) return
                           requestAnimationFrame(() =>
                             negativePromptTextareaRef.current?.focus(),
                           )
                         }}
                         className={cn(
+                          negativeTucked && 'bg-muted text-foreground',
                           negativeShown && 'bg-fill-strong text-foreground',
                           negativeInert && 'cursor-not-allowed opacity-45',
                         )}
@@ -5080,7 +4902,7 @@ function GenerateBranch({
                       </Button>
                     </LoraNegativeInertHint>
                   </div>
-                  <div className="ml-auto flex min-w-0 items-center gap-0.5 text-2xs">
+                  <div className="flex min-w-0 items-center gap-0.5 text-2xs">
                     <SpecChip
                       model={specModel}
                       aspectRatio={aspectRatio}
@@ -5097,26 +4919,18 @@ function GenerateBranch({
                       ariaLabel={t('generate.aspectRatioLabel')}
                       summarySuffix={specSummarySuffix}
                       triggerVariant="micro"
+                      triggerClassName="shrink-0"
                       popoverAlign="end"
                     />
-                    {desktopLoraParamsChip ? (
-                      <>
-                        <span
-                          aria-hidden
-                          className="px-0.5 text-muted-foreground select-none"
-                        >
-                          ·
-                        </span>
-                        {desktopLoraParamsChip}
-                      </>
-                    ) : null}
+                    {desktopLoraParamsChip}
                   </div>
                 </div>
-                <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-t border-border bg-card px-4.5">
-                  <div className="min-w-0 flex-1">
+                <StudioBenchFoot
+                  model={
                     <LoraBasePill
                       variant="ghost"
-                      popoverAlign="start"
+                      open={baseListOpen}
+                      onOpenChange={setBaseListOpen}
                       compatibleBases={compatibleBases}
                       selectedBase={selectedBase}
                       onSelect={handleSelectBase}
@@ -5125,27 +4939,37 @@ function GenerateBranch({
                       triggerLabel={basePillTriggerLabel}
                       footer={runnerBudgetNote ?? undefined}
                       disabled={isGenerating}
-                      className="-ml-2.5 max-w-full"
+                      className="max-w-full"
                     />
-                  </div>
-                  <StudioGenerateButton
-                    variant="pill"
-                    label={desktopRunLabel}
-                    busyLabel={t('generate.busy')}
-                    ariaLabel={t('generate.run')}
-                    isGenerating={isGenerating}
-                    elapsedSeconds={elapsedSeconds}
-                    canGenerate={canGenerate}
-                    disabled={!canGenerate}
-                    onGenerate={handleGenerateClick}
-                    className="h-8 px-4 text-2sm font-semibold"
-                  />
-                </div>
+                  }
+                  note={promptMissing ? promptMissingNote : null}
+                  action={
+                    <StudioGenerateButton
+                      variant="pill"
+                      label={t('generate.run')}
+                      busyLabel={t('generate.busy')}
+                      ariaLabel={t('generate.run')}
+                      isGenerating={isGenerating}
+                      elapsedSeconds={elapsedSeconds}
+                      canGenerate={canGenerate}
+                      disabled={!canGenerate && !baseMissing && !promptMissing}
+                      blockedMessage={
+                        promptMissing ? promptMissingNote : undefined
+                      }
+                      onGenerate={() => {
+                        if (baseMissing) setBaseListOpen(true)
+                        else if (promptMissing)
+                          focusUnlessTouch(promptTextareaRef.current)
+                        else handleGenerateClick()
+                      }}
+                    />
+                  }
+                />
               </StudioChipLookProvider>
             </div>
-          </div>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* 助手：与图片台同一颗 Dock；桌面展开时 root 把工作台让出来（§2.5）。 */}
       <StudioOperatorBenchDock />

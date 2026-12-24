@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest'
 import {
   StudioOperatorHostProvider,
   StudioOperatorHostSlotProvider,
+  useAnnounceHostlessBench,
   useStudioOperatorBenchKey,
+  useStudioOperatorBenchPending,
   useStudioOperatorHost,
   type StudioOperatorHost,
 } from '@/contexts/studio-operator-host'
@@ -77,6 +79,56 @@ describe('StudioOperatorHostSlotProvider', () => {
       </Shell>,
     )
     expect(screen.getByTestId('shell').textContent).toBe('canvas:bench')
+  })
+
+  it('is pending while the address is a bench and nothing has registered', () => {
+    function Pending() {
+      return (
+        <span data-testid="pending">
+          {String(useStudioOperatorBenchPending())}
+        </span>
+      )
+    }
+    function Hostless() {
+      useAnnounceHostlessBench(true)
+      return null
+    }
+    const shell = (benchExpected: boolean, bench?: React.ReactNode) => (
+      <StudioOperatorHostSlotProvider
+        fallback={HOME}
+        benchExpected={benchExpected}
+      >
+        {() => (
+          <>
+            <Pending />
+            {bench}
+          </>
+        )}
+      </StudioOperatorHostSlotProvider>
+    )
+    const pending = () => screen.getByTestId('pending').textContent
+
+    const { rerender } = render(shell(false))
+    expect(pending()).toBe('false')
+    rerender(shell(true))
+    expect(pending()).toBe('true')
+    rerender(
+      shell(
+        true,
+        <StudioOperatorHostProvider host={IMAGE}>
+          {null}
+        </StudioOperatorHostProvider>,
+      ),
+    )
+    expect(pending()).toBe('false')
+    // 换台的空档：旧台走了、新台还没到。
+    rerender(shell(true))
+    expect(pending()).toBe('true')
+    // 没有宿主可交的台（配音台、3D 台）报一声就算到了；走了又回到等。
+    rerender(shell(true, <Hostless />))
+    expect(pending()).toBe('false')
+    rerender(shell(true))
+    expect(pending()).toBe('true')
   })
 
   it('reports no bench key outside the shell', () => {

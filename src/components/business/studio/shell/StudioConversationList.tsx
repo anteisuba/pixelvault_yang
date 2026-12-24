@@ -12,14 +12,14 @@ import { useAuth } from '@clerk/nextjs'
 import { useTranslations } from 'next-intl'
 
 import {
-  STUDIO_LIBRARY_ITEMS,
+  STUDIO_LIBRARY_TAB_ITEMS,
+  STUDIO_MINE_ITEMS,
   activeShellTool,
   type ShellNavItem,
 } from '@/constants/navigation'
 import { ROUTES } from '@/constants/routes'
 import {
   STUDIO_LIBRARY_TAB_IDS,
-  STUDIO_RAIL_MINE_IDS,
   studioLibraryPath,
   type StudioLibraryCategoryId,
 } from '@/constants/studio-shell'
@@ -84,11 +84,6 @@ const RAIL_LABEL_CLASS = 'min-w-0 truncate text-2sm whitespace-nowrap'
 
 /** 收着 40 一格；带字那一档铺满一行。 */
 const railWidth = (expanded: boolean) => (expanded ? 'w-full' : 'w-10')
-
-const pageItems = (ids: readonly StudioLibraryCategoryId[]) =>
-  ids.flatMap((id) => STUDIO_LIBRARY_ITEMS.filter((item) => item.id === id))
-const MINE_ITEMS = pageItems(STUDIO_RAIL_MINE_IDS)
-const LIBRARY_ITEMS = pageItems(STUDIO_LIBRARY_TAB_IDS)
 
 /**
  * `/studio` 外壳左边那一栏（owner 11-04 定稿）：只管「去哪儿」，每一样一点就开。
@@ -266,7 +261,7 @@ export function StudioConversationList({ className }: { className?: string }) {
               'touch-target-y',
               RAIL_ITEM_CLASS,
               railWidth(expanded),
-              'bg-raise text-foreground shadow-ring disabled:opacity-45',
+              'text-foreground disabled:opacity-45',
             )}
           >
             <ChatCircleText />
@@ -281,11 +276,25 @@ export function StudioConversationList({ className }: { className?: string }) {
         {STUDIO_SHELL_BENCH_ITEMS.map(benchLink)}
 
         <RailGroup label={t('mine')} expanded={expanded} />
-        {MINE_ITEMS.map((item) => pageLink(item))}
+        {STUDIO_MINE_ITEMS.map((item) => pageLink(item))}
 
-        <RailGroup label={t('library')} expanded={expanded} />
+        {/* 矮窗带字时这一组只剩一颗「库」：组名换成细线，⛔ 上下两行都写「库」。 */}
+        <RailGroup
+          label={t('library')}
+          expanded={expanded}
+          className={expanded ? 'rail-short:hidden' : undefined}
+        />
+        {expanded ? (
+          <RailGroup
+            label={t('library')}
+            expanded={false}
+            className="hidden rail-short:flex"
+          />
+        ) : null}
         {/* 放得下：一样一颗；放不下（`rail-short`）：收成下面那一颗，点开浮出这四样。 */}
-        {LIBRARY_ITEMS.map((item) => pageLink(item, 'rail-short:hidden'))}
+        {STUDIO_LIBRARY_TAB_ITEMS.map((item) =>
+          pageLink(item, 'rail-short:hidden'),
+        )}
         <Popover open={librariesOpen} onOpenChange={setLibrariesOpen}>
           <NavTip label={t('library')} show={!expanded}>
             <PopoverTrigger asChild>
@@ -316,14 +325,14 @@ export function StudioConversationList({ className }: { className?: string }) {
             data-testid="studio-library-picker"
             className="flex w-48 flex-col gap-0.5 rounded-12 p-1.5"
           >
-            {LIBRARY_ITEMS.map((item) => {
+            {STUDIO_LIBRARY_TAB_ITEMS.map((item) => {
               const Icon = item.icon
               const label = tAll(item.labelKey)
               const active = openCategory === item.id
               return (
                 <Link
                   key={item.id}
-                  href={studioLibraryPath(item.id as StudioLibraryCategoryId)}
+                  href={studioLibraryPath(item.id)}
                   replace={openCategory !== null}
                   aria-current={active ? 'page' : undefined}
                   data-library={item.id}
@@ -378,15 +387,31 @@ function RunningDot() {
 /**
  * 组与组之间（收着是一根细线，带字时写组名）。两档同一个高度，开合时下面的格子 ⛔ 上下跳。
  */
-function RailGroup({ label, expanded }: { label: string; expanded: boolean }) {
+function RailGroup({
+  label,
+  expanded,
+  className,
+}: {
+  label: string
+  expanded: boolean
+  className?: string
+}) {
   return expanded ? (
-    <span className="flex h-4 w-full shrink-0 items-end px-2.75 text-2xs text-sidebar-subtle">
+    <span
+      className={cn(
+        'flex h-4 w-full shrink-0 items-end px-2.75 text-2xs text-sidebar-subtle',
+        className,
+      )}
+    >
       {label}
     </span>
   ) : (
     <span
       aria-hidden
-      className="flex h-4 w-10 shrink-0 items-center justify-center"
+      className={cn(
+        'flex h-4 w-10 shrink-0 items-center justify-center',
+        className,
+      )}
     >
       <span className="h-px w-5 rounded-full bg-foreground/15" />
     </span>

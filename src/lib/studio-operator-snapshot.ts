@@ -818,6 +818,8 @@ export interface LoraOperatorSnapshotInput {
   availableBases: readonly { id: string; label: string }[]
   /** 当前底模的家族（`sdxl` / `anima-dit` / `flux`…）。 */
   baseFamily: string | null
+  /** 一次出几张。同 Seed 权重对比开着时张数被锁住：`options` 只有实际会出的那一档。 */
+  count?: { value: number; options: readonly number[] }
   /** 装配台上挂着的那些（含启停、兼容判定、触发词与推荐提示词）。 */
   loras: readonly {
     id: string
@@ -851,12 +853,11 @@ export interface LoraOperatorSnapshotInput {
 /**
  * LoRA 装配台档。
  *
- * ── 缺的那三节都是**真的没有那个控件**（拍板 19）────────────────────
+ * ── 缺的那两节都是**真的没有那个控件**（拍板 19）────────────────────
  *  · **没有 `specs`**：装配台有比例却没有清晰度，而 `set_specs` 的两个字段都是
  *    必填（台账 AE/BG/BS）。给一个只填得出一半的 specs 节，等于摆一条永远无解的
  *    工具（2026-08-30「三连红而表单没动」那个形状）。比例这颗旋钮因此在本片
  *    够不着 —— 补它是独立一件，见 `ASSISTANT_OPERATOR_TOOLS_BY_DOMAIN` 里的注释。
- *  · **没有 `count`**：装配台是单次出图，界面上压根没有张数控件。
  *  · **没有 `videoSpecs` / `audioReferences` / `sound`**：那是视频档的东西。
  *
  * ⚠ `references` 照给：装配台**有**参考图卡（逐底模按能力开关，`maxImages` 为 0
@@ -871,6 +872,7 @@ export function buildLoraOperatorSnapshot({
   base,
   availableBases,
   baseFamily,
+  count,
   loras,
   references,
   minWeight,
@@ -900,6 +902,9 @@ export function buildLoraOperatorSnapshot({
     availableModels: availableBases
       .slice(0, ASSISTANT_OPERATOR_LIMITS.maxAvailableModels)
       .map((option) => ({ id: option.id, label: clampLabel(option.label) })),
+    ...(count
+      ? { count: { value: count.value, options: [...count.options] } }
+      : {}),
     references: buildReferencesNode(references),
     loras: {
       items: loras

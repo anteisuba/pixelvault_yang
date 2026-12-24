@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl'
 
 import { Check, ChevronDown } from '@/components/icons'
 import { Button } from '@/components/ui/button'
+import { STUDIO_BENCH_CARD_BODY_CLASS } from '@/components/business/studio-shared/chrome/StudioBenchColumns'
 import {
   StudioToolSurface,
   StudioToolSurfaceTrigger,
@@ -64,21 +65,20 @@ function readSavedTranslationStripPreference(): boolean {
 }
 
 /**
- * 标签台桌面左栏编辑器（方向 1「左编右画」满高双栏，owner 2026-11-27 拍板）：
+ * 标签台桌面输入卡的正文（owner 2026-12-24 共用左栏；满高双栏 2026-11-27）：
  *
- * 1. 页签行（挂 `data-bench-header` 与收起态对话头像对齐）：`整体 n · 角色 1 n ⋯ · ＋ 加角色 ▾`。
- * 2. 正向 + 负向**上下联排同显**，随当前页签联动（选角色 N 就同时编辑她的正负提示）；
- *    正向直接写在白卡上、占满这一栏剩下的高，负向是底下一块浅灰（同 LoRA 台、图片台）。
- *    原生支持 `1.3::tag::` / `-2::blurry::` 数值与负权重。
- * 3. 整体负向右上就地切换 UC 预设（Heavy / Light / Human / Furry / 关）；V5 Medium
- *    自动提示固定 Heavy UC 并引导用正向 `-2::标签::` 避雷。
- * 4. 下方紧跟当前页的扩展行（整体 = 画面文字；角色 = 互动 · 台词）。
+ * 1. 页签行 `整体 n · 角色 1 n ⋯ · ＋ 加角色 ▾` —— 只有支持角色的型号才有这一行。
+ * 2. 正向占满剩下的高，点哪都能写；负向在一条细线底下，两块都随当前页签联动。⛔ 块上不写
+ *    「正向 · 整体」这类小标题：在写哪一页看页签。支持 `1.3::tag::` / `-2::blurry::`。
+ * 3. 写了东西之后，各自底下右端才出一行小字：质量 / UC 预设（就地切）· 译 · 个数。预设是
+ *    我们替她拼进去的字，能出图的时候必须看得见。
+ * 4. 当前页的扩展行（整体 = 画面文字；角色 = 互动 · 台词）。
+ * 5. `children` = 挂着的图。
  */
 export function StudioTagsDesktopEditor({
   tagModelId,
   disabled,
   carry,
-  secondaryActions,
   onOpenBlocks,
   children,
 }: {
@@ -87,11 +87,9 @@ export function StudioTagsDesktopEditor({
   disabled: boolean
   /** 从自然语言台带过来的那一句「正在翻成标签…」（只挂整体页）。 */
   carry: ReactNode
-  /** 次级轻动作条（从图读串 · 改图 · 角色构图），与画面文字 / 互动台词合排成一行。 */
-  secondaryActions?: ReactNode
   /** 展开右侧「提示词积木」面板（用于正向/负向写词卡内嵌的前置/后置积木条）。 */
   onOpenBlocks?: () => void
-  /** 紧跟工具条下方、同在单一竖向滚动区里的参考区等扩展内容。 */
+  /** 挂着的图（`StudioTagReferenceRows`），排在滚动区最后。 */
   children?: ReactNode
 }) {
   const t = useTranslations('StudioTags')
@@ -164,6 +162,9 @@ export function StudioTagsDesktopEditor({
   )
   const sharedTagMeta = useTagMetaLookup(allVisibleTagTexts, showTranslations)
 
+  /** 这一页写了东西：预设 · 译 · 个数那两行才出来。 */
+  const written = positiveChips.length > 0 || negativeChips.length > 0
+
   const setChips = (polarity: 'positive' | 'negative', next: TagChip[]) => {
     if (activeIndex === null) {
       dispatch({ type: 'SET_TAG_CHIPS', payload: { polarity, chips: next } })
@@ -218,60 +219,60 @@ export function StudioTagsDesktopEditor({
   const ucPresetValue = ucPresetChip
     ? String(getCapabilityChipValue(ucPresetChip, state.advancedParams))
     : null
+  // UC 预设是整张图的，只在整体页给。
+  const ucPresetSwitchable =
+    activeIndex === null && Boolean(ucPresetChip?.options)
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-0">
-      {/* 1. 页签行吸顶固定（挂 data-bench-header，对话收起时头像与本行左端稳定对齐，不随正文滚走） */}
-      <div
-        data-bench-header
-        className="flex min-w-0 shrink-0 items-center gap-1.5 px-4 pt-3.5 pb-1.5"
-      >
-        <StudioTagPageTabs
-          whole={{
-            count: state.tagChips.length,
-            preview: serializeTagChips(state.tagChips),
-          }}
-          characters={people.map((person, index) => ({
-            count: parseTagChips(person.prompt).length,
-            enabled: person.enabled !== false,
-            flashing: flashing === index,
-            preview: person.prompt,
-            label: person.label,
-            dirty: person.origin
-              ? !sameTags(person.prompt, person.origin.tags)
-              : false,
-            menuExtra: (
-              <StudioTagCharacterMenuExtra
-                index={index}
-                character={person}
-                fallbackName={t('workbench.characterNumber', {
-                  number: index + 1,
-                })}
-                onUpdate={characters.update}
-              />
-            ),
-          }))}
-          activeIndex={activeIndex}
-          addControl={
-            characters.mode ? (
+    <>
+      {characters.mode ? (
+        <div className="flex min-w-0 shrink-0 items-center px-4.5 pt-4.5">
+          <StudioTagPageTabs
+            whole={{
+              count: state.tagChips.length,
+              preview: serializeTagChips(state.tagChips),
+            }}
+            characters={people.map((person, index) => ({
+              count: parseTagChips(person.prompt).length,
+              enabled: person.enabled !== false,
+              flashing: flashing === index,
+              preview: person.prompt,
+              label: person.label,
+              dirty: person.origin
+                ? !sameTags(person.prompt, person.origin.tags)
+                : false,
+              menuExtra: (
+                <StudioTagCharacterMenuExtra
+                  index={index}
+                  character={person}
+                  fallbackName={t('workbench.characterNumber', {
+                    number: index + 1,
+                  })}
+                  onUpdate={characters.update}
+                />
+              ),
+            }))}
+            activeIndex={activeIndex}
+            addControl={
               <StudioTagAddCharacter
                 full={characters.characters.length >= characters.max}
                 onAdd={({ prompt, ...extra }) => {
                   characters.add(prompt, extra)
                 }}
               />
-            ) : null
-          }
-          onSelect={(index) => characters.select(index)}
-          onEnabledChange={(index, enabled) =>
-            characters.update(index, { enabled })
-          }
-          onRemove={characters.remove}
-        />
-      </div>
+            }
+            onSelect={(index) => characters.select(index)}
+            onEnabledChange={(index, enabled) =>
+              characters.update(index, { enabled })
+            }
+            onRemove={characters.remove}
+          />
+        </div>
+      ) : null}
 
-      {/* 2. 单一竖向滚动正文区（禁横向溢出，静默细滚条，悬停时浮现；内距对齐 LoRA 台左栏卡片） */}
-      <div className="studio-subtle-scroll flex min-h-0 min-w-0 flex-1 flex-col gap-2.5 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pt-1 pb-1.5">
+      <div
+        className={cn(STUDIO_BENCH_CARD_BODY_CLASS, characters.mode && 'pt-3')}
+      >
         <motion.div
           key={activeIndex ?? WHOLE}
           initial={
@@ -285,68 +286,12 @@ export function StudioTagsDesktopEditor({
             duration: LIQUID_TIMING.swapInS,
             ease: EASE_STANDARD,
           }}
-          className="flex min-w-0 shrink-0 grow flex-col gap-2.5"
+          className="flex min-w-0 shrink-0 grow flex-col gap-3"
         >
-          {/* 正向段 */}
           <div
             data-assistant-field="prompt"
             className="flex min-w-0 grow flex-col gap-1.5"
           >
-            <div className="flex items-center justify-between gap-2 text-2xs text-muted-foreground">
-              <span className="truncate">
-                {who
-                  ? t('positiveSectionCharacter', { who })
-                  : t('positiveSectionWhole')}
-              </span>
-              <div className="flex shrink-0 items-center gap-0.5">
-                {activeIndex === null &&
-                qualityPresetChip?.options &&
-                qualityPresetValue ? (
-                  <InlinePresetSwitcher
-                    options={qualityPresetChip.options}
-                    value={qualityPresetValue}
-                    disabled={disabled}
-                    triggerLabel={t('qualityPresetTrigger', {
-                      preset: tAdvanced(
-                        `qualityToggleOption.${qualityPresetValue}`,
-                      ),
-                    })}
-                    shortLabel={t('qualityPresetShort', {
-                      preset: tAdvanced(
-                        `qualityToggleOption.${qualityPresetValue}`,
-                      ),
-                    })}
-                    menuLabel={t('qualityPresetMenuLabel')}
-                    labelFor={(option) =>
-                      tAdvanced(`qualityToggleOption.${option}`)
-                    }
-                    onChange={(next) =>
-                      dispatch({
-                        type: 'SET_ADVANCED_PARAMS',
-                        payload: {
-                          ...state.advancedParams,
-                          qualityToggle:
-                            next as AdvancedParams['qualityToggle'],
-                        },
-                      })
-                    }
-                  />
-                ) : null}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  aria-pressed={showTranslations}
-                  onClick={toggleTranslations}
-                  className="aria-pressed:bg-fill-strong aria-pressed:text-foreground"
-                >
-                  {t('translationStrip.toggle')}
-                </Button>
-                <span className="px-1 font-mono tabular-nums">
-                  {positiveChips.length}
-                </span>
-              </div>
-            </div>
             {activeIndex === null && onOpenBlocks ? (
               <StudioTagActiveBlocksBar
                 target="positive"
@@ -398,6 +343,57 @@ export function StudioTagsDesktopEditor({
                 }
               />
             ) : null}
+            {written ? (
+              <TagLine>
+                {activeIndex === null &&
+                qualityPresetChip?.options &&
+                qualityPresetValue ? (
+                  <InlinePresetSwitcher
+                    options={qualityPresetChip.options}
+                    value={qualityPresetValue}
+                    disabled={disabled}
+                    triggerLabel={t('qualityPresetTrigger', {
+                      preset: tAdvanced(
+                        `qualityToggleOption.${qualityPresetValue}`,
+                      ),
+                    })}
+                    shortLabel={t('qualityPresetShort', {
+                      preset: tAdvanced(
+                        `qualityToggleOption.${qualityPresetValue}`,
+                      ),
+                    })}
+                    menuLabel={t('qualityPresetMenuLabel')}
+                    labelFor={(option) =>
+                      tAdvanced(`qualityToggleOption.${option}`)
+                    }
+                    onChange={(next) =>
+                      dispatch({
+                        type: 'SET_ADVANCED_PARAMS',
+                        payload: {
+                          ...state.advancedParams,
+                          qualityToggle:
+                            next as AdvancedParams['qualityToggle'],
+                        },
+                      })
+                    }
+                  />
+                ) : null}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  aria-pressed={showTranslations}
+                  onClick={toggleTranslations}
+                  className="aria-pressed:bg-fill-strong aria-pressed:text-foreground"
+                >
+                  {t('translationStrip.toggle')}
+                </Button>
+                {/* 有页签时个数写在页签上，⛔ 同一个数说两遍。 */}
+                {characters.mode ? null : (
+                  <TagCount value={positiveChips.length} />
+                )}
+              </TagLine>
+            ) : null}
             {characters.mode ? (
               <StudioTagCountHint
                 activeIndex={activeIndex}
@@ -407,52 +403,11 @@ export function StudioTagsDesktopEditor({
             ) : null}
           </div>
 
-          {/* 负向段（随当前页签联动） */}
           {supportsCustomNegative ? (
             <div
               data-assistant-field="negativePrompt"
-              className="flex min-w-0 flex-col gap-1 rounded-16 bg-muted px-3 py-2"
+              className="flex min-w-0 flex-col gap-1.5 border-t border-border pt-3"
             >
-              <div className="flex min-h-6 items-center justify-between gap-2 text-2xs text-muted-foreground">
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <span className="truncate">
-                    {who
-                      ? t('negativeSectionCharacter', { who })
-                      : t('negativeSectionWhole')}
-                  </span>
-                  {negativeChips.length > 0 ? (
-                    <span className="font-mono tabular-nums">
-                      {negativeChips.length}
-                    </span>
-                  ) : null}
-                </div>
-                {activeIndex === null &&
-                ucPresetChip?.options &&
-                ucPresetValue ? (
-                  <InlinePresetSwitcher
-                    options={ucPresetChip.options}
-                    value={ucPresetValue}
-                    disabled={disabled}
-                    triggerLabel={t('ucPresetTrigger', {
-                      preset: tAdvanced(`ucPresetOption.${ucPresetValue}`),
-                    })}
-                    shortLabel={t('ucPresetShort', {
-                      preset: tAdvanced(`ucPresetOption.${ucPresetValue}`),
-                    })}
-                    menuLabel={t('ucPresetMenuLabel')}
-                    labelFor={(option) => tAdvanced(`ucPresetOption.${option}`)}
-                    onChange={(next) =>
-                      dispatch({
-                        type: 'SET_ADVANCED_PARAMS',
-                        payload: {
-                          ...state.advancedParams,
-                          ucPreset: next as AdvancedParams['ucPreset'],
-                        },
-                      })
-                    }
-                  />
-                ) : null}
-              </div>
               {activeIndex === null && onOpenBlocks ? (
                 <StudioTagActiveBlocksBar
                   target="negative"
@@ -502,37 +457,62 @@ export function StudioTagsDesktopEditor({
                   }
                 />
               ) : null}
+              {written && (ucPresetSwitchable || negativeChips.length > 0) ? (
+                <TagLine>
+                  {ucPresetSwitchable && ucPresetValue ? (
+                    <InlinePresetSwitcher
+                      options={ucPresetChip?.options ?? []}
+                      value={ucPresetValue}
+                      disabled={disabled}
+                      triggerLabel={t('ucPresetTrigger', {
+                        preset: tAdvanced(`ucPresetOption.${ucPresetValue}`),
+                      })}
+                      shortLabel={t('ucPresetShort', {
+                        preset: tAdvanced(`ucPresetOption.${ucPresetValue}`),
+                      })}
+                      menuLabel={t('ucPresetMenuLabel')}
+                      labelFor={(option) =>
+                        tAdvanced(`ucPresetOption.${option}`)
+                      }
+                      onChange={(next) =>
+                        dispatch({
+                          type: 'SET_ADVANCED_PARAMS',
+                          payload: {
+                            ...state.advancedParams,
+                            ucPreset: next as AdvancedParams['ucPreset'],
+                          },
+                        })
+                      }
+                    />
+                  ) : null}
+                  {negativeChips.length > 0 ? (
+                    <TagCount value={negativeChips.length} />
+                  ) : null}
+                </TagLine>
+              ) : null}
             </div>
           ) : (
-            <div
+            <p
               role="status"
               data-testid="novelai-medium-negative-notice"
-              className="flex min-w-0 flex-col gap-1 rounded-16 bg-muted px-3 py-2 text-2xs text-muted-foreground"
+              className="border-t border-border pt-3 text-2xs text-muted-foreground"
             >
-              <div className="flex min-h-6 items-center justify-between gap-2">
-                <span>{t('tabs.negative')}</span>
-                <span>{t('negativeLockedMediumBadge')}</span>
-              </div>
-              <p>{t('negativeLockedMediumHint')}</p>
-            </div>
+              {t('negativeLockedMediumHint')}
+            </p>
           )}
         </motion.div>
 
-        {/* 3. 轻量次级动作条：从图读串 · 改图 · 角色构图 + 画面文字 / 互动与台词合排一行 */}
-        {secondaryActions || characters.mode ? (
-          <div className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1">
-            {secondaryActions}
-            {characters.mode ? (
-              activeIndex === null ? (
-                <StudioTagSceneTexts mobile={false} />
-              ) : (
-                <StudioTagCharacterExtras
-                  index={activeIndex}
-                  mobile={false}
-                  disabled={characterDisabled}
-                />
-              )
-            ) : null}
+        {characters.mode ? (
+          <div className="-ml-2.5 flex min-w-0 shrink-0 flex-wrap items-center gap-1">
+            {activeIndex === null ? (
+              <StudioTagSceneTexts mobile={false} />
+            ) : (
+              <StudioTagCharacterExtras
+                index={activeIndex}
+                mobile={false}
+                disabled={characterDisabled}
+              />
+            )}
           </div>
         ) : null}
 
@@ -542,8 +522,21 @@ export function StudioTagsDesktopEditor({
 
         {children}
       </div>
+    </>
+  )
+}
+
+/** 一块提示词底下右端那行小字。 */
+function TagLine({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex h-6 shrink-0 items-center justify-end gap-0.5 text-2xs text-muted-foreground animate-in fade-in-0 duration-base motion-reduce:animate-none">
+      {children}
     </div>
   )
+}
+
+function TagCount({ value }: { value: number }) {
+  return <span className="px-1 font-mono tabular-nums">{value}</span>
 }
 
 function InlinePresetSwitcher({

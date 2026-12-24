@@ -15,11 +15,10 @@ export interface StudioOperatorKnobSpec {
 }
 
 /**
- * 工作台此刻的四颗旋钮（模型 · 比例 · 张数 · 清晰度）—— 确认卡与输入框上方的
- * 规格行共用这一份（D12 B6）。
+ * 工作台此刻的四颗旋钮（模型 · 比例 · 张数 · 清晰度）—— 确认卡那几行「旧值 → 新值」读它。
  *
- * ⭐ 真值只有 `controls`（宿主现算的工作台读数），⛔ 两处不各攒一份档位表。
- * ⚠ 候选空或读数空的那一颗不给：一颗什么都没写、或点开没得选的旋钮比没有更难读。
+ * ⭐ 真值只有 `controls`（宿主现算的工作台读数）。
+ * ⚠ 候选空或读数空的那一颗不给：一行什么都没写比没有更难读。
  */
 export function buildOperatorKnobSpecs(
   controls: StudioOperatorGenerationControls,

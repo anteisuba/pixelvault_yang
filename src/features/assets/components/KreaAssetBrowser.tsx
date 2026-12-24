@@ -11,7 +11,6 @@ import {
 } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import {
-  Check,
   CheckCircle2,
   ChevronDown,
   Folder,
@@ -67,7 +66,6 @@ import {
 } from '@/components/ui/feedback-button'
 import { Input } from '@/components/ui/input'
 import { RollingNumber } from '@/components/ui/rolling-number'
-import { SearchField } from '@/components/ui/search-field'
 import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
@@ -78,12 +76,9 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import {
-  ResponsiveMenu,
-  ResponsiveMenuContent,
   ResponsiveMenuItem,
   ResponsiveMenuLabel,
   ResponsiveMenuSeparator,
-  ResponsiveMenuTrigger,
 } from '@/components/ui/responsive-menu'
 import { MobileDrawerTrigger } from '@/components/layout/MobileDrawerTrigger'
 import {
@@ -91,6 +86,7 @@ import {
   LIBRARY_YIELD_HIDDEN_CLASS,
   LibraryNewTile,
   LibraryPillSelect,
+  LibrarySortMenuGroup,
   LibraryScopeMenuTrailing,
   LibraryScopeSelect,
   LibraryToolbar,
@@ -101,7 +97,7 @@ import { useAssetFolders } from '@/features/assets/hooks/use-asset-folders'
 import { useAssistantSpeechScope } from '@/features/assets/hooks/use-assistant-speech-scope'
 import { useGallery, type GalleryFilters } from '@/hooks/use-gallery'
 import { useLocalPreference } from '@/hooks/use-local-preference'
-import { useIsMobile } from '@/hooks/use-mobile'
+import { useIsMobile, useIsNarrowPhone } from '@/hooks/use-mobile'
 import { usePinchStep } from '@/hooks/use-pinch-step'
 import { useTouchLongPress } from '@/hooks/use-touch-long-press'
 import {
@@ -513,6 +509,7 @@ export function KreaAssetBrowser({
   // 桌面 / 平板点开是就地查看器；手机是同一个查看器的整屏形态（左右滑、往下拉关、
   // 配方在底部上滑，owner 2026-10-14）。
   const isPhone = useIsMobile()
+  const isNarrowPhone = useIsNarrowPhone()
   const handToAssistant = useHandToAssistant()
   // 手机往下滚：筛选那一行收起，只留第一行；往上滚再出来（v10）。
   const [facetsHidden, setFacetsHidden] = useState(false)
@@ -1682,36 +1679,17 @@ export function KreaAssetBrowser({
   /** 手机抽屉里「收藏」是一行范围（iOS 稿）。 */
   const phoneFavoritesScope = folderScope.kind === 'all' && filters.liked
 
-  /**
-   * 手机搜索（iOS 稿）：点胶囊上的放大镜，整条胶囊换成搜索框；打字停 300ms
-   * 才写进筛选（名字或提示词），「取消」清掉搜索词并收回。`null` = 没在搜。
-   */
-  const [phoneSearch, setPhoneSearch] = useState<string | null>(null)
+  /** 顶上的搜索框（库骨架 `LibraryToolbar`，收放它自己管）：停 300ms 才写进筛选（名字或提示词）。 */
+  const [searchText, setSearchText] = useState(filters.search)
   useEffect(() => {
-    if (phoneSearch === null) return
-    const next = phoneSearch.trim()
+    const next = searchText.trim()
     if (next === filters.search) return
     const timer = window.setTimeout(
       () => setFilters({ ...filters, search: next }),
-      PHONE_SEARCH_DEBOUNCE_MS,
+      SEARCH_DEBOUNCE_MS,
     )
     return () => window.clearTimeout(timer)
-  }, [phoneSearch, filters, setFilters])
-  const closePhoneSearch = useCallback(() => {
-    setPhoneSearch(null)
-    if (filters.search) setFilters({ ...filters, search: '' })
-  }, [filters, setFilters])
-  /** 桌面顶上的搜索框（库骨架 `LibraryToolbar`，收放它自己管）：同样停 300ms 才写进筛选。 */
-  const [deskSearch, setDeskSearch] = useState(filters.search)
-  useEffect(() => {
-    const next = deskSearch.trim()
-    if (isPhone || next === filters.search) return
-    const timer = window.setTimeout(
-      () => setFilters({ ...filters, search: next }),
-      PHONE_SEARCH_DEBOUNCE_MS,
-    )
-    return () => window.clearTimeout(timer)
-  }, [deskSearch, filters, isPhone, setFilters])
+  }, [searchText, filters, setFilters])
 
   // 屏上那一页（owner 10-28）：哪个夹、哪些筛选、搜了什么、屏上前几张、多选了哪几张。
   const screenTags = (list: readonly GenerationRecord[]) =>
@@ -1765,8 +1743,7 @@ export function KreaAssetBrowser({
       return
     }
     if (show.search === undefined) return
-    setDeskSearch(show.search)
-    setPhoneSearch(null)
+    setSearchText(show.search)
     setFilters({ ...filters, search: show.search })
   })
   /** 桌面那条切换条：全部 · 图片 · 视频 · 音频 · 3D（一段 = 一个类型）。 */
@@ -1775,11 +1752,10 @@ export function KreaAssetBrowser({
       ? (DESK_TYPE_TABS.find((tab) => tab.types[0] === filters.types[0])?.id ??
         'all')
       : 'all'
-  /** 类型切换条（全部 · 图片 · 视频 · 音频 · 3D）：桌面在工具行里，手机等分撑满第二行左侧。 */
+  /** 类型切换条（全部 · 图片 · 视频 · 音频 · 3D）：桌面在工具行里，手机在第二行；都包住字，放不下就横滚。 */
   const typeSegmented = (
     <LiquidSegmented
       ariaLabel={t('phone.typeTabs')}
-      fill={isPhone}
       value={deskTypeTab}
       items={DESK_TYPE_TABS.map((tab) => ({
         value: tab.id,
@@ -1798,21 +1774,19 @@ export function KreaAssetBrowser({
         const tab = DESK_TYPE_TABS.find((item) => item.id === id)
         if (tab) setFilters({ ...filters, types: [...tab.types] })
       }}
-      className={cn(isPhone && 'min-w-0 flex-1')}
     />
   )
 
-  const sortPill = (
-    <LibraryPillSelect
-      label={t('facetSort')}
-      value={filters.sort}
-      options={GALLERY_SORT_OPTIONS.map((value) => ({
-        value,
-        label: value === 'newest' ? t('facetSortNewest') : t('facetSortOldest'),
-      }))}
-      onChange={(sort) => setFilters({ ...filters, sort })}
-    />
-  )
+  const sortChoice = {
+    label: t('facetSort'),
+    value: filters.sort,
+    options: GALLERY_SORT_OPTIONS.map((value) => ({
+      value,
+      label: value === 'newest' ? t('facetSortNewest') : t('facetSortOldest'),
+    })),
+    onChange: (sort: GalleryFilters['sort']) =>
+      setFilters({ ...filters, sort }),
+  }
 
   /** 「音频」分段里的「含助手朗读」开关（默认关；整行能点）。手机、桌面各挂一处。 */
   const speechSwitchId = useId()
@@ -1861,6 +1835,8 @@ export function KreaAssetBrowser({
   const hasActiveFilters = activeFilterLabels.length > 0
 
   const clearAllFilters = useCallback(() => {
+    // 框里的字也清掉，⛔ 300ms 后又被它写回筛选。
+    setSearchText('')
     setFilters({
       ...filters,
       search: '',
@@ -2013,8 +1989,8 @@ export function KreaAssetBrowser({
   }
 
   /**
-   * 桌面的分组药丸（ui-spec §9「库」）：全部素材 · 收藏 · 未归档，下面一组「文件夹」（选中 = 筛到
-   * 那个夹，药丸上写夹名），组末「管理文件夹…」开合左栏的文件夹树（拖放在那边）。
+   * 640 起的分组药丸（ui-spec §9「库」），和别的库同一张小菜单：全部素材 · 收藏 · 未归档，下面一组「文件夹」（选中 = 筛到
+   * 那个夹，药丸上写夹名），组末「管理文件夹…」桌面开合左栏的文件夹树（拖放在那边），窄窗口升起那张抽屉。
    */
   const folderEntries = useMemo(() => flattenFolderTree(folders), [folders])
   const deskScopeValue: 'all' | 'favorites' | 'unassigned' | null =
@@ -2096,7 +2072,7 @@ export function KreaAssetBrowser({
     </LibraryScopeSelect>
   )
 
-  /** 手机顶部导航标题按钮（Apple iOS Files 风格）：直接唤起统一「位置 / 文件夹」面板。 */
+  /** 手机（<640）顶部导航标题按钮（Apple iOS Files 风格）：直接唤起统一「位置 / 文件夹」面板。 */
   const phoneScopeLabel = phoneFavoritesScope
     ? t('sidebarFavorites')
     : scopeTitle
@@ -2114,7 +2090,7 @@ export function KreaAssetBrowser({
       data-testid="library-scope-select"
       aria-label={t('folderScopeChip', { name: phoneScopeLabel })}
       onClick={() => setIsFolderDrawerOpen(true)}
-      className="touch-target-y inline-flex h-9 max-w-52 items-center gap-1 rounded-full px-1.5 text-md font-semibold text-foreground transition-colors duration-fast ease-standard active:bg-muted"
+      className="touch-target-y inline-flex h-9 max-w-52 min-w-0 items-center gap-1 rounded-full px-1.5 text-md font-semibold text-foreground transition-colors duration-fast ease-standard active:bg-muted"
     >
       <span className="truncate">{phoneScopeLabel}</span>
       {typeof phoneScopeCount === 'number' ? (
@@ -2129,123 +2105,45 @@ export function KreaAssetBrowser({
     </button>
   )
 
-  /** 手机右上 ⋯ 锚定 Apple UIMenu：收口排序、上传与文件夹管理，释放顶栏与第二行空间。 */
-  const phoneMoreMenu = (
-    <ResponsiveMenu modal={false}>
-      <ResponsiveMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          data-testid="assets-phone-more"
-          aria-label={t('facetSort')}
-          inert={selectionMode}
-          className={cn(
-            'bg-muted text-foreground active:bg-fill-strong md:hidden',
-            LIBRARY_YIELD_CLASS,
-            selectionMode && cn(LIBRARY_YIELD_HIDDEN_CLASS, 'max-md:hidden'),
-          )}
-        >
-          <MoreHorizontal className="size-4.5" aria-hidden />
-        </Button>
-      </ResponsiveMenuTrigger>
-      <ResponsiveMenuContent
-        align="end"
-        label={t('facetSort')}
-        className="min-w-48"
+  /** 手机右上 ⋯：排序 · 选择 · 管理文件夹。 */
+  const phoneMenu = (
+    <>
+      <LibrarySortMenuGroup {...sortChoice} />
+      <ResponsiveMenuSeparator />
+      <ResponsiveMenuItem
+        data-testid="assets-phone-select"
+        onSelect={() => setSelectionMode(true)}
       >
-        <ResponsiveMenuLabel>{t('facetSort')}</ResponsiveMenuLabel>
-        {GALLERY_SORT_OPTIONS.map((value) => (
-          <ResponsiveMenuItem
-            key={value}
-            onSelect={() => setFilters({ ...filters, sort: value })}
-          >
-            <span>
-              {value === 'newest' ? t('facetSortNewest') : t('facetSortOldest')}
-            </span>
-            {filters.sort === value ? (
-              <Check className="ml-auto size-4" aria-hidden />
-            ) : null}
-          </ResponsiveMenuItem>
-        ))}
-        <ResponsiveMenuSeparator />
-        <ResponsiveMenuItem onSelect={handleUploadClick}>
-          <UploadCloud className="size-4" aria-hidden />
-          <span>{t('uploadButton')}</span>
-        </ResponsiveMenuItem>
-        <ResponsiveMenuItem
-          data-testid="assets-manage-folders"
-          onSelect={() => setIsFolderDrawerOpen(true)}
-        >
-          <Folder className="size-4" aria-hidden />
-          <span>{t('manageFolders')}</span>
-        </ResponsiveMenuItem>
-      </ResponsiveMenuContent>
-    </ResponsiveMenu>
+        <CheckCircle2 className="size-4" aria-hidden />
+        <span>{t('selectMode')}</span>
+      </ResponsiveMenuItem>
+      <ResponsiveMenuItem
+        data-testid="assets-manage-folders"
+        onSelect={() => setIsFolderDrawerOpen(true)}
+      >
+        <Folder className="size-4" aria-hidden />
+        <span>{t('manageFolders')}</span>
+      </ResponsiveMenuItem>
+    </>
   )
 
-  /** 手机底部拇指区伴随上传键（与悬浮玻璃搜索胶囊并排）。 */
-  const phoneFloatingUpload = (
+  /** 手机顶栏的主动作「上传」：传的时候这颗键自己写进度。 */
+  const phoneUpload = (
     <FeedbackButton
       feedback={uploadButtonFeedback}
       onClick={handleUploadClick}
       aria-label={t('uploadButton')}
-      className={cn(
-        buttonVariants({ size: 'sm' }),
-        'size-11 rounded-full border-0 bg-card/90 px-0 text-foreground shadow-pop ring-1 ring-foreground/10 backdrop-blur-xl transition-transform duration-fast ease-standard active:scale-98 has-[>svg]:px-0 dark:bg-popover/90 dark:ring-foreground/15',
-      )}
+      className={buttonVariants({ size: 'icon' })}
     >
-      <UploadCloud className="size-4.5" aria-hidden />
+      <UploadCloud className="size-4" aria-hidden />
       <span className="sr-only">{t('uploadButton')}</span>
     </FeedbackButton>
-  )
-
-  /** 手机搜索（Apple iOS 风格）：从底部拇指胶囊唤起，回车即收起键盘并保留底部筛选词胶囊，点「取消」清空。 */
-  const commitPhoneSearchAndBlur = useCallback(() => {
-    if (phoneSearch === null) return
-    const trimmed = phoneSearch.trim()
-    setPhoneSearch(null)
-    if (trimmed !== filters.search) {
-      setFilters({ ...filters, search: trimmed })
-    }
-  }, [phoneSearch, filters, setFilters])
-
-  const phoneSearchField = (
-    <div className="flex min-w-0 flex-1 items-center gap-2">
-      <SearchField
-        value={phoneSearch ?? ''}
-        onChange={setPhoneSearch}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            closePhoneSearch()
-          } else if (event.key === 'Enter') {
-            event.preventDefault()
-            event.currentTarget.blur()
-            commitPhoneSearchAndBlur()
-          }
-        }}
-        placeholder={t('phone.searchPlaceholder')}
-        label={t('phone.search')}
-        data-testid="assets-phone-search-input"
-        className="flex-1"
-      />
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={closePhoneSearch}
-        className="px-2.5 text-foreground"
-      >
-        {t('phone.searchCancel')}
-      </Button>
-    </div>
   )
 
   /**
    * 顶上那一行 = 库骨架 `LibraryToolbar`（ui-spec §9「库」）：
    * 桌面：分组药丸 · 类型切换条 ……… 搜索 · 排序 · 选择；
-   * 手机（Apple iOS 26 Photos）：单行干净导航头（侧栏 · 标题位置按钮 ……… 选择 · ⋯）+ 全宽纯净类型条 + 底部拇指区悬浮玻璃搜索与上传。
+   * 手机：抽屉键 · 分组 ……… 搜索 · 上传 · ⋯（排序、选择、管理文件夹），第二行类型切换条。
    */
   const toolbar = (
     <motion.div
@@ -2258,18 +2156,12 @@ export function KreaAssetBrowser({
       {/* 标题与总数：库顶上那一排已经写着「素材」，⛔ 再写一遍（ui-spec §9 ⛔ 副标题）。 */}
       <h1 className="sr-only">{t('title')}</h1>
       <LibraryToolbar
-        leading={
-          selectionMode ? null : <MobileDrawerTrigger className="md:hidden" />
-        }
+        // 手机：照片墙的页边是 8，外面那层已经补到 12，⛔ 再往外探。桌面照旧从 8 起。
+        className="max-md:mx-0"
+        leading={selectionMode ? null : <MobileDrawerTrigger />}
         filtersCollapsed={facetsCollapsed}
-        mobileFloatingSearch={isPhone}
-        mobileSearchQuery={filters.search}
-        onMobileSearchClear={() => {
-          setPhoneSearch(null)
-          setDeskSearch('')
-          if (filters.search) setFilters({ ...filters, search: '' })
-        }}
-        mobileFloatingAction={isPhone ? phoneFloatingUpload : undefined}
+        mobileAction={isPhone && !selectionMode ? phoneUpload : undefined}
+        mobileMenu={isPhone && !selectionMode ? phoneMenu : undefined}
         scope={
           <div className="relative flex min-w-0 items-center">
             {/* 手机多选：分组标题糊掉，同一位置写「已选 N」（PC 是「选择」键拉长成的条）。 */}
@@ -2297,17 +2189,16 @@ export function KreaAssetBrowser({
                 selectionMode && LIBRARY_YIELD_HIDDEN_CLASS,
               )}
             >
-              {isPhone ? phoneScopeTrigger : deskScopeSelect}
+              {isNarrowPhone ? phoneScopeTrigger : deskScopeSelect}
             </div>
           </div>
         }
         segments={
-          // 桌面多选时让位给选择条；手机第二行纯净全宽类型切换（排序移入右上 ⋯ 锚定菜单）。
+          // 桌面多选时让位给选择条；手机第二行只有类型切换。
           <div
             inert={selectionMode && !isPhone}
             className={cn(
               'flex items-center gap-2',
-              isPhone && 'min-w-0 flex-1',
               LIBRARY_YIELD_CLASS,
               selectionMode && !isPhone && LIBRARY_YIELD_HIDDEN_CLASS,
             )}
@@ -2316,30 +2207,16 @@ export function KreaAssetBrowser({
             {audioOnly && !isPhone ? renderSpeechToggle('desk') : null}
           </div>
         }
-        search={
-          isPhone
-            ? phoneSearchField
-            : {
-                value: deskSearch,
-                onChange: setDeskSearch,
-                placeholder: t('phone.searchPlaceholder'),
-                label: t('phone.search'),
-              }
-        }
-        searchLabel={t('phone.search')}
-        {...(isPhone
-          ? {
-              searchOpen: phoneSearch !== null,
-              onSearchOpenChange: (open: boolean) => {
-                if (open) setPhoneSearch(filters.search)
-                else commitPhoneSearchAndBlur()
-              },
-            }
-          : {})}
+        search={{
+          value: searchText,
+          onChange: setSearchText,
+          placeholder: t('phone.searchPlaceholder'),
+          label: t('phone.search'),
+        }}
         searchYield={selectionMode}
         end={
           <>
-            {/* 手机多选：右侧显示「全选」+ 黑底「完成」；常态显示轻巧「选择」+ ⋯ 菜单。 */}
+            {/* 手机上这一块只在多选时露出来：「全选」+ 黑底「完成」（平时「选择」在 ⋯ 里）。 */}
             {selectionMode ? (
               <Button
                 type="button"
@@ -2359,7 +2236,7 @@ export function KreaAssetBrowser({
                 selectionMode && LIBRARY_YIELD_HIDDEN_CLASS,
               )}
             >
-              {sortPill}
+              <LibraryPillSelect {...sortChoice} />
             </span>
             <Button
               ref={selectButtonRef}
@@ -2375,9 +2252,8 @@ export function KreaAssetBrowser({
                 TOOLBAR_BUTTON_CLASS,
                 'h-9 border-0 bg-muted hover:bg-muted hover:tint-hover',
                 'max-md:h-8 max-md:border-0 max-md:px-3 max-md:text-2sm',
-                selectionMode
-                  ? 'max-md:bg-foreground max-md:font-semibold max-md:text-background md:invisible'
-                  : 'max-md:bg-muted',
+                selectionMode &&
+                  'max-md:bg-foreground max-md:font-semibold max-md:text-background md:invisible',
               )}
             >
               {selectionMode ? (
@@ -2391,12 +2267,11 @@ export function KreaAssetBrowser({
                 )
               ) : (
                 <>
-                  <CheckCircle2 className="size-3.5 max-md:hidden" />
+                  <CheckCircle2 className="size-3.5" />
                   {t('selectMode')}
                 </>
               )}
             </Button>
-            {phoneMoreMenu}
           </>
         }
       />
@@ -2428,13 +2303,13 @@ export function KreaAssetBrowser({
       onDragLeave={handleRootDragLeave}
       onDrop={handleRootDrop}
     >
-      {/* 手机采用原生相册窄边距（px-2 = 8px，工具行内补 px-1 对齐全站 x=12, y=6）；桌面维持左 22 / 右 12 + 10 滚动槽。 */}
-      <div className="flex min-h-0 flex-1 flex-col gap-2 px-2 pt-0.5 md:gap-3 md:pt-4 md:pr-3 md:pl-5.5">
+      {/* 手机采用原生相册窄边距（px-2 = 8px，工具行外补 px-1 对齐全站 x=12, y=6）；桌面左 22 / 右 17 + 5 滚动槽。 */}
+      <div className="flex min-h-0 flex-1 flex-col gap-3 px-2 pt-1.5 md:pt-4 md:pr-4.25 md:pl-5.5">
         {/* ─── 顶栏（默认单行）────────────────────────────────────
             page §3：`素材 + 总数` · 分面筛选 · ——弹性—— · 上传 · 选择 · 密度。
             文件夹 B：跨在栏和大河上面；栏收起（或窄屏）时标题旁多一颗范围胶囊，
             写着当前范围，点它把栏拿回来。 */}
-        {/* 手机：工具行两行（第二行类型切换条 + 排序药丸，往下滑自动折叠）。 */}
+        {/* 手机：工具行两行（第二行类型切换条，往下滑自动折叠）。 */}
         {isPhone ? <div className="px-1">{toolbar}</div> : null}
         {audioOnly ? (
           <div className="-mt-1 flex justify-end md:hidden">
@@ -2521,7 +2396,9 @@ export function KreaAssetBrowser({
               ref={scrollElementRef}
               data-mobile-scroll-root=""
               className={cn(
-                'min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-4 max-md:pb-24 max-md:scrollbar-none max-md:touch-pan-y md:studio-scrollbar md:assets-scroll-gutter',
+                'min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-4 max-md:scrollbar-none max-md:touch-pan-y md:studio-scrollbar md:assets-scroll-gutter',
+                // 手机多选时底下浮着操作条，最后一排让得开。
+                selectionMode && 'max-md:pb-24',
               )}
               onScroll={(event) => {
                 const el = event.currentTarget
@@ -2986,7 +2863,7 @@ export function KreaAssetBrowser({
           )
         }
       />
-      {/* 窄屏（<768）：统一 Apple iOS Files 位置与文件夹抽屉（双纯白 Inset Grouped 分组卡，含新建与管理）。 */}
+      {/* 窄屏（<768）：统一 Apple iOS Files 位置与文件夹抽屉（一张白底，含新建与管理）。 */}
       <AssetLocationsSheet
         open={isFolderDrawerOpen}
         onOpenChange={setIsFolderDrawerOpen}
@@ -3101,7 +2978,7 @@ function ScopeNameInput({
 }
 
 /** 搜索框停手多久才写进筛选（手机 / 桌面同一个）。 */
-const PHONE_SEARCH_DEBOUNCE_MS = 300
+const SEARCH_DEBOUNCE_MS = 300
 
 type DeskTypeTab = 'all' | 'image' | 'video' | 'audio' | 'model3d'
 

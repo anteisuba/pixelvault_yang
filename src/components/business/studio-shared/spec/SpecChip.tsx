@@ -30,8 +30,7 @@ import {
   SPRING,
   motionTransition,
 } from '@/constants/motion'
-import { formatUnitPriceAmount } from '@/constants/models/unit-prices'
-import type { SpecChipModel, SpecTier } from '@/lib/spec-chip-model'
+import type { SpecChipModel } from '@/lib/spec-chip-model'
 import { cn } from '@/lib/utils'
 import {
   ResponsivePopover,
@@ -40,7 +39,6 @@ import {
 } from '@/components/ui/responsive-popover'
 import {
   StudioMorphRatioGlyph,
-  StudioRatioGlyph,
   getChipZoomMotion,
   studioToolPopoverBaseClass,
   studioToolSurfaceSizeClass,
@@ -52,6 +50,12 @@ import {
   SPEC_DURATION_SLIDER_THRESHOLD,
   SpecDurationField,
 } from './SpecDurationField'
+import {
+  SpecBatchCountSection,
+  SpecPictureSections,
+  SpecSection,
+  type SpecBatchCount,
+} from './SpecTierSections'
 
 /** warning 描边闪多久（ms）。画板：1s 后恢复默认态。 */
 const FLASH_MS = 1000
@@ -107,81 +111,13 @@ export interface SpecChipProps {
    * 桌面档的张数（图片台底部输入框）：和比例、清晰度一样排成分段条，直接摆在
    * 清晰度下面（owner 2026-10-08 选「分段条」，⛔ 不再收进「更多」）。
    */
-  readonly batchCount?: {
-    readonly value: number
-    readonly options: readonly number[]
-    readonly locked?: boolean
-    readonly note?: string
-    onChange(next: number): void
-  }
+  readonly batchCount?: SpecBatchCount
   readonly triggerClassName?: string
   /** `micro` = 无框小字触发器（用于紧凑浮条），保留 open / flash 高亮。 */
   readonly triggerVariant?: 'pill' | 'micro'
   /** 弹层对齐，缺省 `start`（chip 在一行左边时往右长）。 */
   readonly popoverAlign?: 'start' | 'end'
   readonly 'data-testid'?: string
-}
-
-function SpecSection({
-  label,
-  note,
-  locked,
-  hint,
-  compact = false,
-  terminal = false,
-  children,
-}: {
-  readonly compact?: boolean
-  readonly terminal?: boolean
-  readonly label: string
-  readonly note?: ReactNode
-  readonly locked?: boolean
-  readonly hint?: string
-  readonly children: ReactNode
-}) {
-  return (
-    <div
-      className={cn(
-        'flex flex-col',
-        compact ? 'gap-0' : 'gap-1.5',
-        compact && terminal && '-mt-0.5',
-        locked && 'opacity-50',
-      )}
-    >
-      <div
-        className={cn(
-          'flex items-baseline justify-between gap-2',
-          compact && 'mx-0.5 mt-0.5 mb-2',
-        )}
-      >
-        <span
-          className={cn(
-            compact
-              ? 'text-2xs leading-4 font-normal text-muted-foreground'
-              : 'text-2xs text-muted-foreground',
-          )}
-          style={compact ? { letterSpacing: '0.02em' } : undefined}
-        >
-          {label}
-        </span>
-        {note ? (
-          <span className="font-mono text-2xs tabular-nums text-muted-foreground">
-            {note}
-          </span>
-        ) : null}
-      </div>
-      {/* 分段条自己带轨道（`LiquidSegmented`），这里只管段与段之间的间距。 */}
-      <div className={cn('flex', compact && (terminal ? 'mb-0.5' : 'mb-3'))}>
-        {children}
-      </div>
-      {hint ? <p className="text-2xs text-muted-foreground">{hint}</p> : null}
-    </div>
-  )
-}
-
-/** 不支持的档：仍画在分段条里（灰着、悬停写原因），只是点不动。 */
-function unsupportedValues(tiers: readonly SpecTier[]): string[] {
-  return tiers.filter((tier) => !tier.supported).map((tier) => tier.value)
 }
 
 export function SpecChip({
@@ -279,24 +215,6 @@ export function SpecChip({
     return () => window.clearTimeout(timer)
   }, [flash.active])
 
-  const note =
-    model.resolutionNote === null
-      ? null
-      : model.resolutionNote.kind === 'unsupported'
-        ? // 段标题这一行说的是**模型**，⛔ 不是当前选中的那一档：把不支持的档全列出来。
-          model.resolutionNote.maxSupported
-          ? t('resolutionCeilingNote', {
-              tiers: model.resolutionNote.tiers.join(' / '),
-              max: model.resolutionNote.maxSupported,
-            })
-          : t('resolutionUnsupportedNote', {
-              tiers: model.resolutionNote.tiers.join(' / '),
-            })
-        : t('priceDelta', {
-            tier: model.resolutionNote.tier,
-            amount: formatUnitPriceAmount(model.resolutionNote.deltaPerSecond),
-          })
-
   const effectiveSummary = summaryOverride ?? model.summary
   const summaryValue = [effectiveSummary, summarySuffix]
     .filter(Boolean)
@@ -310,14 +228,6 @@ export function SpecChip({
         transition: { duration: DURATION.fast, ease: 'linear' },
       } as const)
     : summaryBlurSwap
-  const resolutionUnsupportedTitle = (tier: string) =>
-    model.resolutionNote?.kind === 'unsupported' &&
-    model.resolutionNote.maxSupported
-      ? t('resolutionCeiling', {
-          tier,
-          max: model.resolutionNote.maxSupported,
-        })
-      : t('tierUnsupported', { tier })
   /**
    * 比例 / 清晰度 / 张数 / 时长都是同一种 A1 分段条（`LiquidSegmented`，owner
    * 2026-10-08）：桌面与画布同一颗，比例格带小形状。画布那一档选完 160ms 收起。
@@ -327,92 +237,22 @@ export function SpecChip({
       {primarySlot ? (
         <div className={compact ? 'mb-3' : undefined}>{primarySlot}</div>
       ) : (
-        <>
-          {model.ratios.length > 0 ? (
-            <SpecSection
-              compact={compact}
-              label={t('aspectRatioLabel')}
-              locked={model.ratioLocked}
-              {...(model.ratioLocked && ratioLockedHint
-                ? { hint: ratioLockedHint }
-                : {})}
-            >
-              <LiquidSegmented
-                items={model.ratios.map((tier) => ({
-                  value: tier.value,
-                  label: tier.value,
-                  icon: <StudioRatioGlyph ratio={tier.value} />,
-                  ...(tier.supported
-                    ? {}
-                    : { hint: t('tierUnsupported', { tier: tier.value }) }),
-                }))}
-                value={model.ratioLocked ? '' : (aspectRatio ?? '')}
-                onChange={(next) => selectValue(next, onAspectRatioChange)}
-                ariaLabel={t('aspectRatioLabel')}
-                disabled={disabled}
-                // 首帧锁住比例：整组灰着但仍可悬停（原因写在下面那行提示里）。
-                disabledValues={
-                  model.ratioLocked
-                    ? model.ratios.map((tier) => tier.value)
-                    : unsupportedValues(model.ratios)
-                }
-                semantics="radio"
-                size="stack"
-                fill
-                reselect
-              />
-            </SpecSection>
-          ) : null}
-
-          {model.resolutions.length > 0 ? (
-            <SpecSection compact={compact} label={resolutionLabel} note={note}>
-              <LiquidSegmented
-                items={model.resolutions.map((tier) => ({
-                  value: tier.value,
-                  label: resolutionLabels?.[tier.value] ?? tier.value,
-                  ...(tier.supported
-                    ? {}
-                    : { hint: resolutionUnsupportedTitle(tier.value) }),
-                }))}
-                value={resolution ?? ''}
-                onChange={(next) => selectValue(next, onResolutionChange)}
-                ariaLabel={resolutionLabel}
-                disabled={disabled}
-                disabledValues={unsupportedValues(model.resolutions)}
-                semantics="radio"
-                size="sm"
-                fill
-                reselect
-              />
-            </SpecSection>
-          ) : null}
-        </>
+        <SpecPictureSections
+          model={model}
+          aspectRatio={aspectRatio}
+          onAspectRatioChange={(next) => selectValue(next, onAspectRatioChange)}
+          resolution={resolution}
+          onResolutionChange={(next) => selectValue(next, onResolutionChange)}
+          resolutionLabel={resolutionLabel}
+          resolutionLabels={resolutionLabels}
+          ratioLockedHint={ratioLockedHint}
+          compact={compact}
+          disabled={disabled}
+        />
       )}
 
       {!compact && batchCount ? (
-        <SpecSection
-          label={t('moreItem.batchCount')}
-          locked={batchCount.locked}
-          {...(batchCount.note ? { note: batchCount.note } : {})}
-        >
-          {/* 助手改张数时这一格闪一下（`studio-operator-flash`）。 */}
-          <div data-assistant-field="count" className="w-full">
-            <LiquidSegmented
-              items={batchCount.options.map((count) => ({
-                value: String(count),
-                label: `×${count}`,
-              }))}
-              value={String(batchCount.value)}
-              onChange={(next) => batchCount.onChange(Number(next))}
-              ariaLabel={t('moreItem.batchCount')}
-              disabled={disabled}
-              semantics="radio"
-              size="sm"
-              fill
-              reselect={batchCount.locked}
-            />
-          </div>
-        </SpecSection>
+        <SpecBatchCountSection batchCount={batchCount} disabled={disabled} />
       ) : null}
 
       {compact && compactBatchCount ? (
@@ -532,7 +372,7 @@ export function SpecChip({
                   <motion.span
                     key={summaryValue}
                     {...summaryMotion}
-                    className="text-muted-foreground"
+                    className={open ? 'text-ink-2' : 'text-muted-foreground'}
                   >
                     {summaryValue}
                   </motion.span>

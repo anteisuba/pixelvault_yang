@@ -19,6 +19,7 @@ import { useTranslations } from 'next-intl'
 import { Drawer as DrawerPrimitive } from 'vaul'
 
 import { supportsSearchGrounding } from '@/constants/models'
+import { formatUnitPriceAmount } from '@/constants/models/unit-prices'
 import { NODE_MEDIA_KIND_IDS } from '@/constants/node-types'
 import { NODE_MOBILE_RAIL } from '@/constants/node-studio'
 import { AI_ADAPTER_TYPES } from '@/constants/providers'
@@ -28,15 +29,18 @@ import {
   countCanvasNovelAiCardPreciseRefs,
   resolveCanvasNovelAiReferences,
 } from '@/lib/canvas-novelai'
+import { imageSubmitCount } from '@/lib/image-prompt-templates'
 import { formatShotDisplayName } from '@/lib/node-display-name'
 import { readOutputIndex, readOutputVersions } from '@/lib/node-output-versions'
 import { hasPendingMediaJob } from '@/lib/node-media-patch'
+import { useUnitPriceText } from '@/hooks/use-unit-price-text'
 import type {
   NodeV4,
   NodeV4AudioData,
   NodeV4ImageData,
   NodeV4TextData,
   NodeV4VideoData,
+  NodeWorkflowModelSelection,
 } from '@/types/node-workflow'
 
 import { AudioVoiceChip } from '../nodes/v4/audio/AudioVoiceChip'
@@ -58,7 +62,10 @@ import {
   buildImageRailNovelAiModes,
 } from '../nodes/v4/image/ImageNovelAiChip'
 import { ImageSearchGroundingMenuItem } from '../nodes/v4/image/ImageNodeMenus'
-import { imageNodeAcceptsReferences } from '../nodes/v4/image/image-node-model'
+import {
+  imageCostEstimate,
+  imageNodeAcceptsReferences,
+} from '../nodes/v4/image/image-node-model'
 import { ImageRefRail } from '../nodes/v4/image/ImageRefRail'
 import { useImagePromptMentions } from '../nodes/v4/image/use-image-prompt-mentions'
 import { useImageRefBinding } from '../nodes/v4/image/use-image-ref-binding'
@@ -92,7 +99,9 @@ function VideoSheetBody({ node }: { readonly node: NodeV4 }) {
     id: node.id,
     videoData: data,
     displayName,
+    hideUnitPrice: true,
   })
+  const price = useSheetPrice(composer.effectiveModel, composer.costEstimate)
 
   return (
     <div className="flex flex-col gap-3">
@@ -100,6 +109,7 @@ function VideoSheetBody({ node }: { readonly node: NodeV4 }) {
         name={displayName}
         versionIndex={composer.versionIndex}
         versionCount={composer.versions.length}
+        price={price}
       />
       {composer.failureMessage && (
         <p
@@ -189,6 +199,15 @@ function ImageSheetBody({ node }: { readonly node: NodeV4 }) {
       imageSource: NODE_STUDIO_IMAGE_OUTPUT_SOURCE_IDS.generated,
     }),
   })
+  const price = useSheetPrice(
+    data.model,
+    imageCostEstimate(data.model?.modelId, {
+      quality: data.params?.quality,
+      count: imageSubmitCount(data.params ?? {}),
+      aspectRatio: data.params?.aspectRatio,
+      resolution: data.params?.resolution,
+    }),
+  )
   const versions = readOutputVersions(data)
   const versionIndex = readOutputIndex(data)
   // 参考条与 @ 候选：与桌面图片卡同一份（参考图 · 角色库里的她 · 画布上的图）。
@@ -266,6 +285,7 @@ function ImageSheetBody({ node }: { readonly node: NodeV4 }) {
         name={data.name}
         versionIndex={versionIndex}
         versionCount={versions.length}
+        price={price}
       />
       {versions.length > 1 ? (
         <VersionDots
@@ -423,6 +443,7 @@ function ImageSheetBody({ node }: { readonly node: NodeV4 }) {
             kind={NODE_MEDIA_KIND_IDS.image}
             value={data.model?.optionId ?? null}
             disabled={draft.generating}
+            hideUnitPrice
           />,
         ]}
       />
@@ -441,6 +462,8 @@ function AudioSheetBody({ node }: { readonly node: NodeV4 }) {
     prompt: data.prompt,
     pending: hasPendingMediaJob(data),
   })
+  // 配音按字数计价，字还在写就没有总价：标题行写单价。
+  const price = useSheetPrice(data.model, null)
   const versions = readOutputVersions(data)
   const versionIndex = readOutputIndex(data)
 
@@ -457,6 +480,7 @@ function AudioSheetBody({ node }: { readonly node: NodeV4 }) {
         name={data.name}
         versionIndex={versionIndex}
         versionCount={versions.length}
+        price={price}
       />
       <NodePromptBar
         value={draft.draft}
@@ -499,6 +523,7 @@ function AudioSheetBody({ node }: { readonly node: NodeV4 }) {
             value={data.model?.optionId ?? null}
             disabled={draft.generating}
             triggerEmptyLabel={tAudio('model.title')}
+            hideUnitPrice
           />,
         ]}
       />
@@ -572,14 +597,31 @@ function TextSheetBody({ node }: { readonly node: NodeV4 }) {
   )
 }
 
+/**
+ * 抽屉里的价钱只有一处：标题行右端。底下那一行放不下（型号会和价钱叠在一起），药丸上
+ * 就不写了。写得出这一下的总价写总价，写不出（没价目的档、按字数计价）写单价。
+ */
+function useSheetPrice(
+  model: NodeWorkflowModelSelection | undefined,
+  total: number | null,
+): string | null {
+  const tCost = useTranslations('StudioV2')
+  const unitPriceText = useUnitPriceText()
+  if (total !== null)
+    return tCost('costApprox', { amount: formatUnitPriceAmount(total) })
+  return model ? unitPriceText(model) : null
+}
+
 function SheetHeadline({
   name,
   versionIndex,
   versionCount,
+  price = null,
 }: {
   readonly name: string
   readonly versionIndex: number
   readonly versionCount: number
+  readonly price?: string | null
 }) {
   const tRail = useTranslations('StudioNode.mobileRail')
   return (
@@ -596,6 +638,14 @@ function SheetHeadline({
             index: Math.min(versionIndex + 1, versionCount),
             total: versionCount,
           })}
+        </span>
+      ) : null}
+      {price ? (
+        <span
+          data-mobile-sheet-price
+          className="shrink-0 font-mono text-2xs tabular-nums text-muted-foreground"
+        >
+          {price}
         </span>
       ) : null}
     </div>

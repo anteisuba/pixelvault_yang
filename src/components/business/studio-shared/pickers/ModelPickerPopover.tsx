@@ -38,10 +38,10 @@ import {
 } from '@/constants/motion'
 import { getModelById } from '@/constants/models'
 import { resolveAudioKind } from '@/constants/models/audio'
-import { getModelUnitPriceByStringId } from '@/constants/models/unit-prices'
 import { useApiKeysContext } from '@/contexts/api-keys-context'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useModelPickerMemory } from '@/hooks/use-model-picker-memory'
+import { useUnitPriceText } from '@/hooks/use-unit-price-text'
 import { Link } from '@/i18n/navigation'
 import {
   isFreeModelOption,
@@ -74,6 +74,7 @@ import { isTouchPrimary } from '@/lib/touch'
 import { cn } from '@/lib/utils'
 import { BlurSwap } from '@/components/ui/blur-swap'
 import { Button } from '@/components/ui/button'
+import { MENU_ROW_TWO_LINE_CLASS } from '@/components/ui/menu-spec'
 import { SearchField } from '@/components/ui/search-field'
 import { Skeleton } from '@/components/ui/skeleton'
 
@@ -190,13 +191,14 @@ export interface ModelPickerPopoverProps {
    * 两段都截成「No… Diffusio…」不如只留能区分的那一段；弹层里照旧按系列分组。
    */
   triggerVariantOnly?: boolean
+  /**
+   * 触发器不写单价（警示照写）。只给**旁边已经写着这一下要花多少**的宿主：视频台、手机
+   * 画布抽屉。⛔ 没有别处写价时传它 —— 钱不能两边都没有。
+   */
+  hideUnitPrice?: boolean
   contentClassName?: string
   side?: 'top' | 'bottom'
   align?: 'start' | 'center' | 'end'
-  /**
-   * 只渲染面板本体，**不渲染触发器、也不自己开浮层**。宿主自带对话框 / 抽屉时用它。
-   */
-  inline?: boolean
   /** 多选（两个要一起给才生效）：行变可勾选、选完不关。 */
   selectedOptionIds?: ReadonlySet<string>
   onToggleOption?: (option: StudioModelOption) => void
@@ -338,10 +340,10 @@ export function ModelPickerPopover({
   disabled,
   className,
   triggerVariantOnly = false,
+  hideUnitPrice = false,
   contentClassName,
   side = 'top',
   align = 'end',
-  inline = false,
   selectedOptionIds,
   onToggleOption,
   onManageChannels,
@@ -365,11 +367,13 @@ export function ModelPickerPopover({
   const [activeRowId, setActiveRowId] = useState<string | null>(null)
   /** 渠道面板相对弹层顶部的偏移（px）——「与当前行顶部对齐」。 */
   const [panelTop, setPanelTop] = useState(0)
+  const [panelOnLeft, setPanelOnLeft] = useState(false)
 
   const t = useTranslations('ModelPicker')
   const tCommon = useTranslations('Common')
   const tModels = useTranslations('Models')
   const tTutorials = useTranslations('Tutorials')
+  const unitPriceText = useUnitPriceText()
   /**
    * 缺 key 的那一条：**就地**开通用配置弹窗（`QuickSetupDialog`），配好就是选中它
    * （owner 2026-10-07：缺 key 只在选模型时出现，一律就地弹窗，⛔ 跳 /settings/keys）。
@@ -394,14 +398,15 @@ export function ModelPickerPopover({
   const memory = useModelPickerMemory(memoryScope, gateId)
   // 触屏紧凑视口走底部 Sheet 分支（`ResponsivePopover` 内部同一条判据）：没有
   // hover，也没有右侧摆面板的地方，渠道列表只能在行里原地展开。
-  const sheet = useIsMobile() && isTouchPrimary()
+  const isMobile = useIsMobile()
+  const sheet = isMobile && isTouchPrimary()
   /**
    * 画布那一档（`StudioChipDensityProvider`）：弹层 280、行矮一截、字小一号，渠道面板
    * 同样小一号 —— 画布卡下那条栏比工作台输入框小得多（owner 2026-09-29）。⚠ 渠道仍是
    * 右侧独立浮层（D2 Q1 定的），⛔ 不因为「小」就塞回行尾展开。
    */
   const compact = useStudioChipDensity() === 'compact' && !sheet
-  const canvasCompact = compact && Boolean(canvasNodeId) && !inline
+  const canvasCompact = compact && Boolean(canvasNodeId)
   const reduceMotion = useReducedMotion()
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const canvasSurfaceRef = useRef<HTMLDivElement | null>(null)
@@ -414,15 +419,13 @@ export function ModelPickerPopover({
   /**
    * 生成键在「先选渠道」态被点 → 把这个选择器打开。定位那一行不用另做：`panelRow`
    * 在没有 hover 时就是选中 / 待选那一行，下面的对齐 effect 打开即量。
-   * ⛔ inline 宿主不订阅：它没有自己的浮层，开合归宿主。
    */
   useEffect(() => {
-    if (inline) return
     return subscribeModelPickerOpen(
       modelPickerGateKey(memoryScope, gateId),
       () => setOpen(true),
     )
-  }, [inline, memoryScope, gateId])
+  }, [memoryScope, gateId])
 
   const surfaceRef = useRef<HTMLDivElement | null>(null)
   const rowRefs = useRef(new Map<string, HTMLElement>())
@@ -478,18 +481,10 @@ export function ModelPickerPopover({
   const rows = useMemo<ModelRow[]>(() => {
     const toView = (channel: PickerChannel): ChannelView => {
       const { option } = channel
-      const free = isFreeModelOption(option)
-      const unitPrice = getModelUnitPriceByStringId(option.modelId)
       return {
         channel,
-        price: free
-          ? t('free')
-          : unitPrice
-            ? tCommon(`unitPrice.${unitPrice.unit}`, {
-                amount: unitPrice.amount,
-              })
-            : null,
-        free,
+        price: unitPriceText(option),
+        free: isFreeModelOption(option),
         hasKey: isRunnableModelOption(option),
         missingKey: isMissingKeyModelOption(option, keysLoaded),
       }
@@ -565,7 +560,7 @@ export function ModelPickerPopover({
     if (!keyless) return built
     const runnable = (row: ModelRow) => row.channels.some((c) => c.hasKey)
     return [...built.filter(runnable), ...built.filter((r) => !runnable(r))]
-    // t / tCommon 随语言变，分组本身只跟着清单、key 健康与记忆走。
+    // 价格文案随语言变，分组本身只跟着清单、key 健康与记忆走。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [options, healthMap, keysLoaded, memory, labelOf, value, canvasCompact])
 
@@ -741,7 +736,29 @@ export function ModelPickerPopover({
     setPanelTop(
       row.getBoundingClientRect().top - surface.getBoundingClientRect().top,
     )
-  }, [panelRowId, open, inline])
+  }, [panelRowId, open])
+
+  /**
+   * 渠道面板默认贴在弹层右边；右边放不下就换到左边（3D 台、图片台的模型药丸在输入卡
+   * 右端，1440 宽的窗口里面板有一半在屏幕外）。⚠ 等一帧再量、量的是定位框不是弹层
+   * 本体：本体那时还在做进场缩放。
+   */
+  useEffect(() => {
+    if (!open || !panelRowId) return
+    const frame = requestAnimationFrame(() => {
+      const popup = surfaceRef.current?.closest(
+        '[data-radix-popper-content-wrapper]',
+      )
+      const panel = panelRef.current?.parentElement
+      if (!popup || !panel) return
+      const { left, right } = popup.getBoundingClientRect()
+      setPanelOnLeft(
+        right + panel.offsetWidth > window.innerWidth &&
+          left >= panel.offsetWidth,
+      )
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [panelRowId, open])
 
   /**
    * 打开时把选中那一行滚进视野：型号多、选中的又排在后面时，一打开只看得见别家
@@ -989,7 +1006,7 @@ export function ModelPickerPopover({
       return (
         <span
           data-picker-missing-key
-          className="inline-flex h-4 shrink-0 items-center gap-1 rounded-full bg-fill-strong px-1.5 text-2xs text-muted-foreground"
+          className="inline-flex h-4 shrink-0 items-center gap-1 rounded-full bg-fill-strong px-1.5 text-2xs text-ink-2"
         >
           <span
             aria-hidden
@@ -1049,7 +1066,10 @@ export function ModelPickerPopover({
       return (
         <div
           key={rowId}
-          className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-1.25 hover:tint-hover"
+          className={cn(
+            MENU_ROW_TWO_LINE_CLASS,
+            'flex w-full items-center gap-2 rounded-lg px-2.5 hover:tint-hover',
+          )}
         >
           <button
             type="button"
@@ -1207,6 +1227,13 @@ export function ModelPickerPopover({
 
   const empty = visibleRows.length === 0
 
+  // 分组头钉在列表顶：行里只写型号，滚到哪都得看得见这是谁家的。底色跟着它所在的那层
+  // 走 —— 弹层是 `popover`，手机抽屉是 `background`（暗房里两个不是一个色）。
+  const groupHeadingClass = cn(
+    'sticky top-0 z-1 px-2.5 pt-2.5 pb-1 text-2xs text-muted-foreground',
+    sheet ? 'bg-background' : 'bg-popover',
+  )
+
   const body = (
     <div
       ref={surfaceRef}
@@ -1220,13 +1247,15 @@ export function ModelPickerPopover({
       <div
         className={cn(canvasCompact ? 'flex min-h-0 flex-1 flex-col' : 'p-1.5')}
       >
+        {/* 菜单里的搜索是一道下划线（ui-spec §9），线由这一行画、贯到「教程」那颗底下。 */}
         <div
           className={cn(
-            'flex items-center gap-1',
-            canvasCompact && 'mx-2 mt-2 mb-1 shrink-0',
+            'flex shrink-0 items-center gap-1 border-b border-border px-1',
+            canvasCompact ? 'mx-3 mt-1 mb-1' : 'mx-1.5',
           )}
         >
           <SearchField
+            bare
             value={search}
             onChange={setSearch}
             label={searchPlaceholder ?? t('searchPlaceholder')}
@@ -1249,12 +1278,14 @@ export function ModelPickerPopover({
         <div
           role="listbox"
           aria-label={triggerEmptyLabel ?? tCommon('selectModel')}
+          // `scroll-pt`：键盘走到上一行时别停在钉住的分组头底下。
           className={cn(
+            'scroll-pt-8 overflow-y-auto pb-1.5',
             canvasCompact
-              ? 'min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5'
+              ? 'min-h-0 flex-1 px-1.5'
               : sheet
-                ? 'mt-1 max-h-120 overflow-y-auto pb-1.5'
-                : 'mt-1 max-h-80 overflow-y-auto pb-1.5',
+                ? 'mt-1 max-h-120'
+                : 'mt-1 max-h-80',
           )}
         >
           {empty ? (
@@ -1268,9 +1299,7 @@ export function ModelPickerPopover({
               `underSeriesHeading = false`，厂商名照写。 */}
           {recentRows.length > 0 ? (
             <div data-picker-recent>
-              <p className="px-2.5 pt-2.5 pb-1 text-2xs text-muted-foreground">
-                {t('recent')}
-              </p>
+              <p className={groupHeadingClass}>{t('recent')}</p>
               {recentRows.map((row) => renderRow(row, false, true))}
             </div>
           ) : null}
@@ -1280,7 +1309,7 @@ export function ModelPickerPopover({
                 <div key={group.key}>
                   <p
                     data-picker-group={group.key}
-                    className="px-2.5 pt-2.5 pb-1 text-2xs text-muted-foreground"
+                    className={groupHeadingClass}
                   >
                     {group.label}
                   </p>
@@ -1309,7 +1338,7 @@ export function ModelPickerPopover({
               onManageChannels()
             }}
             className={cn(
-              'touch-target-y flex h-9 w-full shrink-0 items-center gap-2 border-t border-border text-2sm text-muted-foreground outline-none transition-colors duration-fast ease-standard hover:text-foreground focus-visible:shadow-focus motion-reduce:transition-none',
+              'touch-target-y flex h-8 w-full shrink-0 items-center gap-2 border-t border-border text-2sm text-muted-foreground outline-none transition-colors duration-fast ease-standard hover:text-foreground focus-visible:shadow-focus motion-reduce:transition-none',
               canvasCompact ? 'px-4' : 'mt-1 px-2.5',
             )}
           >
@@ -1331,7 +1360,10 @@ export function ModelPickerPopover({
           style={{ top: panelTop }}
           onMouseEnter={cancelPanelClose}
           onMouseLeave={schedulePanelClose}
-          className="absolute left-full z-50 pl-2"
+          className={cn(
+            'absolute z-50',
+            panelOnLeft ? 'right-full pr-2' : 'left-full pl-2',
+          )}
         >
           <div
             key={panelRowId ?? undefined}
@@ -1362,8 +1394,6 @@ export function ModelPickerPopover({
       ) : null}
     </div>
   )
-
-  if (inline) return <div className={className}>{body}</div>
 
   const triggerStatus = ((): {
     label: string | null
@@ -1519,9 +1549,10 @@ export function ModelPickerPopover({
             variantLabel={
               triggerVariantOnly ? null : (selectedRow?.variant ?? null)
             }
-            // 只写型号的窄 chip 上不再挤价格 —— 只留「缺 key」这一类警示。
+            // 只写型号的窄 chip、旁边已经有总价的 chip 不写价格 —— 只留「缺 key」这一类警示。
             statusLabel={
-              triggerVariantOnly && triggerStatus.tone !== 'warning'
+              (triggerVariantOnly || hideUnitPrice) &&
+              triggerStatus.tone !== 'warning'
                 ? null
                 : triggerStatus.label
             }

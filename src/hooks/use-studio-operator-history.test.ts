@@ -665,12 +665,14 @@ describe('画布刷新：项目号在水化途中变一次（11-11 真机）', (
       { initialProps: { projectId: 'placeholder-project' } },
     )
     rendered.rerender({ projectId: 'real-project' })
+    expect(rendered.result.current.restoring).toBe(true)
     await act(async () => {
       releaseFirst(page())
       await vi.advanceTimersByTimeAsync(0)
     })
     expect(getMock).toHaveBeenCalledWith({ id: 'conv-7', operatorOnly: true })
     expect(store.getOperatorState().sessionId).toBe('conv-7')
+    expect(rendered.result.current.restoring).toBe(false)
   })
 })
 

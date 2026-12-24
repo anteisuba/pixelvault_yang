@@ -23,22 +23,18 @@ import {
   type StudioShellOverlayId,
 } from '@/constants/studio-shell'
 import { StudioOperatorDetachedScope } from '@/contexts/studio-operator-host'
-import {
-  AssistantAvatarGlyph,
-  assistantGlyphLetterName,
-} from '@/features/assistant'
+import { StudioOperatorCurrentAvatar } from '@/features/assistant'
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
-import { useAssistantPersona } from '@/hooks/use-assistant-persona'
 import {
   setLibraryViewCategory,
   takeLibraryOpenedByAssistant,
-  useLibraryHasOpenItem,
   useLibraryPills,
 } from '@/hooks/use-library-view'
+import { useEdgeFade } from '@/hooks/use-edge-fade'
 import { Link } from '@/i18n/navigation'
 import { shellEnter } from '@/lib/studio-shell-motion'
 import { cn } from '@/lib/utils'
@@ -137,11 +133,9 @@ export function StudioLibraryOverlay({
   if (!slot) return <>{children}</>
   if (!active) return null
   if (slot.inPlace) {
-    if (MOBILE_ME_SUBPAGE_CATEGORIES.has(category)) {
+    if (MOBILE_FRAMED_CATEGORIES.has(category)) {
       return (
-        <MobileMeSubpageFrame category={category}>
-          {children}
-        </MobileMeSubpageFrame>
+        <MobileLibraryFrame category={category}>{children}</MobileLibraryFrame>
       )
     }
     return <>{children}</>
@@ -231,6 +225,8 @@ function StudioLibraryFrame({
   children: ReactNode
 }) {
   const t = useTranslations('StudioShell')
+  const tabsRef = useRef<HTMLElement | null>(null)
+  const tabsFade = useEdgeFade(tabsRef)
   const tAll = useTranslations()
   const { frameRef, bodyRef } = useLibraryFrameMotion(category, fromSlot)
   const pageItem = isLibraryTab(category)
@@ -260,8 +256,12 @@ function StudioLibraryFrame({
           </h2>
         ) : (
           <nav
+            ref={tabsRef}
             aria-label={t('library')}
-            className="flex min-w-0 items-center gap-0.5 overflow-x-auto scrollbar-none"
+            className={cn(
+              'flex min-w-0 items-center gap-0.5 overflow-x-auto scrollbar-none',
+              tabsFade,
+            )}
           >
             {LIBRARY_TAB_ITEMS.map((item) => {
               const active = item.id === category
@@ -291,10 +291,10 @@ function StudioLibraryFrame({
 }
 
 /**
- * 手机「我的」（`/settings`）下点进去的 6 个二级页：没有自己的顶栏时在 PWA / 主屏模式下会变成
- * 导航死胡同。手机端原地画时统一包一层与 `SettingsShell` 同款的 `← <页名>` 顶栏，桌面不出现。
+ * 手机上就地画（⛔ 传送）的那几类自己不管整屏高，外面给一层：库页的顶栏（抽屉键 · 分组 …）
+ * 由各页的 `LibraryToolbar` 画，这里 ⛔ 再加一条带返回键的标题；「我的主页」从「我的」点进来，才有 ←。
  */
-const MOBILE_ME_SUBPAGE_CATEGORIES = new Set<StudioShellOverlayId>([
+const MOBILE_FRAMED_CATEGORIES = new Set<StudioShellOverlayId>([
   'tutorials',
   'profile',
   'prompts',
@@ -304,7 +304,7 @@ const MOBILE_ME_SUBPAGE_CATEGORIES = new Set<StudioShellOverlayId>([
   'voices',
 ])
 
-function MobileMeSubpageFrame({
+function MobileLibraryFrame({
   category,
   children,
 }: {
@@ -313,14 +313,6 @@ function MobileMeSubpageFrame({
 }) {
   const tAll = useTranslations()
   const tSettings = useTranslations('Settings')
-  const detailOpen = useLibraryHasOpenItem()
-  const item = STUDIO_LIBRARY_ITEMS.find((entry) => entry.id === category)
-  const title =
-    category === 'profile'
-      ? tAll('Navbar.links.profile')
-      : item
-        ? tAll(item.labelKey)
-        : ''
 
   if (category === 'profile') {
     return (
@@ -334,7 +326,7 @@ function MobileMeSubpageFrame({
             <ArrowLeft className="size-5" aria-hidden />
           </Link>
           <span className="pointer-events-none absolute left-1/2 -translate-x-1/2 truncate text-md font-semibold text-foreground">
-            {title}
+            {tAll('Navbar.links.profile')}
           </span>
         </header>
         {children}
@@ -342,39 +334,9 @@ function MobileMeSubpageFrame({
     )
   }
 
-  const warmGround = category === 'voices'
-
   return (
-    <div
-      className={cn(
-        'flex h-page flex-col overflow-hidden',
-        warmGround ? 'bg-bubble dark:bg-background' : 'bg-background',
-      )}
-    >
-      {detailOpen ? null : (
-        <header
-          className={cn(
-            'flex h-12 shrink-0 items-center border-b border-border/50 px-3 backdrop-blur-md lg:hidden',
-            warmGround
-              ? 'bg-bubble/90 dark:bg-background/90'
-              : 'bg-background/90',
-          )}
-        >
-          <Link
-            href={ROUTES.SETTINGS}
-            aria-label={tSettings('backToList')}
-            className="touch-target grid size-9 shrink-0 place-items-center rounded-full text-foreground transition-colors duration-fast active:bg-muted focus-visible:outline-none focus-visible:shadow-focus"
-          >
-            <ArrowLeft className="size-5" aria-hidden />
-          </Link>
-          <span className="pointer-events-none absolute left-1/2 -translate-x-1/2 truncate text-md font-semibold text-foreground">
-            {title}
-          </span>
-        </header>
-      )}
-      <div className="library-overlay-body min-h-0 flex-1 overflow-y-auto">
-        {children}
-      </div>
+    <div className="library-overlay-body h-page overflow-y-auto bg-background">
+      {children}
     </div>
   )
 }
@@ -423,7 +385,6 @@ function StudioLibraryAssistantAvatar() {
   const t = useTranslations('StudioShell')
   const slot = useContext(StudioLibraryTargetContext)
   const assistantOpen = useContext(StudioLibraryAssistantOpenContext)
-  const { persona } = useAssistantPersona()
   const dot = Boolean(useLibraryPills()?.length)
   // 助手开着时对话头已经有它那颗头像（收起键也在那儿），这里让掉：左上只留一颗。
   if (!slot || assistantOpen) return null
@@ -437,11 +398,8 @@ function StudioLibraryAssistantAvatar() {
           onClick={() => slot.setAssistantOpen(true)}
           className="touch-target hidden size-8 shrink-0 place-items-center rounded-full bg-raise shadow-soft transition-transform duration-fast ease-standard active:scale-98 focus-visible:outline-none focus-visible:shadow-focus lg:grid"
         >
-          <span className="grid size-7 place-items-center overflow-hidden rounded-full">
-            <AssistantAvatarGlyph
-              presetId={persona.avatarPreset ?? null}
-              letterName={assistantGlyphLetterName(persona)}
-            />
+          <span className="size-7">
+            <StudioOperatorCurrentAvatar />
           </span>
           {dot ? (
             <span

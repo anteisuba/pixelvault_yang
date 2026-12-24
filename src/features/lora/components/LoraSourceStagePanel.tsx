@@ -1,8 +1,13 @@
 'use client'
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 
+import { StudioStageBackButton } from '@/components/business/studio-shared/chrome/StudioStageBackButton'
+import {
+  useStagePanelEscape,
+  useStagePanelHeading,
+} from '@/components/business/studio-shared/chrome/use-stage-panel'
 import { Check, ImageIcon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import {
@@ -38,7 +43,6 @@ const SOLO_FILTER: CompanionFilter = { kind: 'solo' }
 const CARD_EXTRA_PREVIEW_MAX = 2
 
 export interface LoraSourceStagePanelProps {
-  open: boolean
   onClose: () => void
   /** 样例大图查看器打开时设为 false，把 Esc 交给查看器先收。 */
   dismissible?: boolean
@@ -67,7 +71,6 @@ export interface LoraSourceStagePanelProps {
  *    挂载按钮独立放在右侧不误触筛选；无同挂推荐时右栏自动隐藏、图墙撑满 100%。
  */
 export function LoraSourceStagePanel({
-  open,
   onClose,
   dismissible = true,
   groups,
@@ -97,16 +100,9 @@ export function LoraSourceStagePanel({
   const setFilter = (next: CompanionFilter) =>
     setFilterState({ groupId: activeGroupId, filter: next })
 
-  useEffect(() => {
-    if (!open || !dismissible) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.key !== 'Escape') return
-      event.preventDefault()
-      onClose()
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
-  }, [dismissible, onClose, open])
+  const panelRef = useRef<HTMLElement>(null)
+  const headingRef = useStagePanelHeading()
+  useStagePanelEscape(onClose, { panelRef, enabled: dismissible })
 
   const indexedRecipes = useMemo(
     () => recipes.map((recipe, index) => ({ recipe, index })),
@@ -138,23 +134,20 @@ export function LoraSourceStagePanel({
   const isFiltered = activeFilter.kind !== 'all'
 
   return (
-    <div
-      role="dialog"
+    <section
+      ref={panelRef}
       aria-label={t('title')}
-      aria-hidden={!open}
-      inert={!open}
       data-testid="lora-source-band-overlay"
-      className={cn(
-        '@container/samples absolute inset-0 z-10 flex flex-col overflow-hidden rounded-20 border border-border/80 bg-card shadow-pop transition-[opacity,translate] duration-base ease-standard motion-reduce:transition-opacity',
-        open
-          ? 'translate-y-0 opacity-100'
-          : 'pointer-events-none translate-y-1.5 opacity-0',
-      )}
+      className="@container/samples flex min-h-0 flex-1 flex-col"
     >
-      {/* 顶栏：标题 + 计数 + 收起，下方为自动换行平铺的已挂 LoRA 切换条（PC 不隐藏溢出）。 */}
-      <header className="flex shrink-0 flex-col gap-2.5 border-b border-border/70 px-4 pt-3.5 pb-3">
-        <div className="flex items-center gap-2">
-          <h2 className="min-w-0 truncate text-md font-semibold text-foreground">
+      {/* 顶栏：标题 + 计数 + 返回结果，下方为自动换行平铺的已挂 LoRA 切换条（PC 不隐藏溢出）。 */}
+      <header className="flex shrink-0 flex-col gap-2.5 border-b border-border/70 pb-3">
+        <div className="flex min-h-9 items-center gap-2">
+          <h2
+            ref={headingRef}
+            tabIndex={-1}
+            className="min-w-0 truncate text-md font-semibold text-foreground outline-none"
+          >
             {t('title')}
           </h2>
           {totalCount !== null ? (
@@ -167,15 +160,8 @@ export function LoraSourceStagePanel({
                 : t('groupCount', { count: totalCount })}
             </span>
           ) : null}
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={onClose}
-            className="ml-auto shrink-0"
-          >
-            {t('close')}
-          </Button>
+          <span className="flex-1" aria-hidden />
+          <StudioStageBackButton onClick={onClose} />
         </div>
 
         {groups.length > 1 ? (
@@ -238,7 +224,7 @@ export function LoraSourceStagePanel({
 
       {/* 主体：左多列竖滚样例墙（每卡带实际挂载 LoRA 摘要）+ 右「常与它同挂」筛选栏（无同挂时自动隐藏）。 */}
       <div className="flex min-h-0 flex-1 flex-col @2xl/samples:flex-row">
-        <div className="@container/gallery min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+        <div className="@container/gallery min-h-0 flex-1 overflow-y-auto overscroll-contain px-px py-4 @2xl/samples:pr-4">
           {bandKind === 'loading' ? (
             <div
               className="grid grid-cols-2 gap-3 @md/gallery:grid-cols-3 @2xl/gallery:grid-cols-4"
@@ -513,6 +499,6 @@ export function LoraSourceStagePanel({
           </aside>
         ) : null}
       </div>
-    </div>
+    </section>
   )
 }

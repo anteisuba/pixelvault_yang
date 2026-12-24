@@ -54,6 +54,8 @@ interface StudioSpecChipProps {
   readonly showCount?: boolean
   /** 弹层对齐；底部输入框里它在右组，传 `end`。 */
   readonly popoverAlign?: 'start' | 'end'
+  /** 视频档：时长已经写在生成键上（手机输入条），药丸只写 比例 · 清晰度。 */
+  readonly durationElsewhere?: boolean
 }
 
 /** 读单张底图的真实像素（遮罩重绘锁定尺寸展示用；加载不到就返回 null）。 */
@@ -218,6 +220,7 @@ function StudioVideoSpecChip({
   triggerClassName,
   triggerVariant,
   popoverAlign,
+  durationElsewhere,
 }: StudioSpecChipProps) {
   const { state, dispatch } = useStudioForm()
   const { selectedModel } = useVideoModelOptions(state.selectedOptionId ?? '')
@@ -267,6 +270,7 @@ function StudioVideoSpecChip({
     resolution: selectedResolution,
     durationSeconds: state.videoDuration,
     aspectLocked: aspectLockedByFirstFrame,
+    durationElsewhere,
   })
 
   /**

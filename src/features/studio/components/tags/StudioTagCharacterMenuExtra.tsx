@@ -32,7 +32,7 @@ function promptToLookTags(prompt: string) {
 }
 
 const itemClass =
-  'touch-target-y relative flex h-9 w-full items-center justify-between gap-2 rounded-md px-2 text-left text-2sm transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-45'
+  'touch-target-y relative flex h-8 w-full items-center justify-between gap-2 rounded-md px-2 text-left text-2sm transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-45'
 
 /**
  * 角色页签 ⋯ 里排在「这次出场」前面的几项（owner 11-01 定，稿 tag-studio-ui/q1b 第 3 格）：

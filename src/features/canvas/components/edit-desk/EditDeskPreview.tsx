@@ -325,9 +325,6 @@ export function EditDeskPreview({
         data-testid="edit-desk-preview"
         className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 text-center"
       >
-        <span className="text-2xs font-semibold uppercase tracking-nav text-muted-foreground">
-          {t('title')}
-        </span>
         <p className="text-md text-muted-foreground">{t('stageEmpty')}</p>
         {onOpenMaterials ? (
           <Button

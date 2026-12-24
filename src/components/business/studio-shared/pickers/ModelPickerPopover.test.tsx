@@ -277,6 +277,30 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
+describe('ModelPickerPopover — 渠道面板贴哪一边', () => {
+  const PANEL_WIDTH = 220
+  /** 弹层定位框的左右边（jsdom 不排版），面板宽固定。 */
+  function layout(left: number, right: number) {
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(
+      PANEL_WIDTH,
+    )
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(left, 0, right - left, 300),
+    )
+  }
+  afterEach(() => vi.restoreAllMocks())
+
+  it.each([
+    ['右边放得下：贴右边', 100, 'left-full'],
+    ['右边放不下：换到左边', window.innerWidth - 340, 'right-full'],
+  ])('%s', async (_name, left, side) => {
+    layout(left, left + 320)
+    openPicker()
+    fireEvent.mouseEnter(row('seedream-5.0-pro'))
+    await waitFor(() => expect(channelPanel()?.parentElement).toHaveClass(side))
+  })
+})
+
 describe('ModelPickerPopover — 未配置渠道就地弹配置窗', () => {
   it('直接点未配置的单渠道模型行时先不选中，就地弹配置窗，⛔ 不跳页', async () => {
     const { onChange } = openPicker()
@@ -387,7 +411,7 @@ describe('ModelPickerPopover — 画布模型弹层', () => {
       within(popup).getByRole('button', {
         name: T('ModelPicker.manageChannels'),
       }),
-    ).toHaveClass('h-9')
+    ).toHaveClass('h-8')
   })
 
   it('系列组行只写型号，第二行是选中渠道及该渠道单价；缺 key 仍可点开配置窗', async () => {
@@ -728,6 +752,28 @@ describe('ModelPickerPopover — 没有「自动」', () => {
     expect(chip?.getAttribute('data-status-tone')).toBeNull()
     expect(chip?.textContent).toMatch(PRICE)
   })
+
+  it('宿主说价钱写在别处：触发器收掉单价，「缺 key」照写', async () => {
+    const { rerender } = renderPicker(
+      <ModelPickerPopover
+        options={FIXTURE}
+        value="key:fal-1"
+        onChange={vi.fn()}
+        hideUnitPrice
+      />,
+    )
+    const chip = () => document.querySelector('[data-model-chip]')
+    expect(chip()?.textContent).toBe('Seedream5.0 Pro')
+    rerender(
+      <ModelPickerPopover
+        options={FIXTURE}
+        value="workspace:seedream-lite"
+        onChange={vi.fn()}
+        hideUnitPrice
+      />,
+    )
+    expect(chip()?.textContent).toContain(T('ModelPicker.missingKey'))
+  })
 })
 
 describe('ModelPickerPopover — 缺 key 渠道就地弹配置窗', () => {
@@ -921,21 +967,6 @@ describe('ModelPickerPopover — 其余契约', () => {
     expect(onManageChannels).toHaveBeenCalledTimes(1)
   })
 
-  it('inline 模式只渲染面板本体，不渲染触发器', async () => {
-    renderPicker(
-      <ModelPickerPopover
-        options={FIXTURE}
-        value={null}
-        onChange={vi.fn()}
-        inline
-      />,
-    )
-    expect(
-      screen.getByPlaceholderText(T('ModelPicker.searchPlaceholder')),
-    ).toBeInTheDocument()
-    expect(document.querySelector('[data-model-chip]')).toBeNull()
-  })
-
   it('groupBy="kind" 把音频模型分成语音 / 配乐 / 音效三组（空组不画）', async () => {
     renderPicker(
       <ModelPickerPopover
@@ -954,9 +985,9 @@ describe('ModelPickerPopover — 其余契约', () => {
         value={null}
         onChange={vi.fn()}
         groupBy="kind"
-        inline
       />,
     )
+    fireEvent.click(screen.getByRole('button'))
     expect(screen.getByText(T('ModelPicker.kinds.speech'))).toBeInTheDocument()
     expect(screen.getByText(T('ModelPicker.kinds.music'))).toBeInTheDocument()
     expect(screen.queryByText(T('ModelPicker.kinds.sfx'))).toBeNull()

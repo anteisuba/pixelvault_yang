@@ -113,7 +113,7 @@ export function LookupDetailPane({
     return query.error ? (
       <LookupBlank text={t('detailError')} />
     ) : (
-      <LookupDetailSkeleton label={t('loading')} />
+      <LookupDetailSkeleton label={t('loading')} phone={phone} />
     )
 
   const localizedTrait = (rawTag: string): string | null => {

@@ -14,6 +14,9 @@ const OFF_SCALE =
 
 /** 规范自己写明的例外：首页营销域用自己的展示字号。其余例外（手机上 16px 的输入框等）留在名单里。 */
 const EXEMPT_DIRS = ['src/components/business/home-v6', 'src/lib/generated']
+/** ui-spec §4 `display`（30）：创作首页那一句大字，应用里只这一处。 */
+const HOME_LINE =
+  'src/features/assistant/components/operator/StudioOperatorHomeLine.tsx'
 
 const BASELINE: string[] = JSON.parse(
   readFileSync(
@@ -41,7 +44,11 @@ function isOffScale(file: string): boolean {
 describe('字号四档 · 名单外不许有档外字号和字重', () => {
   const files = collect(ROOT)
     .map((file) => file.replace(`${process.cwd()}/`, ''))
-    .filter((file) => !EXEMPT_DIRS.some((dir) => file.startsWith(`${dir}/`)))
+    .filter(
+      (file) =>
+        file !== HOME_LINE &&
+        !EXEMPT_DIRS.some((dir) => file.startsWith(`${dir}/`)),
+    )
 
   it('名单外的文件没有档外的 text-* / font-*', () => {
     const known = new Set(BASELINE)

@@ -4,5 +4,6 @@
  */
 export { SettingsIndexView } from './components/SettingsIndexView'
 export { SettingsSectionView } from './components/SettingsSectionView'
+export { SettingsLoading } from './components/SettingsLoading'
 export { SettingsLayoutFrame } from './components/SettingsShell'
 export { isSettingsSection } from './constants'

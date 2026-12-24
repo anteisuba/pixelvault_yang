@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type KeyboardEvent, type Ref } from 'react'
+import { useRef, useState, type KeyboardEvent, type Ref } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useTranslations } from 'next-intl'
 
@@ -16,7 +16,9 @@ import {
   Trash2,
   X,
 } from '@/components/icons'
+import { StudioStageBackButton } from '@/components/business/studio-shared/chrome/StudioStageBackButton'
 import { StudioStarterState } from '@/components/business/studio-shared/chrome/StudioStarterState'
+import { useStagePanelEscape } from '@/components/business/studio-shared/chrome/use-stage-panel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
@@ -241,6 +243,8 @@ export function StudioTagBlocksPanel({
   const t = useTranslations('StudioTags.blocksPanel')
   const tWeight = useTranslations('StudioTags.weightControls')
   const reducedMotion = Boolean(useReducedMotion())
+  const panelRef = useRef<HTMLElement>(null)
+  useStagePanelEscape(onClose, { panelRef })
   const {
     blocks,
     activeBlocks,
@@ -286,13 +290,9 @@ export function StudioTagBlocksPanel({
 
   return (
     <section
+      ref={panelRef}
       aria-labelledby="studio-tag-blocks-title"
       className="flex min-h-0 flex-1 flex-col gap-3.5"
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape') return
-        event.stopPropagation()
-        onClose()
-      }}
     >
       <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-2">
         <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -326,9 +326,7 @@ export function StudioTagBlocksPanel({
             <Plus className="size-3.5" aria-hidden />
             {t('addBlock')}
           </Button>
-          <Button type="button" variant="secondary" size="sm" onClick={onClose}>
-            {t('backToResults')}
-          </Button>
+          <StudioStageBackButton onClick={onClose} />
         </div>
       </div>
 

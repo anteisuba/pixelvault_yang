@@ -62,8 +62,8 @@ export default async function MainLayout({
           <SidebarProvider defaultOpen={false}>
             <AppSidebar />
             <AppRail />
-            {/* <768 走方向 P3「底栏」（app-shell.md §6）：页面上是底栏，工作台里
-                换成顶上一条「← · 图片 ▾」。主区让位跟着路由走，见 `MobileShellInset`。 */}
+            {/* <768（app-shell.md §6「手机抽屉」）：左侧滑抽屉，工作台里顶上多一条
+                「抽屉键 · 图片 ▾」。主区让位跟着路由走，见 `MobileShellInset`。 */}
             <MobileShell />
             <MobileShellInset>{children}</MobileShellInset>
           </SidebarProvider>

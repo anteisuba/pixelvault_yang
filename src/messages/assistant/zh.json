@@ -198,8 +198,8 @@
         "cancel": "先不要",
         "retry": "再来一次",
         "model": "模型",
-        "aspect": "宽高比",
-        "resolution": "分辨率",
+        "aspect": "比例",
+        "resolution": "清晰度",
         "quality": "画质",
         "modelDefault": "模型默认",
         "duration": "时长",
@@ -845,11 +845,6 @@
         "free": "免费",
         "pro": "Pro",
         "drama": "Drama 3"
-      },
-      "shortModels": {
-        "free": "免费",
-        "pro": "Pro",
-        "drama": "D3"
       },
       "pending": "正在念…",
       "replay": "重听",

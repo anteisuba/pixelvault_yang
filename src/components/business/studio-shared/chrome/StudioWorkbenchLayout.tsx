@@ -3,9 +3,12 @@
 import { memo, useRef } from 'react'
 
 import { STUDIO_MOBILE_STAGE_CLASS } from '@/constants/studio-mobile'
-import { studioShellPullAnchorProps } from '@/constants/studio-shell'
 import { useToastLift } from '@/hooks/use-toast-lift'
 import { cn } from '@/lib/utils'
+import {
+  STUDIO_BENCH_CARD_CLASS,
+  StudioBenchColumns,
+} from './StudioBenchColumns'
 import { STUDIO_COMPOSER_CARD_CLASS } from './studio-composer-card'
 
 interface StudioWorkbenchLayoutProps {
@@ -16,11 +19,6 @@ interface StudioWorkbenchLayoutProps {
    * 与底部 composer 同时挂载会让一次请求发两遍。
    */
   params: React.ReactNode
-  /**
-   * 参数栏在桌面端的宽度类。缺省 `lg:w-72`（288，三个模态的现行宽度）；
-   * 标签台的编辑器主区按画板是 420，所以那一处传 `lg:w-105`。
-   */
-  paramsWidthClass?: string
   stage: React.ReactNode
   /**
    * 固定在视口底部的移动端 composer。非空时舞台按 composer 高度 + 键盘安全区
@@ -28,7 +26,8 @@ interface StudioWorkbenchLayoutProps {
    */
   composer?: React.ReactNode
   /**
-   * `columns` = 左参数栏 + 右结果区（视频 / 音频 / 标签台现行）。
+   * `columns` = 左卡 + 右结果区（标签台桌面，与 LoRA 台同一套 `StudioBenchColumns`）；
+   * 手机没有左卡，只剩结果区 + 底部输入条。
    * `bottom` = 上面一整块结果舞台 + 底部一条输入框（owner 2026-09-26，图片
    * 自然语言台）：`params` 渲染进舞台下方那张卡，`header` 在舞台上方。
    */
@@ -43,6 +42,10 @@ interface StudioWorkbenchLayoutProps {
    * ⚠ 那一层恒在，⛔ 别按有没有类加减包裹 —— 树一变输入框就重挂、手上的字没了。
    */
   paramsClassName?: string
+  /**
+   * 整张输入卡的淡入 / 淡出类：进出改图时它和舞台同一拍换（`useStageSwap`）。
+   */
+  composerMotionClass?: string
   /**
    * `columns` 布局浮在舞台底部的东西（套用模板后的「已套用 · 撤销」—— 竖排参数栏
    * 没有底部输入框）。⚠ 舞台外面那一层包裹恒在，⛔ 别按有没有浮层加减：树一变结果区
@@ -61,29 +64,20 @@ interface StudioWorkbenchLayoutProps {
 const BUSY_CLASS = 'opacity-40 transition-opacity duration-base ease-standard'
 
 /**
- * 工作台布局 —— **横向**：左侧常驻参数栏 + 右侧结果区。
+ * 工作台布局：图片 / 视频 / 标签台共用。栏位差异归 `StudioPromptArea` 与
+ * `StudioTagsPromptArea`，这一层对模态无感知；助手也不在这里（它是壳的一列）。
  *
- * 图片 / 视频 / 音频**三个模态共用这一套**（切片 A，owner 2026-08-23）。此前
- * 只有图片走它，视频 / 音频还留在 `StudioFlowLayout`（纵向 canvas + 底部 dock）
- * 上；那条路已整条退役，不留兼容层。栏位差异归 `StudioPromptArea` 按
- * `outputType` 自己分，这一层对模态无感知。
- *
- * 分工沿用画布 07-31 那条已验证的分界线：
- * **参数回答「下一版长什么样」，动作回答「我现在要做什么」。**
- * 所以左栏只放参数（提示词 / 模型 / 规格 / 生成），不放动作条 —— 结果区上方
- * 不再有横带，每张图自己报状态（生成中 / 失败可单张重试），进度不另设读数。
- *
- * ⚠ 助手不在这里：它是 `StudioAssistantDock` 的 fixed 浮层，覆盖而不挤压
- * （owner 2026-08-14 拍板）。这套布局对它无感知。
+ * **参数回答「下一版长什么样」，动作回答「我现在要做什么」**：参数那张卡不放动作，
+ * 每张图自己报状态（生成中 / 失败可单张重试），进度不另设读数。
  */
 export const StudioWorkbenchLayout = memo(function StudioWorkbenchLayout({
   params,
-  paramsWidthClass = 'lg:w-72',
   stage,
   composer,
   layout = 'columns',
   composerOverlay,
   paramsClassName,
+  composerMotionClass,
   stageOverlay,
   busy = false,
 }: StudioWorkbenchLayoutProps) {
@@ -103,8 +97,6 @@ export const StudioWorkbenchLayout = memo(function StudioWorkbenchLayout({
     return (
       // ⚠ 高度契约与横向那支同一条（`.studio-workbench-shell` 在桌面给显式高度，
       //   见下方长注释）：舞台 `flex-1 min-h-0` 吃掉剩余高度，输入框卡按内容高。
-      // ⚠ 输入框卡**不挂** `.studio-param-panel`：参考图弹层拿它当碰撞边界，
-      //   而弹层是朝上开出卡外的 —— 边界缩成这张矮卡会把弹层挤回卡里。
       <div className="studio-workbench-shell flex min-h-0 flex-1 flex-col gap-3 lg:flex-none">
         {/* 台顶那一行（ui-spec §1）：⛔ 切换条、⛔ 台标题 —— 空着，是对话收起时头像落脚的地方
             （`[data-bench-header]` 让位，与 LoRA / 配音 / 3D 台同一行）。
@@ -128,6 +120,7 @@ export const StudioWorkbenchLayout = memo(function StudioWorkbenchLayout({
             className={cn(
               '@container/composer relative shrink-0',
               STUDIO_COMPOSER_CARD_CLASS,
+              composerMotionClass,
             )}
           >
             {composerOverlay}
@@ -143,10 +136,23 @@ export const StudioWorkbenchLayout = memo(function StudioWorkbenchLayout({
       </div>
     )
   }
+  /* 结果区：手机保留 `.workbench-card` 白卡；桌面直接落在白板上（ui-spec §1，与图片台 / LoRA 台同一套设计语言）。 */
+  const stageColumn = (
+    <>
+      <div
+        className={cn(
+          'studio-workbench-stage workbench-card studio-scroll-area flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-3 pt-3 lg:rounded-none lg:border-0 lg:bg-transparent lg:px-2 lg:pt-0 lg:shadow-none',
+          composer ? STUDIO_MOBILE_STAGE_CLASS : 'pb-3 lg:pb-0',
+        )}
+      >
+        {stage}
+      </div>
+      {stageOverlay ? (
+        <div className="relative h-0 shrink-0">{stageOverlay}</div>
+      ) : null}
+    </>
+  )
   return (
-    // 移动端退回纵向（参数在上、结果在下）：288px 的常驻栏在手机上会把结果区
-    // 压到没有。断点用 lg（= 桌面壳，768）与 `useIsMobile` 对齐 —— 两边各取一个数
-    // 会出现「列位已经预留但内容还没渲染」的空沟。
     // ⚠ `lg:flex-none` 不是装饰：本组件是 `.studio-layout-v2`（= `.workbench-ground`，
     // column flex，`min-height:100svh` 无上限）的子项，只写 `flex-1` 会把
     // flex-basis 定成 0，**桌面端高度就被忽略**，高度反过来由内容决定 —— 于是
@@ -156,36 +162,28 @@ export const StudioWorkbenchLayout = memo(function StudioWorkbenchLayout({
     // （`.workbench-ground`）——桌面端显式高度改成 `.studio-workbench-shell`
     // （src/styles/studio.css，`calc(100svh - 36px)`），不能再用 `h-svh` 原样撑满，
     // 否则子级仍按整屏高度算，会把卡片顶出地台的下边距，出现整页滚动条。
-    <div className="studio-workbench-shell flex min-h-0 flex-1 flex-col lg:flex-none lg:flex-row lg:gap-4">
+    <div className="studio-workbench-shell flex min-h-0 flex-1 flex-col lg:flex-none">
       {params ? (
-        <div
-          // 靠左的参数栏（标签台与 LoRA 台统一使用 STUDIO_COMPOSER_CARD_CLASS 卡片骨架）。
-          {...studioShellPullAnchorProps('start')}
-          className={cn(
-            STUDIO_COMPOSER_CARD_CLASS,
-            'studio-param-panel @container/composer relative flex min-h-0 shrink-0 flex-col gap-0 overflow-hidden p-0 lg:mx-0 lg:h-full lg:max-w-none',
-            paramsWidthClass,
-            busy && BUSY_CLASS,
-          )}
-          {...busyProps}
-        >
-          {params}
+        <StudioBenchColumns
+          card={
+            <div
+              className={cn(
+                STUDIO_BENCH_CARD_CLASS,
+                composerMotionClass,
+                busy && BUSY_CLASS,
+              )}
+              {...busyProps}
+            >
+              {params}
+            </div>
+          }
+          stage={stageColumn}
+        />
+      ) : (
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {stageColumn}
         </div>
-      ) : null}
-      {/* 结果区：手机保留 `.workbench-card` 白卡；桌面直接落在白板上（ui-spec §1，与图片台 / LoRA 台同一套设计语言）。 */}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div
-          className={cn(
-            'studio-workbench-stage workbench-card studio-scroll-area flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-3 pt-3 lg:rounded-none lg:border-0 lg:bg-transparent lg:px-2 lg:pt-0 lg:shadow-none',
-            composer ? STUDIO_MOBILE_STAGE_CLASS : 'pb-3 lg:pb-0',
-          )}
-        >
-          {stage}
-        </div>
-        {stageOverlay ? (
-          <div className="relative h-0 shrink-0">{stageOverlay}</div>
-        ) : null}
-      </div>
+      )}
       {mobileComposer}
     </div>
   )

@@ -774,6 +774,55 @@ describe('保存（真库）', () => {
     expect(record.workspaceKey).toBe('image-tags')
   })
 
+  it('⭐ 只换了台：换台细线存下来，日期不动；又说了一句才算用过', async () => {
+    const said = {
+      id: 'u1',
+      role: 'user' as const,
+      content: '画一张雨夜的街',
+      operator: {
+        kind: 'user' as const,
+        id: 'u1',
+        text: '画一张雨夜的街',
+        attachments: [],
+      },
+    }
+    const moved = {
+      id: 'd1',
+      role: 'assistant' as const,
+      content: '[domain: video]',
+      operator: {
+        kind: 'domainMark' as const,
+        id: 'd1',
+        domain: 'video' as const,
+      },
+    }
+    const row = await conversation({
+      messages: [said],
+    })
+    const save = (
+      messages: Parameters<typeof upsertAssistantConversation>[1]['messages'],
+    ) =>
+      upsertAssistantConversation(clerkId, {
+        id: row.id,
+        workspaceKey: 'video',
+        surface: 'VIDEO_STUDIO',
+        messages,
+      })
+
+    const switched = await save([said, moved])
+    expect(switched.messages).toHaveLength(2)
+    expect(switched.updatedAt).toBe(row.updatedAt.toISOString())
+
+    const talked = await save([
+      said,
+      moved,
+      { ...said, id: 'u2', content: '再冷一点' },
+    ])
+    expect(new Date(talked.updatedAt).getTime()).toBeGreaterThan(
+      row.updatedAt.getTime(),
+    )
+  })
+
   it('stamps the image workbench on the first message only, and nothing elsewhere', async () => {
     const image = await upsertAssistantConversation(clerkId, {
       workspaceKey: 'image-tags',

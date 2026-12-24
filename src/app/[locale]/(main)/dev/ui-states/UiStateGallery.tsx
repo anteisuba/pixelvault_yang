@@ -26,11 +26,8 @@ import {
 /**
  * 结果区状态样板间 —— 用假数据把「只有生成完才存在」的界面摆出来。
  *
- * ⚠ 外壳必须与 `StudioWorkbenchLayout` **逐个类名**一致（`lg:w-72` 参数栏 +
- * `studio-workbench-stage` 结果区 + 同样的 padding）。差一个 padding，量出来的
- * 「一格多高 / 首屏放得下几格」就全是假的 —— 这个页面唯一的价值就是量得准。
- *
- * 用例切换器长在左栏（参数栏的位置），结果区里除了被测组件不放任何东西。
+ * 结果区挂同一个 `studio-workbench-stage`；左栏是用例切换器，宽和内距是这一页自己的，
+ * ⛔ 拿这里量「一格多高 / 首屏放得下几格」去推真工作台。结果区里除了被测组件不放任何东西。
  */
 export function UiStateGallery() {
   const [caseKey, setCaseKey] = useState<string>(UI_STATE_CASES[0].key)
@@ -51,7 +48,7 @@ export function UiStateGallery() {
   return (
     <UiStateStudioProvider>
       <div className="flex min-h-0 flex-1 flex-col lg:h-svh lg:flex-none lg:flex-row">
-        <div className="studio-param-panel flex shrink-0 flex-col gap-3 border-b border-border/60 p-3 lg:w-72 lg:overflow-y-auto lg:border-r lg:border-b-0 lg:p-4">
+        <div className="flex shrink-0 flex-col gap-3 border-b border-border/60 p-3 lg:w-72 lg:overflow-y-auto lg:border-r lg:border-b-0 lg:p-4">
           <p className="text-2xs font-semibold text-muted-foreground">
             结果区状态样板间
           </p>

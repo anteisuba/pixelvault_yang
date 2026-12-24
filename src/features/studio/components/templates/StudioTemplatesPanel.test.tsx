@@ -504,7 +504,9 @@ describe('模板面板（模板 C）', () => {
     expect(screen.queryByRole('button', { name: T('manage') })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: T('create') }))
     expect(screen.getByRole('textbox', { name: T('nameLabel') })).toHaveFocus()
-    fireEvent.click(screen.getByRole('button', { name: T('back') }))
+    fireEvent.click(
+      screen.getByRole('button', { name: text('StudioShell.backToResults') }),
+    )
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 

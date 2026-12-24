@@ -334,6 +334,10 @@ export const AssistantV3LoraEditOpInputSchema = z.union([
     })
     .describe('Set sampling parameters. null leaves a field as it is.'),
   z.object({
+    op: one(ASSISTANT_V3_LORA_EDIT_OP_IDS.setCount),
+    count: z.number().int(),
+  }),
+  z.object({
     op: one(ASSISTANT_V3_LORA_EDIT_OP_IDS.setWeight),
     lora: LoraHandleSchema,
     weight: z.number(),

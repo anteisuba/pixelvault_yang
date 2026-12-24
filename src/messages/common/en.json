@@ -48,6 +48,7 @@
     "capabilities": "Capabilities",
     "close": "Close",
     "cancel": "Cancel",
+    "more": "More",
     "sidebar": "Sidebar",
     "sidebarDescription": "Displays the mobile sidebar.",
     "toggleSidebar": "Toggle sidebar",
@@ -558,16 +559,11 @@
     "tabs": {
       "label": "Main navigation",
       "chat": "Chat",
-      "cards": "Cast",
       "profile": "Me"
-    },
-    "me": {
-      "prompts": "Prompts"
     },
     "drawer": {
       "label": "Navigation & chat history",
-      "studios": "Studios",
-      "meSubtitle": "Profile · Prompts · Settings"
+      "studios": "Studios"
     }
   },
   "LocaleSwitcher": {

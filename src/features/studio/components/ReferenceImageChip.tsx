@@ -1,12 +1,6 @@
 'use client'
 
-import {
-  useCallback,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type ReactNode,
-} from 'react'
+import { useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { Image as ImageIcon, Plus } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 import * as Toolbar from '@radix-ui/react-toolbar'
@@ -233,10 +227,6 @@ export function ReferenceImageChip({ disabled }: ReferenceImageChipProps) {
   const { state, dispatch } = useStudioForm()
   const { imageUpload } = useStudioData()
   const [libraryOpen, setLibraryOpen] = useState(false)
-  const [panelBoundary, setPanelBoundary] = useState<Element | null>(null)
-  const bindTrigger = useCallback((element: HTMLButtonElement | null) => {
-    if (element) setPanelBoundary(element.closest('.studio-param-panel'))
-  }, [])
   const popoverOpen = state.panels.refImage
 
   const enabledReferenceCount = imageUpload.referenceImages.length
@@ -265,7 +255,6 @@ export function ReferenceImageChip({ disabled }: ReferenceImageChipProps) {
       >
         <StudioToolSurfaceTrigger asChild>
           <Toolbar.Button
-            ref={bindTrigger}
             type="button"
             disabled={disabled}
             aria-label={t('label')}
@@ -302,7 +291,6 @@ export function ReferenceImageChip({ disabled }: ReferenceImageChipProps) {
 
         <StudioToolPopoverContent
           size="action"
-          collisionBoundary={panelBoundary}
           collisionPadding={8}
           className={cn(
             'max-h-[min(28rem,var(--radix-popover-content-available-height))] overflow-y-auto overscroll-contain',

@@ -124,6 +124,18 @@ describe('StudioOperatorVoiceStrip · 那一句话', () => {
 })
 
 describe('StudioOperatorVoiceKey · mobilePopover', () => {
+  it('开着只是一颗实心圆键：⛔ 旁边写档位，档位只在点开的浮层里', async () => {
+    render(<StudioOperatorVoiceKey mobilePopover />)
+    const key = await screen.findByTestId('operator-voice-key')
+    expect(key).toHaveAttribute('aria-pressed', 'true')
+    expect(key.textContent).toBe('')
+    expect(key).toHaveAttribute('data-variant', 'default')
+    fireEvent.click(key)
+    expect(
+      await screen.findByTestId('operator-voice-popover'),
+    ).toHaveTextContent('models.free')
+  })
+
   it('开着时点胶囊弹出浮层可看音色与关闭，关着时点一下重新打开', async () => {
     server.voiceCardId = 'voice-1'
 

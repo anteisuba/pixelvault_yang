@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest'
 
 import common from '@/messages/common/zh.json'
 import models from '@/messages/models/zh.json'
+import { stubBrowserObservers } from '@/test/fake-routes'
 import { TutorialLibrary } from './TutorialLibrary'
 import prompts from './prompts.json'
 import { localTutorialMatches } from './hooks'
@@ -11,6 +12,8 @@ import {
   readLibraryView,
   setLibraryViewCategory,
 } from '@/hooks/use-library-view'
+
+stubBrowserObservers()
 
 vi.mock('next/navigation', () => ({
   useSearchParams: () =>
@@ -25,11 +28,24 @@ it('opens the linked exercise, keeps edits local and separates incompatible mode
   )
   const draft = screen.getByRole('textbox')
   expect(draft).toHaveValue(prompts.fight)
+  // 一页一颗黑主键：没连本机库时也只有「复制提示词」是黑的。
+  expect(
+    screen
+      .getAllByRole('button')
+      .filter((key) => key.dataset.variant === 'default')
+      .map((key) => key.textContent),
+  ).toEqual(['复制提示词'])
   fireEvent.change(draft, { target: { value: '雨中比剑' } })
-  const picker = screen.getByRole('combobox')
-  fireEvent.change(picker, { target: { value: 'kling-4-0' } })
+  const pick = (model: string) => {
+    fireEvent.keyDown(screen.getByRole('combobox', { name: '选择模型' }), {
+      key: 'Enter',
+    })
+    const option = screen.getByRole('option', { name: model })
+    fireEvent.keyDown(option, { key: 'Enter' })
+  }
+  pick('Kling 4.0')
   expect(draft).toHaveValue(prompts.omni)
-  fireEvent.change(picker, { target: { value: 'kling-4-5-preview' } })
+  pick(models.Models.kling45Preview.label)
   expect(draft).toHaveValue(prompts.keypose)
   fireEvent.click(screen.getByRole('button', { name: '雨巷过招' }))
   expect(draft).toHaveValue('雨中比剑')
@@ -95,7 +111,7 @@ it('connects a folder, reads the linked media locally and shares only the origin
     expect(
       localTutorialMatches('改写这个案例', undefined, scope)[0]?.prompt,
     ).toBe(row.prompt)
-    fireEvent.click(screen.getByRole('button', { name: /画风卡/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /画风卡/ }))
     fireEvent.click(screen.getByRole('button', { name: /暗黑作画/ }))
     expect(
       await screen.findByRole('img', { name: '暗黑作画' }),

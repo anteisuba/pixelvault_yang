@@ -63,7 +63,11 @@ import { getOperatorState } from '@/hooks/use-studio-operator-store'
 import { getReferenceMentionIndices } from '@/lib/studio-reference-mentions'
 import type { StudioModelOption } from '@/types/model-option'
 import type { StudioOperatorResultOwner } from '@/types/studio-assistant-operator'
-import { videoCostBasisOf, type CostPreviewBasis } from '@/lib/generation-cost'
+import {
+  canStateGenerationCost,
+  videoCostBasisOf,
+  type CostPreviewBasis,
+} from '@/lib/generation-cost'
 
 export interface StudioBlockedReason {
   message: string
@@ -476,18 +480,20 @@ export function useStudioGenerateAction() {
   /**
    * 视频档的成本预览基准 —— 按**真正会发出去的那两个值**算（见 `buildVideoInput`
    * 的同名夹取），否则报的是一个用户不会被收的数。
+   *
+   * ⭐ `null` = 这一下写不出总价（H3 自建走算力格、没价目的档）。桌面与手机两个输入框都
+   * 只看它：有总价，模型药丸就不写单价；没有，单价留在药丸上 —— ⛔ 两边都写或都没有。
    */
-  const videoCostBasis = useMemo<CostPreviewBasis | null>(
-    () =>
-      isVideoMode && selectedModel
-        ? videoCostBasisOf(
-            selectedModel,
-            state.videoDuration,
-            state.videoResolution,
-          )
-        : null,
-    [isVideoMode, selectedModel, state.videoDuration, state.videoResolution],
-  )
+  const videoCostBasis = useMemo<CostPreviewBasis | null>(() => {
+    if (!isVideoMode || !selectedModel) return null
+    if (isH3RunnerModel(selectedModel.modelId)) return null
+    const basis = videoCostBasisOf(
+      selectedModel,
+      state.videoDuration,
+      state.videoResolution,
+    )
+    return canStateGenerationCost([selectedModel], basis) ? basis : null
+  }, [isVideoMode, selectedModel, state.videoDuration, state.videoResolution])
 
   /** 视频台的单选换型号。 */
   const handleSelectSingleModel = useCallback(
@@ -505,7 +511,9 @@ export function useStudioGenerateAction() {
           dispatch({ type: 'REMOVE_EXTRA_MODEL', payload: id })
         }
       }
-      if (optionId !== state.selectedOptionId) {
+      // ⛔ 拿 `state.selectedOptionId` 比：它可能还是旧 id（换了 key、型号退役），名单里
+      // 是落到的那一条，比不上就点不掉。
+      if (state.extraModelOptionIds.includes(optionId)) {
         dispatch({ type: 'REMOVE_EXTRA_MODEL', payload: optionId })
         return
       }
@@ -514,13 +522,7 @@ export function useStudioGenerateAction() {
       dispatch({ type: 'SET_OPTION_ID', payload: next })
       if (next) dispatch({ type: 'REMOVE_EXTRA_MODEL', payload: next })
     },
-    [
-      dispatch,
-      state.selectedOptionId,
-      state.extraModelOptionIds,
-      runModels,
-      runModelIds,
-    ],
+    [dispatch, state.extraModelOptionIds, runModels, runModelIds],
   )
 
   const isSameFamilyAsPrimary = useCallback(

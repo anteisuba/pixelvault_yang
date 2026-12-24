@@ -47,6 +47,29 @@ export function StudioStageSwap({
   /** `motionClass` = 这一拍结果根上要挂的淡入 / 淡出类（没有换场时是 `undefined`）。 */
   renderResults: (motionClass: string | undefined) => ReactNode
 }) {
+  const { shownKey, panelClass, resultsClass } = useStageSwap(panelKey)
+  return (
+    <>
+      <div className={shownKey ? 'hidden' : 'contents'}>
+        {renderResults(resultsClass)}
+      </div>
+      {shownKey ? (
+        <div
+          key={shownKey}
+          className={cn('flex min-h-0 flex-1 flex-col', panelClass)}
+        >
+          {renderPanel(shownKey)}
+        </div>
+      ) : null}
+    </>
+  )
+}
+
+/**
+ * 换场的节拍本身。`StudioStageSwap` 用它；改图也用它 —— 那块连底下的输入框一起换，
+ * 舞台和输入框不在同一处，得由宿主照同一拍分别挂类。
+ */
+export function useStageSwap(panelKey: string | null) {
   const reducedMotion = useReducedMotion()
   /** 舞台上此刻画着的那块面板（换场途中会落后 `panelKey` 一拍）。 */
   const [shownKey, setShownKey] = useState(panelKey)
@@ -93,28 +116,15 @@ export function StudioStageSwap({
     return () => window.clearTimeout(timer)
   }, [phase])
 
-  const resultsMotion =
-    phase === 'resultsOut'
-      ? RESULTS_OUT_CLASS
-      : phase === 'resultsIn'
-        ? RESULTS_IN_CLASS
-        : undefined
-  return (
-    <>
-      <div className={shownKey ? 'hidden' : 'contents'}>
-        {renderResults(resultsMotion)}
-      </div>
-      {shownKey ? (
-        <div
-          key={shownKey}
-          className={cn(
-            'flex min-h-0 flex-1 flex-col',
-            phase === 'panelOut' ? PANEL_OUT_CLASS : PANEL_IN_CLASS,
-          )}
-        >
-          {renderPanel(shownKey)}
-        </div>
-      ) : null}
-    </>
-  )
+  return {
+    /** 此刻画着的那块（换场途中落后 `panelKey` 一拍）；`null` = 看结果。 */
+    shownKey,
+    panelClass: phase === 'panelOut' ? PANEL_OUT_CLASS : PANEL_IN_CLASS,
+    resultsClass:
+      phase === 'resultsOut'
+        ? RESULTS_OUT_CLASS
+        : phase === 'resultsIn'
+          ? RESULTS_IN_CLASS
+          : undefined,
+  }
 }

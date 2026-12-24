@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 
 import { VOICE_LIBRARY_SOURCE_LABEL } from '@/constants/voice-cards'
+import { useIsMobile } from '@/hooks/use-mobile'
 import { useVoiceLibrary } from '@/hooks/use-voice-library'
 import {
   canPreviewVoiceSample,
@@ -11,6 +12,7 @@ import {
 } from '@/hooks/use-voice-sample-preview'
 import type { VoiceCardRecord } from '@/types'
 import type { VoiceAsset } from '@/types/voice-library'
+import { cn } from '@/lib/utils'
 import {
   Dialog,
   DialogContent,
@@ -28,8 +30,14 @@ import {
 } from '@/components/ui/library-picker'
 import { Mic } from '@/components/icons'
 import { PageLoadError } from '@/components/business/PageLoadError'
+import { BenchLibrarySheet } from '@/components/business/studio-shared/chrome/BenchLibrarySheet'
 import { VoiceCloneDialog } from '@/components/business/voices/VoiceCloneDialog'
 
+import {
+  VoiceLibraryPhoneRow,
+  VoicePhoneCloneKey,
+  VoicePhoneSkeletonList,
+} from './VoiceLibraryPhoneRow'
 import {
   VoiceFavoritesEmpty,
   VoiceLibraryFilters,
@@ -46,8 +54,8 @@ interface VoicePickerDialogProps {
   onOpenChange: (open: boolean) => void
   /** 挑中的那一副（公开库的先收藏成一张音色卡再给，宿主只认卡）。框随后自己关。 */
   onPick: (card: VoiceCardRecord) => void
-  /** 已经在用的那几张卡（配音间里已经在场的）：写「已在」、点不了。 */
-  takenIds?: ReadonlySet<string>
+  /** 正在用的那一张：写「已在」、点不了。 */
+  currentId?: string | null
   /** 位置满了：标题旁写一句，格子都点不了。 */
   fullLabel?: string | null
 }
@@ -55,6 +63,7 @@ interface VoicePickerDialogProps {
 /**
  * 挑音色（ui-spec ㉔，样件 E S26）：正中的框，里面是声音库那副骨架（左栏全部 · 收藏 ·
  * 我的克隆，搜索 + 语言切换条）。只填一个位置：点一格就选上、框关掉，⛔ 黑条；头像照旧试听。
+ * 手机换成接近满屏的底部抽屉，里面是库那一套行；它自己占一层系统返回，⛔ 连外面那层一起关。
  * 取数、收藏、分流全走 `useVoiceLibrary`（与库整页、画布同一份）。
  */
 export function VoicePickerDialog({
@@ -63,6 +72,18 @@ export function VoicePickerDialog({
   ...rest
 }: VoicePickerDialogProps) {
   const t = useTranslations('VoicesPage.picker')
+  if (useIsMobile()) {
+    return (
+      <BenchLibrarySheet
+        open={open}
+        onOpenChange={onOpenChange}
+        title={t('title')}
+        description={t('description')}
+      >
+        <VoicePickerBody {...rest} phone onClose={() => onOpenChange(false)} />
+      </BenchLibrarySheet>
+    )
+  }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -83,10 +104,12 @@ export function VoicePickerDialog({
 
 function VoicePickerBody({
   onPick,
-  takenIds,
+  currentId,
   fullLabel,
+  phone = false,
   onClose,
 }: Omit<VoicePickerDialogProps, 'open' | 'onOpenChange'> & {
+  phone?: boolean
   onClose: () => void
 }) {
   const t = useTranslations('VoicesPage')
@@ -127,22 +150,37 @@ function VoicePickerBody({
       url: card.sampleAudioUrl ?? card.referenceAudioUrl,
       voiceId: card.voiceId,
     }
-    const taken = takenIds?.has(card.id) ?? false
-    return (
+    const taken = card.id === currentId
+    const shared = {
+      name: card.name,
+      cover: card.coverImage,
+      meta: card.referenceAudioUrl
+        ? t('library.metaCloned')
+        : t('sourceFavorite'),
+      playing: preview.playingId === card.id,
+      loading: preview.loadingId === card.id,
+      progress: preview.progress,
+      canPreview: canPreviewVoiceSample(target),
+      onPreview: () => preview.toggle(target),
+    }
+    const pickLabel = tPicker('pickLabel', { name: card.name })
+    const pick = full || taken ? undefined : () => finish(card)
+    return phone ? (
+      <VoiceLibraryPhoneRow
+        key={card.id}
+        {...shared}
+        pick={{
+          label: pickLabel,
+          onPick: pick,
+          takenLabel: taken ? tPicker('taken') : undefined,
+        }}
+      />
+    ) : (
       <VoiceLibraryTile
         key={card.id}
-        name={card.name}
-        cover={card.coverImage}
-        meta={
-          card.referenceAudioUrl ? t('library.metaCloned') : t('sourceFavorite')
-        }
-        playing={preview.playingId === card.id}
-        loading={preview.loadingId === card.id}
-        progress={preview.progress}
-        canPreview={canPreviewVoiceSample(target)}
-        onPreview={() => preview.toggle(target)}
-        onPick={full || taken ? undefined : () => finish(card)}
-        pickLabel={tPicker('pickLabel', { name: card.name })}
+        {...shared}
+        onPick={pick}
+        pickLabel={pickLabel}
         taken={taken}
         takenLabel={tPicker('taken')}
       />
@@ -155,25 +193,36 @@ function VoicePickerBody({
       url: asset.sampleUrl,
       voiceId: asset.voiceId,
     }
-    return (
+    const shared = {
+      name: asset.title,
+      cover: asset.coverImage,
+      meta: [
+        VOICE_LIBRARY_SOURCE_LABEL,
+        asset.author,
+        ...asset.tags.slice(0, 1),
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      playing: preview.playingId === asset.id,
+      loading: preview.loadingId === asset.id || pendingId === asset.id,
+      progress: preview.progress,
+      canPreview: canPreviewVoiceSample(target),
+      onPreview: () => preview.toggle(target),
+    }
+    const pickLabel = tPicker('pickLabel', { name: asset.title })
+    const pick = full ? undefined : () => void pickAsset(asset)
+    return phone ? (
+      <VoiceLibraryPhoneRow
+        key={asset.id}
+        {...shared}
+        pick={{ label: pickLabel, onPick: pick }}
+      />
+    ) : (
       <VoiceLibraryTile
         key={asset.id}
-        name={asset.title}
-        cover={asset.coverImage}
-        meta={[
-          VOICE_LIBRARY_SOURCE_LABEL,
-          asset.author,
-          ...asset.tags.slice(0, 1),
-        ]
-          .filter(Boolean)
-          .join(' · ')}
-        playing={preview.playingId === asset.id}
-        loading={preview.loadingId === asset.id || pendingId === asset.id}
-        progress={preview.progress}
-        canPreview={canPreviewVoiceSample(target)}
-        onPreview={() => preview.toggle(target)}
-        onPick={full ? undefined : () => void pickAsset(asset)}
-        pickLabel={tPicker('pickLabel', { name: asset.title })}
+        {...shared}
+        onPick={pick}
+        pickLabel={pickLabel}
       />
     )
   }
@@ -184,7 +233,11 @@ function VoicePickerBody({
   // 搜了没有 = 回显搜索词 + 清除；收藏是空的 = 一句话 + 去「全部」挑（「我的克隆」空着时第一格就是克隆）。
   const body =
     library.isLoading && mine.length === 0 && publicVoices.length === 0 ? (
-      <LibraryTileSkeletonGrid count={8} />
+      phone ? (
+        <VoicePhoneSkeletonList />
+      ) : (
+        <LibraryTileSkeletonGrid count={8} />
+      )
     ) : library.error && empty ? (
       <PageLoadError
         title={library.error}
@@ -200,17 +253,24 @@ function VoicePickerBody({
       <VoiceLibraryNoResults library={library} />
     ) : (
       <div className="flex flex-col gap-6">
-        <LibraryGrid>
-          {library.tab === 'cloned' && !needle ? (
-            <LibraryNewTile
-              label={t('clone')}
-              icon={<Mic aria-hidden />}
-              onClick={() => setCloning(true)}
-            />
-          ) : null}
-          {mine.map(renderCard)}
-          {publicVoices.map(renderAsset)}
-        </LibraryGrid>
+        {phone ? (
+          <div className="divide-y divide-border/60">
+            {mine.map(renderCard)}
+            {publicVoices.map(renderAsset)}
+          </div>
+        ) : (
+          <LibraryGrid>
+            {library.tab === 'cloned' && !needle ? (
+              <LibraryNewTile
+                label={t('clone')}
+                icon={<Mic aria-hidden />}
+                onClick={() => setCloning(true)}
+              />
+            ) : null}
+            {mine.map(renderCard)}
+            {publicVoices.map(renderAsset)}
+          </LibraryGrid>
+        )}
         {/* 扩载（同库整页）：往下滚自己接；没拿到 = 「这批没拿到 · 重试」（已看到的一个不动，接着拿同一页）。 */}
         {onAll ? (
           <VoiceLibraryTail
@@ -230,25 +290,32 @@ function VoicePickerBody({
         closeLabel={tCommon('close')}
         onClose={onClose}
       />
-      {/* 手机宽度摆不下 208 宽的左栏：收进工具行的分组药丸（同库整页）。 */}
-      <div className="flex min-h-0 flex-1 gap-6 pt-4 pr-5 pl-3 max-sm:gap-0 max-sm:pl-5">
-        <VoiceLibrarySectionRail
-          library={library}
-          onSelect={select}
-          className="max-sm:hidden"
-        />
+      <div
+        className={cn(
+          'flex min-h-0 flex-1',
+          phone ? 'px-4 pt-3' : 'gap-6 pt-4 pr-5 pl-3',
+        )}
+      >
+        {phone ? null : (
+          <VoiceLibrarySectionRail library={library} onSelect={select} />
+        )}
         <div className="flex min-w-0 flex-1 flex-col">
           <VoiceLibraryFilters
             library={library}
             scope={
-              <span className="contents sm:hidden">
+              phone ? (
                 <VoiceLibraryScopeSelect library={library} onSelect={select} />
-              </span>
+              ) : null
+            }
+            trailingAction={
+              phone && library.tab !== 'favorites' ? (
+                <VoicePhoneCloneKey onClone={() => setCloning(true)} />
+              ) : null
             }
           />
           <div
             ref={scrollRef}
-            className="mt-3 min-h-0 flex-1 overflow-y-auto pb-6"
+            className="mt-3 min-h-0 flex-1 overflow-y-auto overscroll-contain pb-6"
           >
             {body}
           </div>

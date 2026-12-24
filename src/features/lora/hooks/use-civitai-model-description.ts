@@ -39,23 +39,31 @@ export function __resetModelDescriptionCacheForTests(): void {
   cache.clear()
 }
 
-type State = DetailResult & { isLoading: boolean }
+/** `key` = 手上这份是哪一个模型的；换了模型、effect 还没跑那一拍靠它认出来。 */
+type State = DetailResult & { isLoading: boolean; key: string | null }
 
 type Action =
   | { type: 'idle' }
-  | { type: 'loading' }
-  | { type: 'success'; result: DetailResult }
+  | { type: 'loading'; key: string }
+  | { type: 'success'; key: string; result: DetailResult }
 
-const IDLE: State = { ...EMPTY_RESULT, isLoading: false }
+const IDLE: State = { ...EMPTY_RESULT, isLoading: false, key: null }
+
+function detailKey(
+  modelId: number | null | undefined,
+  nsfwFilter: LoraNsfwFilter | undefined,
+): string | null {
+  return modelId ? `${modelId}|${nsfwFilter ?? ''}` : null
+}
 
 function reducer(_state: State, action: Action): State {
   switch (action.type) {
     case 'idle':
       return IDLE
     case 'loading':
-      return { ...EMPTY_RESULT, isLoading: true }
+      return { ...EMPTY_RESULT, key: action.key, isLoading: true }
     case 'success':
-      return { ...action.result, isLoading: false }
+      return { ...action.result, key: action.key, isLoading: false }
   }
 }
 
@@ -63,27 +71,32 @@ function useModelDetail(
   modelId: number | null | undefined,
   nsfwFilter: LoraNsfwFilter | undefined,
 ): State {
-  const [state, dispatch] = useReducer(reducer, IDLE)
+  const wantedKey = detailKey(modelId, nsfwFilter)
+  // 缓存里有就第一帧直接是它，⛔ 先闪一帧「加载中」。
+  const [state, dispatch] = useReducer(reducer, wantedKey, (key): State => {
+    const result = key ? cache.get(key)?.result : undefined
+    return key && result ? { ...result, key, isLoading: false } : IDLE
+  })
   const requestIdRef = useRef(0)
 
   useEffect(() => {
     const requestId = requestIdRef.current + 1
     requestIdRef.current = requestId
 
-    if (!modelId) {
+    const key = detailKey(modelId, nsfwFilter)
+    if (!modelId || !key) {
       dispatch({ type: 'idle' })
       return
     }
 
-    const key = `${modelId}|${nsfwFilter ?? ''}`
     // 同步缓存命中（含缓存的空结果）——立即应用，无 loading 闪烁。
     const cached = cache.get(key)
     if (cached && cached.result !== undefined) {
-      dispatch({ type: 'success', result: cached.result })
+      dispatch({ type: 'success', key, result: cached.result })
       return
     }
 
-    dispatch({ type: 'loading' })
+    dispatch({ type: 'loading', key })
 
     return deferEffectTask(() => {
       const existing = cache.get(key)
@@ -107,12 +120,12 @@ function useModelDetail(
 
       void inflight.then((result) => {
         if (requestIdRef.current !== requestId) return
-        dispatch({ type: 'success', result })
+        dispatch({ type: 'success', key, result })
       })
     })
   }, [modelId, nsfwFilter])
 
-  return state
+  return state.key === wantedKey ? state : { ...state, isLoading: true }
 }
 
 /**

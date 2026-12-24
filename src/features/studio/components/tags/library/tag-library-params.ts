@@ -2,7 +2,8 @@
 
 import { useSearchParams } from 'next/navigation'
 
-import { usePathname, useRouter } from '@/i18n/navigation'
+import { writeLibraryQuery } from '@/hooks/use-library-query'
+import { useRouter } from '@/i18n/navigation'
 import {
   DanbooruCatalogKindSchema,
   type DanbooruCatalogKind,
@@ -28,20 +29,21 @@ export function parseTagKind(raw: string | null): DanbooruCatalogKind | null {
   return parsed.success ? parsed.data : null
 }
 
-/** 读地址 + 改地址（只换给到的那几个参数，其余照留）。 */
+/** 读地址 + 改地址（只换给到的那几个参数，其余照留；`push` = 记一步历史，系统返回能退掉）。 */
 export function useTagLibraryParams() {
   const router = useRouter()
-  const pathname = usePathname()
   const searchParams = useSearchParams()
 
-  const navigate = (next: Record<string, string | null>) => {
+  const navigate = (
+    next: Record<string, string | null>,
+    options?: { push?: boolean },
+  ) => {
     const params = new URLSearchParams(searchParams.toString())
     for (const [key, value] of Object.entries(next)) {
       if (value) params.set(key, value)
       else params.delete(key)
     }
-    const text = params.toString()
-    router.replace(text ? `${pathname}?${text}` : pathname, { scroll: false })
+    writeLibraryQuery(params, options)
   }
 
   return {
@@ -52,13 +54,15 @@ export function useTagLibraryParams() {
     tag: searchParams.get(TAG_LIBRARY_PARAM.tag),
     of: parseTagKind(searchParams.get(TAG_LIBRARY_PARAM.of)),
     navigate,
+    back: () => router.back(),
     /** 库 ↔ 收藏：换格从头看（搜索词、选中的都清掉）。 */
     setView: (favorites: boolean) =>
-      router.replace(
-        favorites
-          ? `${pathname}?${TAG_LIBRARY_PARAM.view}=${TAG_LIBRARY_FAVORITES_VIEW}`
-          : pathname,
-        { scroll: false },
+      writeLibraryQuery(
+        new URLSearchParams(
+          favorites
+            ? { [TAG_LIBRARY_PARAM.view]: TAG_LIBRARY_FAVORITES_VIEW }
+            : '',
+        ),
       ),
   }
 }

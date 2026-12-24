@@ -5,7 +5,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { LORA_BASE_MODELS } from '@/features/lora/constants/lora-base-models'
 import {
@@ -21,6 +21,7 @@ import {
   loraAsset,
   seedLoraStack,
 } from '@/test/lora-stack'
+import { MOBILE_WIDTH, setViewportWidth } from '@/test/viewport'
 import type { CivitaiImageRecipe } from '@/types'
 
 import { LoraBenchLibraryPanel } from './LoraBenchLibraryPanel'
@@ -193,7 +194,33 @@ beforeEach(() => {
   data.civitaiRequests = []
 })
 
+afterEach(() => vi.unstubAllGlobals())
+
 describe('LoraBenchLibraryPanel（统一复用完整 LoRA 库）', () => {
+  it('手机顶上只有两行：标题带 ✕；页签和筛选在下面那一条横滚里，搜索在它右边', async () => {
+    setViewportWidth(MOBILE_WIDTH, { touch: true })
+    const { onClose } = renderPanel({ variant: 'sheet' })
+    await screen.findByRole('button', { name: 'Fits' })
+
+    const header = screen.getByRole('heading', { name: L('title') })
+      .parentElement as HTMLElement
+    expect(within(header).queryByRole('tablist')).toBeNull()
+    const row = screen
+      .getByRole('tablist', { name: L('tabsLabel') })
+      .closest('[data-libbar="scroll"]') as HTMLElement
+    expect(row).not.toBeNull()
+    // 筛选药丸和页签同一条，⛔ 另起一行。
+    expect(within(row).getAllByRole('button').length).toBeGreaterThan(0)
+    expect(row.parentElement).toContainElement(
+      screen.getByTestId('library-search-open'),
+    )
+
+    fireEvent.click(
+      within(header).getByRole('button', { name: 'StudioShell:backToResults' }),
+    )
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
   it('默认打开「收藏」并直接露出「全部 LoRA」页签；空台不预筛底模，卡片可直接快捷挂/卸', async () => {
     renderPanel()
     expect(
@@ -298,7 +325,21 @@ describe('LoraBenchLibraryPanel（统一复用完整 LoRA 库）', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
-  it('顶栏「打开完整库」和「收起」正常触发回调', async () => {
+  it('焦点落到标题；停在面板外的那颗键上按 Esc 也收得掉', async () => {
+    const outside = document.createElement('button')
+    document.body.appendChild(outside)
+    outside.focus()
+    const { onClose } = renderPanel()
+    await screen.findByRole('button', { name: 'Fits' })
+    expect(screen.getByRole('heading', { name: L('title') })).toHaveFocus()
+
+    outside.focus()
+    fireEvent.keyDown(outside, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+    outside.remove()
+  })
+
+  it('顶栏「打开完整库」和「返回结果」正常触发回调', async () => {
     const { onClose, onOpenFullLibrary } = renderPanel()
     expect(
       await screen.findByRole('button', { name: 'Fits' }),
@@ -307,7 +348,9 @@ describe('LoraBenchLibraryPanel（统一复用完整 LoRA 库）', () => {
     fireEvent.click(screen.getByRole('button', { name: L('openFullLibrary') }))
     expect(onOpenFullLibrary).toHaveBeenCalledTimes(1)
 
-    fireEvent.click(screen.getByRole('button', { name: L('close') }))
+    fireEvent.click(
+      screen.getByRole('button', { name: 'StudioShell:backToResults' }),
+    )
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 })

@@ -67,7 +67,7 @@
     "emptyField": "Not written yet",
     "importCard": "Import card",
     "importCardHint": "Import a SillyTavern character card (PNG or JSON). You can also drop it here.",
-    "tabRoster": "Mine",
+    "tabRoster": "My characters",
     "tabLibrary": "Card library",
     "librarySearchPlaceholder": "Search",
     "librarySort": "Sort",
@@ -127,7 +127,6 @@
     "lorebookCount": "{count} entries",
     "phone": {
       "search": "Search",
-      "searchCancel": "Cancel",
       "add": "New character or import",
       "actions": "Actions for {name}",
       "edit": "Edit",

@@ -75,9 +75,9 @@
   overscroll-behavior: contain;
   padding: 1.25rem;
 }
-/* 手机（<768）：和图像 / 视频 / 配音同一副骨架 —— 灰地（`--surface-workbench`）上一张
-   舞台卡（预览，圆角 / 影子取工作台脊柱）+ 底部一张输入卡（共用类，见
-   `studio-composer-card.ts`）。只写在 max-width 里，⛔ 动桌面那一副。 */
+/* 手机（<768）：和图像 / 视频 / 配音同一副骨架 —— 灰地（`--surface-workbench`）上直接是
+   舞台，底部一张输入卡（共用类，见 `studio-composer-card.ts`）。⛔ 舞台再套一张带边的白卡；
+   出了模型才有那块预览台。只写在 max-width 里，⛔ 动桌面那一副。 */
 @media (max-width: 767.98px) {
   .root {
     padding: var(--workbench-pad);
@@ -89,13 +89,6 @@
   }
   .workspace[data-layout='stack'] {
     gap: var(--workbench-gap);
-  }
-  .canvas {
-    border-radius: 1rem;
-    box-shadow: var(--shadow-ring);
-  }
-  .canvas[data-empty] {
-    background: var(--card);
   }
 }
 @media (min-width: 768px) {

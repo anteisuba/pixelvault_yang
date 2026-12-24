@@ -5,21 +5,21 @@ import { useAuth } from '@clerk/nextjs'
 import { useTranslations } from 'next-intl'
 
 import {
+  MOBILE_DRAWER_CHAT_ITEM,
+  MOBILE_DRAWER_FOLDED_HEIGHT,
+  MOBILE_DRAWER_LIBRARY_HEIGHT,
+  MOBILE_DRAWER_ME_ITEM,
+  MOBILE_DRAWER_STUDIOS_HEIGHT,
   MOBILE_EDGE_SWIPE,
-  MOBILE_TABS,
   SHELL_NAV_TOOLS,
+  STUDIO_LIBRARY_TAB_ITEMS,
+  STUDIO_MINE_ITEMS,
   activeShellTool,
   isShellNavItemActive,
   isStudioChatPath,
   type ShellNavItem,
 } from '@/constants/navigation'
-import { ROUTES } from '@/constants/routes'
-import {
-  ChevronDown,
-  ChevronRight,
-  Sparkles,
-  SquarePen,
-} from '@/components/icons'
+import { ChevronDown, Library, Sparkles, SquarePen } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { SearchField } from '@/components/ui/search-field'
 import {
@@ -49,54 +49,54 @@ import {
 import { useSignInGate } from '@/hooks/use-sign-in-gate'
 import { useStudioOperatorSelector } from '@/hooks/use-studio-operator-store'
 import { Link, usePathname } from '@/i18n/navigation'
-import { studioBenchHref } from '@/lib/studio-shell-route'
+import {
+  libraryCategoryFromPath,
+  studioBenchHref,
+} from '@/lib/studio-shell-route'
 import { cn } from '@/lib/utils'
 import {
   ASSISTANT_CONVERSATION_LIMITS,
   type AssistantConversationSummary,
 } from '@/types/assistant-conversation'
 
-const CHAT_TAB_ITEM = MOBILE_TABS.find((item) => item.id === 'chat')!
-const PROFILE_TAB_ITEM = MOBILE_TABS.find((item) => item.id === 'profile')!
-const DRAWER_GO_ITEMS = MOBILE_TABS.filter(
-  (item) => item.id !== 'chat' && item.id !== 'profile',
-)
+const closeDrawer = () => setMobileDrawerOpen(false)
 
-const INSET_CARD_CLASS = 'rounded-20 bg-card p-1.5 shadow-ring dark:bg-popover'
-
-/** 抽屉里一行：44 高，当前那一行灰底加粗。 */
+/** 抽屉里一行：44 高、左右各缩 8、圆角 10；当前那一行灰底加粗。 */
 const DRAWER_ROW_CLASS =
   'touch-target-y flex h-11 w-full items-center gap-3 rounded-lg px-2.5 text-2sm text-foreground transition-colors duration-fast ease-standard hover:tint-hover active:bg-muted focus-visible:outline-none focus-visible:shadow-focus'
 
-function SpaceRow({
+function DrawerLink({
   href,
   label,
   icon: Icon,
   active,
+  compact = false,
   testId,
-  onSelect,
 }: {
   href: string
   label: string
   icon: ShellNavItem['icon']
   active: boolean
+  /** 「工作台」「库」摊开后那两列里的一格：矮一点、图标小一号。 */
+  compact?: boolean
   testId: string
-  onSelect: () => void
 }) {
   return (
     <Link
       href={href}
       aria-current={active ? 'page' : undefined}
       data-testid={testId}
-      onClick={onSelect}
+      onClick={closeDrawer}
       className={cn(
         DRAWER_ROW_CLASS,
+        compact && 'h-10 gap-2',
         active && 'bg-row-selected font-semibold',
       )}
     >
       <Icon
         className={cn(
-          'size-4.5 shrink-0',
+          'shrink-0',
+          compact ? 'size-4' : 'size-4.5',
           active ? 'text-foreground' : 'text-ink-2',
         )}
         aria-hidden
@@ -106,14 +106,100 @@ function SpaceRow({
   )
 }
 
+/** 「工作台 ▾」「库 ▾」同一个组件：一行标题，点开是两列图标加字；收着时右边写着在用哪一个。 */
+function DrawerGroup({
+  id,
+  label,
+  icon: Icon,
+  items,
+  activeId,
+  badge,
+  open,
+  onToggle,
+  hrefOf,
+}: {
+  id: 'studios' | 'library'
+  label: string
+  icon: ShellNavItem['icon']
+  items: readonly ShellNavItem[]
+  activeId: string | null
+  badge?: string
+  open: boolean
+  onToggle(): void
+  hrefOf(item: ShellNavItem): string
+}) {
+  const t = useTranslations()
+  return (
+    <section aria-label={label}>
+      <button
+        type="button"
+        aria-expanded={open}
+        data-testid={`studio-mobile-drawer-${id}-toggle`}
+        onClick={onToggle}
+        className={cn(
+          'touch-target-y',
+          DRAWER_ROW_CLASS,
+          activeId && 'font-semibold',
+        )}
+      >
+        <Icon
+          className={cn(
+            'size-4.5 shrink-0',
+            activeId ? 'text-foreground' : 'text-ink-2',
+          )}
+          aria-hidden
+        />
+        <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+        {!open && badge ? (
+          <span className="max-w-28 truncate text-2xs font-normal text-muted-foreground">
+            {badge}
+          </span>
+        ) : null}
+        <ChevronDown
+          className={cn(
+            'size-4 shrink-0 text-muted-foreground transition-transform duration-base ease-standard motion-reduce:transition-none',
+            open && 'rotate-180',
+          )}
+          aria-hidden
+        />
+      </button>
+      <div
+        className="mobile-drawer-disclosure"
+        data-open={open ? 'true' : 'false'}
+      >
+        <div inert={!open}>
+          <div
+            data-testid={`studio-mobile-drawer-${id}-grid`}
+            className="grid grid-cols-2 pb-1"
+          >
+            {items.map((item) => (
+              <DrawerLink
+                key={item.id}
+                compact
+                href={hrefOf(item)}
+                label={t(item.labelKey)}
+                icon={item.icon}
+                active={activeId === item.id}
+                testId={`studio-mobile-drawer-${id}-${item.id}`}
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}
+
 /**
- * 手机全站统一 Apple HIG 分组侧滑抽屉（S1 暖石底 + 浮白圆角分组卡 + 一体顺滑竖滚）：
- * - **顶部磨砂条**：全圆纯白搜索胶囊 + 黑色圆形新对话键（与全站 `rounded-full` 控件同源）；
- * - **一体滚动主体**：
- *   1. 白卡 1 · 主空间（对话 · 素材 · 画廊 · 角色）；
- *   2. 白卡 2 · 创作台原生折叠组（在创作台上自动展开、平时收起只占一行并展示最近台胶囊，展开为对称双列 7 台，带 `?c=` 同会话继承）；
- *   3. 分组白卡 · 历史对话（今天 / 昨天 / 更早；输入搜索词时自动隐藏上方导航聚焦结果）；
- * - **底部磨砂栏**：常驻纯白「我的（主页 · 提示词 · 设置）」卡片。
+ * 手机（<768）唯一的一层导航：左侧滑出的抽屉（暖石底），行直接排在底上，⛔ 套卡、⛔ 灰格。
+ * 从上到下：
+ * - 搜索 + 黑色新对话键（一直在最上面）；
+ * - 去处：对话 · 画廊 · 素材 · 提示词 · 角色（顺序照桌面左栏「我的」）；
+ * - 「工作台 ▾」：平时收着、写着最近那个台，人在台上才自己展开（台带着这段对话 `?c=` 走）；
+ * - 「库 ▾」：平时就开着、不记开合；
+ * - 屏幕矮到历史露不出三行时，这两组先收着（`MOBILE_DRAWER_FOLDED_HEIGHT`），工作台先占；
+ * - 历史对话（今天 / 昨天 / 更早）；搜索时上面几组让开，只剩结果；
+ * - 最底一根细线、一行「我的」（头像 + 名字）。
  *
  * 没登录：没有对话可搜可看，只留去处；最底下那一格是「登录」（登完回到这一页）。
  */
@@ -132,8 +218,7 @@ export function MobileChatDrawer() {
       if (document.querySelector('[role="dialog"]')) return
       const touch = event.touches[0]
       start =
-        event.touches.length === 1 &&
-        touch.clientX <= MOBILE_EDGE_SWIPE.edgePx + 4
+        event.touches.length === 1 && touch.clientX <= MOBILE_EDGE_SWIPE.edgePx
           ? { x: touch.clientX, y: touch.clientY }
           : null
     }
@@ -143,7 +228,7 @@ export function MobileChatDrawer() {
       const dx = touch.clientX - start.x
       const dy = Math.abs(touch.clientY - start.y)
       start = null
-      if (dx >= 64 && dy <= MOBILE_EDGE_SWIPE.slopPx) {
+      if (dx >= MOBILE_EDGE_SWIPE.triggerPx && dy <= MOBILE_EDGE_SWIPE.slopPx) {
         setMobileDrawerOpen(true)
       }
     }
@@ -184,8 +269,6 @@ export function MobileChatDrawer() {
   )
 }
 
-const closeDrawer = () => setMobileDrawerOpen(false)
-
 /** 抽屉里面那一整块：拉开才挂上，收起就卸下（搜索词、折叠都从头来）。 */
 function MobileDrawerBody({
   history,
@@ -207,25 +290,35 @@ function MobileDrawerBody({
   const list = useShellHistoryList()
   const newChat = useShellNewChat()
   const scrollRef = useRef<HTMLDivElement>(null)
+  const meLabel = t(MOBILE_DRAWER_ME_ITEM.labelKey)
 
   const activeTool = activeShellTool(pathname) ?? null
-  const activeToolId = activeTool?.id ?? null
-  const [studiosOpen, setStudiosOpen] = useState(Boolean(activeToolId))
-  const chatActive = isStudioChatPath(pathname)
-  const chatHref = lastChatPath ?? CHAT_TAB_ITEM.href
-  const profileActive = isShellNavItemActive(PROFILE_TAB_ITEM, pathname)
   const badgeTool =
     activeTool ??
     SHELL_NAV_TOOLS.find((item) => item.id === lastToolId) ??
     SHELL_NAV_TOOLS[0]
+  const category = libraryCategoryFromPath(pathname)
+  const activeLibrary =
+    STUDIO_LIBRARY_TAB_ITEMS.find((item) => item.id === category) ?? null
+  // 只在客户端点开后才挂上，读得到真窗口高。没登录没有历史要让，放得下多少都行。
+  const roomFor = (height: number) =>
+    signedOut || window.innerHeight >= MOBILE_DRAWER_FOLDED_HEIGHT + height
+  const [studiosOpen, setStudiosOpen] = useState(
+    () => activeTool !== null && roomFor(MOBILE_DRAWER_STUDIOS_HEIGHT),
+  )
+  const [libraryOpen, setLibraryOpen] = useState(() =>
+    roomFor(
+      MOBILE_DRAWER_LIBRARY_HEIGHT +
+        (studiosOpen ? MOBILE_DRAWER_STUDIOS_HEIGHT : 0),
+    ),
+  )
 
   return (
     <>
       {signedOut ? (
         <div className="shrink-0 pt-safe-inset-top" />
       ) : (
-        /* 顶部磨砂操作条：全圆纯白搜索胶囊 + 黑色圆形新对话 */
-        <div className="shrink-0 border-b border-border bg-bubble/90 px-3 pt-safe-inset-top backdrop-blur-md dark:bg-background/90">
+        <div className="shrink-0 border-b border-border px-3 pt-safe-inset-top">
           <div className="flex items-center gap-2 py-2.5">
             <SearchField
               value={list.query}
@@ -252,142 +345,67 @@ function MobileDrawerBody({
         </div>
       )}
 
-      {/* 整页一体竖滚主体（Apple Notes / Files 分组白卡规范） */}
       <div
         ref={scrollRef}
-        className="scrollbar-none min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 py-3"
+        className="scrollbar-none min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2"
       >
         {list.query.trim() ? null : (
           <>
-            {/* 白卡 1：主空间（对话 · 素材 · 画廊 · 角色） */}
             <nav
               aria-label={tMobile('tabs.label')}
               data-testid="studio-mobile-drawer-nav"
-              className={cn(INSET_CARD_CLASS, 'flex flex-col gap-0.5')}
             >
-              <SpaceRow
-                href={chatHref}
-                label={t(CHAT_TAB_ITEM.labelKey)}
-                icon={CHAT_TAB_ITEM.icon}
-                active={chatActive}
+              <DrawerLink
+                href={lastChatPath ?? MOBILE_DRAWER_CHAT_ITEM.href}
+                label={t(MOBILE_DRAWER_CHAT_ITEM.labelKey)}
+                icon={MOBILE_DRAWER_CHAT_ITEM.icon}
+                active={isStudioChatPath(pathname)}
                 testId="studio-mobile-drawer-link-chat"
-                onSelect={closeDrawer}
               />
-              {DRAWER_GO_ITEMS.map((item) => {
-                const label =
-                  item.id === 'cards' ? tMobile('tabs.cards') : t(item.labelKey)
-                return (
-                  <SpaceRow
-                    key={item.id}
-                    href={item.href}
-                    label={label}
-                    icon={item.icon}
-                    active={isShellNavItemActive(item, pathname)}
-                    testId={`studio-mobile-drawer-link-${item.id}`}
-                    onSelect={closeDrawer}
-                  />
-                )
-              })}
+              {STUDIO_MINE_ITEMS.map((item) => (
+                <DrawerLink
+                  key={item.id}
+                  href={item.href}
+                  label={t(item.labelKey)}
+                  icon={item.icon}
+                  active={
+                    category === item.id || isShellNavItemActive(item, pathname)
+                  }
+                  testId={`studio-mobile-drawer-link-${item.id}`}
+                />
+              ))}
             </nav>
-
-            {/* 白卡 2：创作台原生折叠组（7 台对称双列，带当前会话 ?c=） */}
-            <section
-              aria-label={tMobile('drawer.studios')}
-              className={INSET_CARD_CLASS}
-            >
-              <button
-                type="button"
-                aria-expanded={studiosOpen}
-                data-testid="studio-mobile-drawer-studios-toggle"
-                onClick={() => setStudiosOpen((prev) => !prev)}
-                className={cn(
-                  'touch-target-y',
-                  DRAWER_ROW_CLASS,
-                  activeToolId && 'font-semibold',
-                )}
-              >
-                <Sparkles
-                  className={cn(
-                    'size-4.5 shrink-0',
-                    activeToolId ? 'text-foreground' : 'text-ink-2',
-                  )}
-                  aria-hidden
-                />
-                <span className="min-w-0 flex-1 truncate text-left">
-                  {tMobile('drawer.studios')}
-                </span>
-                {!studiosOpen && badgeTool ? (
-                  <span className="max-w-24 truncate rounded-full bg-muted px-2.5 py-0.5 text-2xs font-normal text-ink-2">
-                    {t(badgeTool.labelKey)}
-                  </span>
-                ) : null}
-                <ChevronDown
-                  className={cn(
-                    'size-4 shrink-0 text-muted-foreground transition-transform duration-base ease-standard',
-                    studiosOpen && 'rotate-180',
-                  )}
-                  aria-hidden
-                />
-              </button>
-
-              <div
-                className="mobile-drawer-disclosure"
-                data-open={studiosOpen ? 'true' : 'false'}
-              >
-                <div inert={!studiosOpen}>
-                  <div
-                    data-testid="studio-mobile-drawer-studios-grid"
-                    className="grid grid-cols-2 gap-1.5 px-1 pt-1.5 pb-1"
-                  >
-                    {SHELL_NAV_TOOLS.map((item, index) => {
-                      const Icon = item.icon
-                      const active = activeToolId === item.id
-                      const spanFull =
-                        index === SHELL_NAV_TOOLS.length - 1 &&
-                        SHELL_NAV_TOOLS.length % 2 === 1
-                      return (
-                        <Link
-                          key={item.id}
-                          href={studioBenchHref(item.href, sessionId)}
-                          aria-current={active ? 'page' : undefined}
-                          data-testid={`studio-mobile-drawer-tool-${item.id}`}
-                          onClick={closeDrawer}
-                          className={cn(
-                            'touch-target-y flex h-10 items-center gap-2 rounded-lg px-3 text-2sm text-foreground transition-[background-color,color,scale] duration-fast ease-standard hover:tint-hover active:scale-98 focus-visible:outline-none focus-visible:shadow-focus motion-reduce:active:scale-100',
-                            spanFull && 'col-span-2',
-                            active
-                              ? 'bg-row-selected font-semibold'
-                              : 'bg-muted',
-                          )}
-                        >
-                          <Icon
-                            className={cn(
-                              'size-4 shrink-0',
-                              active ? 'text-foreground' : 'text-ink-2',
-                            )}
-                            aria-hidden
-                          />
-                          <span className="min-w-0 truncate">
-                            {t(item.labelKey)}
-                          </span>
-                        </Link>
-                      )
-                    })}
-                  </div>
-                </div>
-              </div>
-            </section>
+            <DrawerGroup
+              id="studios"
+              label={tMobile('drawer.studios')}
+              icon={Sparkles}
+              items={SHELL_NAV_TOOLS}
+              activeId={activeTool?.id ?? null}
+              badge={t(badgeTool.labelKey)}
+              open={studiosOpen}
+              onToggle={() => setStudiosOpen((prev) => !prev)}
+              hrefOf={(item) => studioBenchHref(item.href, sessionId)}
+            />
+            <DrawerGroup
+              id="library"
+              label={tShell('library')}
+              icon={Library}
+              items={STUDIO_LIBRARY_TAB_ITEMS}
+              activeId={activeLibrary?.id ?? null}
+              badge={activeLibrary ? t(activeLibrary.labelKey) : undefined}
+              open={libraryOpen}
+              onToggle={() => setLibraryOpen((prev) => !prev)}
+              hrefOf={(item) => item.href}
+            />
           </>
         )}
 
-        {/* 区块 3：最近对话（按时间分桶的纯白圆角卡） */}
         {signedOut ? null : (
-          <div data-testid="studio-mobile-drawer-history" className="space-y-2">
+          <div data-testid="studio-mobile-drawer-history">
             <ShellHistoryRows
               list={list}
               actions={history}
               scrollRef={scrollRef}
-              groupClassName="rounded-20 bg-card p-1 shadow-ring dark:bg-popover"
               onPicked={closeDrawer}
               onRequestDelete={onRequestDelete}
               testId="studio-mobile-drawer-history"
@@ -396,8 +414,12 @@ function MobileDrawerBody({
         )}
       </div>
 
-      {/* 底部磨砂栏：常驻纯白「我的」卡片；没登录就是「登录」 */}
-      <div className="shrink-0 border-t border-border bg-bubble/90 px-3 pt-2 pb-safe-bottom backdrop-blur-md dark:bg-background/90">
+      <div
+        className={cn(
+          'shrink-0 border-t border-border pb-safe-bottom',
+          signedOut ? 'px-3 pt-2' : 'px-2 pt-1',
+        )}
+      >
         {signedOut ? (
           <Button
             size="lg"
@@ -412,11 +434,18 @@ function MobileDrawerBody({
           </Button>
         ) : (
           <Link
-            href={ROUTES.SETTINGS}
-            aria-current={profileActive ? 'page' : undefined}
+            href={MOBILE_DRAWER_ME_ITEM.href}
+            aria-current={
+              isShellNavItemActive(MOBILE_DRAWER_ME_ITEM, pathname)
+                ? 'page'
+                : undefined
+            }
             data-testid="studio-mobile-drawer-me"
             onClick={closeDrawer}
-            className="touch-target-y flex h-13 w-full items-center gap-2.5 rounded-20 bg-card px-2.5 shadow-ring transition-colors duration-fast ease-standard active:bg-muted focus-visible:outline-none focus-visible:shadow-focus aria-[current=page]:bg-row-selected dark:bg-popover"
+            className={cn(
+              DRAWER_ROW_CLASS,
+              'h-13 gap-2.5 font-semibold aria-[current=page]:bg-row-selected',
+            )}
           >
             <ProfileAvatar
               avatarUrl={profile?.avatarUrl}
@@ -425,20 +454,11 @@ function MobileDrawerBody({
               className="size-8 shrink-0"
               iconClassName="size-4"
             />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-2sm font-semibold text-foreground">
-                {profile?.displayName ??
-                  profile?.username ??
-                  tMobile('tabs.profile')}
-              </span>
-              <span className="block truncate text-2xs text-muted-foreground">
-                {tMobile('drawer.meSubtitle')}
-              </span>
+            <span className="min-w-0 flex-1 truncate">
+              {profile?.displayName ?? profile?.username ?? meLabel}
             </span>
-            <ChevronRight
-              className="size-4 shrink-0 text-muted-foreground"
-              aria-hidden
-            />
+            {/* 看得见的只有名字：读屏再补一句这一行去哪。 */}
+            {profile ? <span className="sr-only">{meLabel}</span> : null}
           </Link>
         )}
       </div>

@@ -6,7 +6,6 @@ import { useFormatter, useTranslations } from 'next-intl'
 
 import {
   LORA_LIBRARY_FILTER_SHEET_CLASS,
-  LORA_LIBRARY_MOBILE_CHIP_ROW_CLASS,
   LORA_LIBRARY_SHEET_OPTION_CLASS,
   LORA_LIBRARY_SOURCES,
   type LoraContentType,
@@ -19,6 +18,7 @@ import { Button } from '@/components/ui/button'
 import { Drawer, DrawerContent, DrawerTitle } from '@/components/ui/drawer'
 import { LIBRARY_PILL_CLASS } from '@/components/ui/library-kit'
 import { SearchField } from '@/components/ui/search-field'
+import { StudioMobileChipRow } from '@/components/business/studio-shared/chrome/StudioMobileChipRow'
 
 import { formatLibraryTotal } from './lora-library-filter-labels'
 
@@ -150,8 +150,8 @@ export function LoraLibraryMobileFilters({
 
   return (
     <>
-      <div
-        className={LORA_LIBRARY_MOBILE_CHIP_ROW_CLASS}
+      <StudioMobileChipRow
+        className="gap-2 whitespace-nowrap"
         role="group"
         aria-label={t('mobileFilterBar')}
       >
@@ -207,7 +207,7 @@ export function LoraLibraryMobileFilters({
         >
           <RefreshCw aria-hidden />
         </button>
-      </div>
+      </StudioMobileChipRow>
 
       <Drawer open={open} onOpenChange={setOpen}>
         <DrawerContent

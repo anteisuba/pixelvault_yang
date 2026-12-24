@@ -52,6 +52,7 @@ import { useLocale, useTranslations } from 'next-intl'
 
 import type { CanvasAddIntentId } from '@/constants/canvas-add-catalog'
 import {
+  CANVAS_ABOVE_BOTTOM_BAR_PX,
   CANVAS_SHELL_LAYOUT,
   CANVAS_SHELL_LIBRARY_FILTER_IDS,
   CANVAS_SHELL_LIST_PAGE_SIZE,
@@ -820,14 +821,11 @@ function liquidSettleMs(config: LiquidSpring, distancePx: number): number {
 /**
  * 形状动着时的皮：clip-path 会把 box-shadow 与描边一起裁掉 —— 阴影改由外层
  * `drop-shadow` 画（滤镜先于裁剪执行，挂在面板自己身上会被一起裁掉），描边先透明
- * （否则方块 / 标题条只剩左边一根发丝线），毛玻璃先不挂（动着开 backdrop-filter 会
- * 掉帧）。落定后回到 `.canvas-glass` 原样。
+ * （否则方块 / 标题条只剩左边一根发丝线）。落定后回到 `.canvas-glass-solid` 原样。
  */
 const MOVING_SHADOW_FILTER = 'drop-shadow(var(--canvas-glass-shadow))'
-const MOVING_GLASS_STYLE = {
+const MOVING_PANEL_STYLE = {
   boxShadow: 'none',
-  backdropFilter: 'none',
-  WebkitBackdropFilter: 'none',
   borderColor: 'transparent',
   willChange: 'clip-path',
 } as const
@@ -1191,12 +1189,13 @@ export function ShellSidePanels({
       style={{
         top: `calc(var(--canvas-topbar-h) + ${CANVAS_SHELL_LAYOUT.edgeInsetPx}px)`,
         left: CANVAS_SHELL_LAYOUT.edgeInsetPx,
-        bottom: CANVAS_SHELL_LAYOUT.edgeInsetPx,
+        // 停在底栏上方：窄画布上底栏会伸到面板那一列。
+        bottom: CANVAS_ABOVE_BOTTOM_BAR_PX,
         width: CANVAS_SHELL_LAYOUT.panelWidthPx,
         ...(moving ? { filter: MOVING_SHADOW_FILTER } : {}),
       }}
       // 画影子的壳：只在形状动着时挂滤镜（静止档不挂 —— filter 会让它成为 fixed
-      // 子元素的包含块，也会让面板的毛玻璃只看得见壳里的东西）。
+      // 子元素的包含块）。
       className="pointer-events-none absolute z-canvas-chrome hidden md:block"
     >
       <motion.div
@@ -1207,10 +1206,10 @@ export function ShellSidePanels({
         style={{
           borderRadius: CANVAS_SHELL_LAYOUT.glassRadiusPx,
           clipPath,
-          ...(moving ? MOVING_GLASS_STYLE : {}),
+          ...(moving ? MOVING_PANEL_STYLE : {}),
         }}
         className={cn(
-          'canvas-glass flex size-full flex-col overflow-hidden p-1.5',
+          'canvas-glass canvas-glass-solid flex size-full flex-col overflow-hidden p-1.5',
           // 动着时不接点击：形状没长完就点到里面的东西，落点和看到的对不上。
           moving ? 'pointer-events-none' : 'pointer-events-auto',
         )}

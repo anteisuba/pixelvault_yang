@@ -206,6 +206,13 @@
     "stepComplete": "完成",
     "stepperTotalElapsed": "总耗时 {seconds}s",
     "rodinTierLabel": "质量",
+    "rodinTiers": {
+      "extremeLow": "极低",
+      "low": "低",
+      "medium": "中",
+      "high": "高",
+      "extremeHigh": "极高"
+    },
     "rodinTierHint": "档位越高，多边形密度和细节精度越高，但生成时间也越长。",
     "rodinMeshModeLabel": "面数 + 拓扑",
     "rodinTopologyQuad": "四边面",
@@ -418,7 +425,6 @@
       "imagesFull": "已挂 {count} 张 · 这个型号最多 {max} 张",
       "noVideo": "{model} 不收参考视频",
       "videosFull": "已挂 {count} 条 · 最多 {max} 条",
-      "noAudio": "{model} 不收音频",
       "audiosFull": "已挂 {count} 段 · 最多 {max} 段"
     },
     "drop": {

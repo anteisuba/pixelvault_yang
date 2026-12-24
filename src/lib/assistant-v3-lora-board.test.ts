@@ -63,6 +63,21 @@ describe('LoRA 台的板子（v3 S6）', () => {
     expect(board).toContain('Open on the left: no example picture.')
   })
 
+  it('一次几张：能选就列出档位，被权重对比锁住就说清楚为什么改不了', () => {
+    const board = (count: AssistantOperatorSnapshot['count']) =>
+      renderAssistantV3LoraBoard({
+        snapshot: { ...SNAPSHOT, count },
+        handles,
+        attachedNames: [],
+      })
+    expect(board({ value: 4, options: [1, 2, 4] })).toContain(
+      'Pictures per run: 4 (options: 1, 2, 4)',
+    )
+    expect(board({ value: 3, options: [3] })).toContain(
+      'Pictures per run: 3 (fixed: the weight comparison is on',
+    )
+  })
+
   it('read：来源图提示词全文；认不出的名字回 null', () => {
     const id = 'cmg1abcd0000typhoeus'
     expect(

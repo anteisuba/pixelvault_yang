@@ -162,6 +162,13 @@ async function* runEditOp(
         mapped.parameters,
       )
     }
+    case ASSISTANT_V3_LORA_EDIT_OP_IDS.setCount:
+      return yield* runOldTool(
+        context,
+        TOOL.setCount,
+        `${text.count} ${op.count}`,
+        { count: op.count },
+      )
     case ASSISTANT_V3_LORA_EDIT_OP_IDS.setWeight: {
       const lora = loraIdOf(context, op.lora)
       const title = `${text.weight}「${lora.ok ? loraName(context, lora.id) : op.lora}」`

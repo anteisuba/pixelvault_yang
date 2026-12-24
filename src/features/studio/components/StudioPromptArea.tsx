@@ -477,13 +477,9 @@ export const StudioPromptArea = memo(function StudioPromptArea({
         </span>
       )}
 
-      {/* 负面词那一行 —— 点工具行的「负面提示词」才出现；写了内容就一直在。
-          ⚠ 挡住冒泡：`PromptInput` 根节点会把任何点击的焦点抢回主提示词框。 */}
+      {/* 负面词那一行 —— 点工具行的「负面提示词」才出现；写了内容就一直在。 */}
       {negativeShown ? (
-        <div
-          className="flex items-start gap-2.5 rounded-16 bg-muted px-3.5 py-2 transition-shadow duration-fast focus-within:shadow-focus"
-          onClick={(event) => event.stopPropagation()}
-        >
+        <div className="flex items-start gap-2.5 rounded-16 bg-muted px-3.5 py-2 transition-shadow duration-fast focus-within:shadow-focus">
           <label
             htmlFor="studio-negative-prompt-input"
             className="shrink-0 text-2xs leading-5 text-muted-foreground"
@@ -503,7 +499,7 @@ export const StudioPromptArea = memo(function StudioPromptArea({
       ) : null}
 
       {/* 工具行 —— 左：往这一枪里加料；右：谁来画、画成什么样、多少钱、发。
-          整行 chip 一种外观，⚠ 整行挡住冒泡，理由同负面词那一行。 */}
+          整行 chip 一种外观。 */}
       <StudioChipLookProvider value="outline">
         <div
           ref={toolRowRef}
@@ -512,7 +508,6 @@ export const StudioPromptArea = memo(function StudioPromptArea({
             studioToolRowClass,
             'flex flex-wrap items-center gap-x-2 gap-y-2',
           )}
-          onClick={(event) => event.stopPropagation()}
         >
           <Toolbar.Root className="flex flex-wrap items-center gap-1.5">
             {isVideoMode ? (
@@ -631,7 +626,7 @@ export const StudioPromptArea = memo(function StudioPromptArea({
                 // 视频**单选**：没有对比路径，一枪恒一条（`generateVideo` 恒 single）。
                 <MainModelPicker
                   modality="video"
-                  value={state.selectedOptionId ?? null}
+                  value={selectedModel?.optionId ?? null}
                   onChange={handleSelectSingleModel}
                   filterOption={filterVideoModelOption}
                   triggerEmptyLabel={t('noModelHint')}
@@ -640,12 +635,13 @@ export const StudioPromptArea = memo(function StudioPromptArea({
                   popoverSide="top"
                   popoverAlign="end"
                   contentClassName="w-80"
-                  // ⚠ 视频 chip 上写「型号名 · 版本 · 单价」（触发器五处同一形状）：
-                  //   用它自己的 240 宽，⛔ 压到 192 把名字挤成「Seed… 2…」——
+                  // 有总价才让出单价（见 `videoCostBasis`）。
+                  hideUnitPrice={videoCostBasis !== null}
+                  // ⚠ 用它自己的 240 宽，⛔ 压到 192 把名字挤成「Seed… 2…」——
                   //   助手展开、输入框变窄时也不压（画板：让位时收的是左边那几颗的字）。
                   className={cn(
                     'h-8',
-                    state.selectedOptionId && studioOutlineChipSetClass,
+                    selectedModel && studioOutlineChipSetClass,
                   )}
                 />
               ) : (

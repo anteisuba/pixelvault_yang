@@ -19,6 +19,7 @@ import {
   ASSISTANT_REASONING_EFFORTS,
   type AssistantReasoningEffort,
 } from '@/constants/assistant-persona'
+import { MENU_ROW_TWO_LINE_CLASS } from '@/components/ui/menu-spec'
 import {
   ResponsivePopover,
   ResponsivePopoverContent,
@@ -132,7 +133,8 @@ export function StudioOperatorEffortChip({
                 data-testid={`operator-effort-option-${effort}`}
                 onClick={() => void commit(effort)}
                 className={cn(
-                  'touch-target-y flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus',
+                  'touch-target-y flex items-center justify-between gap-2 rounded-md px-2.5 text-left hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus',
+                  MENU_ROW_TWO_LINE_CLASS,
                   isSelected && 'bg-muted',
                 )}
               >

@@ -72,8 +72,10 @@ export function LoraLibrarySearchBox({
         className={cn(
           // 与 `SearchField` 同一副长相（ui-spec §9：浅灰药丸，没边；36 高，触屏扩触控区不增粗视觉高度）。助手搜的那一刻描一圈黑
           //（ring 画在框外，⛔ 占 1px 边把字挤歪）。
-          'touch-target-y relative flex h-9 items-center gap-2 overflow-hidden rounded-full bg-muted px-3.5 transition-shadow duration-fast ease-standard focus-within:shadow-focus',
-          agentLabel && 'ring-1 ring-foreground',
+          'touch-target-y relative flex h-9 items-center gap-2 overflow-hidden rounded-full bg-muted px-3.5 transition-shadow duration-fast ease-standard md:focus-within:shadow-focus',
+          agentLabel
+            ? 'ring-1 ring-foreground'
+            : 'max-md:focus-within:ring-1 max-md:focus-within:ring-foreground/15',
         )}
       >
         <button
@@ -118,7 +120,7 @@ export function LoraLibrarySearchBox({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1, transition: { duration: DURATION.base } }}
               exit={{ opacity: 0, transition: { duration: DURATION.fast } }}
-              className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-fill-strong px-2 text-2xs font-semibold text-muted-foreground"
+              className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-fill-strong px-2 text-2xs font-semibold text-ink-2"
             >
               <Sparkles className="size-3" aria-hidden />
               {agentLabel}

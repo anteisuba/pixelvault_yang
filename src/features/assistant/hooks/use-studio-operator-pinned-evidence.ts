@@ -18,6 +18,7 @@ import type { StudioOperatorThreadEntry } from '@/types/studio-assistant-operato
 import {
   getOperatorState,
   updateOperatorRoundSummary,
+  useStudioOperatorSelector,
 } from '@/hooks/use-studio-operator-store'
 import { updateAssistantConversationRoundAPI } from '@/lib/api-client'
 import {
@@ -69,6 +70,13 @@ export function useStudioOperatorPinnedEvidence({
   const [localPins, setLocalPins] = useState<readonly StudioOperatorPinState[]>(
     [],
   )
+  // 暂存的是那一段对话的：换一段就清（面板不再按对话重挂）。
+  const threadId = useStudioOperatorSelector((state) => state.localThreadId)
+  const [pinsThread, setPinsThread] = useState(threadId)
+  if (pinsThread !== threadId) {
+    setPinsThread(threadId)
+    setLocalPins([])
+  }
 
   /**
    * 点面板顶部那条常驻条 → **滚回时间线里那张卡**（§3.2：常驻条只说结论，
@@ -201,6 +209,9 @@ export function useStudioOperatorPinnedEvidence({
    * 重渲染一次不该让它复活。
    */
   const flushedPinsRef = useRef(new Set<string>())
+  useEffect(() => {
+    flushedPinsRef.current.clear()
+  }, [threadId])
 
   /**
    * 图钉那一下（§3.2）—— 有结论记录就直接写进它，没有就先暂存。

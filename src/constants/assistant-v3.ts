@@ -115,6 +115,7 @@ export const ASSISTANT_V3_EDIT_OPS = [
 export const ASSISTANT_V3_LORA_EDIT_OP_IDS = {
   setModel: 'set_model',
   setParams: 'set_params',
+  setCount: 'set_count',
   setWeight: 'set_weight',
   unmount: 'unmount',
   unmountReference: 'unmount_reference',
@@ -125,6 +126,7 @@ export const ASSISTANT_V3_LORA_EDIT_OP_IDS = {
 export const ASSISTANT_V3_LORA_EDIT_OPS = [
   ASSISTANT_V3_LORA_EDIT_OP_IDS.setModel,
   ASSISTANT_V3_LORA_EDIT_OP_IDS.setParams,
+  ASSISTANT_V3_LORA_EDIT_OP_IDS.setCount,
   ASSISTANT_V3_LORA_EDIT_OP_IDS.setWeight,
   ASSISTANT_V3_LORA_EDIT_OP_IDS.unmount,
   ASSISTANT_V3_LORA_EDIT_OP_IDS.unmountReference,

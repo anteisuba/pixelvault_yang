@@ -127,7 +127,6 @@
     "lorebookCount": "{count} 条",
     "phone": {
       "search": "搜索",
-      "searchCancel": "取消",
       "add": "新角色或导入",
       "actions": "{name} 的操作",
       "edit": "编辑",

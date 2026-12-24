@@ -60,6 +60,7 @@ vi.mock('@/i18n/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }))
 
+import type { EditDeskPhase } from '@/features/canvas/hooks/use-edit-desk-mode'
 import { zh as messages } from '@/messages'
 import { NODE_ASSISTANT_OP_V4_IDS } from '@/constants/node-assistant-ops'
 import {
@@ -261,6 +262,7 @@ function renderDesk(
   const setMedia = vi.fn()
   const remoteListeners = new Set<(change: NodeWorkflowRemoteChange) => void>()
   let setHostState: (next: NodeWorkflowStateV4) => void = () => undefined
+  let setHostPhase: (next: EditDeskPhase) => void = () => undefined
   /** 画布那一侧的一批（续拍：建末帧图 / 建下一段 / 连线 + 剪辑台带上的那段占位）。 */
   const canvasBatches: (readonly NodeAssistantOpV4[])[] = []
 
@@ -278,8 +280,10 @@ function renderDesk(
 
   function Host() {
     const [current, setCurrent] = React.useState(state)
+    const [phase, setPhase] = React.useState<EditDeskPhase>('open')
     React.useEffect(() => {
       setHostState = setCurrent
+      setHostPhase = setPhase
     }, [])
     const dispatchBatch = (ops: readonly NodeAssistantOpV4[]) => {
       let next = current
@@ -402,6 +406,7 @@ function renderDesk(
         <ApiKeysProvider>
           <NodeV4CanvasProvider value={canvas}>
             <EditDesk
+              phase={phase}
               state={current}
               projectId="proj_test"
               dispatchBatch={dispatchBatch}
@@ -438,6 +443,7 @@ function renderDesk(
     onBackToNode,
     onUndo,
     pushRemote,
+    setPhase: (next: EditDeskPhase) => act(() => setHostPhase(next)),
     read: () => state,
     canvasBatches,
   }
@@ -1559,6 +1565,55 @@ describe('剪辑台 · 文字段', () => {
     fireEvent.keyDown(window, { key: 'Backspace' })
     expect(read().edit?.tracks.text).toHaveLength(0)
     expect(read().edit?.tracks.video).toHaveLength(1)
+  })
+})
+
+describe('剪辑台 · 退场与空台', () => {
+  it('正在退的那一层不再听键盘：S / ⌫ / Esc 都不动时间线', () => {
+    const { read, onExit, setPhase } = renderDesk(emptyState)
+    openMaterials()
+    fireEvent.doubleClick(screen.getByTestId('edit-desk-asset-v1'))
+    const before = read().edit?.tracks.video
+    expect(before).toHaveLength(1)
+    // 选中它、播放头挪到段中间：键盘要是还听着，S 会切、⌫ 会删。
+    fireEvent.pointerDown(
+      screen.getByTestId(`edit-desk-clip-${before?.[0]?.id}`),
+    )
+    fireEvent.pointerDown(screen.getByTestId('edit-desk-ruler'), {
+      clientX: 120,
+    })
+
+    setPhase('closing')
+    expect(screen.getByTestId('edit-desk')).toHaveAttribute('inert')
+    for (const key of ['s', 'Backspace', 'Delete', 'Escape']) {
+      fireEvent.keyDown(window, { key })
+    }
+    expect(read().edit?.tracks.video).toEqual(before)
+    expect(onExit).not.toHaveBeenCalled()
+
+    // 还没退完又点开：键盘接着归它管。
+    setPhase('opening')
+    expect(screen.getByTestId('edit-desk')).not.toHaveAttribute('inert')
+    fireEvent.keyDown(window, { key: 'Backspace' })
+    expect(read().edit?.tracks.video).toHaveLength(0)
+  })
+
+  it('没有片段时只在台中间和主线上各说一句', () => {
+    renderDesk(emptyState)
+    expect(screen.getByTestId('edit-desk-track-video')).toHaveTextContent(
+      messages.StudioNode.editDesk.tracks.empty,
+    )
+    for (const track of ['audio', 'music', 'text']) {
+      expect(
+        screen.getByTestId(`edit-desk-track-${track}`),
+      ).toBeEmptyDOMElement()
+    }
+    expect(screen.queryByTestId('edit-desk-inspector-empty')).toBeNull()
+
+    openMaterials()
+    fireEvent.doubleClick(screen.getByTestId('edit-desk-asset-v1'))
+    fireEvent.pointerDown(screen.getByTestId('edit-desk-track-audio'))
+    expect(screen.getByTestId('edit-desk-inspector-empty')).toBeInTheDocument()
   })
 })
 

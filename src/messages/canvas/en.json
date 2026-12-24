@@ -1822,8 +1822,7 @@
         "audio": "Lines",
         "music": "Music",
         "empty": "Drop media here",
-        "text": "Captions",
-        "textEmpty": "Add one from Text on the left"
+        "text": "Captions"
       },
       "tools": {
         "split": "Split",
@@ -2110,7 +2109,7 @@
         "remove": "Remove from this shot",
         "addTitle": "Add material to shot {shotNo}",
         "removeFromFilm": "Remove “{name}” from film materials",
-        "pickMore": "Canvas /<br></br>Characters",
+        "pickMore": "Canvas / Characters",
         "pickCanvas": "On the canvas",
         "pickLibrary": "Characters",
         "pickEmpty": "No other materials on the canvas or in Characters",

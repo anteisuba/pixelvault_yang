@@ -21,11 +21,13 @@ export const StudioTagsPromptArea = memo(function StudioTagsPromptArea({
   activePanel,
   restoring,
   overlay,
+  onEditImage,
 }: {
   onOpenPanel: (panel: TagWorkbenchPanel | null) => void
   activePanel: TagWorkbenchPanel | null
   restoring?: boolean
   overlay?: ReactNode
+  onEditImage?: () => void
 }) {
   const composerRef = useRef<HTMLDivElement>(null)
   /**
@@ -104,6 +106,7 @@ export const StudioTagsPromptArea = memo(function StudioTagsPromptArea({
           onCollapse={() => setExpanded(false)}
           onOpenPanel={openPanel}
           activePanel={activePanel}
+          onEditImage={onEditImage}
         />
       </div>
     </div>

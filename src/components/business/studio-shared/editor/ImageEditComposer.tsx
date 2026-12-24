@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, type ReactNode } from 'react'
+import { StudioMobileChipRow } from '@/components/business/studio-shared/chrome/StudioMobileChipRow'
 import { ArrowUp } from '@/components/icons'
 
 import { Button } from '@/components/ui/button'
@@ -66,10 +67,10 @@ export function ImageEditComposer({
     >
       {controls.input}
       <div className="flex min-w-0 items-center gap-2">
-        <div className="studio-mobile-chip-row flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
+        <StudioMobileChipRow className="flex-1 gap-2">
           {tasks}
           {settings}
-        </div>
+        </StudioMobileChipRow>
         <Button
           type="submit"
           size="icon"

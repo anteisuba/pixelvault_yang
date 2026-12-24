@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/drawer'
 import {
   Popover,
+  PopoverAnchor,
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
@@ -96,6 +97,18 @@ function ResponsivePopoverTrigger({
   return <Component {...props} />
 }
 
+/**
+ * 锚点不是触发键时用（语气菜单让开整张输入卡）；底部抽屉不认锚点，什么都不画。
+ * ⚠ 要写在 `ResponsivePopoverTrigger` **后面**：Radix 认最后登记的那个锚点，写在前面时
+ * 最后登记的是触发键的旧节点（随后就被换掉），浮层会跑到屏幕左上角。
+ */
+function ResponsivePopoverAnchor(
+  props: React.ComponentProps<typeof PopoverAnchor>,
+) {
+  const { useDrawer } = React.useContext(ResponsivePopoverContext)
+  return useDrawer ? null : <PopoverAnchor {...props} />
+}
+
 interface ResponsivePopoverContentProps extends React.ComponentProps<
   typeof PopoverContent
 > {
@@ -161,6 +174,7 @@ function ResponsivePopoverContent({
 
 export {
   ResponsivePopover,
+  ResponsivePopoverAnchor,
   ResponsivePopoverPhoneCard,
   ResponsivePopoverTrigger,
   ResponsivePopoverContent,

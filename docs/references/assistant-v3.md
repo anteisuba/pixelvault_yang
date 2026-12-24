@@ -52,7 +52,7 @@ v3 修后同模型重跑（本地 dev + 同一个库，结果列在 §3 最后�
 
 - 各张脸共用一层「步骤」（`assistant-v3-steps.service.ts`：过程行、调旧执行器、把计划变成步与工具结果）。差别只在改动型那一步：画布要前端落完再接力（`pending`），工作台随步落、当场就有结果。两张工作台脸（LoRA 台、图片台）再共用一层 `assistant-v3-bench.service.ts`：写提示词、看图、出确认卡、卸参考图（旧执行器的 `slotIndex` 从 1 起）。看图五张脸再共用 `assistant-v3-look.service.ts`。
 - 五张脸都设 `run.skipReferenceReview`：写提示词、出图前⛔ 不另起一次看参考图的子调用（图片台的参考图证据简报、LoRA 台的参考图补读、画布的 `checkCanvasReferencePrompt`）。要看就用 look。
-- **LoRA 台**（`assistant-v3-lora.service.ts` · `lib/assistant-v3-lora-board.ts`）：工具名不变，动的是一张表单。板子一行一格：底模、提示词、负面、采样参数（附可选的采样器 / 调度器）、挂着的 LoRA（句柄 `lora-cmg1ab`，权重、开关、触发词在不在提示词里、合不合底模）、总权重与这台底模的上限、参考图 `ref-N`、左边打开着的示例（`sample`，图跟着板子给模型看，配方写在板上，全文用 `read`）。
+- **LoRA 台**（`assistant-v3-lora.service.ts` · `lib/assistant-v3-lora-board.ts`）：工具名不变，动的是一张表单。板子一行一格：底模、提示词、负面、采样参数（附可选的采样器 / 调度器）、一次几张（1 / 2 / 4，2026-12-24 补上；同 Seed 权重对比开着时锁住，板上写明，确认卡按实际张数写）、挂着的 LoRA（句柄 `lora-cmg1ab`，权重、开关、触发词在不在提示词里、合不合底模）、总权重与这台底模的上限、参考图 `ref-N`、左边打开着的示例（`sample`，图跟着板子给模型看，配方写在板上，全文用 `read`）。
   - edit：`set_model` · `set_params`（Civitai 的采样器名照认）· `set_weight` · `unmount` · `unmount_reference` · `propose_setup`（搭配卡）· `show_picks`（库页圈选）。新挂 LoRA 只走搭配卡或圈选，挂载由创作者点；助手自己定的权重 / 参数也上卡，创作者说了确切数值或要照抄配方才直接设。
   - write：提示词 / 负面，替换 · 追加 · 找句换句；⛔ 不再问「你写过了，覆盖吗」（创作者叫助手改就是要改，每步可撤）。追加由 v3 拼好整段再写。
   - search_library：`kind: "lora"` 在库页当面搜，另有 `web_images` / `web_videos`（见下「找图 / 找视频」；这一台没有导入工具，找到的图只能由创作者点「选用」挂到下一句话）；look：@ 来的图 · `ref-N` · `sample`（示例图已跟着板子附上，look 只指给模型看）；generate：只在创作者要图时摆确认卡。

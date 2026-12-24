@@ -58,7 +58,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuShortcut,
 } from '@/components/ui/dropdown-menu'
+import { MENU_ROW_TWO_LINE_CLASS } from '@/components/ui/menu-spec'
 import { Switch } from '@/components/ui/switch'
+import { cn } from '@/lib/utils'
 import type { ReadyCanvasImageEditCapabilityId } from '@/types/canvas-image-edit'
 
 import { useBrokenThumbs } from '../chrome/NodeMediaMissing'
@@ -394,7 +396,7 @@ export function ImageAddMenuItems({
       <DropdownMenuItem
         data-image-add="upload"
         onSelect={onUpload}
-        className="h-9 cursor-pointer gap-2.5 rounded-lg px-2.5 text-2sm text-foreground hover:tint-hover focus:bg-surface-fill"
+        className="cursor-pointer rounded-lg text-foreground hover:tint-hover focus:bg-surface-fill"
       >
         <Upload aria-hidden className="size-4" />
         {t('add.upload')}
@@ -405,7 +407,7 @@ export function ImageAddMenuItems({
       <DropdownMenuItem
         data-image-add="library"
         onSelect={onLibrary}
-        className="h-9 cursor-pointer gap-2.5 rounded-lg px-2.5 text-2sm text-foreground hover:tint-hover focus:bg-surface-fill"
+        className="cursor-pointer rounded-lg text-foreground hover:tint-hover focus:bg-surface-fill"
       >
         <ImageIcon aria-hidden className="size-4" />
         {t('add.library')}
@@ -504,7 +506,10 @@ export function ImageSearchGroundingMenuItem({
         event.preventDefault()
         onChange(!checked)
       }}
-      className="cursor-pointer gap-2.5 rounded-lg px-2.5 py-2 text-2sm text-foreground hover:tint-hover focus:bg-surface-fill"
+      className={cn(
+        MENU_ROW_TWO_LINE_CLASS,
+        'cursor-pointer rounded-lg text-foreground hover:tint-hover focus:bg-surface-fill',
+      )}
     >
       <Globe aria-hidden className="size-4" />
       <span className="flex min-w-0 flex-1 flex-col">

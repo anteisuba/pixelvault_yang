@@ -244,7 +244,7 @@ export function StudioOperatorConfirmCard({
   /**
    * ⚠ 读数空的也不画（2026-09-12 实测第 5 步）：该模型有清晰度档、而工作台那一格
    * 还没有值时，一颗什么都没写的旋钮比没有这颗旋钮更难读（判据在
-   * `buildOperatorKnobSpecs`，规格行与这张卡共用）。
+   * `buildOperatorKnobSpecs`）。
    */
   const knobs: readonly KnobSpec[] = !generate
     ? []

@@ -75,13 +75,15 @@ export function AssetSelectorDialog({
     <ResponsiveDialog open={open} onOpenChange={onOpenChange}>
       <ResponsiveDialogContent
         showCloseButton={false}
-        // 桌面 = 挑选框（ui-spec ㉔）：正中 1000 × 680、圆角 24、`float` + `pop`；手机照旧抽屉。
+        // 桌面 = 挑选框（ui-spec ㉔）：正中 1000 × 680、圆角 24、`float` + `pop`；
+        // 手机 = 底部抽屉，抽屉自己就是那块白（⛔ 里面再套一张描边的卡），底栏贴屏幕下沿。
         className={
           isMobile
-            ? 'h-[min(88svh,760px)] !max-w-none !gap-0 overflow-hidden !border-0 !bg-transparent !p-0 !shadow-pop'
+            ? 'h-[min(88svh,760px)] overflow-hidden'
             : LIBRARY_PICKER_DIALOG_CLASS
         }
         mobileBodyClassName="px-0 pt-0"
+        flushMobileBottom
       >
         <ResponsiveDialogTitle className="sr-only">
           {title}
@@ -89,13 +91,7 @@ export function AssetSelectorDialog({
         <ResponsiveDialogDescription className="sr-only">
           {description}
         </ResponsiveDialogDescription>
-        <div
-          className={
-            isMobile
-              ? 'flex size-full flex-col overflow-hidden rounded-xl border border-border bg-background'
-              : 'flex size-full flex-col overflow-hidden'
-          }
-        >
+        <div className="flex size-full flex-col overflow-hidden">
           <AssetPickerBrowser
             mode={multiSelect ? 'multi' : 'single'}
             mediaType={mediaType}

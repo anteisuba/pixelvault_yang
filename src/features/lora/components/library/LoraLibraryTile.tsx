@@ -4,30 +4,42 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useTranslations } from 'next-intl'
 
-import { ArrowUpRight, Check, Eye, Plus, Sparkles } from '@/components/icons'
+import {
+  ArrowUpRight,
+  Bookmark,
+  Check,
+  Eye,
+  Plus,
+  Sparkles,
+} from '@/components/icons'
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import {
   MEDIA_TILE_CLASS,
   MediaTileActions,
-  MediaTileCaption,
   MediaTileCheck,
   MediaTileMoreTrigger,
+  MediaTileNameRow,
   MediaTileShade,
 } from '@/components/ui/media-tile'
+import { ResponsiveMenuItem } from '@/components/ui/responsive-menu'
 import {
   ASSISTANT_MENTION_KIND_IDS,
   ASSISTANT_MENTION_SCOPE_IDS,
 } from '@/constants/assistant-mention'
 import { DURATION } from '@/constants/motion'
+import { LORA_SAMPLE_THUMBNAIL_WIDTH } from '@/constants/lora'
 import { useLoraBenchHandoff } from '@/contexts/studio-library-pick'
+import { civitaiDisplayImageUrl } from '@/features/lora/lib/civitai-image-url'
+import { formatLoraDisplayName } from '@/features/lora/lib/lora-display-name'
 import { clampLabel } from '@/lib/assistant-mention'
+import { formatCompactNumber } from '@/lib/format-compact-number'
 import { cn } from '@/lib/utils'
 import { screenItemProps } from '@/lib/assistant-screen-scan'
+import type { CivitaiLoraLibraryItem } from '@/types'
 import type { AssistantMention } from '@/types/assistant-mention'
 
 import { useLoraPickSelection } from './lora-pick-selection'
@@ -78,6 +90,25 @@ interface LoraLibraryTileProps {
   pickId?: string
 }
 
+/** Civitai 的一把画成一格：名字、那一行灰字、封面。库与 LoRA 台「库」页签同一份。 */
+export function civitaiTileFacts(
+  item: CivitaiLoraLibraryItem,
+): Pick<
+  LoraLibraryTileProps,
+  'name' | 'meta' | 'coverUrl' | 'coverColor' | 'coverVideoUrl'
+> {
+  const cover = item.cardImageUrl ?? item.thumbImageUrl ?? item.coverImageUrl
+  return {
+    name: formatLoraDisplayName(item.name),
+    meta: `${item.baseModelFamily} · ↓ ${formatCompactNumber(item.downloadCount)}`,
+    coverUrl: cover
+      ? civitaiDisplayImageUrl(cover, LORA_SAMPLE_THUMBNAIL_WIDTH)
+      : null,
+    coverColor: item.coverColor ?? null,
+    coverVideoUrl: item.cardVideoUrl ?? null,
+  }
+}
+
 /** 「交给助手」递过去的那一枚 `@LoRA` 胶囊（同 LoRA 台 `@` 菜单里那一组）。 */
 export function loraMention(lora: {
   id: string
@@ -100,6 +131,8 @@ export function loraMention(lora: {
  *   「挂载」收进「更多」（⛔ 按钮套按钮，读屏与 Tab 序都会乱）。
  * ⭐ 挂了留在原地：封面右上一个 ✓；⛔ toast。只有 LoRA 台没开（从左栏进的库）时那一项写
  *   「去 LoRA 台用」，挂上就跳过去（`useLoraBenchHandoff`，owner 2026-10-28）。
+ * ⭐ 触屏：图上只留「已收藏」，动作都在名字那一行右端的 ⋯。唯一的例外是从 LoRA 台拉起来
+ *   挑的时候 —— 来就是为了挂，「＋ 挂上 / 已挂」这一颗留在图上，一次挂三个不用多点三下。
  * ⚠ 封面先铺平均色、真图解码好了再由糊变清（200）；⛔ 灰骨架一闪。
  */
 export function LoraLibraryTile({
@@ -148,6 +181,47 @@ export function LoraLibraryTile({
   const coverStyle = coverColor
     ? ({ backgroundColor: coverColor } as CSSProperties)
     : undefined
+  /** 图右上角那颗快捷挂（挑选框里整格就是圈，要先选文件的也挂不了）。 */
+  const quickMount =
+    !picking && onMount && !mountChooses ? () => onMount() : undefined
+  /** 触屏上「挂上 / 已挂」已经在图上了：名字旁那颗 ⋯ 里 ⛔ 再写一遍。 */
+  const mountOnImage =
+    !handoff && (mounted ? onUnmount !== undefined && !picking : !!quickMount)
+  const mountItem = !onMount ? null : handoff ? (
+    <ResponsiveMenuItem
+      disabled={mounting}
+      onSelect={() => {
+        if (!mounting) onMount()
+      }}
+      aria-label={t('useOnBenchLabel', { name })}
+    >
+      <ArrowUpRight aria-hidden />
+      {t('useOnBench')}
+    </ResponsiveMenuItem>
+  ) : (
+    <ResponsiveMenuItem
+      disabled={mounted || mounting}
+      onSelect={() => {
+        if (!mounted && !mounting) onMount()
+      }}
+      aria-label={
+        mounted
+          ? t('mountedLabel', { name })
+          : mountChooses
+            ? t('mountChooseLabel', { name })
+            : t('mountLabel', { name })
+      }
+    >
+      {mounted ? <Check aria-hidden /> : <Plus aria-hidden />}
+      {mounted ? t('mounted') : mountChooses ? t('mountChoose') : t('mount')}
+    </ResponsiveMenuItem>
+  )
+  const detailItem = (
+    <ResponsiveMenuItem onSelect={onOpen}>
+      <Eye aria-hidden />
+      {t('openDetail')}
+    </ResponsiveMenuItem>
+  )
 
   return (
     // 助手「看屏」认得出这一格（库开着时报给它，`assistant-screen-scan`）。
@@ -242,19 +316,23 @@ export function LoraLibraryTile({
               <Check className="size-3" aria-hidden />
             </motion.span>
           )
-        ) : !picking && onMount && !mountChooses ? (
+        ) : quickMount ? (
           <button
             type="button"
             disabled={mounting}
-            onClick={() => onMount()}
+            onClick={quickMount}
             aria-label={tBench('quickMount', { name })}
-            className="touch-target-y absolute right-2 top-2 z-20 inline-flex h-7 items-center gap-1 rounded-full bg-black/55 px-2.5 text-2xs font-semibold text-white opacity-0 transition-opacity duration-fast ease-standard focus-visible:opacity-100 focus-visible:outline-none focus-visible:shadow-focus group-hover/tile:opacity-100 coarse:opacity-100 disabled:opacity-45"
+            className={cn(
+              'touch-target-y absolute right-2 top-2 z-20 inline-flex h-7 items-center gap-1 rounded-full bg-black/55 px-2.5 text-2xs font-semibold text-white opacity-0 transition-opacity duration-fast ease-standard focus-visible:opacity-100 focus-visible:outline-none focus-visible:shadow-focus group-hover/tile:opacity-100 disabled:opacity-45',
+              handoff ? 'coarse:hidden' : 'coarse:opacity-100',
+            )}
           >
             <Plus className="size-3" aria-hidden />
             {handoff ? t('useOnBench') : tBench('mount')}
           </button>
         ) : null}
         <MediaTileActions
+          coarseReveal="saved-only"
           handToAssistant={
             onHandToAssistant
               ? { label: t('handToAssistant'), onClick: onHandToAssistant }
@@ -276,58 +354,40 @@ export function LoraLibraryTile({
                 <MediaTileMoreTrigger label={t('more')} />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="min-w-36">
-                {onMount ? (
-                  handoff ? (
-                    <DropdownMenuItem
-                      disabled={mounting}
-                      onSelect={() => {
-                        if (!mounting) onMount()
-                      }}
-                      aria-label={t('useOnBenchLabel', { name })}
-                    >
-                      <ArrowUpRight aria-hidden />
-                      {t('useOnBench')}
-                    </DropdownMenuItem>
-                  ) : (
-                    <DropdownMenuItem
-                      disabled={mounted || mounting}
-                      onSelect={() => {
-                        if (!mounted && !mounting) onMount()
-                      }}
-                      aria-label={
-                        mounted
-                          ? t('mountedLabel', { name })
-                          : mountChooses
-                            ? t('mountChooseLabel', { name })
-                            : t('mountLabel', { name })
-                      }
-                    >
-                      {mounted ? <Check aria-hidden /> : <Plus aria-hidden />}
-                      {mounted
-                        ? t('mounted')
-                        : mountChooses
-                          ? t('mountChoose')
-                          : t('mount')}
-                    </DropdownMenuItem>
-                  )
-                ) : null}
-                <DropdownMenuItem onSelect={onOpen}>
-                  <Eye aria-hidden />
-                  {t('openDetail')}
-                </DropdownMenuItem>
+                {mountItem}
+                {detailItem}
               </DropdownMenuContent>
             </DropdownMenu>
           }
         />
       </div>
-      <button
-        type="button"
-        tabIndex={-1}
+      <MediaTileNameRow
+        name={name}
+        meta={meta}
         onClick={handleClick}
-        className="block w-full min-w-0 text-left"
-      >
-        <MediaTileCaption name={name} meta={meta} />
-      </button>
+        menuLabel={t('more')}
+        menu={
+          <>
+            {mountOnImage ? null : mountItem}
+            {onHandToAssistant ? (
+              <ResponsiveMenuItem onSelect={onHandToAssistant}>
+                <Sparkles aria-hidden />
+                {t('handToAssistant')}
+              </ResponsiveMenuItem>
+            ) : null}
+            {favorite ? (
+              <ResponsiveMenuItem
+                disabled={favorite.pending}
+                onSelect={favorite.onToggle}
+              >
+                <Bookmark aria-hidden />
+                {favorite.saved ? t('unfavorite') : t('favorite')}
+              </ResponsiveMenuItem>
+            ) : null}
+            {detailItem}
+          </>
+        }
+      />
     </div>
   )
 }

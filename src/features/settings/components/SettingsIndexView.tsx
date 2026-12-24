@@ -7,7 +7,6 @@ import {
   ArrowLeft,
   Gauge,
   ChevronRight,
-  FileText,
   KeyRound,
   Link2,
   MessagesSquare,
@@ -15,9 +14,7 @@ import {
   type Icon,
 } from '@/components/icons'
 
-import { STUDIO_LIBRARY_ITEMS } from '@/constants/navigation'
 import { ROUTES, safeReturnPath, settingsPath } from '@/constants/routes'
-import { STUDIO_LIBRARY_TAB_IDS } from '@/constants/studio-shell'
 import {
   SETTINGS_DEFAULT_SECTION,
   SETTINGS_SECTIONS,
@@ -32,13 +29,10 @@ import { Link, useRouter } from '@/i18n/navigation'
 
 import { ProfileAvatar } from '@/components/layout/ProfileAvatar'
 import { Skeleton } from '@/components/ui/skeleton'
+import { SettingsSectionSkeleton } from '@/features/settings/components/SettingsLoading'
 import { SettingsPreferenceRows } from '@/features/settings/components/SettingsPreferencesSection'
 import { MobileDrawerTrigger } from '@/components/layout/MobileDrawerTrigger'
 import { SettingsSignOutButton } from '@/features/settings/components/SettingsShell'
-
-const LIBRARY_ROWS = STUDIO_LIBRARY_ITEMS.filter((item) =>
-  (STUDIO_LIBRARY_TAB_IDS as readonly string[]).includes(item.id),
-)
 
 const GROUP_CLASS =
   'mt-4 divide-y divide-border/60 overflow-hidden rounded-2xl bg-card shadow-ring'
@@ -47,19 +41,18 @@ const ROW_CLASS =
 
 /**
  * `/settings` 本身 = 手机的「我的」（iOS 稿 owner 2026-10-16：设置页取消，内容全部
- * 摊在「我的」上，退出登录放最底）。分组列表：主页卡 · 提示词 · 渠道与密钥 / 用量 ·
- * 助手 / 连接 / 账号 · 偏好（就地摊开）· 退出登录。
+ * 摊在「我的」上，退出登录放最底）。分组列表：主页卡 · 渠道与密钥 / 用量 ·
+ * 助手 / 连接 / 账号 · 偏好（就地摊开）· 退出登录。⛔ 再放提示词和「库」：入口在抽屉里（`MobileChatDrawer`）。
  *
  * 桌面：这条路由没有内容，进来就重定向到第一个分区（`/settings/keys`）。
  *
  * ⚠ 判据用**挂载时读一次 `innerWidth`**，不是 `useIsMobile()`：后者首帧恒为
- * false，手机上会先被弹去 keys 再也回不到列表。门槛与底栏、设置外壳同一档
- * （`DESK_BREAKPOINT`，`lg`）：底栏还在的宽度，「我的」就得停在这张列表上。
+ * false，手机上会先被弹去 keys 再也回不到列表。门槛与设置外壳同一档
+ * （`DESK_BREAKPOINT`，`lg`）：外壳还没有左侧导航的宽度，「我的」就得停在这张列表上。
  */
 export function SettingsIndexView() {
   const t = useTranslations('Settings')
   const tMobile = useTranslations('MobileNav')
-  const tRoot = useTranslations()
   const router = useRouter()
   const searchParams = useSearchParams()
   const from = safeReturnPath(searchParams.get('from'))
@@ -89,20 +82,8 @@ export function SettingsIndexView() {
             ))}
           </div>
           <div className="min-w-0 flex-1 px-10 py-8">
-            <div className="max-w-3xl space-y-4">
-              <Skeleton className="h-6 w-28 rounded-sm" />
-              <div className="overflow-hidden rounded-16 border border-border/70 bg-card p-4">
-                {Array.from({ length: 6 }, (_, index) => (
-                  <div
-                    key={index}
-                    className="flex items-center gap-3 border-t border-border/60 py-3 first:border-t-0"
-                  >
-                    <Skeleton className="size-2 rounded-full" />
-                    <Skeleton className="h-3.5 w-28 rounded-sm" />
-                    <Skeleton className="h-3 flex-1 rounded-sm" />
-                  </div>
-                ))}
-              </div>
+            <div className="max-w-3xl">
+              <SettingsSectionSkeleton />
             </div>
           </div>
         </div>
@@ -129,30 +110,6 @@ export function SettingsIndexView() {
 
         <div className="px-4 pt-3 pb-6">
           <ProfileRow />
-
-          <ul className={GROUP_CLASS}>
-            <li>
-              <HubRow
-                href={ROUTES.PROMPTS}
-                icon={FileText}
-                label={tMobile('me.prompts')}
-              />
-            </li>
-          </ul>
-
-          {/* 「库」那一组（LoRA 模型 · 酒馆 · 标签词库 · 音色，同电脑左栏，`STUDIO_LIBRARY_TAB_IDS`）：
-            底栏放不下，手机上从这里进 —— 之前音色管理页在手机上没有入口（2026-11-12）。 */}
-          <ul className={GROUP_CLASS}>
-            {LIBRARY_ROWS.map((item) => (
-              <li key={item.id}>
-                <HubRow
-                  href={item.href}
-                  icon={item.icon}
-                  label={tRoot(item.labelKey)}
-                />
-              </li>
-            ))}
-          </ul>
 
           <SectionGroup
             sections={[SETTINGS_SECTION_IDS.keys, SETTINGS_SECTION_IDS.usage]}

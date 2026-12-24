@@ -3,7 +3,7 @@
  * api-client 边界上假那几跳（其余请求落到假服务器，没登记的当断网）。断言看发上去的东西。
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 
 import { zh as zhMessages } from '@/messages'
@@ -34,10 +34,32 @@ vi.mock('motion/react', async (importOriginal) => ({
   useReducedMotion: () => true,
 }))
 
-const mockSearch = vi.hoisted(() => ({ value: '' }))
-vi.mock('next/navigation', () => ({
-  useSearchParams: () => new URLSearchParams(mockSearch.value),
+const mockSearch = vi.hoisted(() => ({
+  value: '',
+  listeners: new Set<() => void>(),
 }))
+vi.mock('next/navigation', async () => {
+  const { useSyncExternalStore } = await import('react')
+  return {
+    useSearchParams: () =>
+      new URLSearchParams(
+        useSyncExternalStore(
+          (listener) => {
+            mockSearch.listeners.add(listener)
+            return () => mockSearch.listeners.delete(listener)
+          },
+          () => mockSearch.value,
+        ),
+      ),
+  }
+})
+/** 地址栏变了、`useSearchParams` 跟着变（Next 认的那几种写法，和浏览器后退）。 */
+function syncSearchParams() {
+  act(() => {
+    mockSearch.value = window.location.search.slice(1)
+    mockSearch.listeners.forEach((listener) => listener())
+  })
+}
 
 vi.mock('@/i18n/navigation', () => ({
   Link: ({ children, href }: { children: React.ReactNode; href: string }) => (
@@ -276,6 +298,26 @@ describe('CharacterRoster（角色页 · 方向 A）', () => {
     expect(back).toHaveBeenCalledTimes(1)
     expect(document.title).toBe(pageTitle)
     back.mockRestore()
+    window.history.replaceState(null, '', '/')
+  })
+
+  it('系统后退（手机边缘滑 / 安卓返回键）：地址里的她没了，详情跟着关', async () => {
+    window.history.replaceState({ __NA: true }, '', '/library/cards')
+    const pushState = window.history.pushState.bind(window.history)
+    // Next 的规矩：历史状态带 `__NA` 的写法它当成自己的内部导航，⛔ 不更新 `useSearchParams`。
+    const push = vi
+      .spyOn(window.history, 'pushState')
+      .mockImplementation((data: { __NA?: boolean } | null, unused, url) => {
+        pushState(data, unused, url)
+        if (!data?.__NA) syncSearchParams()
+      })
+    await renderLoaded()
+    openDenia()
+    expect(screen.getByRole('region', { name: 'Denia' })).toBeTruthy()
+    window.history.replaceState(null, '', '/library/cards')
+    syncSearchParams()
+    expect(screen.queryByRole('region', { name: 'Denia' })).toBeNull()
+    push.mockRestore()
     window.history.replaceState(null, '', '/')
   })
 

@@ -40,6 +40,32 @@ interface ImagePreviewDialogProps {
   stopEscapePropagation?: boolean
 }
 
+/** 大图最高占屏幕的几成（与 `image-preview-media` 的 `max-height` 同一个数）。 */
+const PREVIEW_MAX_HEIGHT_SVH = 80
+
+/** 这张 `<img>` 画的是哪张图：第三方图换过地址，认它原本要的那个。 */
+const imageKey = (image: HTMLImageElement) =>
+  image.dataset.sourceUrl ?? image.src
+
+/**
+ * 大图读出尺寸之前先占好位：点的那张缩略图就在页面上，尺寸现成。
+ * 第三方图在大图里要从第一个地址重新试起（缩略图早已退到取得到的那个），⛔ 不占 = 先闪一条
+ * 细长的空框、图到了再跳大。算出来的框与读完以后的一模一样，不用再撤。
+ */
+function reservePreviewSize(node: HTMLImageElement | null) {
+  if (!node || node.naturalWidth > 0) return
+  const thumb = Array.from(document.images).find(
+    (image) =>
+      image !== node &&
+      image.naturalWidth > 0 &&
+      imageKey(image) === imageKey(node),
+  )
+  if (!thumb) return
+  const { naturalWidth: width, naturalHeight: height } = thumb
+  node.style.aspectRatio = `${width} / ${height}`
+  node.style.width = `min(${width}px, ${(PREVIEW_MAX_HEIGHT_SVH * width) / height}svh)`
+}
+
 /**
  * 点缩略图看大图——全仓唯一一份（输入框参考图、LoRA 参考图 / 来源图 / 封面 / 结果、查资料样图）。
  * 外壳照 ui-spec §9 查看器：`scrim` 遮罩 + 圆角 24 的 `float` 大卡（`pop`），右上 32 的白圆 ×；
@@ -139,6 +165,7 @@ export function ImagePreviewDialog({
             {current.thirdParty ? (
               <ThirdPartyImage
                 key={current.url}
+                ref={reservePreviewSize}
                 src={current.url}
                 fallback={current.fallbackUrl}
                 alt={current.alt}
@@ -148,6 +175,7 @@ export function ImagePreviewDialog({
               // eslint-disable-next-line @next/next/no-img-element -- 任意来源的原图，按自己的比例放
               <img
                 key={current.url}
+                ref={reservePreviewSize}
                 src={current.url}
                 alt={current.alt}
                 draggable={false}

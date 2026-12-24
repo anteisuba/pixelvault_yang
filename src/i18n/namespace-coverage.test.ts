@@ -686,10 +686,9 @@ const KNOWN_DYNAMIC_NAMESPACE_SITES: Readonly<
   },
   'components/business/studio/shell/StudioLibraryOverlay.tsx': {
     reason:
-      'The library tabs and mobile Me subpage header render `STUDIO_LIBRARY_ITEMS` ' +
-      'via `tAll(item.labelKey)`: `Navbar.links.*` (the LoRA one is ' +
-      '`Navbar.links.loraModels` since 11-04).',
-    calls: ['useTranslations()', 'useTranslations()'],
+      'The library tabs render `STUDIO_LIBRARY_ITEMS` via `tAll(item.labelKey)`: ' +
+      '`Navbar.links.*` (the LoRA one is `Navbar.links.loraModels` since 11-04).',
+    calls: ['useTranslations()'],
     namespaces: ['Navbar'],
   },
   'components/layout/AppSidebar.tsx': {
@@ -715,19 +714,12 @@ const KNOWN_DYNAMIC_NAMESPACE_SITES: Readonly<
   'components/business/studio/shell/MobileChatDrawer.tsx': {
     // unified mobile dual-column slide-out drawer rail + empty history fallback
     reason:
-      'Renders `MOBILE_TABS` and `SHELL_NAV_TOOLS` from `src/constants/navigation.ts` ' +
-      'via `t(item.labelKey)` plus `StudioOperator.history.empty`.',
-    calls: ['useTranslations()'],
+      'Renders the drawer items (`MOBILE_DRAWER_*_ITEM`, `STUDIO_MINE_ITEMS`, ' +
+      '`STUDIO_LIBRARY_TAB_ITEMS`, `SHELL_NAV_TOOLS`) from ' +
+      '`src/constants/navigation.ts` via `t(item.labelKey)`, in the drawer body ' +
+      'and in `DrawerGroup`.',
+    calls: ['useTranslations()', 'useTranslations()'],
     namespaces: ['Navbar', 'MobileNav', 'StudioOperator', 'StudioTools'],
-  },
-  'features/settings/components/SettingsIndexView.tsx': {
-    // 「库」rows on the phone Me page (2026-11-12)
-    reason:
-      'Renders `STUDIO_LIBRARY_ITEMS` (filtered to `STUDIO_LIBRARY_TAB_IDS`) ' +
-      'via `t(item.labelKey)`; those labelKeys are all `Navbar.links.*`. See ' +
-      '`src/constants/navigation.ts`.',
-    calls: ['useTranslations()'],
-    namespaces: ['Navbar'],
   },
   'components/layout/MobileToolSheet.tsx': {
     // tool tile in the create / switch sheet (2026-11-12)

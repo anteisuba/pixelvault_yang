@@ -4,9 +4,9 @@
  * **规格行**（D12 A 定稿 · P1 / B6）—— 输入框正上方那一行灰字
  * 「Nano Banana Pro · 1:1 · 1 张 ▾」，说的是「这一句发出去会产出什么」。
  *
- * ⭐ 点它**就地**弹出模型 / 比例 / 张数 / 清晰度（B6：此前点开的是参数栏里那一颗，
- * 浮层弹到最左边，离手指头半个屏幕）。档位与确认卡同一份真值
- * （`buildOperatorKnobSpecs` ← 宿主现算的 `generationControls`），⛔ 不另攒一份。
+ * ⭐ 点它**就地**弹出模型 / 比例 / 清晰度 / 张数（B6：此前点开的是参数栏里那一颗，
+ * 浮层弹到最左边，离手指头半个屏幕）。档位读宿主现算的 `generationControls`；三条分段条
+ * 就是台上规格 chip 里那几条（`studio-shared/spec`），⛔ 这边再画一套。
  * ⚠ 宿主没有 `controls`（画布 / LoRA 装配台）时渲染成**非交互的一句读数**：
  * 不画 chevron、不加 hover、不是 button —— ⛔ 不做「点了没反应」。
  */
@@ -24,9 +24,26 @@ import {
   ResponsivePopoverContent,
   ResponsivePopoverTrigger,
 } from '@/components/ui/responsive-popover'
-import { buildOperatorKnobSpecs } from '@/lib/studio-operator-knobs'
+import {
+  studioToolPopoverBaseClass,
+  studioToolSurfaceSizeClass,
+} from '@/components/business/studio-shared/primitives/tool-surface'
+import {
+  SpecBatchCountSection,
+  SpecPictureSections,
+} from '@/components/business/studio-shared/spec'
+import type { SpecTier } from '@/lib/spec-chip-model'
 import { cn } from '@/lib/utils'
 import type { StudioOperatorGenerationControls } from '@/types/studio-assistant-operator'
+
+const toTiers = (values: readonly string[]): SpecTier[] =>
+  values.map((value) => ({ value, supported: true }))
+
+/** 模型多于五行时，选中的那一行打开就看得见；只滚列表自己，⛔ `scrollIntoView` 连着滚外面。 */
+function scrollToSelected(row: HTMLButtonElement | null) {
+  const list = row?.parentElement
+  if (row && list) list.scrollTop = row.offsetTop - list.offsetTop
+}
 
 interface StudioOperatorSpecLineProps {
   domainIcon: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>
@@ -54,12 +71,8 @@ export function StudioOperatorSpecLine({
   openBenchKind,
 }: StudioOperatorSpecLineProps) {
   const t = useTranslations('StudioOperator')
+  const tSpec = useTranslations('StudioSpecChip')
   const [open, setOpen] = useState(false)
-  const knobs = controls
-    ? buildOperatorKnobSpecs(controls, (count) =>
-        t('confirm.generate.count', { count }),
-      )
-    : []
   const content = (
     <>
       <DomainIcon className="size-3.5 shrink-0" aria-hidden />
@@ -88,7 +101,7 @@ export function StudioOperatorSpecLine({
     )
   }
 
-  if (!onPick || knobs.length === 0) {
+  if (!onPick || !controls || controls.models.length === 0) {
     return (
       <span
         data-testid="operator-spec-line"
@@ -98,6 +111,9 @@ export function StudioOperatorSpecLine({
       </span>
     )
   }
+
+  const choices = controls.choicesByModel[controls.model?.id ?? '']
+  const KNOB = STUDIO_OPERATOR_GENERATE_KNOB_IDS
 
   return (
     <ResponsivePopover open={open} onOpenChange={setOpen}>
@@ -117,72 +133,83 @@ export function StudioOperatorSpecLine({
         side="top"
         align="start"
         label={t('specLine.adjust')}
-        // 浮层实底（ui-spec「浮层 · 菜单」）：用 Popover 原语自带的底色 / 圆角 / 阴影。
-        className="w-72 p-0"
-        mobileClassName="px-0"
+        className={cn(
+          studioToolPopoverBaseClass,
+          studioToolSurfaceSizeClass.action,
+          'max-h-(--radix-popover-content-available-height) overflow-y-auto overscroll-contain',
+        )}
       >
-        <div
-          data-testid="operator-spec-menu"
-          className="flex max-h-96 flex-col gap-3 overflow-y-auto p-3"
-        >
-          {knobs.map((knob) => {
-            const label = t(
-              `confirm.generate.${
-                knob.id === STUDIO_OPERATOR_GENERATE_KNOB_IDS.count
-                  ? 'countLabel'
-                  : knob.id
-              }`,
-            )
-            const isModel = knob.id === STUDIO_OPERATOR_GENERATE_KNOB_IDS.model
-            return (
-              <section
-                key={knob.id}
-                role="group"
-                aria-label={label}
-                className="flex flex-col gap-1.5"
-              >
-                <p className="text-2xs text-muted-foreground">{label}</p>
-                <div
-                  className={cn(
-                    isModel
-                      ? 'flex max-h-40 flex-col gap-0.5 overflow-y-auto'
-                      : 'flex flex-wrap gap-1.5',
-                  )}
-                >
-                  {knob.options.map((option) => {
-                    const active = option.value === knob.current
-                    return (
-                      <button
-                        key={option.value}
-                        type="button"
-                        aria-pressed={active}
-                        data-testid="operator-spec-option"
-                        data-knob={knob.id}
-                        data-value={option.value}
-                        onClick={() => onPick(knob.id, option.value)}
-                        className={cn(
-                          'touch-target-y flex items-center gap-2 text-2sm hover:tint-hover transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none',
-                          isModel
-                            ? 'justify-between rounded-md px-2.5 py-2 text-left text-foreground'
-                            : 'h-8 rounded-full px-3',
-                          isModel
-                            ? active && 'bg-row-selected font-semibold'
-                            : active
-                              ? 'bg-foreground text-background'
-                              : 'bg-muted text-ink-2 hover:text-foreground',
-                        )}
-                      >
-                        <span className="truncate">{option.label}</span>
-                        {isModel && active ? (
-                          <Check className="size-3.5 shrink-0" aria-hidden />
-                        ) : null}
-                      </button>
-                    )
-                  })}
-                </div>
-              </section>
-            )
-          })}
+        <div data-testid="operator-spec-menu" className="flex flex-col gap-3">
+          <section
+            role="group"
+            aria-label={t('confirm.generate.model')}
+            className="flex flex-col gap-1.5"
+          >
+            <p className="text-2xs text-muted-foreground">
+              {t('confirm.generate.model')}
+            </p>
+            {/* 高 = 整五行，⛔ 从一行中间切断；打开时先滚到选中的那一行。 */}
+            <div className="flex max-h-40 snap-y snap-mandatory flex-col overflow-y-auto coarse:max-h-55">
+              {controls.models.map((model) => {
+                const active = model.id === controls.model?.id
+                return (
+                  <button
+                    key={model.id}
+                    ref={active ? scrollToSelected : undefined}
+                    type="button"
+                    aria-pressed={active}
+                    data-testid="operator-spec-option"
+                    data-knob={KNOB.model}
+                    data-value={model.id}
+                    onClick={() => onPick(KNOB.model, model.id)}
+                    className={cn(
+                      'touch-target-y flex h-8 shrink-0 snap-start items-center justify-between gap-2 rounded-md px-2.5 text-left text-2sm text-foreground transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none coarse:h-11',
+                      active && 'bg-row-selected font-semibold',
+                    )}
+                  >
+                    <span className="truncate">{model.label}</span>
+                    {active ? (
+                      <Check className="size-4 shrink-0" aria-hidden />
+                    ) : null}
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+          {choices ? (
+            <>
+              <SpecPictureSections
+                model={{
+                  ratios: toTiers(choices.aspectRatios),
+                  ratioLocked: false,
+                  resolutions: toTiers(choices.resolutions).map((tier) => ({
+                    ...tier,
+                    pricePerSecond: null,
+                  })),
+                  resolutionNote: null,
+                }}
+                aspectRatio={controls.aspectRatio}
+                onAspectRatioChange={(next) => onPick(KNOB.aspect, next)}
+                resolution={controls.resolution}
+                onResolutionChange={(next) => onPick(KNOB.resolution, next)}
+                // 视频一次一条片子，没有张数这一格（`counts` 恒空）。
+                resolutionLabel={tSpec(
+                  choices.counts.length > 0
+                    ? 'imageResolutionLabel'
+                    : 'videoResolutionLabel',
+                )}
+              />
+              {choices.counts.length > 0 ? (
+                <SpecBatchCountSection
+                  batchCount={{
+                    value: controls.count,
+                    options: choices.counts,
+                    onChange: (next) => onPick(KNOB.count, String(next)),
+                  }}
+                />
+              ) : null}
+            </>
+          ) : null}
         </div>
       </ResponsivePopoverContent>
     </ResponsivePopover>

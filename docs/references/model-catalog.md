@@ -122,7 +122,7 @@ Runner 族（`FEATURE_FLAGS.comfyRunner` 闸下）：ILLUSTRIOUS_RECIPE_CLONE ·
 | HAPPYHORSE_10                                       | alibaba/happy-horse/v1.1/text-to-video             | fal                                                           |
 | WAN_30                                              | alibaba/wan-3.0/text-to-video                      | fal（目录唯一 30s；首尾帧）                                   |
 | WAN_30_REFERENCE                                    | alibaba/wan-3.0/reference-to-video                 | fal（图 10 / 视频 5 / 音频 5）                                |
-| **GEMINI_OMNI_FLASH**                               | gemini-omni-1.1-flash                              | Gemini 直连（**Interactions API**，非 generateContent，见 ⑦） |
+| **GEMINI_OMNI_FLASH**                               | gemini-omni-1.2-flash                              | Gemini 直连（**Interactions API**，非 generateContent，见 ⑦） |
 | KLING_O3_STANDARD_V2V_EDIT                          | fal-ai/kling-video/o3/standard/video-to-video/edit | fal（`videoKind: edit`，**未接 UI**）                         |
 | KLING_O3_PRO_V2V_EDIT                               | fal-ai/kling-video/o3/pro/video-to-video/edit      | fal（`videoKind: edit`，**未接 UI**）                         |
 
@@ -292,9 +292,9 @@ LoRA 底模（2026-07-30 社区对账；调研全文《LoRA底模与工作流调
 | ~~Gemini Omni Flash~~ | **已于 2026-07-26 接入**，见下节 ⑦                                                                                                                                                                                                                                                                                                                                       |
 | Seedream 5.0 edit     | Pro/Lite 都有 edit 端点，低幻觉可控编辑对编辑工作台是能力升级，未接                                                                                                                                                                                                                                                                                                      |
 
-### ⑦ Gemini Omni 1.1 Flash — Worker 执行链（2026-09-06）
+### ⑦ Gemini Omni Flash — Worker 执行链（2026-09-06）
 
-现役执行 ID 为 `gemini-omni-1.1-flash`，历史资产 ID 保持 `gemini-omni-flash`。旧 preview 实现未进入 Worker，曾恒定 501；本轮已补齐应用白名单、发送契约和 Worker 分支。
+现役执行 ID 为 `gemini-omni-1.2-flash`（2026-12-24 换；1.1 已弃用，Google 会把请求转到 1.2 并按 1.2 计费），历史资产 ID 保持 `gemini-omni-flash`。旧 preview 实现未进入 Worker，曾恒定 501；本轮已补齐应用白名单、发送契约和 Worker 分支。
 
 | 阶段       | 当前实现                                                                                                                                                                  |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

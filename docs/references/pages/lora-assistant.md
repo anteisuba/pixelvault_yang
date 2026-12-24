@@ -206,16 +206,16 @@ LORA_STACK_WEIGHT_BUDGET = { default: 2.0, distilled: 1.0 }
 
 逐族取值，事实源 [`../domains/lora.md` §7.1.1](../domains/lora.md)（⛔ 本文不复述结论，只落成表）：
 
-| family               | 正向                                                                  | 括号权重         | 负面                                       | 禁忌                                                                     |
-| -------------------- | --------------------------------------------------------------------- | ---------------- | ------------------------------------------ | ------------------------------------------------------------------------ |
-| `pony`               | `score_9, score_8_up, score_7_up` 前缀 + Danbooru 标签                | 是               | `score_6, score_5, score_4` + 标准质量 neg | 缺 score 前缀质量会塌                                                    |
-| `illustrious`        | Danbooru 标签，`masterpiece, best quality` 放最前                     | 是               | 标准质量 neg                               | ⛔ 不加 score 前缀（那是 Pony 的）                                       |
-| `sdxl`（原版）       | 动漫写标签；照片一句描述 + 细节词                                     | 是               | 标准质量 neg                               | ⛔ 不加 score 前缀                                                       |
-| `anima`（Pencil XL） | 同 Illustrious                                                        | 是               | 标准质量 neg                               | ⛔ 不加 score 前缀                                                       |
-| `flux`               | 几句完整的自然语言，触发词仍保留                                      | **否**           | 不写                                       | ⛔ 括号权重、⛔ Danbooru 词墙、⛔ score 前缀                             |
-| `z-image`            | 一长段自然语言（可写中文），触发词在第一个短语                        | **否**           | 不写（CFG 1）                              | ⛔ score 标签、⛔ NoobAI / Anima 专用的 `very awa` / `newest` / 年份标签 |
-| `anima-dit`          | 模型页写法：`masterpiece, best quality, score_7, safe` 在前 · `@画师` | 是，要比 SDXL 高 | 模型页负面（含 `score_1`–`3`）             | ⛔ Pony 的 `score_N_up`；⚠ Anima DiT ≠ Anima Pencil XL                   |
-| `sd15`               | 保留一档兜底（本仓 runner 范围外）                                    | 是               | 标准质量 neg                               | —                                                                        |
+| family               | 正向                                                                                                      | 括号权重         | 负面                                       | 禁忌                                                                     |
+| -------------------- | --------------------------------------------------------------------------------------------------------- | ---------------- | ------------------------------------------ | ------------------------------------------------------------------------ |
+| `pony`               | `score_9, score_8_up, score_7_up` 前缀 + `source_anime` + 分级标签（全年龄 `rating_safe`）+ Danbooru 标签 | 是               | `score_6, score_5, score_4` + 标准质量 neg | 缺 score 前缀质量会塌                                                    |
+| `illustrious`        | Danbooru 标签，`masterpiece, best quality` 放最前                                                         | 是               | 标准质量 neg                               | ⛔ 不加 score 前缀（那是 Pony 的）                                       |
+| `sdxl`（原版）       | 动漫写标签；照片一句描述 + 细节词                                                                         | 是               | 标准质量 neg                               | ⛔ 不加 score 前缀                                                       |
+| `anima`（Pencil XL） | 同 Illustrious                                                                                            | 是               | 标准质量 neg                               | ⛔ 不加 score 前缀                                                       |
+| `flux`               | 几句完整的自然语言，触发词仍保留                                                                          | **否**           | 不写                                       | ⛔ 括号权重、⛔ Danbooru 词墙、⛔ score 前缀                             |
+| `z-image`            | 一长段自然语言（可写中文），触发词在第一个短语                                                            | **否**           | 不写（CFG 1）                              | ⛔ score 标签、⛔ NoobAI / Anima 专用的 `very awa` / `newest` / 年份标签 |
+| `anima-dit`          | 模型页写法：`masterpiece, best quality, score_7, safe` 在前 · `@画师` · 标签后至少两句话                  | 是，要比 SDXL 高 | 模型页负面（含 `score_1`–`3`）             | ⛔ Pony 的 `score_N_up`；⚠ Anima DiT ≠ Anima Pencil XL                   |
+| `sd15`               | 保留一档兜底（本仓 runner 范围外）                                                                        | 是               | 标准质量 neg                               | —                                                                        |
 
 2026-09-28 按真实配方与 Anima 模型页修正（事实见 [`../domains/lora.md` §7.1.1](../domains/lora.md)）：Anima DiT 原先「禁 score、禁括号权重」两条与模型页相反，已改；IL / SDXL 骨架的质量词从句尾挪到最前；FLUX 不再给负面。同日随 Z-Image Turbo 底模加 `z-image` 一族（取值出自同一轮调研里的 250 条 Turbo 配方）。
 

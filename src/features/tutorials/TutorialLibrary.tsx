@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from 'next-intl'
 
 import { AI_MODELS, getModelById } from '@/constants/models'
 import { Button } from '@/components/ui/button'
+import { Textarea } from '@/components/ui/textarea'
 import { useReportLibraryScreen } from '@/hooks/use-library-view'
 import {
   getTranslatedModelDescription,
@@ -115,7 +116,7 @@ export function TutorialLibrary() {
             <Button disabled={state === 'busy'} onClick={connect}>
               {t(state === 'busy' ? 'loadingFile' : 'connect')}
             </Button>
-            <span role="status" className="text-sm text-muted-foreground">
+            <span role="status" className="text-2sm text-muted-foreground">
               {t(
                 state === 'invalid' || state === 'unsupported'
                   ? state
@@ -196,7 +197,7 @@ function TutorialDesk({
       <div className="mx-auto max-w-5xl px-4 py-5 md:px-8 md:py-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <select
-            className="h-11 max-w-full min-w-0 truncate rounded-xl border bg-background px-3 text-sm font-medium"
+            className="h-11 max-w-full min-w-0 truncate rounded-xl border bg-background px-3 text-2sm font-semibold"
             aria-label={t('model')}
             value={id}
             onChange={(e) => {
@@ -219,7 +220,7 @@ function TutorialDesk({
           </select>
           {guide && (
             <a
-              className="text-sm text-muted-foreground hover:text-foreground"
+              className="text-2sm text-muted-foreground hover:text-foreground"
               href={guide}
               target="_blank"
               rel="noreferrer"
@@ -228,7 +229,7 @@ function TutorialDesk({
             </a>
           )}
         </div>
-        <p className="mt-3 text-sm leading-6 text-muted-foreground">
+        <p className="mt-3 text-2sm leading-6 text-muted-foreground">
           {entry ? t('web') : getTranslatedModelDescription(models, id)}
         </p>
         <div
@@ -255,13 +256,13 @@ function TutorialDesk({
         </div>
         <div className="mt-6 grid items-start gap-7 border-t pt-6 md:grid-cols-2">
           <article>
-            <p className="text-xs text-muted-foreground">{t('untested')}</p>
-            <h1 className="mt-2 text-2xl font-semibold tracking-tight">
+            <p className="text-2xs text-muted-foreground">{t('untested')}</p>
+            <h1 className="mt-2 text-xl font-semibold tracking-tight">
               {t(`lessons.${lesson}.title`)}
             </h1>
             {source && (
               <a
-                className="mt-3 inline-block text-sm underline underline-offset-4"
+                className="mt-3 inline-block text-2sm underline underline-offset-4"
                 href={source}
                 target="_blank"
                 rel="noreferrer"
@@ -275,8 +276,8 @@ function TutorialDesk({
                 const path = `lessons.${lesson}.${key}`
                 return t.has(path) ? (
                   <div key={key}>
-                    <dt className="text-sm font-semibold">{t(key)}</dt>
-                    <dd className="mt-1 text-sm leading-6 text-muted-foreground">
+                    <dt className="text-2sm font-semibold">{t(key)}</dt>
+                    <dd className="mt-1 text-2sm leading-6 text-muted-foreground">
                       {t(path)}
                     </dd>
                   </div>
@@ -285,13 +286,12 @@ function TutorialDesk({
             </dl>
           </article>
           <div className="rounded-2xl bg-muted/50 p-4 md:p-5">
-            <label htmlFor="tutorial-prompt" className="text-base font-medium">
+            <label htmlFor="tutorial-prompt" className="text-md font-semibold">
               {t('edit')}
             </label>
-            <textarea
+            <Textarea
               id="tutorial-prompt"
-              rows={8}
-              className="mt-3 min-h-48 w-full resize-y rounded-xl border bg-background p-3 text-base leading-6 md:text-sm"
+              className="mt-3 min-h-48 border-border bg-background hover:bg-background focus-visible:bg-background"
               value={text}
               onChange={(e) => edit(e.target.value)}
               placeholder={t('placeholder')}
@@ -321,7 +321,7 @@ function TutorialDesk({
                 {t('reset')}
               </Button>
             </div>
-            <p className="mt-3 text-xs leading-5 text-muted-foreground">
+            <p className="mt-3 text-2xs leading-5 text-muted-foreground">
               {t('retained')}
             </p>
           </div>
@@ -363,7 +363,7 @@ function LocalExample() {
             src={media.url}
           />
         ))}
-      <label className="inline-flex min-h-10 cursor-pointer items-center rounded-full border px-4 text-sm focus-within:ring-2">
+      <label className="inline-flex min-h-10 cursor-pointer items-center rounded-full border px-4 text-2sm focus-within:ring-2">
         {t('openLocal')}
         <input
           type="file"
@@ -383,7 +383,7 @@ function LocalExample() {
           }}
         />
       </label>
-      <p className="mt-1 text-xs text-muted-foreground">{t('localHelp')}</p>
+      <p className="mt-1 text-2xs text-muted-foreground">{t('localHelp')}</p>
     </div>
   )
 }

@@ -17,6 +17,7 @@ import { logger } from '@/lib/logger'
 import { migrateNodeWorkflowStateToV4 } from '@/lib/node-workflow-migrate-v4'
 import type { V3State } from '@/lib/node-workflow-migrate-v4'
 import { reconcileStateSlots } from '@/lib/node-slot-binding'
+import { replaceRetiredModels } from '@/lib/node-workflow-retired-models'
 import {
   NodeWorkflowStateV4Schema,
   type NodeWorkflowStateV4,
@@ -81,7 +82,9 @@ export async function upgradeNodeWorkflowStateToV4(
     }
     return {
       outcome: NODE_V4_UPGRADE_OUTCOMES.alreadyV4,
-      state: reconcileStateSlots(parsed.data, { now: params.now }),
+      state: replaceRetiredModels(
+        reconcileStateSlots(parsed.data, { now: params.now }),
+      ),
       canPersist: true,
     }
   }
@@ -106,7 +109,9 @@ export async function upgradeNodeWorkflowStateToV4(
     }
   }
 
-  const state = reconcileStateSlots(migrated, { now: params.now })
+  const state = replaceRetiredModels(
+    reconcileStateSlots(migrated, { now: params.now }),
+  )
 
   let backupKey: string | undefined
   try {

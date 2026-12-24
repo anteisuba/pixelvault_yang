@@ -224,7 +224,7 @@ describe('AssistantModelKeyMissingError', () => {
   it('JSON 也带上哪一家、哪个型号（界面就地开那一家的配置弹窗）', () => {
     const err = new AssistantModelKeyMissingError(
       AI_ADAPTER_TYPES.ANTHROPIC,
-      'claude-sonnet-5-5',
+      'claude-sonnet-5-6',
     )
     expect(err.toJSON()).toEqual({
       success: false,
@@ -233,7 +233,7 @@ describe('AssistantModelKeyMissingError', () => {
       i18nKey: 'errors.assistant.modelKeyMissing',
       missingKey: {
         adapterType: AI_ADAPTER_TYPES.ANTHROPIC,
-        modelId: 'claude-sonnet-5-5',
+        modelId: 'claude-sonnet-5-6',
       },
     })
   })

@@ -1624,7 +1624,7 @@ describe('useAssistantOperator 的四条收尾路径', () => {
       i18nKey: 'errors.assistant.modelKeyMissing',
       missingKey: {
         adapterType: AI_ADAPTER_TYPES.ANTHROPIC,
-        modelId: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5,
+        modelId: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6,
       },
     })
     await settle()
@@ -1633,11 +1633,11 @@ describe('useAssistantOperator 的四条收尾路径', () => {
     expect(state.status).toBe('error')
     expect(state.errorCode).toBe(ASSISTANT_OPERATOR_MODEL_KEY_MISSING_CODE)
     expect(state.errorText).toBe(
-      'i18n:modelKeyMissing(Claude Sonnet 5.5|Claude)',
+      'i18n:modelKeyMissing(Claude Sonnet 5.6|Claude)',
     )
     expect(state.errorMissingKey).toEqual({
       adapterType: AI_ADAPTER_TYPES.ANTHROPIC,
-      modelId: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5,
+      modelId: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6,
     })
   })
 })

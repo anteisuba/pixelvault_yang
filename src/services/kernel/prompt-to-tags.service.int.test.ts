@@ -183,7 +183,7 @@ describe('translatePromptToTags', () => {
     it('选了 Claude 却只有 Gemini 的 key → 照实报那句错，⛔ 一个字都没发给 Gemini', async () => {
       await seed({
         keys: [{ adapterType: AI_ADAPTER_TYPES.GEMINI }],
-        routeModel: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5,
+        routeModel: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6,
       })
 
       await expect(

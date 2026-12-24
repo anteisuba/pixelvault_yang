@@ -39,7 +39,7 @@ import { resolveGenerationRoute } from '@/services/image/generate-image.service'
 import { createTestUser, resetDatabase, seedAssistantKey } from '@/test/int/db'
 
 const PLAIN_KEY = 'sk-test-not-a-real-key'
-const GEMINI = AI_MODELS.GEMINI_NANO_BANANA_21
+const GEMINI = AI_MODELS.GEMINI_NANO_BANANA_3
 
 let me: Awaited<ReturnType<typeof createTestUser>>
 

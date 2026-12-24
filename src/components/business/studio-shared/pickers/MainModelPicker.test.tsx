@@ -82,7 +82,7 @@ describe('MainModelPicker 分发器', () => {
     )
     await rendered()
     const rows = openRows()
-    expect(rows).toContain('OpenAI GPT Image 2')
+    expect(rows).toContain('OpenAI GPT Image 2.6 Flare')
     expect(rows).toContain('Seedream 5.0 Pro')
     expect(rows.join()).not.toMatch(/Seedance|Hunyuan3D/)
   })

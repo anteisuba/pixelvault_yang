@@ -138,7 +138,7 @@ const WORKFLOW_STUDIO_DEFAULT_OVERRIDES: Partial<
     openPanel: 'refImage',
     recommendedModelIds: [
       AI_MODELS.GEMINI_PRO_IMAGE,
-      AI_MODELS.GEMINI_NANO_BANANA_21,
+      AI_MODELS.GEMINI_NANO_BANANA_3,
     ],
   },
   [WORKFLOW_IDS.IMAGE_EDIT_REMIX]: {
@@ -150,7 +150,7 @@ const WORKFLOW_STUDIO_DEFAULT_OVERRIDES: Partial<
     recommendedModelIds: [
       // 2026-11-13 Recraft 退役（图片只留三家）。Seedream 5.0 Pro brings
       // native text in 14 languages.
-      AI_MODELS.OPENAI_GPT_IMAGE_2,
+      AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE,
       AI_MODELS.SEEDREAM_50_PRO_VOLCENGINE,
     ],
   },

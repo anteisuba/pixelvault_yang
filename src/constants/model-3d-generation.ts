@@ -39,8 +39,8 @@ export const MODEL_3D_PREVIEW_MODES = [
 export type Model3DPreviewMode = (typeof MODEL_3D_PREVIEW_MODES)[number]
 
 export const MODEL_3D_MULTIVIEW_MODEL_IDS = [
-  AI_MODELS.OPENAI_GPT_IMAGE_2,
-  AI_MODELS.GEMINI_NANO_BANANA_21,
+  AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE,
+  AI_MODELS.GEMINI_NANO_BANANA_3,
 ] as const
 
 export type Model3DMultiViewModelId =

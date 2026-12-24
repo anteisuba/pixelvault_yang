@@ -190,13 +190,13 @@ describe('resolveAssistantRoute', () => {
         { adapterType: AI_ADAPTER_TYPES.GEMINI },
         { adapterType: AI_ADAPTER_TYPES.ANTHROPIC },
       ],
-      routeModel: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5,
+      routeModel: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6,
     })
 
     const picked = await resolveAssistantRoute(userId)
 
     expect(picked).toMatchObject({
-      modelId: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5,
+      modelId: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6,
       auto: false,
     })
     expectSelectedProviderOnly(usesOf(picked.route), {
@@ -208,7 +208,7 @@ describe('resolveAssistantRoute', () => {
   it('⛔ 选了 Claude、只有 Gemini 的 key → 抛带厂商与型号的错，⛔ 不回落「自动」去用 Gemini', async () => {
     await seed({
       keys: [{ adapterType: AI_ADAPTER_TYPES.GEMINI }],
-      routeModel: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5,
+      routeModel: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6,
     })
 
     const failure = await resolveAssistantRoute(userId).catch(
@@ -219,7 +219,7 @@ describe('resolveAssistantRoute', () => {
     expect(failure).toMatchObject({
       errorCode: ASSISTANT_OPERATOR_MODEL_KEY_MISSING_CODE,
       adapterType: AI_ADAPTER_TYPES.ANTHROPIC,
-      modelId: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5,
+      modelId: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6,
     })
     // 一把 key 都没解开过：没有任何一家被用上。
     expect(findFirstSpy).not.toHaveBeenCalled()
@@ -365,7 +365,7 @@ describe('resolveKeyOrAssistantRoute', () => {
   it('⛔ 助手那一家没 key → 照实抛，⛔ 不拿别家的 key 顶上', async () => {
     await seed({
       keys: [{ adapterType: AI_ADAPTER_TYPES.GEMINI }],
-      routeModel: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5,
+      routeModel: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6,
     })
 
     await expect(

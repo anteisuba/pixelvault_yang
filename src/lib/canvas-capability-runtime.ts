@@ -1,3 +1,4 @@
+import { AI_MODELS } from '@/constants/models'
 import {
   createExtractedElementAPI,
   editImageAPI,
@@ -132,7 +133,7 @@ export const CANVAS_CAPABILITY_DESCRIPTORS: readonly CanvasCapabilityDescriptor[
       interaction: 'prompt',
       output: 'single-image',
       resultStrategy: 'derive-right',
-      defaultModelId: 'gpt-image-2',
+      defaultModelId: AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE,
     },
     {
       id: 'object-replace',

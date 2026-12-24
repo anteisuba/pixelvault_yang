@@ -527,7 +527,7 @@ async function editImageWithGemini(params: {
   }
 }
 
-// ─── OpenAI gpt-image-2 ─────────────────────────────────────────
+// ─── OpenAI GPT Image ─────────────────────────────────────────
 
 const OpenAiEditResponseSchema = z.object({
   data: z.array(
@@ -664,7 +664,7 @@ async function editImageWithOpenAI(params: {
   }
 
   // Additional reference images stack as `image[]` per OpenAI's multi-input
-  // contract (gpt-image-2 supports multi-reference compositing).
+  // contract (GPT Image supports multi-reference compositing).
   for (const ref of params.referenceImages ?? []) {
     const { buffer, mimeType } = await fetchAsBuffer(ref)
     formData.append(
@@ -1102,7 +1102,7 @@ function buildGenerativeExtractPrompt(
 }
 
 /**
- * Generative-model extract path (Gemini Nano Banana Pro, GPT Image 2). These
+ * Generative-model extract path (Gemini Nano Banana Pro, GPT Image). These
  * models redraw the image with the requested element isolated on transparent
  * background — they sidestep fal's mask + sharp composite pipeline entirely,
  * which means they also avoid the "all-white mask → looks like the original"
@@ -1146,7 +1146,7 @@ async function extractElementWithGenerativeModel(
  *     return a binary mask; we composite source × mask into a transparent PNG.
  *     The `invert` flag negates the mask (powering the "background" preset).
  *
- *   - **Gemini / OpenAI (gpt-image-2, gemini-3-pro-image)** —
+ *   - **Gemini / OpenAI (gpt-image-2.6-*, gemini-3-pro-image)** —
  *     generative edit models redraw the image with the named subject isolated
  *     on transparent background. `invert` flips the prompt to remove the
  *     subject instead of keeping it.

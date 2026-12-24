@@ -60,7 +60,7 @@ describe('resolveExecutionApiKey（真库）', () => {
       data: {
         userId: me.id,
         adapterType: AI_ADAPTER_TYPES.OPENAI,
-        modelId: 'gpt-image-2',
+        modelId: 'gpt-image-2.6-flare',
         providerConfig: {},
         label: 'old key',
         encryptedKey: mine.encryptedKey,

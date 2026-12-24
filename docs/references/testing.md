@@ -133,7 +133,7 @@ v3 那套录好回复的回放基线（`src/test/assistant-replay/` 的题、判
 - ⛔ 题目是创作者的真实对话：`scripts/assistant-eval-export.mjs` 只读导出到仓库外的 `ASSISTANT_EVAL_DIR`（`turns/<id>.json` + 分层抽样的 `cases.json`），结果写回 `runs/<label>/`（逐题 JSON、`summary.md`），⛔ 不进仓库。
 - 跑法：`ASSISTANT_EVAL_DIR=… npm run test:eval`；可选 `ASSISTANT_EVAL_ONLY=<id,…>`、`ASSISTANT_EVAL_SHARD=1/4`（多进程并行）、`ASSISTANT_EVAL_LABEL=<名字>`。云会话要 `NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt`。
 - 与回放共用 `fake-db.ts`：只有用户、key（库里那把的密文，真解密）、人设有内容，查素材库一律查不到。
-- 每题量两遍同一套指标：线上那一次（记录里的 transcript）与这次重跑，判分（Sonnet 5.5）也各判一次；判分只看文字、看不到图。
+- 每题量两遍同一套指标：线上那一次（记录里的 transcript）与这次重跑，判分（Sonnet 5.6）也各判一次；判分只看文字、看不到图。
 
 ## E2E / 视觉回归（Playwright，`e2e/` 2026-07-10 清点）
 

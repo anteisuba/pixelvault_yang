@@ -20,7 +20,7 @@ interface SearchGroundingSlotProps {
   description: string
   /** 正在搜：说明换成「正在搜网页和图片…」，槽里一道微光从左扫到右。 */
   searching?: boolean
-  /** 同系列一起跑时标出只对哪个型号（「只对 Nano Banana 2.1」）。 */
+  /** 同系列一起跑时标出只对哪个型号（「只对 Nano Banana 3」）。 */
   onlyModelLabel?: string
   disabled?: boolean
   onTurnOff: () => void

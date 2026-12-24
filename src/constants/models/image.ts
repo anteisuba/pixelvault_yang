@@ -61,7 +61,7 @@ export const IMAGE_MODEL_OPTIONS: ModelOption[] = [
   },
   {
     // GPT Image 2.6 (2026-11-04). Same Image API surface and token rates as
-    // 2.5; adds the `complexity` field. Listed alongside 2.5, not replacing it.
+    // 2.5; adds the `complexity` field. Listed alongside 2.5, replaces GPT Image 2.
     id: AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE,
     cost: 3,
     adapterType: AI_ADAPTER_TYPES.OPENAI,
@@ -124,7 +124,9 @@ export const IMAGE_MODEL_OPTIONS: ModelOption[] = [
     providerConfig: getDefaultProviderConfig(AI_ADAPTER_TYPES.OPENAI),
     externalModelId: AI_MODELS.OPENAI_GPT_IMAGE_2,
     outputType: 'IMAGE',
-    available: true,
+    // Retired 2026-12-24: OpenAI shuts it down 2027-02-10; 2.6 replaces it. Entry kept so archived generations still
+    // resolve a label. See RETIRED_MODEL_IDS.
+    available: false,
     officialUrl: 'https://developers.openai.com/api/docs/models/gpt-image-2',
     qualityTier: 'premium',
     styleTag: 'general',
@@ -552,8 +554,7 @@ export const IMAGE_MODEL_OPTIONS: ModelOption[] = [
     providerConfig: getDefaultProviderConfig(AI_ADAPTER_TYPES.GEMINI),
     externalModelId: 'gemini-3.1-flash-image',
     outputType: 'IMAGE',
-    // Retired 2026-10-07: Google deprecated 3.1 Flash Image in favour of
-    // Nano Banana 2.1 (GEMINI_NANO_BANANA_21). See RETIRED_MODEL_IDS.
+    // Retired 2026-10-07: deprecated by Google. See RETIRED_MODEL_IDS.
     available: false,
     officialUrl:
       'https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-image',
@@ -578,25 +579,40 @@ export const IMAGE_MODEL_OPTIONS: ModelOption[] = [
     maxPromptChars: 8000,
   },
   {
-    // Nano Banana 2.1 — GA 2026-10-06; Google marks 3.1 Flash Image deprecated
-    // in its favour. Same generateContent surface (models.get lists it), 1K /
-    // 2K / 4K only (no 512px tier), up to 14 references.
+    // Nano Banana 3 — GA 2026-12-08. Same generateContent request, sizes and
+    // per-image price as 2.1, up to 14 references, paid Gemini keys only. Its 8K
+    // tier is not offered: a decoded 8K PNG does not fit the worker's memory.
+    id: AI_MODELS.GEMINI_NANO_BANANA_3,
+    cost: 1,
+    adapterType: AI_ADAPTER_TYPES.GEMINI,
+    providerConfig: getDefaultProviderConfig(AI_ADAPTER_TYPES.GEMINI),
+    externalModelId: AI_MODELS.GEMINI_NANO_BANANA_3,
+    outputType: 'IMAGE',
+    available: true,
+    officialUrl:
+      'https://ai.google.dev/gemini-api/docs/models/gemini-nano-banana-3',
+    qualityTier: 'standard',
+    styleTag: 'general',
+    maxPromptChars: 8000,
+    // Google Search grounding with both web and image search (checked
+    // 2026-12-24): https://ai.google.dev/gemini-api/docs/image-generation
+    supportsSearchGrounding: true,
+  },
+  {
     id: AI_MODELS.GEMINI_NANO_BANANA_21,
     cost: 1,
     adapterType: AI_ADAPTER_TYPES.GEMINI,
     providerConfig: getDefaultProviderConfig(AI_ADAPTER_TYPES.GEMINI),
     externalModelId: 'gemini-nano-banana-2.1',
     outputType: 'IMAGE',
-    available: true,
+    // Retired 2026-12-24: Nano Banana 3 replaces it at the same price. Entry kept so archived generations still
+    // resolve a label. See RETIRED_MODEL_IDS.
+    available: false,
     officialUrl:
       'https://ai.google.dev/gemini-api/docs/models/gemini-nano-banana-2.1',
     qualityTier: 'standard',
     styleTag: 'general',
     maxPromptChars: 8000,
-    // Google Search grounding with both web and image search — image search is
-    // NB 2.1 / 3.1 Flash only (checked 2026-10-07):
-    // https://ai.google.dev/gemini-api/docs/image-generation
-    supportsSearchGrounding: true,
   },
   {
     id: AI_MODELS.FLUX_KONTEXT_MAX,

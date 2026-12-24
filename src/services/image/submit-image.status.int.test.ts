@@ -32,7 +32,7 @@ function seedJob(
       userId: me.id,
       adapterType: AI_ADAPTER_TYPES.OPENAI,
       provider: 'openai',
-      modelId: 'gpt-image-2',
+      modelId: 'gpt-image-2.6-flare',
       status: 'RUNNING',
       startedAt: new Date(),
       ...data,

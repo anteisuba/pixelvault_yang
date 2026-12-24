@@ -81,7 +81,7 @@ async function generate(body: Record<string, unknown>) {
   const res = await POST(
     createPOST('/api/generate', {
       prompt: 'a lighthouse at dusk',
-      modelId: AI_MODELS.OPENAI_GPT_IMAGE_2,
+      modelId: AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE,
       aspectRatio: '1:1',
       ...body,
     }),
@@ -105,7 +105,7 @@ describe('POST /api/generate（真库，假 Worker）', () => {
     expect(job).toMatchObject({
       userId: me.id,
       adapterType: AI_ADAPTER_TYPES.OPENAI,
-      modelId: AI_MODELS.OPENAI_GPT_IMAGE_2,
+      modelId: AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE,
       prompt: 'a lighthouse at dusk',
     })
     expect(job.externalRequestId).toContain('wf_1')

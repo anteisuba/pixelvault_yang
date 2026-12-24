@@ -46,7 +46,7 @@ export enum AI_ADAPTER_TYPES {
    * enforces a 20 req / 60s GET polling ceiling.
    */
   SAND_AI = 'sand_ai',
-  /** Claude Messages API — BYOK assistant: Opus 5.5 and Fable 5.2. */
+  /** Claude Messages API — BYOK assistant: Opus, Sonnet, Fable and Haiku. */
   ANTHROPIC = 'anthropic',
   /** Grok 4.7 — BYOK text/image input through Chat Completions. */
   XAI = 'xai',
@@ -280,8 +280,8 @@ export const ADAPTER_DEFAULT_COSTS: Record<AI_ADAPTER_TYPES, number> = {
 
 export const ADAPTER_CUSTOM_MODEL_EXAMPLES: Record<AI_ADAPTER_TYPES, string> = {
   [AI_ADAPTER_TYPES.HUGGINGFACE]: 'black-forest-labs/FLUX.1-schnell',
-  [AI_ADAPTER_TYPES.GEMINI]: 'gemini-nano-banana-2.1',
-  [AI_ADAPTER_TYPES.OPENAI]: 'gpt-image-2',
+  [AI_ADAPTER_TYPES.GEMINI]: 'gemini-nano-banana-3',
+  [AI_ADAPTER_TYPES.OPENAI]: 'gpt-image-2.6-flare',
   [AI_ADAPTER_TYPES.DEEPSEEK]: LLM_TEXT_MODEL_IDS.DEEPSEEK_FLASH,
   [AI_ADAPTER_TYPES.FAL]: 'fal-ai/flux-2-pro',
   [AI_ADAPTER_TYPES.RUNWAY]: 'gen4.5',
@@ -299,7 +299,7 @@ export const ADAPTER_CUSTOM_MODEL_EXAMPLES: Record<AI_ADAPTER_TYPES, string> = {
   [AI_ADAPTER_TYPES.MINIMAX_CN]: 'MiniMax-H3',
   [AI_ADAPTER_TYPES.KLING]: 'kling-4.5-preview',
   [AI_ADAPTER_TYPES.SAND_AI]: 'magi-2',
-  [AI_ADAPTER_TYPES.ANTHROPIC]: 'claude-opus-5-5',
+  [AI_ADAPTER_TYPES.ANTHROPIC]: 'claude-opus-5-6',
   [AI_ADAPTER_TYPES.XAI]: 'grok-4.7',
   [AI_ADAPTER_TYPES.RUNNER]: 'waiIllustriousSDXL_v150',
 }

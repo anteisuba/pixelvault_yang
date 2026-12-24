@@ -62,7 +62,7 @@ const AnthropicResponseUsageSchema = z.object({
 
 /**
  * Claude (Anthropic) text completion — the Messages API, NOT an
- * OpenAI-compatible drop-in. Models: Opus 5.5, Sonnet 5.5, and Fable 5.2.
+ * OpenAI-compatible drop-in. Models: Opus 5.6, Sonnet 5.6, and Fable 5.2.
  * Deliberate differences from the branches above
  * (docs/references/pages/assistant-shell.md):
  *  1. `max_tokens` is required on every request — `providerManagedOutput`
@@ -88,7 +88,7 @@ const AnthropicResponseUsageSchema = z.object({
  *     `stop_details` is informational and may be null.
  *  6. Images use native URL/base64 blocks. Web search uses the separate
  *     `anthropicNativeWebSearch` path; video input and inline grounding throw.
- *  7. Fable 5.2 requires 30-day data retention on the key's organization; a
+ *  7. Opus 5.6 and Fable 5.2 require 30-day data retention on the key's organization; a
  *     zero-data-retention org gets a 400 on every request, which surfaces
  *     through `toLlmTextProviderError` like any other 400.
  */
@@ -171,7 +171,7 @@ function buildAnthropicMessagesRequest(input: LlmTextInput): {
       max_tokens: resolveAnthropicMaxTokens(input),
       // Omission enables adaptive thinking; disabled and budget_tokens are
       // unsupported. No sampling parameters or forced tool choice are sent.
-      // Effort stays at the model default (Opus: medium; Sonnet/Fable: high); tune via
+      // Effort stays at the model default (Opus/Sonnet/Haiku: medium; Fable: high); tune via
       // `output_config.effort` only after re-measuring the assistant route.
       // Server-side refusal fallback — routes a classifier decline through the
       // provider's default chain in the same round trip (needs the beta below).

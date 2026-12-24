@@ -50,7 +50,7 @@
     },
     "openaiGptImage2": {
       "label": "OpenAI GPT Image 2",
-      "description": "Fast, high-quality image generation and editing with OpenAI's current flagship image model."
+      "description": "Previous OpenAI image model for general image generation and editing."
     },
     "flux2Pro": {
       "label": "Flux 2 Pro",
@@ -76,9 +76,13 @@
       "label": "Gemini 3.1 Flash Lite Image",
       "description": "Google's fastest, lowest-cost image tier — quick drafts and high-volume iteration."
     },
+    "geminiNanoBanana3": {
+      "label": "Gemini Nano Banana 3",
+      "description": "Google's current Gemini image model — readable text in images, up to 14 references, 1K to 4K. Needs a paid Gemini key."
+    },
     "geminiNanoBanana21": {
       "label": "Gemini Nano Banana 2.1",
-      "description": "Google's newest Gemini image model — sharper text in images, steadier characters across edits, 1K to 4K."
+      "description": "Previous Gemini image model — readable text in images, steady characters across edits, 1K to 4K."
     },
     "ideogram45": {
       "label": "Ideogram 4.5",

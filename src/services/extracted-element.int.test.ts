@@ -74,7 +74,7 @@ const create = (
     sourceImageUrl: SOURCE,
     prompt: 'the red dress',
     invert: false,
-    modelId: 'gpt-image-2',
+    modelId: 'gpt-image-2.6-flare',
     ...extra,
   })
 
@@ -96,7 +96,7 @@ describe('createExtractedElement（真库 + 内存 R2）', () => {
       height: 64,
       name: 'the red dress',
       provider: 'openai',
-      modelId: 'gpt-image-2',
+      modelId: 'gpt-image-2.6-flare',
     })
     expect(record).toMatchObject({
       id: row.id,
@@ -145,7 +145,7 @@ describe('listExtractedElementsForUser（真库）', () => {
       sourceImageUrl: SOURCE,
       prompt: 'theirs',
       invert: false,
-      modelId: 'gpt-image-2',
+      modelId: 'gpt-image-2.6-flare',
     })
 
     const first = await listExtractedElementsForUser(me.id, { limit: 2 })

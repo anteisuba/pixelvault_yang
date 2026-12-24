@@ -305,7 +305,10 @@ async function rpc2026(
 }
 
 describe('/api/mcp generate（她在客户端里确认）', () => {
-  const ARGS = { prompt: 'rainy street', model: AI_MODELS.OPENAI_GPT_IMAGE_2 }
+  const ARGS = {
+    prompt: 'rainy street',
+    model: AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE,
+  }
   const requests = () =>
     db.mcpGenerationRequest.findMany({ where: { userId: me.id } })
   const jobs = () => db.generationJob.findMany({ where: { userId: me.id } })

@@ -99,11 +99,11 @@ describe('StudioModelCapabilityChips', () => {
       .find((element) => element.dataset.capability === capability)!
 
   it('一颗药丸，点开一项一行', () => {
-    renderChips({ modelId: AI_MODELS.OPENAI_GPT_IMAGE_2 })
+    renderChips({ modelId: AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE })
     openPanel()
     expect(screen.getByText(T('capability.quality'))).toBeInTheDocument()
     expect(screen.getByText(T('capability.background'))).toBeInTheDocument()
-    expect(screen.getByText(T('capability.style'))).toBeInTheDocument()
+    expect(screen.getByText(T('capability.complexity'))).toBeInTheDocument()
     expect(screen.getByRole('switch')).toBeInTheDocument()
   })
 
@@ -119,7 +119,9 @@ describe('StudioModelCapabilityChips', () => {
   })
 
   it('改过的那一项写在药丸上；没改时只写名字', () => {
-    const { studio } = renderChips({ modelId: AI_MODELS.OPENAI_GPT_IMAGE_2 })
+    const { studio } = renderChips({
+      modelId: AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE,
+    })
     const chip = screen.getByRole('button', { name: SECTION })
     expect(chip).toHaveTextContent(T('singleChipLabel'))
     expect(chip).not.toHaveTextContent(T('capability.quality'))
@@ -132,7 +134,7 @@ describe('StudioModelCapabilityChips', () => {
   // 整个对象带过去，只换一个键 —— SET_ADVANCED_PARAMS 是整体替换。
   it('改一项不动别的参数', () => {
     const { studio } = renderChips({
-      modelId: AI_MODELS.OPENAI_GPT_IMAGE_2,
+      modelId: AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE,
       advancedParams: { resolution: '2K', seed: 7 },
     })
     openPanel()

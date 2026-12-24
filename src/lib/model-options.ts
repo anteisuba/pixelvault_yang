@@ -2,6 +2,7 @@ import { API_USAGE } from '@/constants/config'
 import {
   getModelById,
   getModelMessageKey,
+  getModelSuccessor,
   isBuiltInModel,
   type ModelOption,
 } from '@/constants/models'
@@ -254,7 +255,8 @@ const WORKSPACE_OPTION_PREFIX = 'workspace:'
 
 /**
  * 按 modelId 找目录里那一条。字节被折掉的那站（`foldBytedanceStations`）落到它在
- * 另一站的同款 —— 助手点名、重跑旧生成拿着的可能是旧站的 id。
+ * 另一站的同款，退役型号落到接替它的那个（`getModelSuccessor`）—— 助手点名、重跑
+ * 旧生成拿着的可能是旧 id。
  */
 export function findOptionByModelId<T extends { modelId: string }>(
   options: readonly T[],
@@ -262,13 +264,16 @@ export function findOptionByModelId<T extends { modelId: string }>(
 ): T | undefined {
   const exact = options.find((option) => option.modelId === modelId)
   if (exact) return exact
-  const twin = getBytedanceStationTwin(modelId)
-  return twin ? options.find((option) => option.modelId === twin) : undefined
+  const replacement =
+    getBytedanceStationTwin(modelId) ?? getModelSuccessor(modelId)
+  return replacement
+    ? options.find((option) => option.modelId === replacement)
+    : undefined
 }
 
 /**
- * 按 optionId 找。存下来的 `workspace:<字节型号>` 在换了默认站之后已被折掉，
- * 落到另一站的同款，⛔ 不悄悄丢掉用户选过的型号。
+ * 按 optionId 找。存下来的 `workspace:<型号>` 不在目录里了（换了字节默认站、型号
+ * 退役）就按型号落到同款 / 接替者，⛔ 不悄悄丢掉用户选过的型号。
  */
 export function findOptionById<T extends { optionId: string; modelId: string }>(
   options: readonly T[],
@@ -277,10 +282,10 @@ export function findOptionById<T extends { optionId: string; modelId: string }>(
   const exact = options.find((option) => option.optionId === optionId)
   if (exact) return exact
   if (!optionId.startsWith(WORKSPACE_OPTION_PREFIX)) return undefined
-  const twin = getBytedanceStationTwin(
+  return findOptionByModelId(
+    options,
     optionId.slice(WORKSPACE_OPTION_PREFIX.length),
   )
-  return twin ? options.find((option) => option.modelId === twin) : undefined
 }
 
 /**

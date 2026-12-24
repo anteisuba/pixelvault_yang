@@ -96,8 +96,8 @@ const RUN_LABELS: Record<GalleryRun, string> = {
 
 const ASSISTANT_REQUEST = {
   model: {
-    id: AI_MODELS.GEMINI_NANO_BANANA_21,
-    label: 'Gemini Nano Banana 2.1',
+    id: AI_MODELS.GEMINI_NANO_BANANA_3,
+    label: 'Gemini Nano Banana 3',
   },
   count: 2,
   specs: { aspectRatio: '3:4', resolution: '2K', durationSeconds: null },
@@ -117,14 +117,14 @@ function railState(state: GalleryState): SearchGroundingRailState {
 function pairItems(state: GalleryState, run: GalleryRun): RunItem[] {
   const models =
     run === 'pair2'
-      ? [AI_MODELS.GEMINI_PRO_IMAGE, AI_MODELS.GEMINI_NANO_BANANA_21]
-      : [AI_MODELS.GEMINI_NANO_BANANA_21, AI_MODELS.GEMINI_PRO_IMAGE]
+      ? [AI_MODELS.GEMINI_PRO_IMAGE, AI_MODELS.GEMINI_NANO_BANANA_3]
+      : [AI_MODELS.GEMINI_NANO_BANANA_3, AI_MODELS.GEMINI_PRO_IMAGE]
   return makeRunItems({
     models,
     perModel: 1,
     generatingAt: state === 'searching' ? [0, 1] : [],
   }).map((item) =>
-    item.modelId === AI_MODELS.GEMINI_NANO_BANANA_21
+    item.modelId === AI_MODELS.GEMINI_NANO_BANANA_3
       ? {
           ...item,
           searchGrounding:
@@ -156,7 +156,7 @@ export function SearchGroundingGallery() {
     finishNodeSearchGrounding(CANVAS_NODE_ID)
   }, [run, state])
   const single = makeRunItems({
-    models: [AI_MODELS.GEMINI_NANO_BANANA_21],
+    models: [AI_MODELS.GEMINI_NANO_BANANA_3],
     perModel: 1,
   })[0]
 
@@ -268,7 +268,7 @@ function AssistantSearchGrounding({ state }: { state: GalleryState }) {
   const [on, setOn] = useState(false)
   const [confirmed, setConfirmed] = useState(false)
   const items = makeRunItems({
-    models: [AI_MODELS.GEMINI_NANO_BANANA_21],
+    models: [AI_MODELS.GEMINI_NANO_BANANA_3],
     perModel: 2,
   }).flatMap((item) =>
     item.generation

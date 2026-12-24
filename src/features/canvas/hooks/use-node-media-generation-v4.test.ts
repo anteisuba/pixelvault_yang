@@ -388,7 +388,7 @@ describe('planV4Generation · 其余分支', () => {
     const grounded = node('g', {
       kind: 'image',
       subtype: 'shot',
-      model: Object.assign({}, MODEL, { modelId: 'gemini-nano-banana-2.1' }),
+      model: Object.assign({}, MODEL, { modelId: 'gemini-nano-banana-3' }),
       prompt: '台北 101 雨夜',
       params: { searchGrounding: true },
     })

@@ -65,7 +65,7 @@ vi.mock('next/server', async (importOriginal) => {
 import { POST } from '@/app/api/studio/assistant-operator/route'
 
 const ROUTE_PATH = '/api/studio/assistant-operator'
-const ROUTE_MODEL = 'claude-sonnet-5-5'
+const ROUTE_MODEL = 'claude-sonnet-5-6'
 /** 时间用完会接力（新设计里所有台都自动接）；再多就当它卡住了。 */
 const MAX_HOPS = 4
 const dir = process.env.ASSISTANT_EVAL_DIR ?? ''

@@ -492,10 +492,10 @@ async function probeDanbooru() {
 
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models'
 /** app 里助手路由用的 Gemini 型号（src/constants/node-studio.ts）。 */
-const GEMINI_ASSISTANT_MODEL = 'gemini-3.5-flash'
+const GEMINI_ASSISTANT_MODEL = 'gemini-3.8-flash'
 
 /**
- * ⚠ maxOutputTokens 要给足：gemini-3.5-flash 的 thinking token 从这个预算里扣，
+ * ⚠ maxOutputTokens 要给足：Gemini Flash 的 thinking token 从这个预算里扣，
  *   给 800 会出现 thoughts=765 / 正文=31 的静默截断（finishReason=MAX_TOKENS）。
  */
 const GEMINI_MAX_OUTPUT = 3000

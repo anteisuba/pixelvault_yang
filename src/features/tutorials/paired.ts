@@ -128,7 +128,7 @@ export function modelGroup(id: string) {
   if (id.startsWith('nai-diffusion-'))
     return id.replace(/^nai-diffusion-([45])/, 'nai-diffusion-v$1')
   if (id === 'gemini-3-pro-image-preview') return 'nano-banana-pro'
-  if (id === 'gemini-nano-banana-2.1') return 'nano-banana-2-1'
+  if (id === 'gemini-nano-banana-3') return 'nano-banana-3'
   return id.replace(/-(flare|sunburst)$/, '').replaceAll('.', '-')
 }
 

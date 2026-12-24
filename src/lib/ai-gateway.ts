@@ -16,23 +16,39 @@ import { safeFetch } from '@/lib/url-guard'
 export function routeThroughAiGateway(
   endpoint: string,
   headers: HeadersInit | undefined,
-): { endpoint: string; headers: HeadersInit | undefined } {
+): { endpoint: string; headers: HeadersInit | undefined; viaGateway: boolean } {
   const gateway = process.env.CLOUDFLARE_AI_GATEWAY_URL?.replace(/\/+$/, '')
-  if (!gateway) return { endpoint, headers }
+  if (!gateway) return { endpoint, headers, viaGateway: false }
   const route = AI_GATEWAY_PROVIDER_ROUTES.find(
     ({ prefix }) =>
       endpoint === prefix ||
       endpoint.startsWith(`${prefix}/`) ||
       endpoint.startsWith(`${prefix}?`),
   )
-  if (!route) return { endpoint, headers }
+  if (!route) return { endpoint, headers, viaGateway: false }
   const routed = new Headers(headers)
   const token = process.env.CLOUDFLARE_AI_GATEWAY_TOKEN
   if (token) routed.set('cf-aig-authorization', `Bearer ${token}`)
   return {
     endpoint: `${gateway}/${route.path}${endpoint.slice(route.prefix.length)}`,
     headers: routed,
+    viaGateway: true,
   }
+}
+
+/**
+ * 模型请求的唯一出口。改道后的主机来自部署配置、用户碰不到，直接发（⛔ 不跟重定向：头里带着用户的 key）；
+ * 没改道的可能是用户自配的 baseUrl，必须过 `safeFetch` 的内网地址检查。
+ */
+export function fetchModelEndpoint(
+  endpoint: string,
+  init: Omit<RequestInit, 'redirect'>,
+): Promise<Response> {
+  const routed = routeThroughAiGateway(endpoint, init.headers)
+  const routedInit = { ...init, headers: routed.headers }
+  return routed.viaGateway
+    ? fetch(routed.endpoint, { ...routedInit, redirect: 'error' })
+    : safeFetch(routed.endpoint, routedInit)
 }
 
 /**
@@ -110,11 +126,9 @@ export const aiGatewayFetch: typeof fetch = (input, init) => {
     }
     return traced(fetch(input, passthrough))
   }
-  const routed = routeThroughAiGateway(String(input), init?.headers)
-  const routedInit: NodeRequestInit = {
+  const modelInit: NodeRequestInit = {
     ...init,
-    headers: routed.headers,
     dispatcher: NO_SILENCE_TIMEOUT_DISPATCHER,
   }
-  return traced(safeFetch(routed.endpoint, routedInit))
+  return traced(fetchModelEndpoint(String(input), modelInit))
 }

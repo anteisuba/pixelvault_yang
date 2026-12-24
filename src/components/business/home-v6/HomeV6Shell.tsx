@@ -1,5 +1,6 @@
+import '@/app/her.css'
 import '@/app/home-v6.css'
-import '@/app/auth.css'
+import '@/app/auth-door.css'
 
 import { useLocale, useTranslations } from 'next-intl'
 
@@ -11,8 +12,8 @@ import {
 } from '@/constants/homepage-v6'
 import { Link } from '@/i18n/navigation'
 import type { HomeV6StageCopy } from '@/lib/home-v6/stage-engine'
-import { AuthDialogProvider } from '@/components/business/auth/AuthDialog'
 
+import { HomeV6Door } from './HomeV6Door'
 import { HomeV6Topbar } from './HomeV6Topbar'
 import { HomeV6Lineup, type HomeV6LineupCopy } from './HomeV6Lineup'
 import { HomeV6Stage, type HomeV6StageText } from './HomeV6Stage'
@@ -81,51 +82,49 @@ export function HomeV6Shell({ shots = [] }: HomeV6ShellProps) {
   const f = m.footer
 
   return (
-    <AuthDialogProvider>
-      <div className="home-v6" data-locale={locale}>
-        <HomeV6Topbar />
-        <main>
-          <HomeV6Stage text={text} copy={copy} shots={shots} locale={lang} />
-          <HomeV6Lineup copy={m.lineup} locale={lang} />
-          <footer className="foot">
-            <div className="side">
-              <div className="mark">ANTEI</div>
-              <p className="muted">© 2026 ANTEI</p>
-            </div>
-            <div className="main">
-              <div className="notes">
-                <div>
-                  <h3>{f.worksTitle}</h3>
-                  <p>
-                    {f.works.split(/<g>|<\/g>/).map((part, i) =>
-                      i === 1 ? (
-                        <Link href={ROUTES.GALLERY} key={i}>
-                          {part}
-                        </Link>
-                      ) : (
-                        part
-                      ),
-                    )}
-                  </p>
-                </div>
-                <div>
-                  <h3>{f.aiTitle}</h3>
-                  <p>{f.ai}</p>
-                </div>
-                <div>
-                  <h3>{f.namesTitle}</h3>
-                  <p>{f.names}</p>
-                </div>
+    <HomeV6Door locale={locale}>
+      <HomeV6Topbar />
+      <main>
+        <HomeV6Stage text={text} copy={copy} shots={shots} locale={lang} />
+        <HomeV6Lineup copy={m.lineup} hello={m.lines.char[1]} locale={lang} />
+        <footer className="foot">
+          <div className="side">
+            <div className="mark">ANTEI</div>
+            <p className="muted">© 2026 ANTEI</p>
+          </div>
+          <div className="main">
+            <div className="notes">
+              <div>
+                <h3>{f.worksTitle}</h3>
+                <p>
+                  {f.works.split(/<g>|<\/g>/).map((part, i) =>
+                    i === 1 ? (
+                      <Link href={ROUTES.GALLERY} key={i}>
+                        {part}
+                      </Link>
+                    ) : (
+                      part
+                    ),
+                  )}
+                </p>
               </div>
-              <nav className="row" aria-label={f.nav}>
-                <Link href={ROUTES.TERMS}>{tLegal('terms.title')}</Link>
-                <Link href={ROUTES.PRIVACY}>{tLegal('privacy.title')}</Link>
-                <Link href={ROUTES.GUIDELINES}>{f.guidelines}</Link>
-              </nav>
+              <div>
+                <h3>{f.aiTitle}</h3>
+                <p>{f.ai}</p>
+              </div>
+              <div>
+                <h3>{f.namesTitle}</h3>
+                <p>{f.names}</p>
+              </div>
             </div>
-          </footer>
-        </main>
-      </div>
-    </AuthDialogProvider>
+            <nav className="row" aria-label={f.nav}>
+              <Link href={ROUTES.TERMS}>{tLegal('terms.title')}</Link>
+              <Link href={ROUTES.PRIVACY}>{tLegal('privacy.title')}</Link>
+              <Link href={ROUTES.GUIDELINES}>{f.guidelines}</Link>
+            </nav>
+          </div>
+        </footer>
+      </main>
+    </HomeV6Door>
   )
 }

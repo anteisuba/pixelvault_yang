@@ -1,6 +1,12 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react'
 
 import {
   HOME_V6_ASSETS,
@@ -12,9 +18,11 @@ import {
   type HomeV6Voice,
 } from '@/constants/homepage-v6'
 
+import { useHomeV6Entry } from './HomeV6Door'
 import { HomeV6Mark } from './HomeV6Mark'
 
 type Lang = 'zh' | 'ja' | 'en'
+type Zone = 'before' | 'list' | 'end'
 const LANGS: readonly (readonly [Lang, string])[] = [
   ['zh', '中文'],
   ['ja', '日本語'],
@@ -28,6 +36,8 @@ export interface HomeV6LineupCopy {
   pro: string
   con: string
   guide: string
+  /** 名单走完，她请你说第一句（后面跟一个「登录」链接）。 */
+  invite: string
   loraSub: string
   /** 「{name} 画的」 */
   sampleAlt: string
@@ -36,35 +46,42 @@ export interface HomeV6LineupCopy {
 }
 
 /**
- * 「模型她来挑」：舞台松开以后的名单。停在一行上（手机是点）那一行变白卡、往下展开它做过的素材，
+ * 「模型她来挑」：舞台松开以后的名单。停在一行上（手机是点）那一行往下展开它做过的素材，
  * 左下角的小鲸一个字一个字说一句她什么时候找它；离开收起。
+ * 第一行先开着：不用等人碰，就看得出这是一份能翻的名单。
  * 施工图：`docs/references/pages/home.md` §v6「模型她来挑」。
  */
 export function HomeV6Lineup({
   copy,
+  hello,
   locale,
 }: {
   copy: HomeV6LineupCopy
+  /** 小鲸在舞台上的最后一句：换手时气泡里先还是这句。 */
+  hello: string
   locale: string
 }) {
+  const entry = useHomeV6Entry()
   const secRef = useRef<HTMLElement>(null)
-  const [open, setOpen] = useState<HomeV6RowId | null>(null)
-  const [inView, setInView] = useState(false)
+  const [open, setOpen] = useState<HomeV6RowId | null>('gpt')
+  /** 她现在说哪一句：碰了哪行说哪行；没碰着的时候看走到哪（还没到 / 在名单里 / 走完）。 */
+  const [line, setLine] = useState<Zone | HomeV6RowId>('before')
+  const zone = useRef<Zone>('before')
   const [lang, setLang] = useState<Lang>(
     locale === 'ja' || locale === 'en' ? locale : 'zh',
   )
   const [speaking, setSpeaking] = useState<HomeV6Voice | null>(null)
-  const [typing, setTyping] = useState({
-    text: copy.guide,
-    n: copy.guide.length,
-  })
+  const [typing, setTyping] = useState({ text: hello, n: hello.length })
   const audioRef = useRef<HTMLAudioElement | null>(null)
-  const openRef = useRef(open)
-  useEffect(() => {
-    openRef.current = open
-  }, [open])
 
-  const say = open ? copy.rows[open].say : copy.guide
+  const say =
+    line === 'before'
+      ? hello
+      : line === 'list'
+        ? copy.guide
+        : line === 'end'
+          ? copy.invite
+          : copy.rows[line].say
   const typed = typing.text === say ? say.slice(0, typing.n) : ''
 
   /* 小鲸说话慢：一个字一个字出；气泡先按整句占好大小，不跟着抖。减少动态效果时整句直接出现 */
@@ -87,34 +104,37 @@ export function HomeV6Lineup({
     setSpeaking(null)
   }, [])
 
-  /* 大舞台滚走以后小鲸才出来（⛔ 同屏两个）；打开的那一行滚出屏幕就收起 */
+  /* 名单露头了她才换话；最后一组走到屏幕上半截，她请你说第一句 */
   useEffect(() => {
-    const check = () => {
-      const track = secRef.current?.closest('.home-v6')?.querySelector('.track')
-      if (track)
-        setInView(track.getBoundingClientRect().bottom < innerHeight * 0.03)
-      const cur = openRef.current
-      if (cur) {
-        const row = document.getElementById(`hv6-row-${cur}`)
-        const r = row?.getBoundingClientRect()
-        if (r && (r.bottom < 0 || r.top > innerHeight)) {
-          setOpen(null)
-          stopVoice()
-        }
-      }
+    const main = secRef.current?.querySelector('.main')
+    if (!main) return
+    // 两条线各用一个 IntersectionObserver 看着，⛔ 在滚动事件里量尺寸（每次都是一次整页重排）
+    const check = ([e]: IntersectionObserverEntry[]) => {
+      const r = e.boundingClientRect
+      const now: Zone =
+        r.top > innerHeight * 0.75
+          ? 'before'
+          : r.bottom < innerHeight * 0.9
+            ? 'end'
+            : 'list'
+      if (now === zone.current) return
+      zone.current = now
+      // 正说着某一行时，展开素材把名单撑长不算「走回来了」，⛔ 打断她
+      setLine((cur) =>
+        now === 'list' && cur !== 'before' && cur !== 'end' ? cur : now,
+      )
     }
-    addEventListener('scroll', check, { passive: true })
-    addEventListener('resize', check)
-    check()
-    return () => {
-      removeEventListener('scroll', check)
-      removeEventListener('resize', check)
-    }
-  }, [stopVoice])
+    const lines = ['0px 0px -25% 0px', '-90% 0px 0px 0px'].map(
+      (rootMargin) => new IntersectionObserver(check, { rootMargin }),
+    )
+    lines.forEach((io) => io.observe(main))
+    return () => lines.forEach((io) => io.disconnect())
+  }, [])
 
   useEffect(() => () => audioRef.current?.pause(), [])
 
   const pick = (id: HomeV6RowId | null) => {
+    setLine(id ?? zone.current)
     if (id === open) return
     if (open === 'fish' || id !== 'fish') stopVoice()
     setOpen(id)
@@ -131,24 +151,20 @@ export function HomeV6Lineup({
   }
 
   return (
-    <section
-      ref={secRef}
-      className={`lineup${inView ? ' in' : ''}`}
-      aria-labelledby="hv6-lineup-title"
-    >
+    <section ref={secRef} className="lineup" aria-labelledby="hv6-lineup-title">
       <header className="lhead">
         <h2 id="hv6-lineup-title">{copy.title}</h2>
         <p>{copy.sub}</p>
       </header>
-      <div className="main">
+      {/* 离开整个名单才收：从一组挪到下一组时不先收起，⛔ 上面一收、下面整片往上跳 */}
+      <div
+        className="main"
+        onPointerLeave={(e) => {
+          if (e.pointerType === 'mouse') pick(null)
+        }}
+      >
         {HOME_V6_ROSTER.map(({ group, rows }) => (
-          <div
-            className={`roster${open && rows.some((r) => r.id === open) ? ' has' : ''}`}
-            key={group}
-            onPointerLeave={(e) => {
-              if (e.pointerType === 'mouse') pick(null)
-            }}
-          >
+          <div className="roster" key={group}>
             <div className="mhead">
               <b>{copy.groups[group]}</b>
               <span>{copy.pro}</span>
@@ -178,8 +194,37 @@ export function HomeV6Lineup({
         <img src={HOME_V6_ASSETS.whale} alt="" />
       </div>
       <div className="gsay" aria-live="polite">
-        <span className="ghost">{say}</span>
-        <span className="live">{typed}</span>
+        <span className="ghost">
+          {say}
+          {line === 'end' ? <b className="ask">{entry.label}</b> : null}
+        </span>
+        <span className="live">
+          {typed}
+          {line === 'end' && typed === say ? (
+            <button
+              type="button"
+              className="ask touch-target-y"
+              {...entry.button}
+            >
+              {entry.label}
+            </button>
+          ) : null}
+        </span>
+      </div>
+      {/* 手机：名单走完，她坐在页脚上沿说这句 */}
+      <div className="gend">
+        {/* eslint-disable-next-line @next/next/no-img-element -- 透明底的角色图 */}
+        <img src={HOME_V6_ASSETS.whale} alt="" loading="lazy" />
+        <p>
+          {copy.invite}
+          <button
+            type="button"
+            className="ask touch-target-y"
+            {...entry.button}
+          >
+            {entry.label}
+          </button>
+        </p>
       </div>
     </section>
   )
@@ -208,6 +253,13 @@ function Row({
 }: RowProps) {
   const text = copy.rows[row.id]
   const videoRef = useRef<HTMLVideoElement>(null)
+  const mouse = useRef(false)
+  const peek =
+    row.tray === 'pics'
+      ? row.samples[0].src
+      : row.tray === 'clip'
+        ? row.poster
+        : HOME_V6_ASSETS.voiceAvatar('qing')
 
   /* 视频那一行：展开就播（静音、循环），收起就停；片子快要用到才加载 */
   useEffect(() => {
@@ -223,27 +275,30 @@ function Row({
     <div
       className={`mrow${isOpen ? ' on' : ''}`}
       id={`hv6-row-${row.id}`}
-      tabIndex={0}
-      aria-expanded={isOpen}
       onPointerEnter={(e) => {
-        if (e.pointerType === 'mouse') onPick(row.id)
+        mouse.current = e.pointerType === 'mouse'
+        // ⛔ 登录页收回时鼠标还停在原处，底下露出来的那行不算「停上来」：展开会把页面顶走
+        if (mouse.current && !e.currentTarget.closest('.at-door'))
+          onPick(row.id)
       }}
-      onPointerUp={(e) => {
-        if (e.pointerType === 'mouse') return
+      onClick={(e) => {
         if ((e.target as HTMLElement).closest('.tray')) return
+        // 鼠标停上来就开了，点一下不收；手指点和键盘回车（detail 0）是开 / 收
+        if (mouse.current && e.detail > 0) return
         onPick(isOpen ? null : row.id)
-      }}
-      onFocus={(e) => {
-        if (e.currentTarget.matches(':focus-visible')) onPick(row.id)
       }}
     >
       <div className="who">
-        <span className="mk">
-          <HomeV6Mark mark={row.mark} name={row.name} />
-        </span>
-        <b>{row.name}</b>
+        <button type="button" className="name" aria-expanded={isOpen}>
+          <span className="mk">
+            <HomeV6Mark mark={row.mark} name={row.name} />
+          </span>
+          {row.name}
+        </button>
         {row.id === 'lora' ? <small>{copy.loraSub}</small> : null}
       </div>
+      {/* eslint-disable-next-line @next/next/no-img-element -- 窄窗口里行尾那张 72px 小样 */}
+      <img className="peek" src={peek} alt="" loading="lazy" />
       <p className="pro">
         <i>{copy.pro}</i>
         {text.pro}
@@ -262,7 +317,12 @@ function Row({
                   src={s.src}
                   alt={copy.sampleAlt.replace('{name}', row.name)}
                   loading="lazy"
-                  style={{ aspectRatio: s.ar }}
+                  style={
+                    {
+                      aspectRatio: s.ar,
+                      '--ar': arOf(s.ar),
+                    } as CSSProperties
+                  }
                 />
               ))
             : null}
@@ -310,6 +370,18 @@ function Row({
           ) : null}
         </div>
       </div>
+      {/* 手机：这一行里她说的那句（电脑上由左下角的她说） */}
+      <p className="quote">
+        {/* eslint-disable-next-line @next/next/no-img-element -- 40px 头像 */}
+        <img src={HOME_V6_ASSETS.whale} alt="" loading="lazy" />
+        {text.say}
+      </p>
     </div>
   )
+}
+
+/** '3/4' → 0.75：素材条按宽高比分一整行。 */
+const arOf = (ar: string) => {
+  const [w, h] = ar.split('/').map(Number)
+  return w / h
 }

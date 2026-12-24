@@ -34,8 +34,8 @@ interface HomeV6StageProps {
 export function HomeV6Stage({ text, copy, shots, locale }: HomeV6StageProps) {
   const ref = useRef<HTMLElement>(null)
   // 底和五官层跟 JS 并行下载，挂载时不用再等
-  preload(HOME_V6_ASSETS.her.base, { as: 'image' })
-  preload(HOME_V6_ASSETS.her.parts, { as: 'image' })
+  preload(HOME_V6_ASSETS.her.base, { as: 'fetch', crossOrigin: 'anonymous' })
+  preload(HOME_V6_ASSETS.her.parts, { as: 'fetch', crossOrigin: 'anonymous' })
 
   useEffect(() => {
     const track = ref.current
@@ -59,8 +59,8 @@ export function HomeV6Stage({ text, copy, shots, locale }: HomeV6StageProps) {
         <div className="her2" data-k="her2" aria-hidden="true" />
         <div className="say" data-k="say" aria-live="polite" />
         <div className="win" data-k="win">
+          <div className="wall" data-k="wall" />
           <div className="thread" data-k="thread">
-            <div className="wall" data-k="wall" />
             {text.me.map((line, k) => (
               <div className="me" data-k={`me${k}`} key={k}>
                 {line}

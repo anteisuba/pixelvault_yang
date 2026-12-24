@@ -1,4 +1,6 @@
 import '@/app/auth.css'
+import '@/app/auth-door.css'
+import '@/app/her.css'
 
 import type { Metadata } from 'next'
 import { SignIn } from '@clerk/nextjs'
@@ -6,7 +8,8 @@ import { getTranslations } from 'next-intl/server'
 
 import { ROUTES } from '@/constants/routes'
 import { AuthCard } from '@/components/business/auth/AuthCard'
-import { AuthFlow } from '@/components/business/auth/AuthFlow'
+import { AuthConsent } from '@/components/business/auth/AuthConsent'
+import { AuthDoor } from '@/components/business/auth/AuthDoor'
 import { getPathname, Link } from '@/i18n/navigation'
 import type { AppLocale } from '@/i18n/routing'
 import { clerkAuthAppearance } from '@/lib/clerk-appearance'
@@ -28,22 +31,16 @@ export async function generateMetadata({
 }
 
 /**
- * The path carrier for the same window the marketing header opens in place.
+ * 登录那扇门自己成一页：中间件拦下来的、邮件和 Clerk 送来的人落在这里，看到的和首页
+ * 点「登录」关上的是同一扇门（`AuthDoor`）。
  *
- * Nobody should arrive here by clicking anything: every visible auth action
- * opens the dialog. This route exists for the paths that cannot be a dialog —
- * OAuth returns, middleware redirects, and links in email — so it renders the
- * identical card rather than the two-column marketing page it used to be
- * (docs/references/pages/home.md §A8).
- *
- * The bare `/sign-in` renders our own flow (`AuthFlow`), the same one the
- * dialog runs. Every sub-route — `sso-callback` after Google / GitHub / Apple,
- * `factor-two`, anything an email link points at — still goes to Clerk's
- * prebuilt `<SignIn>`, which knows how to pick up an attempt already in flight
- * (docs/references/pages/auth.md「为什么自建」).
+ * 子路由（三家社交跳回来的 `sso-callback`、`factor-two`、邮件链接）仍归 Clerk 预制的
+ * `<SignIn>`：它接得住进行中的那次尝试（docs/references/pages/auth.md「为什么自建」）。
  */
 export default async function SignInPage({ params }: SignInPageProps) {
   const { locale, 'sign-in': subPath } = await params
+  if (!subPath?.length) return <AuthDoor />
+
   const t = await getTranslations({ locale, namespace: 'Auth' })
   const tCommon = await getTranslations({ locale, namespace: 'Common' })
   const signInPath = getPathname({ locale, href: ROUTES.SIGN_IN })
@@ -60,20 +57,17 @@ export default async function SignInPage({ params }: SignInPageProps) {
         }
         description={<p className="auth-subtitle">{t('subtitle')}</p>}
       >
-        {subPath?.length ? (
-          <SignIn
-            path={signInPath}
-            routing="path"
-            withSignUp
-            signUpUrl={signUpPath}
-            fallbackRedirectUrl={studioPath}
-            signUpFallbackRedirectUrl={studioPath}
-            appearance={clerkAuthAppearance}
-          />
-        ) : (
-          <AuthFlow />
-        )}
+        <SignIn
+          path={signInPath}
+          routing="path"
+          withSignUp
+          signUpUrl={signUpPath}
+          fallbackRedirectUrl={studioPath}
+          signUpFallbackRedirectUrl={studioPath}
+          appearance={clerkAuthAppearance}
+        />
       </AuthCard>
+      <AuthConsent />
 
       <Link href={ROUTES.HOME} className="auth-page-back">
         {t('backHome')}

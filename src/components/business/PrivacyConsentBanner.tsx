@@ -21,6 +21,9 @@ import { Button } from '@/components/ui/button'
  *
  * No animation on purpose — nothing to gate behind `prefers-reduced-motion`,
  * and a consent prompt should be readable the instant it appears.
+ *
+ * 登录的门开着时这张卡收起（`auth-door.css` 按 `privacy-consent` 认它），同一句话由门板里的
+ * `AuthConsent` 问；录屏那一下仍由这里负责，两处答的是同一个决定。
  */
 export function PrivacyConsentBanner() {
   const t = useTranslations('PrivacyConsent')
@@ -41,7 +44,7 @@ export function PrivacyConsentBanner() {
       role="region"
       aria-label={t('label')}
       aria-live="polite"
-      className="fixed inset-x-3 top-16 z-50 flex flex-col gap-3 rounded-20 bg-card p-4 shadow-pop md:inset-x-auto md:top-auto md:right-4 md:bottom-4 md:w-80"
+      className="privacy-consent fixed inset-x-3 top-16 z-50 flex flex-col gap-3 rounded-20 bg-card p-4 shadow-pop md:inset-x-auto md:top-auto md:right-4 md:bottom-4 md:w-80"
     >
       <p className="text-2sm text-ink-2 text-pretty">
         {t('body')}{' '}

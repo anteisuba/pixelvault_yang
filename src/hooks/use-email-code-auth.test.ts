@@ -3,6 +3,7 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AUTH_RESEND_COOLDOWN_S, AUTH_SUCCESS_HOLD_MS } from '@/constants/auth'
+import { DESKTOP_WIDTH, setViewport } from '@/test/viewport'
 
 class FakeClerkError extends Error {
   errors: Array<{ code: string }>
@@ -42,7 +43,8 @@ vi.mock('@clerk/nextjs/errors', () => ({
 vi.mock('next-intl', () => ({ useLocale: () => 'zh' }))
 
 const push = vi.fn()
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
+const replace = vi.fn()
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace }) }))
 
 vi.mock('@/i18n/navigation', () => ({
   getPathname: ({ locale, href }: { locale: string; href: string }) =>
@@ -53,6 +55,7 @@ const { useEmailCodeAuth } = await import('./use-email-code-auth')
 
 beforeEach(() => {
   vi.clearAllMocks()
+  setViewport(DESKTOP_WIDTH)
   Object.defineProperty(window, 'location', {
     configurable: true,
     value: { search: '' },
@@ -131,7 +134,7 @@ describe('useEmailCodeAuth — 一扇门的邮箱验证码', () => {
     expect(setActive).not.toHaveBeenCalled()
   })
 
-  it('a right code activates the session, shows ✓, then leaves', async () => {
+  it('a right code activates the session, opens the door, then leaves', async () => {
     signIn.attemptFirstFactor.mockResolvedValue({
       status: 'complete',
       createdSessionId: 'sess_1',
@@ -141,9 +144,9 @@ describe('useEmailCodeAuth — 一扇门的邮箱验证码', () => {
     await act(() => hook.result.current.verify('123456'))
     expect(setActive).toHaveBeenCalledWith({ session: 'sess_1' })
     expect(hook.result.current.succeeded).toBe(true)
-    expect(push).not.toHaveBeenCalled()
+    expect(replace).not.toHaveBeenCalled()
     act(() => vi.advanceTimersByTime(AUTH_SUCCESS_HOLD_MS))
-    expect(push).toHaveBeenCalledWith('/zh/studio/image')
+    expect(replace).toHaveBeenCalledWith('/zh/studio/image')
     expect(window.sessionStorage.getItem('pv-auth-arrival')).not.toBeNull()
   })
 
@@ -197,6 +200,23 @@ describe('useEmailCodeAuth — 一扇门的邮箱验证码', () => {
       redirectUrlComplete: '/zh/studio/image',
     })
     expect(hook.result.current.pending).toBe('apple')
+  })
+
+  it('coming back from the provider with the back button frees the keys', async () => {
+    signIn.authenticateWithRedirect.mockResolvedValue(undefined)
+    const hook = renderHook(() => useEmailCodeAuth())
+    await act(() =>
+      hook.result.current.startSocial({
+        id: 'google',
+        strategy: 'oauth_google',
+        label: 'Google',
+      }),
+    )
+    expect(hook.result.current.pending).toBe('google')
+    const shown = new Event('pageshow')
+    Object.defineProperty(shown, 'persisted', { value: true })
+    act(() => void window.dispatchEvent(shown))
+    expect(hook.result.current.pending).toBeNull()
   })
 
   it('a provider that is not enabled says so instead of hanging', async () => {

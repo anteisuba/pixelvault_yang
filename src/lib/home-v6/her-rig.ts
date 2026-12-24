@@ -1,12 +1,12 @@
 /**
  * 首页 v6 左下角的「她」：一张头像原图（`/homepage/v6/her.webp`，2000×2000）做本体，
- * 像素不重画，表情和动作全由代码驱动。从小样 `.claude/mockups/home-v6/her.js` 搬来。
+ * 像素不重画，表情和动作全由代码驱动。
  * 原图离线烘焙成底 / 五官层 / 静态图（`scripts/bake-home-her.mjs`），运行时只读烘焙结果。
  *
  * - WebGL：底图铺在 64×64 网格上，耳朵 / 发尾按权重局部变形；片元里眨眼、垂眼、瞪大、
  *   开心时换成 ^ ^、腮红加深。首帧和不支持 WebGL 时是一张静态图。
  * - SVG 叠层（同一套 2000 坐标）：嘴型、漫画符号、眼镜。
- * - 长相规则在 `src/app/home-v6.css` 的 `.her-wrap` 一族里。
+ * - 长相规则在 `src/app/her.css` 的 `.her-wrap` 一族里。
  */
 
 import { HER_COLORS } from './her-colors'
@@ -418,6 +418,10 @@ type UniformName = (typeof UNIFORMS)[number]
 export interface HerHandle {
   mood: (m: HerMood) => void
   act: (kind: IdleAct) => void
+  /** 往自己身边 (dx, dy) 像素的地方看，和鼠标停在那儿一样；鼠标一动就又跟鼠标。 */
+  look: (dx: number, dy: number) => void
+  /** 看不见的时候（换成小鲸以后、舞台滚走以后）停掉渲染循环。 */
+  pause: (on: boolean) => void
   destroy: () => void
 }
 
@@ -459,6 +463,8 @@ export function mountHer(host: HTMLElement, opts: MountOptions): HerHandle {
   let hovered = false
   let lastActive = performance.now()
   let alive = true
+  let paused = false
+  let ready = false
   let raf = 0
   const timers = new Set<ReturnType<typeof setTimeout>>()
   const later = (fn: () => void, ms: number) => {
@@ -608,6 +614,18 @@ export function mountHer(host: HTMLElement, opts: MountOptions): HerHandle {
     if (kind === 'shy') emote('shy', 1600)
   }
 
+  /* 尺寸和中心点只在大小变了的时候量。⛔ 每帧 getBoundingClientRect：
+     一是逼出重排，二是她歪头时量到的是旋转后的外框，画布每帧都在换尺寸、重新申请显存 */
+  let size = 0
+  const centre = { x: 0, y: 0 }
+  const sizer = new ResizeObserver(() => {
+    const r = host.getBoundingClientRect()
+    size = host.offsetWidth
+    centre.x = r.left + r.width / 2
+    centre.y = r.top + r.height / 2
+  })
+  sizer.observe(host)
+
   const handle: HerHandle = {
     mood(m) {
       lastActive = performance.now()
@@ -618,8 +636,25 @@ export function mountHer(host: HTMLElement, opts: MountOptions): HerHandle {
       lastActive = performance.now()
       idleAct(performance.now(), kind)
     },
+    look(dx, dy) {
+      pointer.x = centre.x + dx
+      pointer.y = centre.y + dy
+      pointer.seen = true
+      lastActive = performance.now()
+    },
+    pause(on) {
+      if (on === paused) return
+      paused = on
+      if (!ready) return
+      cancelAnimationFrame(raf)
+      if (!on) {
+        last = performance.now()
+        raf = requestAnimationFrame(frame)
+      }
+    },
     destroy() {
       alive = false
+      sizer.disconnect()
       cancelAnimationFrame(raf)
       timers.forEach(clearTimeout)
       removeEventListener('pointermove', onMove)
@@ -671,16 +706,14 @@ export function mountHer(host: HTMLElement, opts: MountOptions): HerHandle {
     UNIFORMS.map((n) => [n, gl.getUniformLocation(prog, n)]),
   ) as Record<UniformName, WebGLUniformLocation | null>
 
-  /* 2000 不是 2 的幂：画进 2048 再上传，才能开 mipmap，缩到头像尺寸不闪。parts 按预乘上传 */
-  function upload(unit: number, src: HTMLImageElement, premultiply: boolean) {
+  /* 2000 不是 2 的幂：缩放到 1024 / 2048 再上传，才能开 mipmap，缩到头像尺寸不闪。parts 按预乘上传。
+     解码和缩放交给 createImageBitmap 在后台线程做；⛔ 主线程 drawImage + 整张上传，低端机一次卡 200ms 以上 */
+  function upload(unit: number, src: ImageBitmap) {
     if (!gl) return
-    const pot = document.createElement('canvas')
-    pot.width = pot.height = 2048
-    pot.getContext('2d')?.drawImage(src, 0, 0, 2048, 2048)
     gl.activeTexture(gl.TEXTURE0 + unit)
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiply)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pot)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src)
+    src.close()
     gl.generateMipmap(gl.TEXTURE_2D)
     gl.texParameteri(
       gl.TEXTURE_2D,
@@ -691,42 +724,50 @@ export function mountHer(host: HTMLElement, opts: MountOptions): HerHandle {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
   }
 
-  const load = (src: string) => {
-    const img = new Image()
-    img.src = src
-    return img.decode().then(() => img)
-  }
-  Promise.all([load(opts.base), load(opts.parts)]).then(
-    ([base, parts]) => {
+  const side = host.offsetWidth * (devicePixelRatio || 1) > 1100 ? 2048 : 1024
+  const load = (src: string, premultiply: boolean) =>
+    fetch(src)
+      .then((r) => r.blob())
+      .then((b) =>
+        createImageBitmap(b, {
+          resizeWidth: side,
+          resizeHeight: side,
+          resizeQuality: 'high',
+          premultiplyAlpha: premultiply ? 'premultiply' : 'none',
+        }),
+      )
+  const breath = () => new Promise((r) => requestAnimationFrame(r))
+  Promise.all([load(opts.base, false), load(opts.parts, true)])
+    .then(async ([base, parts]) => {
+      // 两张分两帧上传
+      for (const [unit, bmp] of [base, parts].entries()) {
+        if (!alive) return
+        upload(unit, bmp)
+        await breath()
+      }
       if (!alive) return
-      upload(0, base, false)
-      upload(1, parts, true)
       gl.uniform1i(U.base, 0)
       gl.uniform1i(U.parts, 1)
       gl.uniform3fv(U.skin, HER_COLORS.skin)
       gl.uniform3fv(U.lash, HER_COLORS.lash)
       gl.uniform3fv(U.hair, HER_COLORS.hair)
-      raf = requestAnimationFrame(frame)
-    },
-    () => {
+      ready = true
+      if (!paused) raf = requestAnimationFrame(frame)
+    })
+    .catch(() => {
       if (alive) fallback()
-    },
-  )
+    })
 
   let last = performance.now()
   function frame(now: number) {
     if (!alive || !gl) return
     const dt = Math.min(50, now - last)
     last = now
-    const r = canvas.getBoundingClientRect()
-    const dpr = devicePixelRatio || 1
-    const RW = Math.round(r.width * dpr)
-    const RH = Math.round(r.height * dpr)
-    if (RW && (canvas.width !== RW || canvas.height !== RH)) {
-      canvas.width = RW
-      canvas.height = RH
+    const R = Math.round(size * (devicePixelRatio || 1))
+    if (R && canvas.width !== R) {
+      canvas.width = canvas.height = R
+      gl.viewport(0, 0, R, R)
     }
-    gl.viewport(0, 0, canvas.width, canvas.height)
     const M = MOODS[mood]
     const t = reduce ? 0 : now / 1000
 
@@ -803,10 +844,8 @@ export function mountHer(host: HTMLElement, opts: MountOptions): HerHandle {
       mood !== 'think' &&
       !M.still
     ) {
-      const cx = r.left + r.width / 2
-      const cy = r.top + r.height / 2
-      const dx = Math.max(-1, Math.min(1, (pointer.x - cx) / 500))
-      const dy = Math.max(-1, Math.min(1, (pointer.y - cy) / 400))
+      const dx = Math.max(-1, Math.min(1, (pointer.x - centre.x) / 500))
+      const dy = Math.max(-1, Math.min(1, (pointer.y - centre.y) / 400))
       const k = M.lean ?? 1
       tx = dx * 3 * k
       ty += dy * 2 * k

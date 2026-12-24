@@ -28,9 +28,9 @@ const LOCALES = ['en', 'ja', 'zh'] as const
 const ALLOWED_CONSUMERS: Readonly<Record<string, readonly string[]>> = {
   Auth: [
     'components/business/auth/AuthCard.tsx',
-    'components/business/auth/AuthDialog.tsx',
+    'components/business/auth/AuthDoor.tsx',
     'components/business/auth/AuthFlow.tsx',
-    'components/business/home-v6/HomeV6Topbar.tsx',
+    'components/business/home-v6/HomeV6Door.tsx',
   ],
   // Read as a plain JSON import in `app/global-error.tsx`, which renders
   // outside every locale layout and therefore outside every provider.

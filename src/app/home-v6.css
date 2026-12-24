@@ -1,5 +1,5 @@
 /* 首页 v6「她 + 一个窗口」的皮肤。施工图：docs/references/pages/home.md §v6。
-   从小样 .claude/mockups/home-v6/scroll-19.html 和 her.js 搬过来，全部规则挂在 .home-v6 下，⛔ 漏到站内其他页面。
+   全部规则挂在 .home-v6 下，⛔ 漏到站内其他页面。她自己的骨架在 her.css（登录页也用），登录那扇门在 auth-door.css。
    位置和大小大多由 src/lib/home-v6/stage-engine.ts 按滚动算出来写在行内，这里只管长相。 */
 .home-v6 {
   --paper: #fff;
@@ -15,6 +15,86 @@
   --bubble: #efebe4;
   --ground1: #f6f1e7;
   --ground2: #e6eff5;
+}
+/* 外框：她多大、窗口四边、标题和她的话放哪、字多大，全在这一处算（stage-engine.ts 只读窗口的宽高）。
+   和登录页是同一套：她在左下，话挨着她的头，窗口左边在 33vw。舞台、名单、页脚共用 --wl 这一条竖线。 */
+.home-v6 {
+  --vh: 1vh;
+  --P: clamp(12px, 2vw, 28px);
+  --S: min(75 * var(--vh), max(36vw, 110px + 26vw));
+  --wl: max(33vw, var(--S) * 0.84 + 10px);
+  --wt: clamp(80px, 10.6 * var(--vh), 96px);
+  /* 她的话：挂在头顶（她的耳朵尖在 0.82S） */
+  --say-x: calc(var(--P) + 6px);
+  --say-y: calc(var(--S) * 0.82 + 4px);
+  --say-w: calc(var(--wl) - 2 * var(--P) - 6px);
+  /* 左栏头顶有多空，她俩的话就放多大：宽而矮的窗口里自动收小 */
+  --say-fs: calc(
+    clamp(
+        15px,
+        min(1.7vw, (100 * var(--vh) - var(--S) * 0.82 - 110px) / 14),
+        26px
+      ) *
+      var(--say-k, 1)
+  );
+  --say-em: 15.2em;
+  /* 标题：按左栏宽算字号，最长一行占几个字由语言定 */
+  --hl: 6.3;
+  --hr: 2.5;
+  --h-fs: min(
+    (var(--wl) - var(--P) - 22px) / var(--hl),
+    (100 * var(--vh) - var(--S) * 0.82 - 100px) / var(--hr),
+    84px
+  );
+}
+@supports (height: 1svh) {
+  .home-v6 {
+    --vh: 1svh;
+  }
+}
+.home-v6[data-locale='ja'] {
+  --hl: 8.1;
+}
+.home-v6[data-locale='en'] {
+  --hl: 5.75; /* 英文断成三行：Say it once. / She does / the rest. */
+  --hr: 3.6;
+  --say-em: 18em;
+}
+/* 手机（和登录页同一个断点、同一套摆法）：她趴在白窗口的上沿，窗口左右和下边都铺到屏幕边。
+   第一屏她是大的（--S1 / --wt1，登录页那个位置），一往下滚她收小、窗口升上来（--S / --wt），之后不再动。
+   窗口本身的大小从头到尾不变，第一屏只是往下挪了一截、底边在屏幕外面：⛔ 边滚边改窗口高度 */
+@media (max-width: 520px) {
+  .home-v6 {
+    --P: 12px;
+    --S1: 58vw; /* 比登录页（66vw）小一点：标题比「欢迎回来」长，⛔ 压在她右耳上 */
+    --wt1: calc(82px + 56.8vw);
+    --S: min(28 * var(--vh), 52vw);
+    --wt: calc(66px + var(--S) * 0.78); /* 耳朵尖在 0.78，离顶栏 8 */
+    --wl: 0px;
+    --hk: 1;
+    --h-fs: calc(7.2vw * var(--hk));
+    --say-x: calc(var(--S) * 0.85);
+    --say-w: calc(100vw - var(--S) * 0.85 - 12px);
+    --say-fs: clamp(15px, 4.3vw, 17px);
+  }
+  .home-v6[data-locale='ja'] {
+    --hk: 0.85;
+  }
+  .home-v6[data-locale='en'] {
+    --hl: 8.7; /* 手机英文断两行：Say it once. / She does the rest. */
+    --hk: 0.85;
+  }
+}
+/* 高手机：她更大（登录页同一条规则） */
+@media (max-width: 520px) and (min-height: 740px) {
+  .home-v6 {
+    --S1: min(92vw, 390px);
+    --h-fs: calc(min(8.4vw, 36px) * var(--hk));
+    --wt1: calc(
+      64px + var(--S1) * 0.67 + min(9.4vw, 40px) * 2.4 +
+        max(22px, (100 * var(--vh) - 740px) * 0.3)
+    );
+  }
 }
 .home-v6.sea {
   --ground: var(--ground2);
@@ -52,7 +132,8 @@
   cursor: pointer;
 }
 .home-v6 .track {
-  height: 1530vh;
+  /* 首帧先占个差不多的高度，挂载后由 stage-engine.ts 按窗口高算准 */
+  height: 900vh;
   position: relative;
 }
 .home-v6 .stage {
@@ -60,17 +141,9 @@
   top: 0;
   height: 100vh;
   height: 100svh;
-  overflow: hidden;
+  /* clip 不是 hidden：hidden 的盒子能被 Tab 键滚歪，而且再也滚不回来 */
+  overflow: clip;
   background: var(--ground1);
-  /* 她的大小 S，和 stage-engine.ts layout() 同一条公式：首帧（JS 接管前）就按开场版面排好，接管时不跳 */
-  --S: min(75vh, 36vw);
-  --S: min(75svh, 36vw);
-}
-@media (max-width: 760px) {
-  .home-v6 .stage {
-    --S: min(28vh, 52vw);
-    --S: min(28svh, 52vw);
-  }
 }
 .home-v6 .tide {
   position: absolute;
@@ -82,6 +155,7 @@
 }
 .home-v6 .tideline {
   position: absolute;
+  left: 0;
   top: 0;
   bottom: 0;
   width: 3px;
@@ -109,14 +183,15 @@
 }
 .home-v6 .win {
   position: absolute;
-  left: calc(var(--S) * 0.9 + 8px);
-  top: 96px;
-  width: calc(100vw - var(--S) * 0.9 - 36px);
-  height: calc(100vh - 124px);
-  height: calc(100svh - 124px);
+  left: var(--wl);
+  right: var(--P);
+  top: var(--wt);
+  bottom: var(--P);
   background: var(--card);
   border-radius: 20px;
-  overflow: hidden;
+  /* clip 不能被滚动：⛔ 键盘 Tab 到还在窗口外的播放键时，浏览器把整条对话在窗口里滚歪 */
+  overflow: clip;
+  container-type: size;
   box-shadow:
     0 0 0 1px rgba(16, 18, 24, 0.06),
     0 1px 2px rgba(16, 18, 24, 0.04),
@@ -129,88 +204,60 @@
   width: 100%;
   will-change: transform;
 }
-/* 宽屏：一颗小药丸贴在窗口底边正中（左右下三个数 = 窗口那三边，再抬 18）。 */
+/* 「往下滚」：宽屏是窗口底边正中的一颗药丸；手机上由她说（和她后面说话同一种气泡） */
 .home-v6 .hint {
   position: absolute;
   z-index: 2;
-  left: calc(var(--S) * 0.9 + 8px);
-  right: 28px;
-  bottom: 46px;
+  left: var(--wl);
+  right: var(--P);
+  bottom: calc(var(--P) + 18px);
   width: fit-content;
   margin-inline: auto;
-  padding: 5px 14px;
+  padding: 8px 18px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(10px);
   box-shadow:
     0 0 0 1px rgba(27, 26, 24, 0.08),
-    0 4px 12px rgba(27, 26, 24, 0.06);
+    0 4px 12px rgba(27, 26, 24, 0.08);
   text-align: center;
-  font-size: 12.5px;
+  font-size: 14px;
   font-weight: 500;
-  letter-spacing: 0.02em;
-  color: var(--ink2);
+  line-height: 20px;
+  color: var(--ink);
   pointer-events: none;
 }
+/* 标题坐在她头顶，和她是一组（登录页也是这么放的）：「她」说的是谁一眼就知道 */
 .home-v6 .id {
   position: absolute;
-  left: 34px;
-  top: 124px;
-  width: calc(var(--S) * 0.9 - 38px);
+  left: var(--say-x);
+  bottom: calc(var(--S) * 0.82 + clamp(10px, 2 * var(--vh), 24px));
   z-index: 4;
 }
-@media (max-width: 760px) {
-  .home-v6 .id {
-    left: 18px;
-    top: 86px;
-    width: calc(100vw - 36px);
-  }
-  /* 窄屏窗口顶在标题下面：标题两行 28px × 1.2 + 16 */
-  .home-v6 .win {
-    left: 12px;
-    top: 169px;
-    width: calc(100vw - 24px);
-    height: calc(100vh - var(--S) * 0.9 - 175px);
-    height: calc(100svh - var(--S) * 0.9 - 175px);
-  }
-  /* 窄屏：由她来说。和她后面说话的 `.say` 同一个位置、同一个样子（stage-engine.ts layout()），
-     ⛔ 压在淡掉的图上；她右边那一块也不再空着。 */
-  .home-v6 .hint {
-    left: calc(var(--S) * 0.85);
-    right: auto;
-    bottom: calc(var(--S) * 0.32);
-    margin-inline: 0;
-    padding: 10px 18px;
-    border-radius: 18px 18px 18px 6px;
-    background: var(--card);
-    backdrop-filter: none;
-    box-shadow:
-      0 0 0 1px var(--line),
-      0 8px 24px rgba(60, 40, 30, 0.07);
-    font-size: 17px;
-    font-weight: 400;
-    line-height: 1.5;
-    letter-spacing: normal;
-    color: var(--ink);
-  }
-}
 .home-v6 .id h1 {
-  font-size: clamp(28px, 3.1vw, 46px);
-  line-height: 1.2;
-  font-weight: 650;
+  font-size: var(--h-fs);
+  line-height: 1.16;
+  font-weight: 600;
   letter-spacing: -0.01em;
   word-break: keep-all;
+  max-width: calc(var(--h-fs) * var(--hl));
+  text-wrap: balance;
   will-change: opacity, transform;
 }
 .home-v6 .cv {
   position: absolute;
-  overflow: hidden;
+  overflow: clip;
   border-radius: 16px;
   background-color: #f7f5f0;
-  background-image: radial-gradient(
-    rgba(28, 22, 14, 0.14) 1px,
-    transparent 1.2px
-  );
+}
+.home-v6 .cv .grid {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+  background: radial-gradient(rgba(28, 22, 14, 0.14) 1px, transparent 1.2px) 0
+    0 / 18px 18px;
 }
 .home-v6 .world {
   position: absolute;
@@ -228,13 +275,10 @@
 }
 .home-v6 .world path {
   fill: none;
-  stroke: #655f57;
-  stroke-width: 1.6;
+  stroke: #a39a8b;
+  stroke-width: 1.5;
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
-}
-.home-v6 .world path.soft {
-  stroke: #bdb6aa;
 }
 .home-v6 .nd {
   position: absolute;
@@ -244,7 +288,7 @@
   will-change: opacity, transform;
 }
 .home-v6 .nd .nm {
-  font-size: 13px;
+  font-size: 15.5px;
   line-height: 1.1;
   color: #4b463f;
   white-space: nowrap;
@@ -281,12 +325,12 @@
 .home-v6 .chip {
   display: inline-flex;
   align-items: center;
-  height: 22px;
-  padding: 0 9px;
+  height: 25px;
+  padding: 0 10px;
   border-radius: 999px;
   background: #f5f3ef;
   color: #4b463f;
-  font-size: 11px;
+  font-size: 15.5px;
   line-height: 1;
   white-space: nowrap;
 }
@@ -302,31 +346,158 @@
   width: 100%;
   aspect-ratio: 16 / 9;
   object-fit: cover;
-  background: #14120f;
+  position: relative;
 }
 .home-v6 .cd.film .cap {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 8%;
+  bottom: 7%;
   text-align: center;
   color: #fff;
-  font-size: 13px;
+  font-size: 3.2cqw;
   font-weight: 600;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  /* 镜头推近了才上字幕，⛔ 远看时印一行 8px 的字 */
+  opacity: calc((var(--close, 0) - 0.5) * 4);
 }
 .home-v6 .cd.film .tc {
   position: absolute;
-  right: 8px;
-  top: 8px;
+  right: 6px;
+  top: 6px;
   font:
-    10px ui-monospace,
+    1.9cqw ui-monospace,
     Menlo,
     monospace;
   color: #fff;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(0, 0, 0, 0.55);
   border-radius: 999px;
-  padding: 3px 7px;
+  padding: 0.35em 0.8em;
+  opacity: var(--close, 0);
+}
+/* 片子真的走起来才亮时间码：⛔ 挂着 00:00 像坏了 */
+.home-v6 .cd.film:not(.on) .tc {
+  visibility: hidden;
+}
+/* 推近到成片时节点名退掉，只剩片子 */
+.home-v6 .filmnd .nm {
+  opacity: calc(1 - var(--close, 0));
+}
+/* 糊底：画框里图还没出来时垫着的那一层 */
+.home-v6 .cd.film {
+  background-size: cover;
+  background-position: center;
+}
+/* 宽窗口的画布：分镜卡从上到下五行，每行正对着它的镜头 */
+.home-v6 .cd.film {
+  container-type: inline-size;
+}
+.home-v6 .cv:not(.rail) .cd.text {
+  padding: 0 14px 8px 16px;
+}
+.home-v6 .cv:not(.rail) .cd.text .cast {
+  height: 68px;
+  border-bottom: 1px solid var(--line);
+}
+.home-v6 .cv:not(.rail) .cd.text p {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  text-indent: 0;
+}
+.home-v6 .cv:not(.rail) .cd.text p + p {
+  border-top: 1px solid rgba(27, 26, 24, 0.06);
+}
+.home-v6 .cd.text p b {
+  font-weight: 400;
+  text-wrap: balance;
+}
+.home-v6 .cv:not(.rail) .cd.text p span {
+  width: auto;
+}
+.home-v6 .cv:not(.rail) .shot .nm {
+  display: none;
+}
+/* 图画完了变成片段：角标亮起来 */
+.home-v6 .shot .chip,
+.home-v6 .shot .who {
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.home-v6 .shot.clip .chip,
+.home-v6 .shot.clip .who {
+  opacity: 1;
+}
+.home-v6 .cd.media .who {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #fff;
+}
+.home-v6 .cv:not(.rail) .cd.media .chip {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+/* 窄窗口：上面镜头带、下面成片 */
+.home-v6 .cv.rail .nm {
+  font-size: 13px;
+  line-height: 18px;
+}
+.home-v6 .cv.rail .cd.media:not(.film) img {
+  aspect-ratio: auto;
+  height: var(--ih);
+}
+.home-v6 .cv.rail .cd.text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: var(--ih);
+}
+.home-v6 .cv.rail .ln {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.home-v6 .cv.rail .filmnd .nm,
+.home-v6 .cv.rail .cd.media .chip,
+.home-v6 .cv.rail .who,
+.home-v6 .cv.low .ln {
+  display: none;
+}
+.home-v6 .cv.rail .cd.film .cap {
+  font-size: 15px;
+}
+.home-v6 .cv.rail .cd.film .tc {
+  right: 8px;
+  top: 8px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+.home-v6 .cv.rail .cd.text p {
+  font-size: 14px;
+  line-height: 1.5;
+  margin-bottom: 0;
+}
+.home-v6 .cv.tight .cd.text {
+  padding: 6px 10px;
+}
+.home-v6 .cv.tight .cd.text p {
+  font-size: 12.5px;
+  line-height: 18px;
+  padding-left: 0;
+  text-indent: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.home-v6 .cv.tight .cd.text p span {
+  display: none;
 }
 .home-v6 .cd.media .chip.r {
   left: auto;
@@ -334,103 +505,61 @@
   background: #fff;
   color: #171411;
 }
-.home-v6 .cd .dots {
-  position: absolute;
-  right: 8px;
-  bottom: 14px;
-  display: flex;
-  gap: 3px;
-}
-.home-v6 .cd .dots i {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.5);
-}
-.home-v6 .cd .dots i.on {
-  background: #fff;
-}
 .home-v6 .cd.text p {
-  font-size: 13px;
+  font-size: 15.5px;
   line-height: 1.5;
   color: #171411;
   /* 英文和日文的分镜句比中文长：换行，序号挂在左边 */
-  padding-left: 16px;
-  text-indent: -16px;
+  padding-left: 19px;
+  text-indent: -19px;
   margin-bottom: 3px;
   will-change: opacity;
 }
 .home-v6 .cd.text p span {
   display: inline-block;
-  width: 16px;
+  width: 19px;
   text-indent: 0;
   font:
-    11px ui-monospace,
+    15.5px ui-monospace,
     Menlo,
     monospace;
-  color: #8a847b;
+  color: #716b62;
 }
-.home-v6 .cd .meta {
-  margin-top: 8px;
-  display: flex;
-  gap: 6px;
-}
-.home-v6 .cd.cast {
+.home-v6 .cast {
   display: flex;
   align-items: center;
   gap: 10px;
 }
-.home-v6 .cd.cast .face {
-  width: 44px;
-  height: 44px;
+.home-v6 .cast .face {
+  width: 48px;
+  height: 48px;
   border-radius: 50%;
+  /* 头像取的是第一镜里她的脸（原来的位置落在屋檐上，头像里没有人） */
   background: #eee url(/homepage/production/umbrella/umbrella-kf1-entrance.webp)
-    58% 16% / 520% no-repeat;
+    34.5% 22% / 690% no-repeat;
   flex: none;
 }
-.home-v6 .cd.cast b {
+.home-v6 .cast b {
   display: block;
-  font-size: 14px;
+  font-size: 16px;
   line-height: 1.3;
 }
-.home-v6 .cd.cast span {
-  font-size: 11px;
+.home-v6 .cast span {
+  font-size: 15.5px;
   color: #655f57;
 }
-.home-v6 .cd.audio {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
+.home-v6 .cv:not(.rail) .cast .face {
+  width: 40px;
+  height: 40px;
 }
-.home-v6 .cd.audio img {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  flex: none;
-}
-.home-v6 .wv {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  height: 22px;
-  min-width: 0;
-}
-.home-v6 .wv i {
-  flex: 1 1 0;
-  border-radius: 2px;
-  background: #171411;
-  opacity: 0.55;
+.home-v6 .cv:not(.rail) .cast span {
+  font-size: 13px;
+  white-space: nowrap;
 }
 .home-v6 .nd .ln {
   font-size: 14px;
   line-height: 1.5;
   color: #171411;
-}
-.home-v6 .nd > .meta {
-  display: flex;
-  gap: 6px;
 }
 .home-v6 .nd .port {
   display: none;
@@ -451,8 +580,8 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 0 28px;
-  font-size: 13px;
+  padding: 0 clamp(16px, 3cqw, 28px);
+  font-size: clamp(13px, 1.5cqw, 16px);
   line-height: 20px;
   color: var(--ink2);
   white-space: nowrap;
@@ -464,31 +593,33 @@
   height: 1px;
   background: var(--line);
 }
+/* 同一张图，两个人各说一句：两张卡一样大，底色就是她俩各自的地面色；那句话是这一段的主角，字放大 */
 .home-v6 .note {
   position: absolute;
   display: flex;
-  gap: 12px;
-  align-items: flex-start;
-  padding: 14px 16px;
+  align-items: center;
+  padding: 12px clamp(14px, 3cqw, 32px);
   border-radius: 18px;
-  background: #fff;
-  box-shadow: 0 0 0 1px var(--line);
-  will-change: opacity, transform;
+  background: var(--ground1);
+}
+.home-v6 .note.whales {
+  background: var(--ground2);
+}
+.home-v6 .note .nb {
+  display: grid;
+  gap: clamp(8px, 1.6cqw, 18px);
+  width: 100%;
 }
 .home-v6 .note .av {
-  width: 44px;
-  height: 44px;
+  width: clamp(44px, 8cqw, 88px);
+  height: clamp(44px, 8cqw, 88px);
   border-radius: 50%;
-  flex: none;
   object-fit: cover;
-  background: #f3f1ec;
-}
-.home-v6 .note .av.sea {
-  background: #a9cdeb;
+  background: rgba(255, 255, 255, 0.75);
 }
 .home-v6 .note b {
   display: block;
-  font-size: 13px;
+  font-size: clamp(13px, 1.6cqw, 17px);
   font-weight: 600;
 }
 .home-v6 .note b span {
@@ -497,24 +628,58 @@
   margin-left: 6px;
 }
 .home-v6 .note q {
+  position: relative;
   display: block;
-  margin-top: 4px;
-  font-size: clamp(15px, 1.4vw, 20px);
-  line-height: 1.5;
+  margin-top: 2px;
+  max-width: calc(var(--say-em) - 2em);
+  text-wrap: pretty;
+  font-size: clamp(16px, 2.7cqw, 32px);
+  line-height: 1.45;
   quotes: none;
-  min-height: 1.5em;
 }
-.home-v6 .note.old {
-  background: #faf8f4;
+.home-v6 .note .ghost {
+  visibility: hidden;
 }
-.home-v6 .note.old q {
-  color: var(--ink2);
+.home-v6 .note .live {
+  position: absolute;
+  inset: 0;
+}
+@container (max-width: 599px) {
+  .home-v6 .note .nb {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+  }
+}
+/* 又窄又矮（小手机）：头像让位给字 */
+@container (max-width: 599px) and (max-height: 460px) {
+  .home-v6 .note {
+    padding: 6px 12px;
+  }
+  .home-v6 .note .nb {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .home-v6 .note b {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .home-v6 .note .av {
+    display: none;
+  }
+  .home-v6 .note q {
+    font-size: 15px;
+    line-height: 1.35;
+    text-wrap: balance;
+  }
 }
 .home-v6 .her2 {
   position: absolute;
   left: 0;
   bottom: 0;
   z-index: 3;
+  width: var(--S);
+  height: var(--S);
   opacity: 0;
   pointer-events: none;
   will-change: transform;
@@ -535,124 +700,166 @@
     animation: none;
   }
 }
-.home-v6 .say.whale {
-  background: #f4f9fc;
-  letter-spacing: 0.04em;
-}
+/* ───────── 模型她来挑 ─────────
+   和舞台同一副骨架：左栏还是她，右边还是白窗口，左边线都是 --wl。
+   这一块往上叠一整屏盖在舞台最后一屏上（第一行是空的），舞台松开时左下角那个小鲸原地接上，窗口走了她不走。 */
 .home-v6 .lineup {
-  --gl: clamp(230px, 22vw, 330px);
-  --s: calc((var(--gl) + 28px) * 1.1);
+  position: relative;
   display: grid;
-  grid-template-columns: var(--gl) minmax(0, 1fr);
-  grid-template-areas: 'head head' 'guide main';
-  column-gap: 24px;
-  padding: 96px 28px 0;
+  grid-template-columns: var(--wl) minmax(0, 1fr);
+  grid-template-rows: calc(100 * var(--vh)) auto auto;
+  margin-top: calc(-100 * var(--vh));
+  padding-right: var(--P);
   overflow: clip;
+  pointer-events: none;
+}
+.home-v6 .lhead,
+.home-v6 .lineup .main {
+  grid-column: 2;
+  pointer-events: auto;
 }
 .home-v6 .lhead {
-  grid-area: head;
-  padding: 0 6px 48px;
+  grid-row: 2;
+  padding: clamp(68px, 9 * var(--vh), 100px) 6px
+    clamp(20px, 3 * var(--vh), 32px);
 }
 .home-v6 .lhead h2 {
-  font-size: clamp(28px, 3vw, 44px);
-  font-weight: 650;
-  line-height: 1.2;
+  font-size: clamp(30px, 3.4vw, 56px);
+  font-weight: 600;
+  line-height: 1.16;
+  letter-spacing: -0.01em;
 }
 .home-v6 .lhead p {
-  margin-top: 8px;
-  font-size: 17px;
+  margin-top: 6px;
+  font-size: clamp(16px, 1.25vw, 21px);
   color: var(--ink2);
 }
 .home-v6 .lineup .main {
-  grid-area: main;
+  grid-row: 3;
   display: flex;
   flex-direction: column;
-  gap: 104px;
-  padding-bottom: 88px;
+  gap: 14px;
+  padding-bottom: clamp(56px, 9 * var(--vh), 110px);
   min-width: 0;
+  container-type: inline-size;
+}
+/* 名单从顶栏底下走过去时先淡进底色，⛔ 半行字露在顶栏两边 */
+.home-v6 .lineup::before {
+  content: '';
+  grid-area: 2 / 1 / -1 / -1;
+  align-self: start;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 92px;
+  margin: calc(-1 * var(--P)) calc(-1 * var(--P)) 0 0;
+  background: linear-gradient(
+    var(--ground2) 66%,
+    color-mix(in srgb, var(--ground2) 0%, transparent)
+  );
 }
 .home-v6 .roster {
-  display: flex;
-  flex-direction: column;
+  --cols: clamp(150px, 22cqw, 260px) minmax(0, 1fr) minmax(0, 1fr);
+  /* 每行展开的素材条一样高：从上一行挪到下一行，版面不跳 */
+  --th: min(280px, calc((100cqw - 100px) / 4.03));
+  padding: 8px;
+  border-radius: 20px;
+  background: var(--card);
+  box-shadow:
+    0 0 0 1px rgba(16, 18, 24, 0.06),
+    0 1px 2px rgba(16, 18, 24, 0.04),
+    0 24px 60px rgba(40, 60, 80, 0.07);
 }
 .home-v6 .mhead,
 .home-v6 .mrow {
   display: grid;
-  grid-template-columns: 230px minmax(0, 1fr) minmax(0, 1fr);
-  column-gap: 32px;
+  grid-template-columns: var(--cols);
+  column-gap: clamp(20px, 3cqw, 36px);
+  padding-inline: clamp(12px, 2cqw, 20px);
 }
 .home-v6 .mhead {
   align-items: baseline;
-  padding: 0 16px 14px;
-  font-size: 13px;
+  padding-block: 14px 12px;
+  font-size: 14px;
   color: var(--ink2);
 }
 .home-v6 .mhead b {
-  font-size: clamp(19px, 1.7vw, 24px);
-  font-weight: 650;
+  font-size: clamp(20px, 1.7vw, 26px);
+  font-weight: 600;
+  line-height: 1.3;
   color: var(--ink);
 }
 .home-v6 .mrow {
-  padding: 22px 16px;
-  border-top: 1px solid var(--line);
-  transition:
-    background 0.2s,
-    opacity 0.2s,
-    box-shadow 0.2s;
-  outline: none;
+  position: relative;
+  padding-block: 18px;
+  border-radius: 14px;
+  transition: background 0.2s;
+}
+/* 分隔线只画在两行之间，打开的那一行上下都不画 */
+.home-v6 .mrow::before {
+  content: '';
+  position: absolute;
+  inset: 0 clamp(12px, 2cqw, 20px) auto;
+  height: 1px;
+  background: var(--line);
+}
+.home-v6 .mrow.on::before,
+.home-v6 .mrow.on + .mrow::before {
+  opacity: 0;
 }
 .home-v6 .mrow.on {
-  background: #fff;
-  border-radius: 16px;
-  border-top-color: transparent;
-  box-shadow:
-    0 0 0 1px var(--line),
-    0 10px 28px rgba(40, 60, 80, 0.08);
+  background: #eef4f8;
 }
-.home-v6 .mrow.on + .mrow {
-  border-top-color: transparent;
+.home-v6 .who {
+  min-width: 0;
 }
-.home-v6 .roster.has .mrow:not(.on) {
-  opacity: 0.5;
-}
-.home-v6 .mrow:focus-visible {
-  outline: 2px solid #3346e8;
-  outline-offset: 2px;
-  border-radius: 16px;
-}
-.home-v6 .mk {
+.home-v6 .name {
   display: flex;
   align-items: center;
-  height: 26px;
+  gap: 10px;
+  max-width: 100%;
+  margin-block: -9px; /* 点击区撑到 45，版面不动 */
+  padding-block: 9px;
+  border: 0;
+  background: none;
+  text-align: left;
+  font-size: clamp(18px, 1.5vw, 23px);
+  font-weight: 600;
+  line-height: 27px;
+}
+.home-v6 .name:focus-visible {
+  outline: 2px solid #3346e8;
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+.home-v6 .mk {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
   color: var(--ink);
 }
-.home-v6 .mk svg {
-  height: 26px;
+.home-v6 .mk svg,
+.home-v6 .mk img {
+  display: block;
+  max-width: 24px;
+  max-height: 24px;
   width: auto;
-  display: block;
+  height: 24px;
+  object-fit: contain;
 }
-.home-v6 .mk.wide svg {
-  height: 14px;
-}
-.home-v6 .mrow .who b {
+.home-v6 .who small {
   display: block;
-  font-size: clamp(20px, 1.8vw, 26px);
-  font-weight: 650;
-  line-height: 1.2;
-  margin-top: 10px;
-}
-.home-v6 .mrow .who small {
-  display: block;
-  font-size: 12px;
+  margin: 2px 0 0 34px;
+  font-size: 13px;
+  line-height: 1.45;
   color: var(--ink2);
-  margin-top: 4px;
 }
 .home-v6 .mrow p {
-  font-size: 16px;
-  line-height: 1.65;
-}
-.home-v6 .mrow .pro {
-  font-weight: 500;
+  text-wrap: pretty;
+  font-size: clamp(16px, 1.15vw, 19px);
+  line-height: 1.6;
 }
 .home-v6 .mrow .con {
   color: var(--ink2);
@@ -661,35 +868,41 @@
   display: none;
   font-style: normal;
 }
-.home-v6 .roster {
-  --th: min(240px, calc((100cqw - 72px) / 4.35));
-  container-type: inline-size;
+.home-v6 .mrow .peek,
+.home-v6 .mrow .quote {
+  display: none;
 }
 .home-v6 .mrow .tray {
   grid-column: 1 / -1;
   height: 0;
   overflow: hidden;
-  transition: height 0.3s cubic-bezier(0.2, 0.7, 0.2, 1);
+  visibility: hidden;
+  transition:
+    height 0.3s cubic-bezier(0.2, 0.7, 0.2, 1),
+    visibility 0s 0.3s;
 }
 .home-v6 .mrow.on .tray {
-  height: calc(var(--th) + 18px);
+  height: calc(var(--th) + 16px);
+  visibility: visible;
+  transition-delay: 0s;
 }
 .home-v6 .tin {
   display: flex;
   align-items: stretch;
   gap: 10px;
   height: var(--th);
-  margin-top: 18px;
+  margin-top: 16px;
 }
+/* 按各自的宽高比分掉一整行，右边不留空；多出来的往里裁一点 */
 .home-v6 .tin > img {
   height: 100%;
-  width: auto;
-  flex: none;
+  min-width: 0;
+  flex: var(--ar, 1) 1 0;
   display: block;
   border-radius: 12px;
   object-fit: cover;
+  object-position: 50% 22%;
   background: #fff;
-  box-shadow: 0 0 0 1px var(--line);
 }
 .home-v6 .tin .vid {
   position: relative;
@@ -707,28 +920,19 @@
   height: 100%;
   object-fit: cover;
 }
-.home-v6 .tin .gap {
-  align-self: center;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--ink2);
-  border: 1px dashed rgba(27, 26, 24, 0.3);
-  border-radius: 8px;
-  padding: 6px 10px;
-}
 .home-v6 .vbox {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 12px;
+  gap: 14px;
 }
 .home-v6 .vbox .langs {
   display: flex;
-  gap: 4px;
+  gap: 2px;
   align-self: flex-start;
-  background: rgba(27, 26, 24, 0.06);
+  background: rgba(27, 26, 24, 0.07);
   border-radius: 999px;
   padding: 3px;
 }
@@ -736,8 +940,9 @@
   border: 0;
   background: transparent;
   border-radius: 999px;
-  padding: 6px 14px;
-  font-size: 13px;
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 14px;
   white-space: nowrap;
 }
 .home-v6 .vbox .langs button[aria-pressed='true'] {
@@ -745,28 +950,30 @@
   box-shadow: 0 0 0 1px var(--line);
 }
 .home-v6 .vchips {
+  flex: 1;
   display: flex;
   gap: 10px;
 }
 .home-v6 .vchip {
   flex: 1 1 0;
   min-width: 0;
+  min-height: 64px;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   border: 0;
-  border-radius: 999px;
-  background: #eef2f5;
+  border-radius: 16px;
+  background: #fff;
   color: inherit;
   font: inherit;
-  font-size: 14px;
+  font-size: clamp(15px, 1.8cqw, 21px);
   line-height: 1.4;
   text-align: left;
-  padding: 8px 16px 8px 8px;
+  padding: 8px 16px;
 }
 .home-v6 .vchip img {
-  width: 40px;
-  height: 40px;
+  width: clamp(48px, 6.4cqw, 84px);
+  height: clamp(48px, 6.4cqw, 84px);
   border-radius: 50%;
   flex: none;
 }
@@ -774,7 +981,7 @@
   min-width: 0;
   overflow: hidden;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
 }
 .home-v6 .vchip.playing {
@@ -786,45 +993,35 @@
   outline: 2px solid #3346e8;
   outline-offset: 2px;
 }
-.home-v6 .mk img {
-  height: 26px;
-  width: auto;
-  display: block;
-}
 @media (prefers-reduced-motion: reduce) {
   .home-v6 .mrow .tray {
     transition: none;
   }
 }
-@keyframes hv6-beat {
-  50% {
-    transform: scaleY(0.45);
-  }
-}
+
+/* 左下角的小鲸：和舞台里那个同样大小、同样位置，舞台松开（.free）那一刻换手，一直站到页脚 */
 .home-v6 .gher,
 .home-v6 .gsay {
-  grid-area: guide;
+  grid-area: 1 / 1 / -1 / 2;
   align-self: end;
   justify-self: start;
   position: sticky;
-  opacity: 0;
-  translate: 0 40%;
-  transition:
-    translate 0.5s cubic-bezier(0.2, 0.7, 0.2, 1),
-    opacity 0.3s;
-  pointer-events: none;
+  z-index: 3;
+  visibility: hidden;
 }
-.home-v6 .lineup.in .gher,
-.home-v6 .lineup.in .gsay {
-  opacity: 1;
-  translate: 0 0;
+.home-v6.free .gher,
+.home-v6.free .gsay {
+  visibility: visible;
+}
+.home-v6.free .her2,
+.home-v6.free .say {
+  visibility: hidden;
 }
 .home-v6 .gher {
   bottom: 0;
-  margin-left: -28px;
-  width: var(--s);
-  height: var(--s);
-  transform: translate(-8%, 2%);
+  width: var(--S);
+  height: var(--S);
+  transform: translate(-10%, 10%);
 }
 .home-v6 .gher img {
   display: block;
@@ -833,19 +1030,10 @@
   animation: hv6-bob 4.6s ease-in-out infinite;
 }
 .home-v6 .gsay {
-  z-index: 2;
-  bottom: calc(var(--s) * 0.86);
-  margin: 0 0 calc(var(--s) * 0.86) 6px;
-  max-width: calc(var(--gl) - 6px);
-  background: #f4f9fc;
-  border-radius: 18px 18px 18px 6px;
-  padding: 10px 16px;
-  box-shadow:
-    0 0 0 1px var(--line),
-    0 8px 24px rgba(40, 60, 80, 0.09);
-  font-size: 16px;
-  line-height: 1.55;
-  letter-spacing: 0.04em;
+  z-index: 4;
+  bottom: var(--say-y);
+  margin: 0 0 var(--say-y) var(--say-x);
+  width: max-content;
 }
 .home-v6 .gsay .ghost {
   visibility: hidden;
@@ -853,121 +1041,214 @@
 }
 .home-v6 .gsay .live {
   position: absolute;
-  inset: 10px 16px;
+  inset: 0.55em 1.05em;
+}
+/* 名单走完，她请你说第一句：不加按钮，就是她话里的一个链接（44 高的点击区） */
+.home-v6 .gsay .ask,
+.home-v6 .gend .ask {
+  display: inline-block;
+  margin: -11px -4px -11px -2px;
+  padding: 11px 6px;
+  min-width: 44px;
+  border: 0;
+  background: none;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1.5px;
+  pointer-events: auto;
+}
+.home-v6 .gend {
+  display: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .home-v6 .gher img {
     animation: none;
   }
-  .home-v6 .gher,
-  .home-v6 .gsay {
-    transition: none;
-  }
 }
-@media (max-width: 760px) {
-  .home-v6 .lineup {
-    --s: 132px;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'head' 'main';
-    padding: 56px 16px 0;
-  }
-  .home-v6 .lhead {
-    padding: 0 2px 28px;
-  }
-  .home-v6 .lhead p {
-    font-size: 15px;
-  }
-  .home-v6 .lineup .main {
-    gap: 56px;
-    padding-bottom: 150px;
-  }
-  .home-v6 .gher,
-  .home-v6 .gsay {
-    grid-area: main;
-  }
-  .home-v6 .gher {
-    margin-left: -16px;
-  }
-  .home-v6 .gsay {
-    bottom: 16px;
-    margin: 0 0 16px 96px;
-    max-width: calc(100% - 96px);
-    font-size: 14px;
-    padding: 8px 13px;
-    border-radius: 16px 16px 16px 5px;
-  }
-  .home-v6 .gsay .live {
-    inset: 8px 13px;
-  }
-  .home-v6 .mhead {
-    display: block;
-    padding: 0 0 10px;
+
+/* 窗口窄（手机、窗格、竖着的平板）：一行 = 名字 + 什么时候找它 + 右边一张小样图；
+   点开（或停上去）才给「不找它的时候」和整条素材 */
+@container (max-width: 599px) {
+  .home-v6 .roster {
+    --th: 200px;
   }
   .home-v6 .mhead span {
     display: none;
   }
   .home-v6 .mrow {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: 10px;
-    padding: 18px 0;
+    grid-template-columns: minmax(0, 1fr) 72px;
+    column-gap: 14px;
+    padding-block: 14px;
+    align-items: center;
   }
-  .home-v6 .mrow.on {
-    margin: 0 -10px;
-    padding: 18px 10px;
+  .home-v6 .who,
+  .home-v6 .mrow .pro {
+    grid-column: 1;
   }
-  .home-v6 .mrow p {
-    font-size: 15px;
+  .home-v6 .mrow .pro {
+    margin-top: 6px;
+    line-height: 1.5;
   }
-  .home-v6 .mrow p i {
+  .home-v6 .mrow .peek {
     display: block;
-    font-size: 12px;
-    font-weight: 400;
-    color: var(--ink2);
-    margin-bottom: 1px;
+    grid-column: 2;
+    grid-row: 1 / 3;
+    width: 72px;
+    height: 72px;
+    border-radius: 12px;
+    object-fit: cover;
+    object-position: 50% 20%;
   }
-  .home-v6 .roster {
-    --th: 190px;
+  .home-v6 .mrow .con {
+    display: none;
+  }
+  .home-v6 .mrow.on .peek {
+    display: none;
+  }
+  .home-v6 .mrow.on .who,
+  .home-v6 .mrow.on p {
+    grid-column: 1 / -1;
+  }
+  .home-v6 .mrow.on .con {
+    display: block;
+    margin-top: 8px;
+    line-height: 1.5;
+  }
+  .home-v6 .mrow.on p i {
+    display: block;
+    font-size: 13px;
+    color: var(--ink2);
   }
   .home-v6 .tin {
     overflow-x: auto;
     scrollbar-width: none;
-    margin-top: 14px;
+    margin-inline: calc(-1 * clamp(12px, 2cqw, 20px));
+    padding-inline: clamp(12px, 2cqw, 20px);
   }
-  .home-v6 .mrow.on .tray {
-    height: calc(var(--th) + 14px);
+  .home-v6 .tin > img {
+    flex: none;
+    width: auto;
   }
-  .home-v6 .tin:has(.vbox) {
+  .home-v6 .tin .vid {
+    width: 100%;
     height: auto;
+    flex: 1;
   }
-  .home-v6 .mrow.on .tray:has(.vbox) {
+  .home-v6 .mrow.on .tray:has(.vbox),
+  .home-v6 .mrow.on .tray:has(.vid),
+  .home-v6 .tin:has(.vbox),
+  .home-v6 .tin:has(.vid) {
     height: auto;
   }
   .home-v6 .vchips {
     flex-direction: column;
     gap: 8px;
   }
-  .home-v6 .note {
-    padding: 10px 12px;
-    gap: 8px;
-  }
-  .home-v6 .note .av {
-    width: 32px;
-    height: 32px;
+  .home-v6 .vchip {
+    flex: none;
   }
 }
-.home-v6 .say {
-  position: absolute;
+/* 手机：名单是一张从下面盖上来的浅色页，上沿正好压住她下边的裁口（登录页的门也是这样）；
+   名单里不再钉着她，⛔ 盖住模型名字。她在行里说话，最后坐在页脚上沿 */
+@media (max-width: 520px) {
+  .home-v6 .lineup {
+    display: flow-root;
+    margin-top: -24px;
+    padding: 0 12px;
+    z-index: 5;
+    border-radius: 24px 24px 0 0;
+    background: #f4f8fb;
+    box-shadow: 0 -10px 30px -16px rgba(40, 70, 100, 0.35);
+    pointer-events: auto;
+  }
+  .home-v6 .lineup::before {
+    display: block;
+    height: 74px;
+    margin: -74px -12px 0; /* 平时藏在这一页的上沿外，滚过去才露出来 */
+    background: linear-gradient(#f4f8fb 70%, rgba(244, 248, 251, 0));
+  }
+  .home-v6 .gher,
+  .home-v6 .gsay {
+    display: none;
+  }
+  .home-v6.free .her2,
+  .home-v6.free .say {
+    visibility: visible;
+  }
+  .home-v6 .lhead {
+    padding: 34px 6px 20px;
+  }
+  .home-v6 .lineup .main {
+    padding-bottom: 32px;
+  }
+  .home-v6 .mrow.on .quote {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    grid-column: 1 / -1;
+    margin-top: 12px;
+    letter-spacing: 0.03em;
+  }
+  .home-v6 .quote img {
+    width: 40px;
+    height: 40px;
+    flex: none;
+    border-radius: 50%;
+    background: #fff;
+    object-fit: cover;
+  }
+  .home-v6 .gend {
+    display: flex;
+    align-items: flex-end;
+    margin-left: -12px;
+  }
+  .home-v6 .gend img {
+    width: 168px;
+    height: 168px;
+    flex: none;
+    margin: 0 0 -16px -14px;
+    display: block;
+  }
+  .home-v6 .gend p {
+    margin: 0 0 44px 4px;
+    padding: 0.55em 1.05em;
+    border-radius: 1.05em 1.05em 1.05em 0.35em;
+    background: #fff;
+    box-shadow:
+      0 0 0 1px var(--line),
+      0 8px 24px rgba(40, 60, 80, 0.09);
+    font-size: 16px;
+    line-height: 1.5;
+    letter-spacing: 0.03em;
+  }
+}
+.home-v6 .say,
+.home-v6 .gsay {
   z-index: 4;
+  /* 一行最多十三个字：⛔ 又宽又扁、最后一行只剩一两个字 */
+  max-width: min(var(--say-w), var(--say-em));
   background: var(--card);
-  border-radius: 18px 18px 18px 6px;
-  padding: 10px 18px;
+  border-radius: 1.05em 1.05em 1.05em 0.35em;
+  padding: 0.55em 1.05em;
   box-shadow:
     0 0 0 1px var(--line),
     0 8px 24px rgba(60, 40, 30, 0.07);
-  font-size: 17px;
+  font-size: var(--say-fs);
   line-height: 1.5;
+  text-wrap: pretty;
+}
+.home-v6 .say {
+  position: absolute;
+  left: var(--say-x);
+  bottom: var(--say-y);
   will-change: transform, opacity;
   opacity: 0;
+}
+.home-v6 .say.whale,
+.home-v6 .gsay {
+  background: #f4f9fc;
+  letter-spacing: 0.04em;
 }
 .home-v6 .wall {
   position: absolute;
@@ -975,6 +1256,32 @@
   top: 0;
   width: 100%;
   overflow: hidden;
+}
+/* 第一屏往后退：引擎改 clip-path 和 .wallin 的 transform，⛔ 改宽高 */
+.home-v6 .wallin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+/* 墙退到橘猫身后时暗下去、暖起来，和画里的光接上 */
+.home-v6 .walldim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    200deg,
+    rgba(120, 86, 40, 0.28),
+    rgba(48, 32, 16, 0.62)
+  );
+  opacity: 0;
+}
+/* 退到位时从中间分成两张画：两张之间那道白缝 */
+.home-v6 .wall .slit {
+  position: absolute;
+  background: var(--card);
+  transform: scaleX(0);
 }
 .home-v6 .wcol {
   position: absolute;
@@ -1017,8 +1324,8 @@
   left: 0;
   right: 0;
   bottom: 0;
-  height: 120px;
-  background: linear-gradient(rgba(255, 255, 255, 0), #fff 78%);
+  height: 96px;
+  background: linear-gradient(rgba(255, 255, 255, 0), #fff);
   pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1032,6 +1339,7 @@
   top: 100vh;
 }
 .home-v6 .me {
+  font-size: clamp(15px, 1.92cqw, 24px);
   transition: background 0.3s;
   position: absolute;
   max-width: min(16em, calc(100% - 32px));
@@ -1042,25 +1350,110 @@
   font-weight: 500;
   word-break: keep-all;
   overflow-wrap: anywhere;
-  will-change: left, top, font-size;
 }
-.home-v6 .swap {
-  animation: hv6-swap 0.22s ease-out;
+/* 宽屏：对话在左栏，你在右、她在左，都坐在她头顶 */
+.home-v6 .talk {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
 }
-@keyframes hv6-swap {
-  from {
-    translate: 0 5px;
-  }
-  to {
-    translate: 0 0;
+.home-v6 .talk .me,
+.home-v6 .talk .sys {
+  top: auto;
+  bottom: var(--say-y);
+  opacity: 0;
+  will-change: transform, opacity;
+  transition: translate 0.26s cubic-bezier(0.32, 0.72, 0, 1);
+}
+.home-v6 .talk .me {
+  right: calc(100% - var(--wl) + var(--P));
+  max-width: min(var(--say-w) * 0.94, var(--say-em));
+  font-size: var(--say-fs);
+  background: #e9e1d2; /* 左栏底是米色，比窗口里的深一档才看得出是一句话 */
+  border-radius: 1.05em 1.05em 0.35em 1.05em;
+  text-wrap: pretty;
+  line-break: strict;
+}
+/* 日文按词组断行，⛔ 一句话最后孤零零掉下一个假名 */
+.home-v6[data-locale='ja'] .me {
+  word-break: auto-phrase;
+}
+.home-v6 .talk .sys {
+  left: var(--say-x);
+  width: var(--say-w);
+  padding: 0;
+  font-size: 13px;
+  height: auto;
+  white-space: normal;
+  text-align: center;
+  text-wrap: balance;
+}
+/* 左栏窄，两边的横线让给字 */
+.home-v6 .talk .sys::before,
+.home-v6 .talk .sys::after {
+  flex: 0 1 28px;
+}
+.home-v6 .stage.seab .talk .me {
+  background: #d2dfe8;
+}
+.home-v6 .say.ruler {
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-v6 .talk .me,
+  .home-v6 .talk .sys {
+    transition: none;
   }
 }
 .home-v6 .tile {
   position: absolute;
   overflow: hidden;
-  background: #f3f1ec;
+  background: #f3f1ec center / cover;
   border-radius: 16px;
-  will-change: left, top, width, height, opacity, filter;
+}
+/* 「还在画」：同一张图缩小再放大的糊版垫在底下，清楚的那张叠上来 */
+.home-v6 .soft {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.home-v6 .soft + img {
+  position: relative;
+  will-change: opacity;
+}
+/* ① 的画拆成两层：墙不动，猫和桌子从画框底下升上来，整张图最后盖上来 */
+.home-v6 .tile .room,
+.home-v6 .tile .cat,
+.home-v6 .tile .cat + img {
+  position: absolute;
+  inset: 0;
+}
+.home-v6 .tile .cat {
+  will-change: transform;
+}
+/* 作品墙往后退的时候，头两张的画框里没有底：身后就是那面墙 */
+.home-v6 .tile.back {
+  background: none !important;
+}
+.home-v6 .tile.back .room,
+.home-v6 .tile.back::after {
+  display: none;
+}
+.home-v6 .tile::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(27, 26, 24, 0.08);
+  pointer-events: none;
+}
+/* 有一张原图四边带一圈黑框：略放大裁掉 */
+.home-v6 .tile > img,
+.home-v6 .tile > .soft {
+  scale: 1.03;
 }
 .home-v6 .tile img {
   display: block;
@@ -1074,20 +1467,27 @@
   top: 10px;
   background: rgba(27, 26, 24, 0.86);
   color: #fff;
-  font-size: 12px;
+  font-size: clamp(12px, 1.5cqw, 16px);
   line-height: 1;
-  padding: 6px 10px;
+  padding: 0.5em 0.85em;
   border-radius: 999px;
   white-space: nowrap;
 }
 .home-v6 .tile .ly {
   position: absolute;
   inset: 0;
-  background: #fff;
   will-change: clip-path;
+}
+/* 全身图：人在画面中间偏左，窄的时候往她身上裁，头脚都留着 */
+.home-v6 .tile .ly img,
+.home-v6 .tile .ly .soft,
+.home-v6 .sty img,
+.home-v6 .sty .soft {
+  object-position: 44% 12%;
 }
 .home-v6 .tile .wipe {
   position: absolute;
+  left: 0;
   top: 0;
   bottom: 0;
   width: 3px;
@@ -1102,14 +1502,31 @@
   position: absolute;
   overflow: hidden;
   border-radius: 14px;
-  background: #f3f1ec;
+  background: #f6f4ef;
+}
+.home-v6 .sty.mini {
+  border-radius: 10px;
+}
+.home-v6 .sty.mini span {
+  display: none;
+}
+.home-v6 .sty::after {
+  z-index: 1;
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(27, 26, 24, 0.08);
+}
+.home-v6 .sty .in {
+  position: absolute;
+  inset: 0;
 }
 .home-v6 .sty img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: opacity 0.25s;
 }
 .home-v6 .sty span {
   position: absolute;
@@ -1117,74 +1534,129 @@
   top: 8px;
   background: rgba(27, 26, 24, 0.86);
   color: #fff;
-  font-size: 11px;
+  font-size: clamp(12px, 1.3cqw, 14px);
   line-height: 1;
-  padding: 5px 8px;
+  padding: 0.5em 0.75em;
   border-radius: 999px;
   white-space: nowrap;
-  transition: opacity 0.25s;
-}
-.home-v6 .sty.empty img,
-.home-v6 .sty.empty span {
-  opacity: 0;
 }
 .home-v6 .sty.on {
   box-shadow: 0 0 0 2px var(--ink);
 }
+/* ③ 今晚的画展：一面浅墙、几张画；灯没亮的时候淡着 */
+.home-v6 .hall {
+  position: absolute;
+  overflow: clip;
+  border-radius: 16px;
+  background: linear-gradient(#f4eee2 0 86%, #e9e0cf 86%);
+}
+.home-v6 .work {
+  position: absolute;
+  z-index: 1;
+  background: #fff;
+  padding: var(--mat, 8px);
+  box-shadow:
+    0 0 0 1px rgba(60, 44, 20, 0.12),
+    0 12px 20px -10px rgba(60, 44, 20, 0.35);
+}
+.home-v6 .work::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #fff;
+}
+.home-v6 .work img {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  will-change: opacity;
+}
+.home-v6 .work .lamp {
+  position: absolute;
+  left: -30%;
+  right: -30%;
+  top: -26%;
+  bottom: -20%;
+  z-index: -1;
+  background: radial-gradient(
+    closest-side,
+    rgba(255, 240, 204, 1) 40%,
+    rgba(255, 240, 204, 0)
+  );
+  opacity: 0;
+  will-change: opacity;
+}
+/* 三张语音卡：字、头像、键都是产品里的大小，⛔ 按窗口放大 */
 .home-v6 .voices {
-  --ch: 120px;
   position: absolute;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+}
+.home-v6 .voices.row {
+  flex-direction: row;
+}
+.home-v6 .voices.row .voice {
+  flex: 1 1 0;
 }
 .home-v6 .voice {
-  height: var(--ch);
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: 40px minmax(0, 1fr) 44px;
   align-items: center;
-  gap: calc(var(--ch) * 0.14);
+  gap: 12px;
   background: var(--card);
-  border-radius: calc(var(--ch) * 0.3);
-  padding: 0 calc(var(--ch) * 0.16) 0 calc(var(--ch) * 0.14);
+  border-radius: 18px;
+  padding: 12px;
   box-shadow:
     0 0 0 1px var(--line),
     0 6px 18px rgba(60, 40, 30, 0.05);
-  will-change: transform, opacity;
+  will-change: opacity;
   pointer-events: none;
 }
 .home-v6 .voice.live {
   pointer-events: auto;
 }
 .home-v6 .voice img {
-  width: calc(var(--ch) * 0.56);
-  height: calc(var(--ch) * 0.56);
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   object-fit: cover;
   background: #f3f1ec;
   display: block;
 }
 .home-v6 .voice .txt {
-  font-size: clamp(15px, calc(var(--ch) * 0.15), 26px);
+  font-size: 15px;
   font-weight: 500;
-  line-height: 1.35;
-  /* 英文、日文的台词比中文长：最多两行，不截成省略号 */
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  line-height: 1.4;
+  text-wrap: pretty;
 }
 .home-v6 .voice .wave {
   display: flex;
   align-items: center;
-  gap: calc(var(--ch) * 0.02);
-  height: calc(var(--ch) * 0.26);
-  margin-top: calc(var(--ch) * 0.06);
+  gap: 2px;
+  height: 18px;
+  margin-top: 6px;
+}
+/* 并排的三张又窄又高：上面头像和台词，下面波形和播放键 */
+.home-v6 .voices.row .voice {
+  grid-template-rows: 1fr auto;
+  gap: 10px 12px;
+}
+.home-v6 .voices.row .voice > div {
+  display: contents;
+}
+.home-v6 .voices.row .txt {
+  grid-column: 2 / -1;
+}
+.home-v6 .voices.row .wave {
+  grid-column: 1 / 3;
+  height: 22px;
+  margin: 0;
 }
 .home-v6 .voice .wave i {
   flex: 1 1 0;
-  min-width: 2px;
-  max-width: 7px;
+  min-width: 1px;
   border-radius: 3px;
   background: var(--ink);
   opacity: 0.22;
@@ -1197,8 +1669,8 @@
   opacity: 1;
 }
 .home-v6 .voice .play {
-  width: calc(var(--ch) * 0.44);
-  height: calc(var(--ch) * 0.44);
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   border: 0;
   background: var(--ink);
@@ -1207,8 +1679,8 @@
   place-items: center;
 }
 .home-v6 .voice .play svg {
-  width: 40%;
-  height: 40%;
+  width: 16px;
+  height: 16px;
   fill: currentColor;
 }
 .home-v6 .voice .play .pause,
@@ -1223,366 +1695,118 @@
   outline-offset: 3px;
 }
 .home-v6 .foot {
+  position: relative;
   display: grid;
-  grid-template-columns: var(--wl, 40%) minmax(0, 1fr);
-  padding: 48px 28px 40px;
-  border-top: 1px solid var(--line);
+  grid-template-columns: var(--wl) minmax(0, 1fr);
+  padding: 40px var(--P) 28px 0;
+  /* 比名单浅一档：她趴在这一页的上沿，下边是被纸挡住的，不是被一刀裁掉的 */
+  background: #f4f8fb;
+  box-shadow: 0 -1px 0 rgba(40, 70, 100, 0.1);
+  z-index: 4;
   color: var(--ink2);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.7;
 }
 .home-v6 .foot .side {
-  padding-left: 4px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  padding-left: var(--say-x);
 }
 .home-v6 .foot .side .mark {
   color: var(--ink);
-  font-size: 13px;
-  font-weight: 650;
-  letter-spacing: 0.24em;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 .home-v6 .foot .main {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
+  container-type: inline-size;
 }
 .home-v6 .foot .notes {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr);
-  gap: 28px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.8fr);
+  gap: 20px 32px;
 }
 .home-v6 .foot h3 {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--ink);
-  margin-bottom: 2px;
 }
 .home-v6 .foot .row {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 22px;
+  gap: 0 24px;
+  margin-top: 20px;
 }
 .home-v6 .foot a {
   color: var(--ink);
   text-decoration: none;
 }
+.home-v6 .foot .row a {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+}
 .home-v6 .foot a:hover {
   text-decoration: underline;
 }
-.home-v6 .foot .muted {
-  color: var(--ink2);
+@container (max-width: 599px) {
+  .home-v6 .foot .notes {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .home-v6 .foot .row {
+    margin-top: 12px;
+  }
 }
-@media (max-width: 760px) {
+@media (max-width: 520px) {
   .home-v6 .foot {
-    grid-template-columns: 1fr;
-    gap: 24px;
-    padding: 36px 20px 32px;
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 8px;
+    padding: 28px 20px 24px;
+    background: var(--ground2);
+  }
+  .home-v6 .foot .main {
+    width: 100%;
   }
   .home-v6 .foot .side {
-    flex-direction: row;
-    justify-content: space-between;
+    padding-left: 0;
+    display: flex;
+    gap: 14px;
     align-items: baseline;
   }
-  .home-v6 .foot .notes {
-    grid-template-columns: 1fr;
-    gap: 16px;
-  }
 }
-@media (max-width: 760px) {
-  /* 手机卡窄：英 / 日文的台词两行装不下会被截成省略号，放三行（卡高 92：3×19 + 波形 30 正好装下） */
-  .home-v6 .voice .txt {
-    font-size: 14px;
-    white-space: normal;
-    display: -webkit-box;
-    -webkit-line-clamp: 3;
-    -webkit-box-orient: vertical;
-  }
+@container (max-width: 599px) {
   .home-v6 .tile {
     border-radius: 12px;
   }
-  .home-v6 .tile .tag {
-    font-size: 10px;
-    padding: 4px 7px;
-    left: 6px;
-    top: 6px;
-  }
 }
-.home-v6.still .track {
-  height: auto;
-}
-.home-v6.still .stage {
-  position: relative;
-}
-.home-v6.still .hint {
-  display: none;
-}
-.home-v6 .her-wrap {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  transform-origin: 50% 80%;
-  animation: hv6-her-breathe 3.6s ease-in-out infinite;
-}
-.home-v6 .her-lean,
-.home-v6 .her-pop {
-  position: absolute;
-  inset: 0;
-  transform-origin: 50% 75%;
-}
-.home-v6 .her-pop {
-  background: #fff;
-}
-.home-v6 .her-wrap canvas,
-.home-v6 .her-wrap img,
-.home-v6 .her-wrap svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-.home-v6 .her-wrap svg {
-  overflow: visible;
-  pointer-events: none;
-}
-@keyframes hv6-her-breathe {
-  50% {
-    transform: translateY(-0.6%) scale(1.006);
-  }
-}
-.home-v6 .her-pop.hop {
-  animation: hv6-her-hop 0.6s cubic-bezier(0.34, 1.6, 0.64, 1);
-}
-.home-v6 .her-pop.squash {
-  animation: hv6-her-squash 0.5s cubic-bezier(0.34, 1.6, 0.64, 1);
-}
-.home-v6 .her-pop.startle {
-  animation: hv6-her-startle 0.55s cubic-bezier(0.34, 1.6, 0.64, 1);
-}
-.home-v6 .her-pop.nod {
-  animation: hv6-her-nod 0.42s ease-in-out;
-}
-.home-v6 .her-pop.spin {
-  animation: hv6-her-spin 0.6s cubic-bezier(0.34, 1.4, 0.64, 1);
-}
-@keyframes hv6-her-hop {
-  40% {
-    transform: translateY(-6%) scale(1.02, 0.98);
-  }
-  70% {
-    transform: translateY(0) scale(0.98, 1.02);
-  }
-}
-@keyframes hv6-her-squash {
-  35% {
-    transform: scale(0.92, 1.06);
-  }
-  70% {
-    transform: scale(1.04, 0.97);
-  }
-}
-@keyframes hv6-her-startle {
-  25% {
-    transform: translateY(-5%) scale(1.04);
-  }
-  45% {
-    transform: translateY(-5%) rotate(-3deg);
-  }
-  65% {
-    transform: translateY(-2%) rotate(3deg);
-  }
-}
-@keyframes hv6-her-nod {
-  50% {
-    transform: translateY(1.6%) rotate(1.5deg);
-  }
-}
-@keyframes hv6-her-spin {
-  50% {
-    transform: scale(0.86) rotate(-8deg);
-  }
-}
-.home-v6 .her-mouth > *,
-.home-v6 .em {
-  opacity: 0;
-}
-.home-v6 [data-mouth='a'] .m-a,
-.home-v6 [data-mouth='e'] .m-e,
-.home-v6 [data-mouth='o'] .m-o,
-.home-v6 [data-mouth='w'] .m-w,
-.home-v6 [data-mouth='wave'] .m-wave,
-.home-v6 [data-mouth='grin'] .m-grin,
-.home-v6 [data-mouth='flat'] .m-flat,
-.home-v6 [data-mouth='small'] .m-small,
-.home-v6 [data-mouth='purse'] .m-purse,
-.home-v6 [data-mouth='wobble'] .m-wobble,
-.home-v6 [data-mouth='pout'] .m-pout {
-  opacity: 1;
-}
-.home-v6 .her-xx {
-  opacity: 0;
-  transition: opacity 0.12s;
-}
-.home-v6 [data-mood='pout'] .her-xx {
-  opacity: 1;
-}
-.home-v6 .em * {
-  transform-box: fill-box;
-  transform-origin: 50% 50%;
-}
-.home-v6 .em.on {
-  opacity: 1;
-}
-.home-v6 .em.on > * {
-  animation: hv6-em-pop 1.5s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.home-v6 .em.on > *:nth-child(2) {
-  animation-delay: 0.12s;
-}
-.home-v6 .em.on > *:nth-child(3) {
-  animation-delay: 0.24s;
-}
-.home-v6 .em.hold.on > * {
-  animation: hv6-em-float 2.4s ease-in-out infinite;
-}
-.home-v6 .em.hold.on > *:nth-child(2) {
-  animation-delay: 0.8s;
-}
-.home-v6 .em.hold.on > *:nth-child(3) {
-  animation-delay: 1.6s;
-}
-.home-v6 .em-shy.on > * {
-  animation: hv6-em-shy 1.6s ease both;
-}
-@keyframes hv6-em-pop {
-  0% {
-    opacity: 0;
-    transform: translateY(12%) scale(0.4);
-  }
-  18% {
-    opacity: 1;
-    transform: translateY(0) scale(1.15);
-  }
-  30% {
-    transform: scale(1);
-  }
-  75% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-35%);
-  }
-}
-@keyframes hv6-em-float {
-  0% {
-    opacity: 0;
-    transform: translate(0, 20%) scale(0.6);
-  }
-  30% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translate(25%, -60%) scale(1.1);
-  }
-}
-@keyframes hv6-em-shy {
-  0%,
-  100% {
-    opacity: 0;
-  }
-  20%,
-  80% {
-    opacity: 0.9;
-  }
-}
-.home-v6 .em-work.on > * {
-  animation: hv6-em-spin 1s linear infinite;
-}
-.home-v6 .em-drop.on > * {
-  animation: hv6-em-drip 2.4s ease-in infinite;
-}
-.home-v6 .em-huff.on > * {
-  animation: hv6-em-huff 1.6s ease-out infinite;
-}
-.home-v6 .em-huff.on > *:nth-child(2) {
-  animation-delay: 0.8s;
-}
-@keyframes hv6-em-spin {
-  from {
-    transform: rotate(0);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-@keyframes hv6-em-drip {
-  0% {
-    opacity: 0;
-    transform: translateY(-20%) scale(0.7);
-  }
-  20% {
-    opacity: 1;
-    transform: none;
-  }
-  75% {
-    opacity: 1;
-    transform: translateY(25%);
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(40%);
-  }
-}
-@keyframes hv6-em-huff {
-  0% {
-    opacity: 0;
-    transform: scale(0.3);
-  }
-  25% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(30%, -45%) scale(1.25);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .home-v6 .her-wrap,
-  .home-v6 .her-wrap * {
-    animation: none !important;
-    transition: none !important;
-  }
-}
-
-/* 顶栏：沿用 v4 那条浮岛（HomeV4Topbar），规则从 home-v4.css 搬来 */
+/* 顶栏：高 52，和登录页那条同高；窄屏两头对齐窗口（⛔ 560 封顶，680 宽时会缩在中间） */
 .home-v6 .topbar {
   position: fixed;
   z-index: 80;
   top: 14px;
   left: 50%;
   transform: translateX(-50%);
-  width: min(calc(100vw - 28px), max(50vw, 560px));
+  width: min(calc(100vw - 2 * max(14px, var(--P))), max(50vw, 720px));
+  height: 52px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 7px 7px 7px 22px;
+  padding: 0 4px 0 22px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--paper) 92%, transparent);
+  background: color-mix(in srgb, var(--paper) 94%, transparent);
   backdrop-filter: saturate(180%) blur(20px);
   box-shadow:
     0 12px 32px -14px rgba(27, 26, 24, 0.18),
     0 2px 6px rgba(27, 26, 24, 0.04),
-    inset 0 0 0 1px rgba(27, 26, 24, 0.09);
+    inset 0 0 0 1px rgba(27, 26, 24, 0.07);
 }
 .home-v6 .topbar .logo {
-  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  font-weight: 600;
   letter-spacing: -0.02em;
-  font-size: 15.5px;
+  font-size: 16px;
   color: var(--ink);
   text-decoration: none;
 }
@@ -1591,53 +1815,131 @@
 }
 .home-v6 .topbar .locales {
   display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  margin-right: 4px;
+  margin-right: 6px;
 }
+/* 点击区 44×44，看见的还是一小颗 */
 .home-v6 .topbar .locales a {
-  padding: 4px 8px;
-  border-radius: 999px;
-  font-family: var(--mono);
-  font-size: 11px;
-  letter-spacing: 0.08em;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  font-size: 13px;
+  letter-spacing: 0.02em;
   color: var(--dim);
   text-decoration: none;
-  transition:
-    color 0.2s ease,
-    background 0.2s ease;
 }
 .home-v6 .topbar .locales a:hover {
   color: var(--ink);
 }
+/* 当前语言只加深、加粗：⛔ 实心黑，和旁边的黑键抢（一屏只有一颗黑键） */
 .home-v6 .topbar .locales a[data-active] {
-  background: var(--ink);
-  color: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
+  background: radial-gradient(closest-side, #efebe4 0 99%, transparent) center /
+    34px 34px no-repeat;
 }
 .home-v6 .topbar .login {
-  padding: 8px 20px;
+  height: 44px;
+  padding: 0 22px;
   background: var(--ink);
   color: var(--paper);
   border: 0;
   border-radius: 999px;
-  font-size: 13px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
 }
-@media (max-width: 760px) {
+@media (max-width: 520px) {
   .home-v6 .topbar {
-    padding-left: 16px;
+    top: 8px;
+    height: 50px;
+    width: calc(100vw - 20px);
+    padding: 0 3px 0 18px;
   }
-  /* 手机：三颗语言键与「进入工作台」都补到 40（手指点得中，2026-11-12）。 */
-  .home-v6 .topbar .locales a {
-    min-height: 40px;
-    min-width: 40px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 4px 7px;
+  .home-v6 .topbar .locales {
+    margin-right: 2px;
   }
   .home-v6 .topbar .login {
-    min-height: 40px;
+    padding: 0 18px;
   }
+}
+@media (max-width: 339px) {
+  .home-v6 .topbar .locales a {
+    width: 40px;
+  }
+}
+
+/* ───────── 手机的摆位（量都在文件开头的变量里；放在最后，压过上面的电脑摆位） ───────── */
+@media (max-width: 520px) {
+  .home-v6 .win {
+    z-index: 4; /* 在她前面：窗口上沿压住她下边的裁口 */
+    left: 0;
+    right: 0;
+    top: var(--wt);
+    bottom: 0;
+    border-radius: 24px 24px 0 0;
+    box-shadow: 0 -10px 30px -18px rgba(80, 60, 30, 0.4);
+    transform: translateY(calc(var(--wt1) - var(--wt)));
+    will-change: transform;
+  }
+  .home-v6 .fadebot {
+    display: none;
+  }
+  .home-v6 .her,
+  .home-v6 .her2 {
+    bottom: auto;
+    transform-origin: 0 100%;
+    transform: translate(-8%, 14%);
+  }
+  .home-v6 .her {
+    width: var(--S1);
+    height: var(--S1);
+    top: calc(var(--wt1) - var(--S1));
+  }
+  .home-v6 .her2 {
+    top: calc(var(--wt) - var(--S));
+  }
+  .home-v6 .id {
+    left: auto;
+    right: 12px;
+    /* 0.765：头顶和耳朵尖以上 */
+    bottom: calc(100 * var(--vh) - var(--wt1) + var(--S1) * 0.765);
+  }
+  .home-v6 .say {
+    z-index: 5;
+    bottom: calc(100 * var(--vh) - var(--wt) + var(--S) * 0.12);
+  }
+  .home-v6 .hint {
+    z-index: 5;
+    left: 0;
+    right: 0;
+    bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+    font-size: 15px;
+    line-height: 22px;
+  }
+}
+
+/* ───────── 登录的门开着：首页的话和顶栏让开，她换成门那一层的她（同一个位置，看不出换了人） ───────── */
+.home-v6 .topbar,
+.home-v6 .talk,
+.home-v6 .id {
+  transition: opacity 0.14s;
+}
+.home-v6.at-door :is(.topbar, .talk, .id) {
+  opacity: 0;
+}
+/* 门在拉开的时候顶栏就要接得住鼠标：⛔ 漏到底下的名单，门一开完那一行会突然收起、整页往上跳 */
+.home-v6.at-door:not(.door-back) :is(.topbar, .talk, .id) {
+  pointer-events: none;
+}
+.home-v6.at-door :is(.hint, .her),
+.home-v6.at-door:not(.door-back) .say {
+  visibility: hidden !important;
+}
+.home-v6.at-door.door-back :is(.topbar, .talk, .id) {
+  opacity: 1;
+}
+.home-v6.at-door.door-back .say {
+  transition: visibility 0s 0.12s;
 }

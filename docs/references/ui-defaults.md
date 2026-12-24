@@ -285,9 +285,9 @@
 
 reduced-motion 下不糊、不错开，直接出现。实现与落点见 `loading.md`「页面 / 列表加载」；共享原语只有 `components/ui/load-reveal.tsx`，⛔ 页面里各抄一份 `loading → fading → shown`。
 
-### 7.3 登录注册（owner 2026-10-08 定稿，原型 `5Uc2abc9KvKWGtpzM7HbFX`）
+### 7.3 登录注册（owner 2026-12-24 定稿「她来开门」，小样 `33J5u2f5RyZWhbSHxjZ2JW` · `29hspfGdZjZ4CuBtUHVmSc`）
 
-米色卡长相不动，只加动效与功能：卡从「登录」键长出来（`growFromPointer`）；换步卡高 `SPRING.slot` + 内容一糊；黑键字 → 转圈 → ✓；验证码输错六格变红清空回第一格 + 一行红点（⛔ 晃）；重发 60 秒逐位滚；登进来底部黑条「已登录」。⛔ 密码。施工与 Clerk 后台设置见 [`pages/auth.md`](pages/auth.md)。
+首页点「登录」不弹窗、不换页：首页自己的窗口关上一扇门，门板上就是登录，返回就是拉开；`/sign-in` `/sign-up` 是同一扇门。她站在左下（手机趴在门上沿）问「是哪位？」。上次用的那一种是唯一的黑键；验证码六格填满自己提交，不对就一行红字、清空、门推一下没推开；60 秒后可重发；登录成功门拉开、她说「请进」。⛔ 密码。施工与 Clerk 后台设置见 [`pages/auth.md`](pages/auth.md)。
 
 ### 7.4 补动效（owner 2026-10-08 动效样片 `2jv32LhznXpQ5so1nDRBeM`）
 

@@ -34,6 +34,7 @@ import {
   ResponsiveMenu,
   ResponsiveMenuContent,
   ResponsiveMenuItem,
+  ResponsiveMenuTrigger,
 } from '@/components/ui/responsive-menu'
 import { AssetSelectorDialog } from '@/features/assets'
 import {
@@ -444,7 +445,8 @@ function ImageBand({
     { value: 'made', label: t('imagesMade', { count: madeCount }) },
   ]
   const showCard = scope !== 'made'
-  const menuSlot = slots.find((slot) => slot.id === menuSlotId) ?? null
+  const slotLabel = (slot: (typeof slots)[number]) =>
+    slot.isPrimary ? t('primary') : t('onCard')
   const madeImages = scope === 'card' ? [] : usage.generations
 
   return (
@@ -468,28 +470,63 @@ function ImageBand({
       <div className="scrollbar-none -mx-3.5 flex h-56 gap-2.5 overflow-x-auto overflow-y-hidden px-3.5">
         {showCard
           ? slots.map((slot) => (
-              // 手机：点一张，从底下升起「换一张 · 设为主图 · 移除」（11-13 owner「看着挤」）。
+              // 点一张，就地展开「换一张 · 设为主图 · 移除」（11-13 owner「看着挤」）。
               // ⛔ 每张图上常驻两三颗小白钮：两张并排时一屏六七颗，点中靠运气。
-              <button
+              <ResponsiveMenu
                 key={slot.id}
-                type="button"
-                onClick={() => setMenuSlotId(slot.id)}
-                aria-label={t('imageActions', {
-                  label: slot.isPrimary ? t('primary') : t('onCard'),
-                })}
-                className="touch-target relative aspect-4/5 h-full shrink-0 overflow-hidden rounded-xl bg-muted ring-1 ring-inset ring-foreground/8 outline-none transition-transform duration-fast ease-standard active:scale-98 focus-visible:shadow-focus motion-reduce:transition-none"
+                open={menuSlotId === slot.id}
+                onOpenChange={(open) => setMenuSlotId(open ? slot.id : null)}
               >
-                <Image
-                  src={slot.url}
-                  alt=""
-                  fill
-                  sizes="(min-width: 1024px) 280px, 45vw"
-                  className="object-cover object-top"
-                />
-                <span className="absolute left-2 top-2 rounded-full bg-black/55 px-2 py-0.5 text-2xs text-white backdrop-blur-md">
-                  {slot.isPrimary ? t('primary') : t('onCard')}
-                </span>
-              </button>
+                <ResponsiveMenuTrigger
+                  // 这一行左右滑：按下不开、点完才开，⛔ 手指一搭上去就弹菜单。
+                  onPointerDown={(event) => event.preventDefault()}
+                  onClick={() => setMenuSlotId(slot.id)}
+                  aria-label={t('imageActions', { label: slotLabel(slot) })}
+                  className="touch-target relative aspect-4/5 h-full shrink-0 overflow-hidden rounded-xl bg-muted ring-1 ring-inset ring-foreground/8 outline-none transition-transform duration-fast ease-standard active:scale-98 focus-visible:shadow-focus motion-reduce:transition-none"
+                >
+                  <Image
+                    src={slot.url}
+                    alt=""
+                    fill
+                    sizes="(min-width: 1024px) 280px, 45vw"
+                    className="object-cover object-top"
+                  />
+                  <span className="absolute left-2 top-2 rounded-full bg-black/55 px-2 py-0.5 text-2xs text-white backdrop-blur-md">
+                    {slotLabel(slot)}
+                  </span>
+                </ResponsiveMenuTrigger>
+                <ResponsiveMenuContent
+                  align="start"
+                  label={t('imageActions', { label: slotLabel(slot) })}
+                >
+                  <ResponsiveMenuItem
+                    onSelect={() =>
+                      setPicking({ kind: 'replace', slotId: slot.id })
+                    }
+                  >
+                    {t('replaceImage')}
+                  </ResponsiveMenuItem>
+                  {!slot.isPrimary ? (
+                    <ResponsiveMenuItem
+                      onSelect={() =>
+                        void save({ slots: makePrimary(slots, slot.id) })
+                      }
+                    >
+                      {t('makePrimary')}
+                    </ResponsiveMenuItem>
+                  ) : null}
+                  {slots.length > 1 ? (
+                    <ResponsiveMenuItem
+                      variant="destructive"
+                      onSelect={() =>
+                        void save({ slots: removeSlot(slots, slot.id) })
+                      }
+                    >
+                      {t('removeImage')}
+                    </ResponsiveMenuItem>
+                  ) : null}
+                </ResponsiveMenuContent>
+              </ResponsiveMenu>
             ))
           : null}
         {madeImages.map((generation) => (
@@ -527,46 +564,6 @@ function ImageBand({
           {t('imagesMore', { count: usage.total - madeImages.length })}
         </p>
       ) : null}
-
-      <ResponsiveMenu
-        open={menuSlot !== null}
-        onOpenChange={(open) => {
-          if (!open) setMenuSlotId(null)
-        }}
-      >
-        <ResponsiveMenuContent
-          label={t('imageActions', {
-            label: menuSlot?.isPrimary ? t('primary') : t('onCard'),
-          })}
-        >
-          <ResponsiveMenuItem
-            onSelect={() => {
-              if (menuSlot) setPicking({ kind: 'replace', slotId: menuSlot.id })
-            }}
-          >
-            {t('replaceImage')}
-          </ResponsiveMenuItem>
-          {menuSlot && !menuSlot.isPrimary ? (
-            <ResponsiveMenuItem
-              onSelect={() =>
-                void save({ slots: makePrimary(slots, menuSlot.id) })
-              }
-            >
-              {t('makePrimary')}
-            </ResponsiveMenuItem>
-          ) : null}
-          {menuSlot && slots.length > 1 ? (
-            <ResponsiveMenuItem
-              variant="destructive"
-              onSelect={() =>
-                void save({ slots: removeSlot(slots, menuSlot.id) })
-              }
-            >
-              {t('removeImage')}
-            </ResponsiveMenuItem>
-          ) : null}
-        </ResponsiveMenuContent>
-      </ResponsiveMenu>
 
       <AssetSelectorDialog
         open={picking !== null}

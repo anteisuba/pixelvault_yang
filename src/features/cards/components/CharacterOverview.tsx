@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import Image from 'next/image'
 import { motion } from 'motion/react'
 import { useLocale, useTranslations } from 'next-intl'
@@ -13,6 +13,11 @@ import { MoreHorizontal } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { LibraryNewTile, LibraryNoResults } from '@/components/ui/library-kit'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
+import {
+  ResponsiveMenu,
+  ResponsiveMenuContent,
+  ResponsiveMenuTrigger,
+} from '@/components/ui/responsive-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { CharacterRecentCards } from '@/features/cards/components/CharacterRecentCards'
 import { useReportLibraryScreen } from '@/hooks/use-library-view'
@@ -38,7 +43,7 @@ import { screenItemProps } from '@/lib/assistant-screen-scan'
  * ⚠ 只有一位角色时**不排名次、不拼格子**：一张大图 + 一句提示（参考图是给上千位角色
  *   设计的，少量时硬排会很空）。
  * ⭐ 手机（iOS 稿 v16，owner 2026-10-16）：「用得最多」与作品书架各是一行左右滑，
- *   卡的名字写在图下面；名字右边一颗 ⋯（或长按这张卡）出「编辑 / 复制 / 删除」（`onMenu`）。
+ *   卡的名字写在图下面；名字右边一颗 ⋯（或长按这张卡）就地展开「编辑 / 复制 / 删除」（`renderMenu`）。
  */
 
 /** 排名只排前几位；其余从作品进。 */
@@ -72,8 +77,8 @@ interface CharacterOverviewProps {
   onWorkKeyChange(key: string | null): void
   /** 桌面「全部角色」第一格虚线「+ 新角色」（同提示词 / 声音的第一格）；手机不传（＋ 在顶栏里）。 */
   onNew?(): void
-  /** 手机点卡上的 ⋯ 或长按这张卡：调用方出「编辑 / 复制 / 删除」。 */
-  onMenu?(id: string): void
+  /** 手机：给了就在每张卡名字右边放一颗 ⋯（长按这张卡同样），里面是这几行。 */
+  renderMenu?(card: CharacterCardRecord): React.ReactNode
   /** 桌面「最近」那几张卡（每位最近一件事）；手机不传。 */
   recent?: readonly CharacterRecentActivity[]
 }
@@ -160,13 +165,14 @@ export function CharacterOverview({
   workKey,
   onWorkKeyChange: setWorkKey,
   onNew,
-  onMenu,
+  renderMenu,
   recent,
 }: CharacterOverviewProps) {
   const t = useTranslations('CharacterRoster')
   const locale = useLocale()
   const isMobile = useIsMobile()
-  const longPress = useTouchLongPress<string>((id) => onMenu?.(id))
+  const [menuId, setMenuId] = useState<string | null>(null)
+  const longPress = useTouchLongPress<string>(setMenuId)
   const { entries, groups } = useCharacterWorks(cards)
 
   const needle = query.trim().toLowerCase()
@@ -217,7 +223,7 @@ export function CharacterOverview({
   })
 
   const pressProps = (id: string) =>
-    onMenu
+    renderMenu
       ? {
           ...longPress.bind(id),
           // 安卓长按后会补一个 contextmenu：吞掉，别弹系统菜单（桌面右键照旧）。
@@ -233,7 +239,16 @@ export function CharacterOverview({
       rank={rank}
       reducedMotion={reducedMotion}
       pressProps={pressProps(entry.card.id)}
-      onMenu={onMenu}
+      {...(renderMenu
+        ? {
+            menu: {
+              open: menuId === entry.card.id,
+              onOpenChange: (open: boolean) =>
+                setMenuId(open ? entry.card.id : null),
+              items: renderMenu(entry.card),
+            },
+          }
+        : {})}
       onOpen={(id) => {
         if (longPress.swallow()) return
         onOpen(id)
@@ -465,7 +480,7 @@ function CharacterTile({
   rank,
   reducedMotion,
   pressProps,
-  onMenu,
+  menu,
   onOpen,
 }: {
   entry: Entry
@@ -479,8 +494,12 @@ function CharacterTile({
     | 'onPointerCancel'
     | 'onContextMenu'
   >
-  /** 给了就在名字右边放一颗 ⋯（手机）。 */
-  onMenu?(id: string): void
+  /** 给了就在名字右边放一颗 ⋯（手机），菜单从这颗键展开。 */
+  menu?: {
+    open: boolean
+    onOpenChange(open: boolean): void
+    items: React.ReactNode
+  }
   onOpen(id: string): void
 }) {
   const t = useTranslations('CharacterRoster')
@@ -523,7 +542,7 @@ function CharacterTile({
             </span>
           )}
         </span>
-        <span className={cn('mt-2 flex items-start gap-2', onMenu && 'pr-7')}>
+        <span className={cn('mt-2 flex items-start gap-2', menu && 'pr-7')}>
           {rank !== null ? (
             <span
               aria-hidden
@@ -540,17 +559,26 @@ function CharacterTile({
           </span>
         </span>
       </button>
-      {onMenu ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t('phone.actions', { name })}
-          onClick={() => onMenu(card.id)}
-          className="absolute -right-1.5 bottom-0"
-        >
-          <MoreHorizontal />
-        </Button>
+      {menu ? (
+        <ResponsiveMenu open={menu.open} onOpenChange={menu.onOpenChange}>
+          <ResponsiveMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t('phone.actions', { name })}
+              className="absolute -right-1.5 bottom-0"
+            >
+              <MoreHorizontal />
+            </Button>
+          </ResponsiveMenuTrigger>
+          <ResponsiveMenuContent
+            align="end"
+            label={t('phone.actions', { name })}
+          >
+            {menu.items}
+          </ResponsiveMenuContent>
+        </ResponsiveMenu>
       ) : null}
     </motion.div>
   )

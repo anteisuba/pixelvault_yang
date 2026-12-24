@@ -12,17 +12,14 @@ import {
 } from '@/constants/cards/chub-library'
 import { DURATION, DURATION_MS, EASE_STANDARD } from '@/constants/motion'
 import { STUDIO_CHARACTER_QUERY } from '@/constants/routes'
+import type { CharacterCardRecord } from '@/types'
 import type { AssistantOperatorCharacterProfileField } from '@/types/assistant-operator'
 import { Copy, Pencil, Plus, Trash2, Upload } from '@/components/icons'
 import { DropOverlay } from '@/components/ui/drop-overlay'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { EmptyState } from '@/components/ui/empty-state'
-import {
-  ResponsiveMenu,
-  ResponsiveMenuContent,
-  ResponsiveMenuItem,
-} from '@/components/ui/responsive-menu'
+import { ResponsiveMenuItem } from '@/components/ui/responsive-menu'
 import { Spinner } from '@/components/ui/spinner'
 import { StudioOperatorBenchDock } from '@/features/assistant'
 import { LibraryToolbar } from '@/components/ui/library-kit'
@@ -187,7 +184,6 @@ export function CharacterRoster() {
   /** 卡库里正在建成角色的那一张（一次一张）。 */
   const [libraryImporting, setLibraryImporting] = useState<string | null>(null)
   /** 手机长按的那一位（出「编辑 / 复制 / 删除」）与正在确认删除的那一位。 */
-  const [pressedId, setPressedId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   /** 导入酒馆卡：选文件那一下 / 拖进总览那一下（附录J ⑥）。 */
   const importInput = useRef<HTMLInputElement>(null)
@@ -463,8 +459,35 @@ export function CharacterRoster() {
     if (ok) closeDetail()
     return ok
   }
-  const pressedCard = flatCards.find((card) => card.id === pressedId) ?? null
   const deletingCard = flatCards.find((card) => card.id === deletingId) ?? null
+
+  /** 手机点卡上的 ⋯ 或长按这张卡（桌面没有这两样）。 */
+  const cardMenu = (card: CharacterCardRecord) => (
+    <>
+      <ResponsiveMenuItem onSelect={() => openCharacter(card.id)}>
+        <Pencil aria-hidden />
+        {t('phone.edit')}
+      </ResponsiveMenuItem>
+      <ResponsiveMenuItem
+        onSelect={() =>
+          void characters.duplicate(
+            card,
+            t('phone.copyName', { name: card.name }),
+          )
+        }
+      >
+        <Copy aria-hidden />
+        {t('phone.duplicate')}
+      </ResponsiveMenuItem>
+      <ResponsiveMenuItem
+        variant="destructive"
+        onSelect={() => setDeletingId(card.id)}
+      >
+        <Trash2 aria-hidden />
+        {t('phone.delete')}
+      </ResponsiveMenuItem>
+    </>
+  )
 
   /** 详情要的那一份（手机两栏与电脑页签同一份）。 */
   const detailProps = (card: (typeof flatCards)[number]) => ({
@@ -670,7 +693,7 @@ export function CharacterRoster() {
                 workKey={workKey}
                 onWorkKeyChange={setWorkKey}
                 {...(isMobile
-                  ? { onMenu: setPressedId }
+                  ? { renderMenu: cardMenu }
                   : {
                       recent: recentActivity.rows,
                       onNew: startDraft,
@@ -731,45 +754,6 @@ export function CharacterRoster() {
         ) : null}
       </div>
 
-      {/* 手机点卡上的 ⋯ 或长按这张卡：从底部升起（桌面没有这两样，也就打不开）。 */}
-      <ResponsiveMenu
-        open={pressedCard !== null}
-        onOpenChange={(open) => {
-          if (!open) setPressedId(null)
-        }}
-      >
-        <ResponsiveMenuContent
-          label={t('phone.actions', { name: pressedCard?.name ?? '' })}
-        >
-          <ResponsiveMenuItem
-            onSelect={() => {
-              if (pressedCard) openCharacter(pressedCard.id)
-            }}
-          >
-            <Pencil aria-hidden />
-            {t('phone.edit')}
-          </ResponsiveMenuItem>
-          <ResponsiveMenuItem
-            onSelect={() => {
-              if (!pressedCard) return
-              void characters.duplicate(
-                pressedCard,
-                t('phone.copyName', { name: pressedCard.name }),
-              )
-            }}
-          >
-            <Copy aria-hidden />
-            {t('phone.duplicate')}
-          </ResponsiveMenuItem>
-          <ResponsiveMenuItem
-            variant="destructive"
-            onSelect={() => setDeletingId(pressedId)}
-          >
-            <Trash2 aria-hidden />
-            {t('phone.delete')}
-          </ResponsiveMenuItem>
-        </ResponsiveMenuContent>
-      </ResponsiveMenu>
       <ConfirmDialog
         open={deletingCard !== null}
         onOpenChange={(open) => {

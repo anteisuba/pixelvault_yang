@@ -5,6 +5,7 @@ import { NextIntlClientProvider } from 'next-intl'
 
 import { zh as zhMessages } from '@/messages'
 import type { CharacterCardRecord } from '@/types'
+import { ResponsiveMenuItem } from '@/components/ui/responsive-menu'
 import { DESKTOP_WIDTH, PHONE_WIDTH, setViewport } from '@/test/viewport'
 
 import {
@@ -57,6 +58,10 @@ function card(id: string, work: string, urls: string[]): CharacterCardRecord {
   }
 }
 
+const renderMenu = (record: CharacterCardRecord) => (
+  <ResponsiveMenuItem>编辑 {record.name}</ResponsiveMenuItem>
+)
+
 /** 和 `CharacterRoster` 一样：作品切换条（桌面在库工具行里）与总览共用宿主手上的那一份 `workKey`。 */
 function OverviewHost({
   cards,
@@ -65,7 +70,7 @@ function OverviewHost({
   cards: CharacterCardRecord[]
   extra: {
     onOpen?(id: string): void
-    onMenu?(id: string): void
+    renderMenu?(card: CharacterCardRecord): React.ReactNode
     query?: string
     onClearSearch?(): void
   }
@@ -87,7 +92,7 @@ function OverviewHost({
         onClearSearch={extra.onClearSearch ?? vi.fn()}
         workKey={workKey}
         onWorkKeyChange={setWorkKey}
-        {...(extra.onMenu ? { onMenu: extra.onMenu } : {})}
+        {...(extra.renderMenu ? { renderMenu: extra.renderMenu } : {})}
       />
     </>
   )
@@ -97,7 +102,7 @@ function renderOverview(
   cards: CharacterCardRecord[],
   extra: {
     onOpen?(id: string): void
-    onMenu?(id: string): void
+    renderMenu?(card: CharacterCardRecord): React.ReactNode
     query?: string
     onClearSearch?(): void
   } = {},
@@ -238,13 +243,12 @@ describe('CharacterOverview · 手机（iOS 稿 v16）', () => {
     setViewport(PHONE_WIDTH)
     vi.useFakeTimers()
     const onOpen = vi.fn()
-    const onMenu = vi.fn()
     renderOverview(
       [
         card('denia', '鸣潮', ['https://cdn.test/denia.png']),
         card('shiye', '无限大', ['https://cdn.test/shiye.png']),
       ],
-      { onOpen, onMenu },
+      { onOpen, renderMenu },
     )
     const tile = screen.getAllByTestId('roster-tile')[0]!
     fireEvent.pointerDown(tile, {
@@ -256,7 +260,7 @@ describe('CharacterOverview · 手机（iOS 稿 v16）', () => {
     act(() => {
       vi.advanceTimersByTime(600)
     })
-    expect(onMenu).toHaveBeenCalledWith('denia')
+    expect(screen.getByRole('menu').textContent).toBe('编辑 denia')
     fireEvent.click(tile)
     expect(onOpen).not.toHaveBeenCalled()
     fireEvent.click(tile)
@@ -266,13 +270,15 @@ describe('CharacterOverview · 手机（iOS 稿 v16）', () => {
   it('每张卡名字右边一颗 ⋯：点它出操作菜单，不打开详情', () => {
     setViewport(PHONE_WIDTH)
     const onOpen = vi.fn()
-    const onMenu = vi.fn()
     renderOverview([card('denia', '鸣潮', ['https://cdn.test/denia.png'])], {
       onOpen,
-      onMenu,
+      renderMenu,
     })
-    fireEvent.click(screen.getByRole('button', { name: 'denia 的操作' }))
-    expect(onMenu).toHaveBeenCalledWith('denia')
+    const key = screen.getByRole('button', { name: 'denia 的操作' })
+    fireEvent.keyDown(key, { key: 'Enter' })
+    expect(screen.getByRole('menu').textContent).toBe('编辑 denia')
+    // 菜单挂在这颗键上：没有触发键的菜单会被定位到屏幕外（手机上点了没反应）。
+    expect(key.getAttribute('aria-expanded')).toBe('true')
     expect(onOpen).not.toHaveBeenCalled()
   })
 })

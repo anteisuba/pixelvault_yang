@@ -1,7 +1,7 @@
 import {
   PROVIDER_ACCOUNT_LIMIT_PATTERN,
   REGION_NOT_SUPPORTED_PATTERN,
-} from '../../../../src/constants/generation-errors'
+} from '../../../../src/constants/generation-errors.ts'
 
 export const ERROR_BODY_EXCERPT_LENGTH = 1000
 

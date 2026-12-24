@@ -35,6 +35,14 @@ watched_paths=(
 base_sha="${VERCEL_GIT_PREVIOUS_SHA:-}"
 diff_base=""
 
+# A push always brings a new commit, so the same commit again means someone
+# redeployed on purpose, usually to apply a changed environment variable. The
+# diff below would be empty and cancel it (2026-12-24, H3_PUBLIC_ENABLED).
+if [[ -n "$base_sha" && "$base_sha" == "$(git rev-parse HEAD)" ]]; then
+  echo "Redeploy of the already deployed commit ${base_sha}; building."
+  exit 1
+fi
+
 if [[ -n "$base_sha" ]]; then
   if ! git cat-file -e "${base_sha}^{commit}" 2>/dev/null; then
     echo "Previous deployment SHA ${base_sha} not in local clone; fetching..."

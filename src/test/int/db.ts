@@ -7,6 +7,10 @@ import { db } from '@/lib/db'
 /**
  * 真库测试（L2a）用的小工具。真库测试串行跑（vitest.config.ts 的 int 组），
  * 每例开头 `resetDatabase()` 清空所有业务表，互不串数据。
+ *
+ * ⚠ 上一例不等的写库（如 `recordAssistantTurn`）这时可能还没写完：它占着自己那张表、等 `User`，
+ * TRUNCATE 占着 `User`、等它那张表，两边互等就是死锁。所以每次最多等 100ms，拿不齐锁就全放掉
+ * （内层块回滚）让对方先写完，再从头来；5 秒还拿不到才报错。
  */
 export async function resetDatabase(): Promise<void> {
   const rows = await db.$queryRawUnsafe<{ tablename: string }[]>(
@@ -14,7 +18,20 @@ export async function resetDatabase(): Promise<void> {
   )
   if (rows.length === 0) return
   const tables = rows.map((row) => `"public"."${row.tablename}"`).join(', ')
-  await db.$executeRawUnsafe(`TRUNCATE ${tables} RESTART IDENTITY CASCADE`)
+  await db.$executeRawUnsafe(`
+    DO $$
+    BEGIN
+      SET LOCAL lock_timeout = '100ms';
+      FOR attempt IN 1..50 LOOP
+        BEGIN
+          TRUNCATE ${tables} RESTART IDENTITY CASCADE;
+          RETURN;
+        EXCEPTION WHEN lock_not_available THEN
+          NULL;
+        END;
+      END LOOP;
+      RAISE EXCEPTION 'resetDatabase: another connection kept its locks for 5 seconds';
+    END $$`)
 }
 
 /**

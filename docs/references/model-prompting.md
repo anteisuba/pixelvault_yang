@@ -6,7 +6,7 @@
 
 ## 一句话结论
 
-各模型的写法在代码里已经有一份逐型号的表（`src/constants/model-strengths.ts` 和 `model-strengths.media.ts`，每条带来源链接），大部分和官方现行说法一致；这次对出 6 处已经过时或与官方相反的地方，最重的三处是 Seedream 的「有负向提示词」、Seedance 2.5 沿用 2.0 的符号表、Kling 多镜头其实是请求参数而不是写在提示词里。
+各模型的写法在代码里已经有一份逐型号的表（`src/constants/model-strengths.ts` 和 `model-strengths.media.ts`，每条带来源链接），大部分和官方现行说法一致；12-23 对出的出入里，能直接改的都在 12-24 改完了；剩两处要花额度对照才能动：Seedance 2.5 沿用 2.0 的符号表、Kling V3 多镜头其实是请求参数而不是写在提示词里。
 
 ## 怎么查的
 
@@ -41,20 +41,12 @@
 - 生图指南 <https://developers.openai.com/api/docs/guides/image-generation>（无日期）：蒙版「entirely prompt-based」，不保证贴合形状；新接入用 2.6；`gpt-image-2` 归在「Earlier GPT Image models」，没有标弃用。
 - 两页都没写提示词字数上限。
 
-**现在代码里怎么写**
+**现在代码里怎么写**（2026-12-24 已按官方指南改）
 
-- `src/constants/model-strengths.ts` 的五条 OpenAI 条目，来源只引了生图指南，没引提示词指南。
-- `gpt-image-2` 那条最细（引号或大写、Image 1 / Image 2、蒙版靠提示词、结尾 Do not change anything else）。
-- 2.5 / 2.6 四条各只有两三句，Flare 和 Sunburst 的区别只体现在措辞上。
+- 2.5 / 2.6 四条共用 `GPT_IMAGE_PROMPT_FORMULA` 与 `GPT_IMAGE_EDIT_DIALECT`（`src/constants/model-strengths.ts`）：分节 Scene / Subject / Details / Constraints、图中文字写位置字体次数、约束直接写、改图每轮重复保留清单。Flare 与 Sunburst 只差开头一句。
+- `gpt-image-2` 改掉「只写想要的、不写不要的」，排除项直接写成约束句。
 - `complexity` 已接：`src/constants/provider-capabilities.ts`（改图默认 low）。
-- `maxPromptChars: 32_000`（`src/constants/models/image.ts`）——这次读的两页都没写这个数，未核实。
-
-**差距**
-
-- 现役主力（2.6）的提示反而比旧型号薄：没有「文字写位置、字体、出现次数」「no extra text」「每轮重复保留清单」。
-- 代码写「describe the wanted result, not the unwanted one」，官方示例却直接写否定约束；说法偏严，会让助手把用户要排除的东西改写得绕。
-
-**建议改一处**：把 2.5 / 2.6 四条换成同一段共用写法（分节 Scene / Subject / Details / Constraints + 文字规则 + 改图保留清单），来源改引提示词指南。
+- `maxPromptChars: 32_000`（`src/constants/models/image.ts`）没有官方出处。
 
 ### 2. Gemini 图片（`gemini-3-pro-image` · `gemini-3.1-flash-lite-image` · `gemini-nano-banana-2.1`，Google 直连）
 
@@ -158,8 +150,8 @@
 - 可以标签和句子混写，「Aim for at least 2 sentences」，极短提示词结果不稳。
 - 30–50 步、CFG 4–5；Turbo 是 CFG 1、8–12 步。文字渲染差，只能写单词。
 - Aesthetic 版建议正负向都别用 score 标签。
-- 代码：`src/features/lora/constants/lora-prompt-dialects.ts` 的 `anima-dit` 与卡片基本逐条一致（负向少一个 chromatic aberration，步数写 28–30）。`model-strengths.ts` 的 `ANIMA_DIT_RUNNER` 条目较粗，没提 `@画师`、`score_7, safe`、空格代替下划线，文本编码器写成了「Qwen-Image」（卡片是 Qwen3 0.6B）。
-- 差距：非 LoRA 台用的那条提示比 LoRA 台的薄。建议改一处：`ANIMA_DIT_RUNNER` 的提示直接复用 `anima-dit` 方言那几句。
+- 代码（2026-12-24 对齐）：LoRA 台的 `anima-dit` 方言与 `model-strengths.ts` 的 `ANIMA_PROMPT_SYNTAX`（Anima 与 Anima Turbo 共用）同一套：score_7 / safe 前缀、空格小写标签、`@画师`、标签后至少两句话、权重到 (chibi:2)；负向补了 chromatic aberration。
+- 差距：步数写 28–30，卡片是 30–50。
 
 **Z-Image Turbo —— 官方卡片只有参数，没有写法**
 
@@ -175,7 +167,8 @@
 - 透明底有固定句式：开头「This is an RGBA image with transparency.」，结尾「The image has alpha channel and the background is transparent.」。
 - 最多 10 张参考图；原生 2K。Turbo 8 步、CFG 1。README 没讲负向和中英文差别。
 - 代码：`model-strengths.ts` 的 `QWEN_IMAGE_21_RUNNER`（8 步 CFG 1、负向无效、中英文清楚描述、不加 SDXL / Pony 前缀）。`lora-prompt-dialects.ts` 里没有 qwen 这一族的方言。
-- 差距：透明底句式没写。建议改一处：补上这两句固定句式（如果 Runner 工作流支持 RGBA 输出；我没查工作流）。
+- 2026-12-24 改：补「把短想法扩写成长描述」和「文字放双引号」。
+- 透明底两句**不教**：Runner 的工作流（`workers/execution/src/providers/runner/qwen-workflow-builder.ts`）解码后直接存图，不处理透明通道，写了也出不来透明底。
 
 **Pony V6 XL —— 作者页已读（经 Civitai API）**
 
@@ -184,7 +177,7 @@
 - 来源标签 source_pony / source_furry / source_cartoon / source_anime；分级标签 rating_safe / rating_questionable / rating_explicit。
 - 自然语言和标签都懂；「designed to not need negative prompts in most cases」；clip skip 2；Euler a、25 步。
 - 代码：`PONY_DIFFUSION_V6` 条目与 `pony` 方言用三段式前缀（score_9, score_8_up, score_7_up）加来源标签，负向用 score_6 / 5 / 4；clip skip 2 在 `src/constants/runner-checkpoints.ts`。
-- 差距：分级标签没写（想要全年龄图时 `rating_safe` 是官方给的手段）；作者说基本不需要负向，代码给了一串。三段式前缀是社区常用写法，不算错。建议改一处：补 `rating_safe` 一句。
+- 2026-12-24 改：来源标签后写分级标签（全年龄用 `rating_safe`），并写明多数图不需要负向。三段式前缀是社区常用写法，保留。
 
 **Illustrious 系 SDXL —— 没核实到成文写法**
 
@@ -258,19 +251,16 @@
 
 **现在代码里怎么写**
 
-- `model-strengths.media.ts` 的 `SEEDANCE_COMMON`（2.0 和 2.5 共用）：顺序是全局一行 → 素材绑定 → 分镜 → 声音一行；「Write section names plainly (全局设定：) — never inside 【】 or <>」；保留字符（）音乐、<> 音效、{} 台词、【】字幕；每镜一个运镜；没有负向字段；500 字以内。
+- `model-strengths.media.ts` 的 `SEEDANCE_COMMON`（2.0 和 2.5 共用）：顺序是全局一行 → 素材绑定 → 分镜 → 声音一行；保留字符（）音乐、<> 音效、{} 台词、【】字幕；每镜一个运镜；没有负向字段；500 字以内。
 - 时间轴按代区分：2.0 认「镜头N」标签，2.5 认整数秒。素材在方舟写「图片1 / 视频1 / 音频1」。
-- `src/constants/seedance-prompt-plan.ts` 的控制规则，以及技能文件 `skills/builtin/seedance-prompts/references/seedance-2-{0,5}.md`，内容相同。
+- 2.0 另有 `SEEDANCE_20_DIALOGUE`（2026-12-24 加）：外语台词标明语种（用日语说道{こんにちは}），一句里不中英混用。`src/constants/seedance-prompt-plan.ts` 与技能文件 `seedance-2-0.md` 同步。
 
 **差距**
 
-- 2.0 的规则（符号表、只认镜头序号、每镜一个运镜、500 字）与 2.0 官方指南一致。
-- **2.5 沿用了 2.0 的符号表**。2.5 官方指南没有这张表：台词用引号加「角色（情绪）：」，【】当分节标题用。代码对 2.5 说「分节名绝不能放进【】」「台词用 {}」，与 2.5 官方模板相反。owner 9 月的拍摄记录可能是在 2.0 上得出的，2.5 上需要实测一次再定。
-- 小语种台词要标语种（2.0 指南原话）代码里没有。站内常写日语台词，这条有用。
+- 2.0 与官方指南一致。
+- **2.5 沿用了 2.0 的符号表**，与 2.5 官方模板相反（台词用引号加「角色（情绪）：」，【】当分节标题）。owner 9 月的拍摄记录可能是在 2.0 上得出的，要在 2.5 上各跑一条对照再定，花额度，等 owner 点头。
 - 2.5 的顺序官方是「素材在最前」，代码是「全局一行在最前」。差别不大。
 - 2.6 已上线，目录没有；2.6 的写法没核实到。
-
-**建议改一处**：把 `SEEDANCE_COMMON` 里的符号那两句从共用段挪到 2.0 专用段，2.5 改成官方 2.5 的写法（台词用引号 + 角色（情绪）：，分节可用【】），并加一句「非中英文台词标明语种」。改前在 2.5 上各跑一条对照。
 
 ### 8. MiniMax H3（官方 API 全球站与国内站 · fal 的 Max Turbo · 自托管 PRISM 与 Official）
 
@@ -291,19 +281,16 @@
   - 没有规定提示词里怎么指代素材，唯一的例子是「Voice timbre follows reference audio 1.」。
   - 型号列表里还有 H3-Highspeed、H3-Lite、H3-Max、H3-MG、H3-NC。
 
-**现在代码里怎么写**
+**现在代码里怎么写**（自托管四条 2026-12-24 已改）
 
-- `model-strengths.media.ts` 的 `MINIMAX_H3_HINT`：三个带标签的英文段、[Shot 1] 与带时间的 [Shot 2]、(S1) 与 `<d>[Chinese]原文</d>`、画面文字双引号、4–15 秒、7000 字符、素材写 Image 1 / Video 1 / Audio 1、首尾帧与参考不混用。
-- 自托管四条写得很短，只有参考款提到 `<Picture 1>`。
+- `MINIMAX_H3_HINT`：三个带标签的英文段、[Shot 1] 与带时间的 [Shot 2]、(S1) 与 `<d>[Chinese]原文</d>`、画面文字双引号、4–15 秒、7000 字符、素材写 Image 1 / Video 1 / Audio 1、首尾帧与参考不混用。
+- 自托管四条用同一套三段格式（`H3_CAST_HINT`），参考图写 `<Picture N>`。台词**不写 `<d>`**，写站内的「Name (on-screen): …」/「Name (off-screen): …」，单独成行，由 `src/lib/h3-dialogue.ts` 逐句换成谁在画内开口、谁只在画外说。
 - fal Max Turbo 那条写「fal performs balanced prompt expansion」。
 
 **差距**
 
-- API 款与官方一致。
-- 自托管款跑的是同一套权重，但提示里没有三段格式，只说「用自然语言描述」。开源指南正是给这套权重写的。
-- 素材指代：官方 API 页没有规定写法，代码的「Image 1」是合理约定，不是官方语法；开源指南用 `<Picture N>`。
-
-**建议改一处**：自托管四条的提示复用 `MINIMAX_H3_HINT` 的三段格式（参考图改写成 `<Picture N>`）。
+- 素材指代：官方 API 页没有规定写法，代码的「Image 1」是合理约定；开源指南用 `<Picture N>`。
+- 自托管的三段格式配合站内台词换写，还没真实跑过。
 
 ### 9. MAGI-2（Sand AI 官方直连）
 
@@ -322,19 +309,15 @@
 - 发布文 <https://sand.ai/blog/magi-2>（2026-11-24）：最长 30 秒、1080p、25 fps，原生音画同出；参考最多 10 图 + 5 视频 + 5 音频。
 - 开源预览版卡片 <https://huggingface.co/sand-ai/MAGI-2-preview>：训练用的说明文字「long and structured」，短提示词用不满它，建议先过一遍提示词增强。
 
-**现在代码里怎么写**
+**现在代码里怎么写**（2026-12-24 已按官方指南重写）
 
-- `model-strengths.media.ts` 的 `MAGI_2_HINT`：中英散文、最长 15,000 字符、按时间顺序写多镜头、「Close with an explicit Audio: line」、没有负向字段、素材写 Image 1 / Video 1 / Audio 1。
-- `maxPromptChars: 15_000`（`src/constants/models/video.ts`）。`docs/references/providers.md` 写的比例是五种，没有 21:9。
+- `MAGI_2_HINT`：参考用途 → 一句概述 → 时间线 → 连贯要求；`Shot 1 | 0–3 seconds | 小标题`、「At 3 seconds, hard cut to …」；声音和台词写在发生的那一刻；排除项写成平常句。没有「Audio:」收尾行。
+- 图片写 `@Image1`，工作台与画布的编号同一写法（`src/lib/studio/video-workbench-slots.ts`）。视频和音频官方没有定写法，按上传顺序写 Video 1 / Audio 1。
 
 **差距**
 
-- 素材写法：官方是 `@Image1`，代码是「Image 1」。
-- 「Audio:」收尾行来自第三方（Runware 的指南 <https://runware.ai/docs/models/sandai-magi-2/guides/prompting.md>），官方是把声音挂在时间点上。
-- 时间线：官方有明确的逐镜格式和「At N seconds, hard cut…」，代码只说「按时间顺序」。
-- 字符上限官方指南写 20,000，代码 15,000（Runware 也写 15,000）。接口实际限制是哪个没核实；代码取小的一边不会出错。
-
-**建议改一处**：按官方指南重写 `MAGI_2_HINT`：`@Image1` 指代、「Shot N | 起–止 seconds | 小标题」时间线、声音跟着时间点写。
+- 字符上限官方指南写 20,000，代码 15,000（Runware 也写 15,000）。接口实际限制没核实；取小的一边不会出错。
+- `docs/references/providers.md` 写的比例是五种，官方指南是六种，含 21:9。
 
 ---
 
@@ -351,18 +334,14 @@
 
 **现在代码里怎么写**
 
-- `model-strengths.media.ts`：`ELEVENLABS_SFX_HINT`（描述声音本身：来源、材质、空间、话筒位置；用顺序词写序列；0.5–30 秒；`prompt_influence`；不用标签）、`ELEVENLABS_MUSIC_HINT`（4100 字符内；流派、情绪、配器、速度、年代；`prompt` 与 `composition_plan` 互斥；「Say "instrumental" explicitly」）、`ELEVENLABS_V3_HINT`（标签要可听见；不支持 SSML；「Tags only respond while stability sits on Creative or Natural」；5000 字符）。
-- 应用不发 `force_instrumental`（全仓只在提示文字里出现「instrumental」）。
+- `model-strengths.media.ts`：`ELEVENLABS_SFX_HINT`（描述声音本身；用顺序词写序列；0.5–30 秒；`prompt_influence`；不用标签）、`ELEVENLABS_MUSIC_HINT`（4100 字符内；流派、情绪、配器、速度、年代；`prompt` 与 `composition_plan` 互斥）、`ELEVENLABS_V3_HINT`（标签要可听见；不支持 SSML；5000 字符）。
+- 纯音乐（2026-12-24 接上）：提示词里单独一句「Instrumental only.」「纯音乐」「ボーカルなし」，或唯一一句的句尾这么写，`elevenlabs.adapter.ts` 就发 `force_instrumental: true`。夹在句子里的（「前奏纯音乐，然后女声进入」）不发，免得把后面的人声一起去掉。界面上没有单独的开关。
 
 **差距**
 
-- 参数范围与接口页一致。
-- 纯音乐：官方有保证生效的 `force_instrumental`，应用靠提示词里写「instrumental」。
-- 音乐 4100 字符、音效和音乐的具体写法（五个问题的顺序、话筒位置）在这次读到的官方页里没有出处，标「未核实」。
+- 音乐 4100 字符、音效和音乐的具体写法（五个问题的顺序、话筒位置）在官方页里没有出处，标「未核实」。
 - 音效条目标题写「v2」，实际发的是 v3 型号（小事）。
-- 语音：官方已到 v4；应用里语音款是下架状态，现在不影响。v3 那句「稳定度滑块」在现行页面找不到了。
-
-**建议改一处**：用户要纯音乐时发 `force_instrumental: true`，不再只靠提示词。
+- 语音：官方已到 v4；应用里语音款是下架状态。v3 那句「稳定度滑块」在现行页面找不到了。
 
 ### 11. Fish Audio（`s2.1-pro` · `s2.1-pro-free` · `drama-3`）
 
@@ -380,27 +359,23 @@
 - Drama 3 七个成对标签的完整列表（whisper / emphasis / soft / fast / slow / stress / forceful）在官方这两页没列全，只在 ComfyUI 的合作文档 <https://docs.comfy.org/tutorials/partner-nodes/fishaudio/drama-3.md> 里见到（搜索结果摘要，没逐页读）。
 - 多说话人的 `<|speaker:0|>` 写法在这次读的官方页里没出现。
 
-**现在代码里怎么写**
+**现在代码里怎么写**（2026-12-24 已改）
 
-- `model-strengths.media.ts`：`FISH_AUDIO_HINT`（提示词就是台词本身；方括号自由提示，可在句首或句中；音效后要跟字；多说话人 `<|speaker:0|>`；无字符上限）、`FISH_AUDIO_DRAMA_3_HINT`（方括号任意语言、七个成对标签、多说话人）。
-- `ADAPTER_PROMPT_HINTS`（`model-strengths.ts`）里 Fish 那条写「use at most three in a script」。
-- 停顿写的是 [pause]。
+- `FISH_AUDIO_HINT` 与 `FISH_AUDIO_DRAMA_3_HINT`：提示词就是台词本身；情绪放句首、每句一个主情绪、最多叠三个；停顿写 [break] / [long-break]；音效后要跟字；多说话人 `<|speaker:0|>`；Drama 3 另有七个成对标签。
+- `ADAPTER_PROMPT_HINTS` 的 Fish 那条去掉「整段最多三个」。
+- 角色配音早就把 [pause] 换成 [break]（`src/lib/chat-voice.ts`），这次只改了写法说明。
+- S1（12-31 退役）站内没有在用。
 
 **差距**
 
-- 主体一致。
-- 停顿标签官方是 [break] / [long-break]，代码写 [pause]。S2 是自由描述，[pause] 也许能用，但官方给的是另外两个。
-- 「整段最多三个」比官方的「每句最多三个情绪组合」更严，长台词会被压得太平。
-- 多说话人语法和七个成对标签这次没在官方页核实到。
+- 多说话人语法和七个成对标签没在官方页核实到。
 - 型号：S2.1 Pro 已成旧款，S3 Pro 是现行款（阵容问题，交月审）。
-
-**建议改一处**：停顿改写成 [break] / [long-break]，并把「整段三个」改成「每句一个主情绪」。
 
 ---
 
 ## 其他型号（简记）
 
-- **Gemini Omni Flash**（`gemini-omni-1.1-flash`，在售）：官方页 <https://aistudio.google.com/docs/omni>（无日期，复核）写明 `<FIRST_FRAME>` `<LAST_FRAME>` `<IMAGE_REF_0>` `<VIDEO_REF_0>` 这些标记「are deprecated and unsupported in future models」，改为「Describe how each image or video should be used in natural language instead」；`gemini-omni-1.1-flash` 已弃用，请求转到 `gemini-omni-1.2-flash`。代码的 `GEMINI_OMNI_FLASH_HINT` 还在教助手写 `<IMAGE_REF_0>` 和 `<FIRST_FRAME>`，型号也还是 1.1。**这条是确定过时的**，应改成自然语言说明每张图的用途，并把型号换成 1.2。「只评估过英文」「[0-3s] 节拍」两句在现行页面没找到。
+- **Gemini Omni Flash**（`gemini-omni-1.2-flash`，在售）：官方页 <https://aistudio.google.com/docs/omni>（无日期，复核）写明 `<FIRST_FRAME>` `<LAST_FRAME>` `<IMAGE_REF_0>` `<VIDEO_REF_0>` 这些标记「are deprecated and unsupported in future models」，改为「Describe how each image or video should be used in natural language instead」；1.1 已弃用，请求本来就会转到 1.2。**2026-12-24 已改**：写法换成「Image 1 is …」说明用途，首尾帧写成「Open on Image 1 and end on Image 2 as …」，工作台编号同步，型号换成 1.2。1.2 还支持 3–15 秒、360p 到 4k、最多 6 张参考图，站内仍是 720p、时长由模型定。
 - **Wan 3.0**：官方指南 <https://help.aliyun.com/zh/model-studio/wan3-video-generation-prompt-guide>（无日期）与代码的 `WAN_30_HINT` 逐条对得上（第1个镜头[0-3秒]、角色说：“…”、画外音、无台词 / 无bgm、图1 / 视频1 / 音频1、负向清单、每段 2–5 秒）。无差距。
 - **HappyHorse、Ideogram 4.5、Krea 2 Turbo、MOSS Image、Veo 3.1、LTX-2.3、FLUX 系、Recraft、PixAI**：这次没读官方页。后五类在目录里是下架状态。
 
@@ -416,7 +391,7 @@
 | NovelAI V4.5 / V5         | 标签为主，V5 可带短句；`1.3::tag ::`；质量词由界面加在末尾；`Text:` 放最后                                        | docs.novelai.net/en/image/ 各页                                                | 2026-12-23               | 同上 + `skills/builtin/tag-model-prompts/references/novelai.md` |
 | Anima                     | 小写空格标签；masterpiece, best quality, score_7, safe；@画师；权重要更高；可混句子                               | huggingface.co/circlestone-labs/Anima                                          | 2026-12-23               | `src/features/lora/constants/lora-prompt-dialects.ts`           |
 | Z-Image Turbo             | 长段自然语言；8 步；guidance 0                                                                                    | huggingface.co/Tongyi-MAI/Z-Image-Turbo（只有参数）                            | 2026-12-23               | 同上                                                            |
-| Qwen-Image 2.1            | 长段自然语言；文字双引号；透明底固定句式；Turbo 8 步 CFG 1                                                        | github.com/QwenLM/Qwen-Image-2.1 README                                        | 2026-12-23               | `model-strengths.ts` `QWEN_IMAGE_21_RUNNER`                     |
+| Qwen-Image 2.1            | 长段自然语言；文字双引号；Turbo 8 步 CFG 1（站内出不了透明底）                                                    | github.com/QwenLM/Qwen-Image-2.1 README                                        | 2026-12-23               | `model-strengths.ts` `QWEN_IMAGE_21_RUNNER`                     |
 | Pony V6 XL                | score 前缀 + source 标签 + rating 标签；基本不用负向；clip skip 2                                                 | civitai.com/api/v1/models/257749                                               | 2026-12-23               | `lora-prompt-dialects.ts` `pony`                                |
 | Illustrious 系            | 标签或英文描述都行（官方只说到这）                                                                                | 未找到成文写法                                                                 | 未核实                   | `lora-prompt-dialects.ts` `SDXL_DIALECT`                        |
 | Kling V3 / O3             | 散文；多镜头靠开关或 `multi_prompt`；台词「说话人（语气）：」；五种语言                                           | kling.ai/quickstart/klingai-video-3-model-user-guide（2026-02-06）· fal 接口页 | 2026-12-23               | `src/constants/model-strengths.media.ts` `KLING_*`              |
@@ -436,9 +411,11 @@
 1. **Seedream 负向提示词**：官方无此字段、Worker 不发，写法表却说有。**2026-12-24 已改**：火山方舟 / BytePlus 直连的 8 条改成 `unsupported`，那句话换成「要排除的写进正文」；经 fal 的 3 条没核实端点，照旧。
 2. **Seedance 2.5 符号**：2.5 官方模板与代码规则相反（【】、{}）。先实测，再把符号规则拆成 2.0 专用。
 3. **Kling V3 多镜头**：是参数不是文字。验证后发 `shot_type` 或 `multi_prompt`。
-4. **Gemini Omni Flash 标记**：官方已弃用，型号也已换代。
-5. **MAGI-2 指代与时间线**：改用官方的 `@Image1` 和逐镜格式。
-6. **GPT Image 2.5 / 2.6 提示太薄**：补文字规则、保留清单、约束可直写。
+4. **Gemini Omni Flash 标记**：官方已弃用，型号也已换代。**2026-12-24 已改**。
+5. **MAGI-2 指代与时间线**：改用官方的 `@Image1` 和逐镜格式。**2026-12-24 已改**。
+6. **GPT Image 2.5 / 2.6 提示太薄**：补文字规则、保留清单、约束可直写。**2026-12-24 已改**。
+
+同日一起改的小处：Anima、Qwen-Image、Pony、Seedance 2.0 外语台词、自托管 H3、Fish Audio 停顿、ElevenLabs 纯音乐，见各节。第 2、3 条要花额度对照，还没动。
 
 另有一处内部不一致，不涉及官方：`prompt-compiler.service.ts` 对所有标签模型用同一个质量前缀和下划线。
 
@@ -477,4 +454,4 @@
 - Kling：在一条 `prompt` 里写「Shot 1 …」而不发 `shot_type` 时 fal 实际怎么处理；台词语言到底是五种还是两种；「英文台词小写」的出处。
 - MAGI-2 接口的真实字符上限（官方指南 20,000，代码 15,000）。
 - GPT Image `maxPromptChars: 32_000` 的出处。
-- 所有结论都来自网页抓取的摘要，没有跑任何一次真实生成来验证。
+- 所有结论都来自网页抓取的摘要；12-24 的改动也没有跑过真实生成。

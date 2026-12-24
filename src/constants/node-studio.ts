@@ -1,4 +1,7 @@
-import { LLM_TEXT_MODEL_IDS } from '@/constants/config'
+import {
+  LLM_TEXT_MODEL_IDS,
+  LLM_TEXT_MODEL_SUCCESSORS,
+} from '@/constants/config'
 import type { NodeImageRole } from '@/constants/node-types'
 import { getMaxReferenceImages } from '@/constants/provider-capabilities'
 import { AI_ADAPTER_TYPES } from '@/constants/providers'
@@ -284,8 +287,8 @@ export const NODE_STUDIO_ASSISTANT_ROUTE_MODELS = [
   },
   {
     adapterType: AI_ADAPTER_TYPES.OPENAI,
-    modelId: LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_2_ASTRA,
-    label: 'OpenAI GPT-6.2 Astra',
+    modelId: LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_3_ASTRA,
+    label: 'OpenAI GPT-6.3 Astra',
   },
   {
     adapterType: AI_ADAPTER_TYPES.OPENAI,
@@ -299,18 +302,13 @@ export const NODE_STUDIO_ASSISTANT_ROUTE_MODELS = [
   },
   {
     adapterType: AI_ADAPTER_TYPES.GEMINI,
-    modelId: LLM_TEXT_MODEL_IDS.GEMINI_4_HYDROGEN,
-    label: 'Gemini 4 Hydrogen',
+    modelId: LLM_TEXT_MODEL_IDS.GEMINI_HELIUM,
+    label: 'Gemini Helium',
   },
   {
     adapterType: AI_ADAPTER_TYPES.GEMINI,
     modelId: LLM_TEXT_MODEL_IDS.GEMINI_4_NEON,
     label: 'Gemini 4 Neon',
-  },
-  {
-    adapterType: AI_ADAPTER_TYPES.GEMINI,
-    modelId: LLM_TEXT_MODEL_IDS.GEMINI_4_ARGON,
-    label: 'Gemini 4 Argon',
   },
   {
     adapterType: AI_ADAPTER_TYPES.GEMINI,
@@ -329,13 +327,13 @@ export const NODE_STUDIO_ASSISTANT_ROUTE_MODELS = [
   },
   {
     adapterType: AI_ADAPTER_TYPES.ANTHROPIC,
-    modelId: LLM_TEXT_MODEL_IDS.CLAUDE_OPUS_5_5,
-    label: 'Claude Opus 5.5',
+    modelId: LLM_TEXT_MODEL_IDS.CLAUDE_OPUS_5_6,
+    label: 'Claude Opus 5.6',
   },
   {
     adapterType: AI_ADAPTER_TYPES.ANTHROPIC,
-    modelId: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5,
-    label: 'Claude Sonnet 5.5',
+    modelId: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6,
+    label: 'Claude Sonnet 5.6',
   },
   {
     adapterType: AI_ADAPTER_TYPES.ANTHROPIC,
@@ -371,7 +369,10 @@ export function resolveAssistantModelId(
   )
   if (entries.length === 0) return undefined
   if (requestedModelId) {
-    const match = entries.find((m) => m.modelId === requestedModelId)
+    const current = LLM_TEXT_MODEL_SUCCESSORS[requestedModelId]
+    const match = entries.find(
+      (m) => m.modelId === (current ?? requestedModelId),
+    )
     if (match) return match.modelId
   }
   return entries[0].modelId

@@ -619,7 +619,7 @@ export const ANTHROPIC_API = {
   /**
    * 服务端网搜工具版本，**全仓一个**：助手主循环（`features/assistant/models.ts` 的
    * `webSearch_20260209`）与单独联网调用（`llm-web-search.ts`）同版，有测试锁住。
-   * 官方 web-search-tool 文档：Opus 5.5 / Sonnet 5.5 / Fable / Haiku 5.5 都支持；
+   * 官方 web-search-tool 文档：Opus 5.6 / Sonnet 5.6 / Fable / Haiku 5.5 都支持；
    * `20260209` 起默认「写代码先筛结果」（dynamic filtering）。
    */
   WEB_SEARCH_TOOL_TYPE: 'web_search_20260209',
@@ -656,7 +656,7 @@ export const ANTHROPIC_API = {
      */
     REPEATED_PURPOSES: ['assistant', 'character-chat-mood', 'prompt-enhance'],
     /**
-     * 文档最低可缓存长度：Opus 5.5 / Sonnet 5.5 / Fable 5.x / Haiku 5.5 都是 512 tokens。按字符粗估
+     * 文档最低可缓存长度：Opus 5.6 / Sonnet 5.6 / Fable 5.x / Haiku 5.5 都是 512 tokens。按字符粗估
      * （英文约 4 字符 / token，中文约 1 字符 / token），2048 字符保证英文也够 512。
      */
     MIN_SYSTEM_CHARS: 2_048,
@@ -697,16 +697,15 @@ export const LLM_TEXT_MODEL_IDS = {
   // Flash flagship (promo pricing through 2026-12-31, doubles 2027-01-01).
   GEMINI_3_5_FLASH_LITE: 'gemini-3.5-flash-lite',
   GEMINI_3_8_FLASH: 'gemini-3.8-flash',
-  // Gemini 4 家族（2026-09-30 Argon；2026-11 Carbon / Hydrogen / Neon）。⚠ 无免费档：
-  // Hydrogen $1.50/$7.50、Neon $3/$15、Argon & Carbon $2/$10 推出价至 2026-11-30（12-01 起 $4/$20）。
-  // 均作可选档，⛔ 不改 Gemini 默认（默认仍是 3.8 Flash）。
-  GEMINI_4_HYDROGEN: 'gemini-4-hydrogen',
+  // 均作可选档，⛔ 不改 Gemini 默认（默认仍是 3.8 Flash）：
+  // Helium（2026-12-18，接替 Hydrogen；id 里没有 4）$1.50/$7.50，有免费档，思考 minimal–xhigh；
+  // Neon $3/$15；Carbon $4/$20（Argon 2026-12-15 下线并入 Carbon）。
+  GEMINI_HELIUM: 'gemini-helium',
   GEMINI_4_NEON: 'gemini-4-neon',
-  GEMINI_4_ARGON: 'gemini-4-argon',
   GEMINI_4_CARBON: 'gemini-4-carbon',
-  // 2026-11-17 发布：GPT-6.2 Sol（$2/$10）与 GPT-6.2 Astra（$8/$40，降价 20%），
-  // 1.05M 上下文 / 128K 输出；两者工具调用均需 Responses API。
-  OPENAI_GPT_6_2_ASTRA: 'gpt-6.2-astra',
+  // GPT-6.3 Astra（2026-12-11，$8/$40）与 GPT-6.2 Sol（2026-11-17，$2/$10）：
+  // 1.05M 上下文 / 128K 输出；带思考档调工具走 Responses API。
+  OPENAI_GPT_6_3_ASTRA: 'gpt-6.3-astra',
   OPENAI_GPT_6_2_SOL: 'gpt-6.2-sol',
   // 2026-10-26 发布：快、省的看图 / 写作档，$1/$5 per MTok，1.05M 上下文，128K 输出。
   OPENAI_GPT_6_1_TERRA: 'gpt-6.1-terra',
@@ -718,13 +717,32 @@ export const LLM_TEXT_MODEL_IDS = {
   // current id: 1M context, 384K max output, vision ✓, $0.15/$0.6 per MTok
   // off-peak ($0.3/$1.2 peak), cache hits $0.003–0.006.
   DEEPSEEK_FLASH: 'deepseek-flash',
-  CLAUDE_OPUS_5_5: 'claude-opus-5-5',
-  CLAUDE_SONNET_5_5: 'claude-sonnet-5-5',
+  // Opus 5.6 $4/$20、Sonnet 5.6 $2/$10。两者思考关不掉、默认档 medium；Opus 5.6 与 Fable 一样
+  // 要求 key 所在组织开 30 天数据保留。
+  CLAUDE_OPUS_5_6: 'claude-opus-5-6',
+  CLAUDE_SONNET_5_6: 'claude-sonnet-5-6',
   CLAUDE_FABLE_5_2: 'claude-fable-5-2',
-  // 2026-10-07 发布：$0.10/$0.50 per MTok（≤100K 提示），Sonnet 5.5 的二十分之一。
+  // 2026-10-07 发布：$0.10/$0.50 per MTok（≤100K 提示），Sonnet 5.6 的二十分之一。
   CLAUDE_HAIKU_5_5: 'claude-haiku-5-5',
   XAI_GROK_4_7: 'grok-4.7',
 } as const
+
+export type LlmTextModelId =
+  (typeof LLM_TEXT_MODEL_IDS)[keyof typeof LLM_TEXT_MODEL_IDS]
+
+/**
+ * 换下来的型号 → 接班的那一个。助手设置、出门记录里还存着旧 id，读到时按接班的算 ——
+ * ⛔ 不让点名选过型号的人悄悄退回「自动」。
+ */
+export const LLM_TEXT_MODEL_SUCCESSORS: Readonly<
+  Record<string, LlmTextModelId>
+> = {
+  'claude-opus-5-5': LLM_TEXT_MODEL_IDS.CLAUDE_OPUS_5_6,
+  'claude-sonnet-5-5': LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6,
+  'gpt-6.2-astra': LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_3_ASTRA,
+  'gemini-4-hydrogen': LLM_TEXT_MODEL_IDS.GEMINI_HELIUM,
+  'gemini-4-argon': LLM_TEXT_MODEL_IDS.GEMINI_4_CARBON,
+}
 
 /**
  * 思考模型显式预算的**统一地板**（11-18）。各家文档都把思考算进输出上限：Gemini「maxOutputTokens
@@ -749,7 +767,7 @@ export const LLM_TEXT_DEFAULT_MAX_TOKENS = {
   // entirely on reasoning and truncate the reply. It is a cap, not spend.
   ANTHROPIC: LLM_THINKING_OUTPUT_FLOOR,
   // Streaming Claude requests (today only the assistant kernel's AI SDK call,
-  // via `ASSISTANT_V3_MAX_OUTPUT_TOKENS.anthropic`) get the wide ceiling: Sonnet 5.5 / Opus 5.5 /
+  // via `ASSISTANT_V3_MAX_OUTPUT_TOKENS.anthropic`) get the wide ceiling: Sonnet 5.6 / Opus 5.6 /
   // Fable 5.2 output up to 128K and streaming has no HTTP-timeout reason to
   // stay low. 16K was cutting operator turns off mid-JSON once adaptive
   // thinking ran long (2026-10-07 production `ASSISTANT_OUTPUT_TRUNCATED`).

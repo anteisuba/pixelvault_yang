@@ -4,6 +4,22 @@
 > 同一次月审还要过一遍 [`model-prompting.md`](model-prompting.md)：每个模型的提示词该怎么写，官方说法有没有变。
 > ⚠ 本文档不豁免 WORKFLOW 联网核验规则：改模型代码前仍须查官方一手资料；本文档的建议表只是审计快照。
 
+## Claude / GPT / Gemini 旧型号直接换新（2026-12-24，owner）
+
+| 换掉的                                        | 换成                                    | 说明                                                                   |
+| --------------------------------------------- | --------------------------------------- | ---------------------------------------------------------------------- |
+| Claude Opus 5.5 · Sonnet 5.5                  | `claude-opus-5-6` · `claude-sonnet-5-6` | 价格不变；助手 Claude 默认 = Opus 5.6                                  |
+| GPT-6.2 Astra                                 | `gpt-6.3-astra`                         | 价格不变                                                               |
+| Gemini 4 Hydrogen                             | `gemini-helium`                         | 价格不变，官方的接替型号                                               |
+| Gemini 4 Argon（12-15 弃用，官方改道 Carbon） | `gemini-4-carbon`                       | Argon 从选择器删除                                                     |
+| GPT Image 2（官方 2027-02-10 停用）           | GPT Image 2.6 Flare                     | 进 `RETIRED_MODEL_IDS`；high 档更便宜，low 档更贵，见 `unit-prices.ts` |
+| Nano Banana 2.1                               | `GEMINI_NANO_BANANA_3`                  | 同价、同请求形状；只收付费 Gemini key；进 `RETIRED_MODEL_IDS`          |
+
+- **没换**：`gpt-6.2-sol` · `gpt-6.1-terra` · `gpt-6-luna` · Fable 5.2 · Haiku 5.5 · Gemini 4 Neon / Carbon · Gemini 3 Pro Image · 3.1 Flash Lite Image · Omni 1.2 Flash 仍是各自档位的现役型号；GPT Image 2.5 官方未弃用，与 2.6 并列。Gemini 文本默认仍是 `gemini-3.8-flash`（2027-01-01 起 $1.50/$7.50，与 Helium 同价）。
+- **存下来的旧选择**：文本型号按 `LLM_TEXT_MODEL_SUCCESSORS`、图片型号按 `MODEL_SUCCESSORS` 落到接替者（画布卡在打开项目时换，见 `node-workflow-retired-models.ts`）。历史作品仍显示当时的型号名。
+- Nano Banana 3 的 8K 档没开：解码后的 8K PNG 超出 Worker 内存。
+- 未做真实付费调用。契约见 [providers](providers.md#文本模型升级verified-2026-12-24)。
+
 ## 可灵 4.5 Preview 国际站（2026-12-21）
 
 - `KLING_45_PREVIEW` 使用官方渠道 `kling` 和用户自备的 API Key。现有 Kling V3 和 O3 继续走 fal。
@@ -21,11 +37,11 @@
 - **OpenAI GPT-6.2**：默认文本 / 助手 / 剧本规划由 `gpt-6.1-sol` 升至 `gpt-6.2-sol`，Astra 由 `gpt-6-astra` 升至 `gpt-6.2-astra`；两者工具调用均要求 Responses API。增强 / 自动问答仍用 `gpt-6-luna`，`gpt-6.1-terra` 保留。
 - **Gemini 4 可选档位**：新增 `gemini-4-hydrogen`、`gemini-4-neon`、`gemini-4-carbon`（与既有 `gemini-4-argon` 并列进入助手与增强选择器，均无免费档）；默认仍为 `gemini-3.8-flash`。
 - **NovelAI V5 Full Medium Effort**：新增独立目录条目 `NOVELAI_V5_FULL_MEDIUM`（`nai-diffusion-5-full-medium`，inpaint 对应 `nai-diffusion-5-full-medium-inpainting`），锁死 14 步 / Euler A / CFG Rescale 0 / Heavy UC 且忽略自定义负面，约省 42% 用量 / Anlas。**上线时需连同 Execution Worker 一起部署**。
-- 上述四项均按官方 2026-11-26 文档核验，尚未执行线上真实付费 API 联调；详情见 [providers](providers.md#文本模型升级verified-2026-10-01)。
+- 上述四项均按官方 2026-11-26 文档核验，尚未执行线上真实付费 API 联调；详情见 [providers](providers.md#文本模型升级verified-2026-12-24)。
 
 ## 当前文本与音乐路由（2026-10-01）
 
-OpenAI 助手与规划默认 GPT-6.1 Sol，增强与自动问答仍用 GPT-6 Luna，Astra 保留。DeepSeek 默认 V4.1 Flash（`deepseek-flash`），显式 V4 Pro 保留。Claude 默认 Opus 5.5，Sonnet 5.5 与 Fable 5.2 可选；Grok 使用 4.7。Eleven Music 已升级为 v2.5（`music_v2_5`），提示词最多 4100 字符，保存身份仍为 `eleven-music-v2`。下方历史审计不代表现行路由；契约与来源见 [providers](providers.md#文本模型升级verified-2026-10-01)。
+OpenAI 助手与规划默认 GPT-6.1 Sol，增强与自动问答仍用 GPT-6 Luna，Astra 保留。DeepSeek 默认 V4.1 Flash（`deepseek-flash`），显式 V4 Pro 保留。Claude 默认 Opus 5.5，Sonnet 5.5 与 Fable 5.2 可选；Grok 使用 4.7。Eleven Music 已升级为 v2.5（`music_v2_5`），提示词最多 4100 字符，保存身份仍为 `eleven-music-v2`。下方历史审计不代表现行路由；契约与来源见 [providers](providers.md#文本模型升级verified-2026-12-24)。
 
 2026-10-01 官方动态核验：[Claude Sonnet 5.5](https://platform.claude.com/docs/en/models/sonnet-5-5/overview) 已按 owner 选择接入为可选文本模型；[Gemini 4 Argon](https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-4-argon/) 已公布，但公告仅向受信任网络防御合作方逐步开放，付费 API 仍为后续计划。公开 [Gemini 模型目录](https://ai.google.dev/gemini-api/docs/models) 尚无 Gemini 4 API 型号，不据公告猜测 `gemini-4-pro` ID。
 
@@ -82,14 +98,15 @@ owner 已选择接入 [H3 Max Turbo](https://fal.ai/models/minimax/h3-max-turbo/
 | enum                                        | externalModelId                                       | 通道                                  |
 | ------------------------------------------- | ----------------------------------------------------- | ------------------------------------- |
 | IDEOGRAM_45                                 | ideogram-4-5                                          | Ideogram 官方（BYOK）· 11-13 起仅编辑 |
-| OPENAI_GPT_IMAGE_2                          | （同 id）                                             | OpenAI 直连                           |
+| ~~OPENAI_GPT_IMAGE_2~~                      | （同 id）                                             | OpenAI 直连 · 12-24 退役              |
 | OPENAI_GPT_IMAGE_26_FLARE                   | gpt-image-2.6-flare                                   | OpenAI 直连（BYOK）                   |
 | OPENAI_GPT_IMAGE_26_SUNBURST                | gpt-image-2.6-sunburst                                | OpenAI 直连（BYOK）                   |
 | OPENAI_GPT_IMAGE_25_FLARE                   | gpt-image-2.5-flare                                   | OpenAI 直连（BYOK）                   |
 | OPENAI_GPT_IMAGE_25_SUNBURST                | gpt-image-2.5-sunburst                                | OpenAI 直连（BYOK）                   |
 | GEMINI_PRO_IMAGE                            | gemini-3-pro-image                                    | Gemini 直连                           |
 | **GEMINI_FLASH_LITE_IMAGE**                 | gemini-3.1-flash-lite-image                           | Gemini 直连                           |
-| **GEMINI_NANO_BANANA_21**                   | gemini-nano-banana-2.1                                | Gemini 直连                           |
+| **GEMINI_NANO_BANANA_3**                    | gemini-nano-banana-3                                  | Gemini 直连                           |
+| ~~GEMINI_NANO_BANANA_21~~                   | gemini-nano-banana-2.1                                | Gemini 直连 · 12-24 退役              |
 | FLUX_2_PRO / FLUX_2_FLASH                   | fal-ai/flux-2-pro · fal-ai/flux-2/flash               | fal                                   |
 | FLUX_KONTEXT_MAX                            | fal-ai/flux-pro/kontext/max/multi                     | fal                                   |
 | **SEEDREAM_50_PRO**                         | bytedance/seedream/v5/pro/text-to-image（无前缀）     | fal                                   |

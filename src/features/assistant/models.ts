@@ -244,7 +244,7 @@ function openAiModel(route: ResolvedLlmTextRoute, modelId: string): NextModel {
     })
   if (!official) {
     /**
-     * 代理（11-18）：先 Responses —— gpt-6.2-sol / gpt-6.2-astra 的模型页写着「Tool calling requires the
+     * 代理（11-18）：先 Responses —— gpt-6.2-sol / gpt-6.3-astra 的模型页写着「Tool calling requires the
      * Responses API」，Chat Completions 上带工具它不认，而主循环一定带工具。代理没开
      * `/responses`（被 4xx 拒）就退到 Chat Completions；那份对「必须 Responses 才能调工具」的型号
      * 也被拒时，报一句看得懂的话（`rejectedI18nKey`），⛔ 不落成笼统的「提供商错误」。
@@ -339,18 +339,12 @@ function anthropicModel(
    * 自己定，档位管上限。思考块带签名，SDK 原样回传。
    * ⚠ 签名绑着它产生时的系统提示与之前每条消息：接力那一跳系统提示会变（开台换脸、台上换型号、
    *   记忆现读），一轮太长时旧工具结果 / 旧图也会被换成一行 —— 都会让之前的思考块对不上，
-   *   8/31 后开的账号直接 400（10-27 实测）。`drop_block` = 对不上的由 Claude 丢掉、照常往下跑。
+   *   5.6 起每个账号都直接 400（10-27 实测过）。`drop_block` = 对不上的由 Claude 丢掉、照常往下跑。
+   * 被拒依次退：去掉联网（组织没开联网时会 400）→ 连思考那几格也不发（代理可能不认）。
    */
-  return {
+  const thinkingPath: NextModel = {
     ...v3Path,
-    ...anthropicShape,
-    path: 'anthropic+search',
-    nativeTools: {
-      // 搜几次、读几页交给模型自己定（10-25 用户定：不设每步上限）。
-      // ⚠ 版本与单独联网调用同一个（`ANTHROPIC_API.WEB_SEARCH_TOOL_TYPE`，有测试锁）；这里保留动态过滤。
-      web_search: provider.tools.webSearch_20260209({}),
-      web_fetch: provider.tools.webFetch_20260209({}),
-    },
+    path: 'anthropic+thinking',
     providerOptions: (_cacheKey, effort) => ({
       anthropic: {
         effort,
@@ -363,6 +357,18 @@ function anthropicModel(
       },
     }),
     fallback: v3Path,
+  }
+  return {
+    ...thinkingPath,
+    ...anthropicShape,
+    path: 'anthropic+search',
+    nativeTools: {
+      // 搜几次、读几页交给模型自己定（10-25 用户定：不设每步上限）。
+      // ⚠ 版本与单独联网调用同一个（`ANTHROPIC_API.WEB_SEARCH_TOOL_TYPE`，有测试锁）；这里保留动态过滤。
+      web_search: provider.tools.webSearch_20260209({}),
+      web_fetch: provider.tools.webFetch_20260209({}),
+    },
+    fallback: thinkingPath,
   }
 }
 

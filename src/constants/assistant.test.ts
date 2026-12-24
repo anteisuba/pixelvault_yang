@@ -182,7 +182,7 @@ describe('resolveAssistantFastModelId（同厂商快档，⛔ 跨厂商）', () 
     expect(
       resolveAssistantFastModelId(
         AI_ADAPTER_TYPES.ANTHROPIC,
-        LLM_TEXT_MODEL_IDS.CLAUDE_OPUS_5_5,
+        LLM_TEXT_MODEL_IDS.CLAUDE_OPUS_5_6,
       ),
     ).toBe(ASSISTANT_FAST_TIER_MODEL_IDS[AI_ADAPTER_TYPES.ANTHROPIC])
     expect(

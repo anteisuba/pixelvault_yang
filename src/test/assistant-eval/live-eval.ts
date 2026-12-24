@@ -31,7 +31,7 @@ type BoardEntry = Extract<
 >
 const ANTHROPIC_HOST = 'api.anthropic.com'
 
-/** 每百万 token 的美元价（Sonnet 5.5；缓存写按 1.25 倍）。只用来报花费，不进判分。 */
+/** 每百万 token 的美元价（Sonnet 5.6；缓存写按 1.25 倍）。只用来报花费，不进判分。 */
 const PRICE_PER_MTOK = {
   input: 2,
   output: 10,
@@ -494,7 +494,7 @@ export async function judgeTurn(options: {
   const once = async (withPictures: boolean): Promise<JudgeVerdict> => {
     const pictures = withPictures ? material.pictures : []
     const { text } = await generateText({
-      model: anthropic('claude-sonnet-5-5'),
+      model: anthropic('claude-sonnet-5-6'),
       system: JUDGE_SYSTEM,
       messages: [
         {
@@ -695,7 +695,7 @@ export function writeReport(out: string, results: CaseResult[]) {
   const lines = [
     `# 助手评测 · ${out.split('/').at(-1)}`,
     '',
-    `${results.length} 道题。「线上」= 记录里那一次（当时选的模型），「重跑」= 这次用 Sonnet 5.5 在新内核上重跑。判分都由 Sonnet 5.5 做。`,
+    `${results.length} 道题。「线上」= 记录里那一次（当时选的模型），「重跑」= 这次用 Sonnet 5.6 在新内核上重跑。判分都由 Sonnet 5.6 做。`,
     '',
     '| 指标 | 线上 | 重跑 |',
     '|---|---|---|',

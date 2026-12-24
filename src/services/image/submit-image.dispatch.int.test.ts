@@ -38,7 +38,7 @@ let civitaiDown = false
 
 const INPUT: GenerateRequest = {
   prompt: 'A red circle',
-  modelId: AI_MODELS.OPENAI_GPT_IMAGE_2,
+  modelId: AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE,
   aspectRatio: '1:1',
 }
 
@@ -106,7 +106,7 @@ describe('submitImageGeneration · 派发', () => {
     expect(job).toMatchObject({
       status: 'RUNNING',
       adapterType: AI_ADAPTER_TYPES.OPENAI,
-      modelId: AI_MODELS.OPENAI_GPT_IMAGE_2,
+      modelId: AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE,
     })
     expect(job.externalRequestId).toContain('wf_1')
     expect(worker.requests[0]!.path).toBe(EXECUTION_WORKER.IMAGE_QUEUE_PATH)
@@ -137,7 +137,7 @@ describe('submitImageGeneration · 派发', () => {
 
     await submitImageGeneration(me.clerkId, {
       ...INPUT,
-      modelId: AI_MODELS.GEMINI_NANO_BANANA_21,
+      modelId: AI_MODELS.GEMINI_NANO_BANANA_3,
     })
 
     expect(dispatched()).toMatchObject({
@@ -419,7 +419,7 @@ describe('submitImageGeneration · 先搜再画与提示词', () => {
     await seedAssistantKey(me.id, AI_ADAPTER_TYPES.GEMINI)
     await submitImageGeneration(me.clerkId, {
       ...INPUT,
-      modelId: AI_MODELS.GEMINI_NANO_BANANA_21,
+      modelId: AI_MODELS.GEMINI_NANO_BANANA_3,
       advancedParams: { searchGrounding: true },
     })
     expect(dispatched().providerInput.advancedParams).toMatchObject({
@@ -445,7 +445,7 @@ describe('submitImageGeneration · 先搜再画与提示词', () => {
     await seedAssistantKey(me.id, AI_ADAPTER_TYPES.GEMINI)
     await submitImageGeneration(me.clerkId, {
       ...INPUT,
-      modelId: AI_MODELS.GEMINI_NANO_BANANA_21,
+      modelId: AI_MODELS.GEMINI_NANO_BANANA_3,
       prompt: 'masterpiece, <lora:style:0.7>, (1girl:1.2), {rain}',
       advancedParams: { negativePrompt: '1.2::lowres::' },
     })
@@ -459,7 +459,7 @@ describe('submitImageGeneration · 先搜再画与提示词', () => {
     await seedAssistantKey(me.id, AI_ADAPTER_TYPES.GEMINI)
     await submitImageGeneration(me.clerkId, {
       ...INPUT,
-      modelId: AI_MODELS.GEMINI_NANO_BANANA_21,
+      modelId: AI_MODELS.GEMINI_NANO_BANANA_3,
       prompt: '<lora:style:0.7>',
     })
     expect((await onlyJob()).prompt).toBe('<lora:style:0.7>')

@@ -26,7 +26,7 @@
 
 ## 图片
 
-### 1. GPT Image（`gpt-image-2` · `2.5-flare/sunburst` · `2.6-flare/sunburst`，OpenAI 直连）
+### 1. GPT Image（`2.5-flare/sunburst` · `2.6-flare/sunburst`，OpenAI 直连）
 
 **官方怎么说**
 
@@ -38,17 +38,16 @@
 - 多图：按序号和角色指代，如「Place the dog from the second image into the setting of image 1」。
 - 约束可以直接写否定句：「No watermarks, no logos」「Do not add new elements or text」。没有单独的负向提示词字段。
 - 参数：`quality` 六档（auto/low/medium/high/xhigh/max）；`complexity` 三档，默认 high，定向改图从 low 起；自定义尺寸为 16 的倍数、比例 1:3 到 3:1。
-- 生图指南 <https://developers.openai.com/api/docs/guides/image-generation>（无日期）：蒙版「entirely prompt-based」，不保证贴合形状；新接入用 2.6；`gpt-image-2` 归在「Earlier GPT Image models」，没有标弃用。
+- 生图指南 <https://developers.openai.com/api/docs/guides/image-generation>（无日期）：蒙版「entirely prompt-based」，不保证贴合形状；新接入用 2.6；`gpt-image-2` 已弃用，2027-02-10 停用（站内 2026-12-24 退役）。
 - 两页都没写提示词字数上限。
 
 **现在代码里怎么写**（2026-12-24 已按官方指南改）
 
 - 2.5 / 2.6 四条共用 `GPT_IMAGE_PROMPT_FORMULA` 与 `GPT_IMAGE_EDIT_DIALECT`（`src/constants/model-strengths.ts`）：分节 Scene / Subject / Details / Constraints、图中文字写位置字体次数、约束直接写、改图每轮重复保留清单。Flare 与 Sunburst 只差开头一句。
-- `gpt-image-2` 改掉「只写想要的、不写不要的」，排除项直接写成约束句。
 - `complexity` 已接：`src/constants/provider-capabilities.ts`（改图默认 low）。
 - `maxPromptChars: 32_000`（`src/constants/models/image.ts`）没有官方出处。
 
-### 2. Gemini 图片（`gemini-3-pro-image` · `gemini-3.1-flash-lite-image` · `gemini-nano-banana-2.1`，Google 直连）
+### 2. Gemini 图片（`gemini-3-pro-image` · `gemini-3.1-flash-lite-image` · `gemini-nano-banana-3`，Google 直连）
 
 **官方怎么说**
 
@@ -65,16 +64,14 @@
 **现在代码里怎么写**
 
 - `src/constants/model-strengths.ts` 的 `GEMINI_PROMPT_FORMULA`：叙述段落而非逗号清单、正面描述、比例是参数、多图说清各自贡献、改图结尾「Do not change any other elements.」。
-- 各型号补一句：Pro 写了 6/5/3，Nano Banana 2.1 只写「up to 14」，Lite 写「便宜档，写一个清楚的场景」并且有 `editHint`。
+- 各型号补一句：Pro 写了 6/5/3，Nano Banana 3 写了 14 张、其中 10 物体 + 4 人物，Lite 写「便宜档，写一个清楚的场景」并且有 `editHint`。
 
 **差距**
 
 - 基本一致。
-- 2.1 没写 10 物体 + 4 人物的分法，助手可能给它塞 5 个以上人物参考。
 - Lite 没写「不适合多参考和连续改图」，还配了改图提示。
-- Nano Banana 3 官方已列出，目录里没有（阵容问题，不在本次范围）。
 
-**建议改一处**：给 Lite 那条加一句「多张参考或连续改图换 2.1 / Pro」，2.1 补上 10 + 4。
+**建议改一处**：给 Lite 那条加一句「多张参考或连续改图换 Nano Banana 3 / Pro」。
 
 ### 3. Seedream（5.0 / 5.0 Pro / 5.0 Lite / 5.5，火山方舟与 BytePlus）
 
@@ -385,8 +382,8 @@
 
 | 模型                      | 写法要点                                                                                                          | 官方页面                                                                       | 核实日期                 | 代码位置                                                        |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ------------------------ | --------------------------------------------------------------- |
-| GPT Image 2 / 2.5 / 2.6   | 自然语言，可分节；文字放引号并写位置字体；改图写 change only + 保留清单；按序号指代多图；无负向字段，约束可直接写 | developers.openai.com/api/docs/guides/image-prompting                          | 2026-12-23               | `src/constants/model-strengths.ts`                              |
-| Gemini 图片               | 叙述段落；正面描述；多图说清各取什么；2.1 是 10 物体 + 4 人物；Lite 不适合多参考                                  | aistudio.google.com/docs/image-generation                                      | 2026-12-23               | 同上 `GEMINI_PROMPT_FORMULA`                                    |
+| GPT Image 2.5 / 2.6       | 自然语言，可分节；文字放引号并写位置字体；改图写 change only + 保留清单；按序号指代多图；无负向字段，约束可直接写 | developers.openai.com/api/docs/guides/image-prompting                          | 2026-12-23               | `src/constants/model-strengths.ts`                              |
+| Gemini 图片               | 叙述段落；正面描述；多图说清各取什么；3 是 10 物体 + 4 人物 ；Lite 不适合多参考                                   | aistudio.google.com/docs/image-generation                                      | 2026-12-23               | 同上 `GEMINI_PROMPT_FORMULA`                                    |
 | Seedream 5.x              | 主体 + 行为 + 环境；中文 300 字内；多图写图一 / 图二；文字放双引号；**无负向字段**                                | docs.volcengine.com/docs/82379/1829186 · /1541523                              | 2026-12-23（页面 12-21） | 同上 `SEEDREAM_PROMPT_SYNTAX`                                   |
 | NovelAI V4.5 / V5         | 标签为主，V5 可带短句；`1.3::tag ::`；质量词由界面加在末尾；`Text:` 放最后                                        | docs.novelai.net/en/image/ 各页                                                | 2026-12-23               | 同上 + `skills/builtin/tag-model-prompts/references/novelai.md` |
 | Anima                     | 小写空格标签；masterpiece, best quality, score_7, safe；@画师；权重要更高；可混句子                               | huggingface.co/circlestone-labs/Anima                                          | 2026-12-23               | `src/features/lora/constants/lora-prompt-dialects.ts`           |

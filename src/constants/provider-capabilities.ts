@@ -568,12 +568,13 @@ export const MODEL_CAPABILITY_OVERRIDES: Partial<
 > = {
   /**
    * Nano Banana 系列：合计最多 14 张参考（adapter 默认），其中人物参考 Pro ≤5、
-   * 3.1 Flash / 2.1 ≤4（官方 2026-11-17 核对）。Flash Lite 官方没写人物上限，不声明。
+   * 3 / 2.1 / 3.1 Flash ≤4（官方 2026-12-24 核对）。Flash Lite 官方没写人物上限，不声明。
    * https://ai.google.dev/gemini-api/docs/image-generation
    */
   [AI_MODELS.GEMINI_PRO_IMAGE]: { maxCharacterReferenceImages: 5 },
   [AI_MODELS.GEMINI_FLASH_IMAGE]: { maxCharacterReferenceImages: 4 },
   [AI_MODELS.GEMINI_NANO_BANANA_21]: { maxCharacterReferenceImages: 4 },
+  [AI_MODELS.GEMINI_NANO_BANANA_3]: { maxCharacterReferenceImages: 4 },
   // Turbo（owner 11-02）：固定 8 步日程、CFG 1 —— 步数 / CFG / 负面词都不起作用，不摆出来。
   [AI_MODELS.QWEN_IMAGE_21_RUNNER]: {
     capabilities: ['seed'],

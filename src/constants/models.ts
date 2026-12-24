@@ -57,6 +57,7 @@ export const MODEL_MESSAGE_KEYS: Record<string, string> = {
   [AI_MODELS.SEEDREAM_55_BYTEPLUS]: 'seedream55Byteplus',
   [AI_MODELS.GEMINI_FLASH_LITE_IMAGE]: 'geminiFlashLiteImage',
   [AI_MODELS.GEMINI_NANO_BANANA_21]: 'geminiNanoBanana21',
+  [AI_MODELS.GEMINI_NANO_BANANA_3]: 'geminiNanoBanana3',
   [AI_MODELS.NOVELAI_V45_FULL]: 'novelaiV45Full',
   [AI_MODELS.NOVELAI_V45_CURATED]: 'novelaiV45Curated',
   [AI_MODELS.NOVELAI_V5_FULL]: 'novelaiV5Full',
@@ -169,7 +170,6 @@ export const RETIRED_MODEL_IDS = [
   AI_MODELS.PIXAI_HARUKA_V2,
   AI_MODELS.PIXAI_HOSHINO_V2,
   // ─── 2026-10-07 Google deprecated 3.1 Flash Image ─────────────────
-  // Nano Banana 2.1 (GEMINI_NANO_BANANA_21) is the successor.
   AI_MODELS.GEMINI_FLASH_IMAGE,
   // ─── 2026-11-02 owner: FLUX 效果一般，整条线下架 ────────────────────
   AI_MODELS.FLUX_2_PRO,
@@ -189,12 +189,31 @@ export const RETIRED_MODEL_IDS = [
   // ─── 2026-11-13 owner：图片只留 GPT / Gemini / Seedream 三家 ─────────────
   // Ideogram 4.5 不在这里：它转成 `imageKind: edit`，编辑工具还在用。
   AI_MODELS.RECRAFT_V4_PRO,
+  // ─── 2026-12-24 owner：旧型号直接换新 ──────────────────────────────
+  // GPT Image 2 官方 2027-02-10 停用；Nano Banana 3 与 2.1 同价。
+  // 接替关系见 MODEL_SUCCESSORS。
+  AI_MODELS.OPENAI_GPT_IMAGE_2,
+  AI_MODELS.GEMINI_NANO_BANANA_21,
 ] as const satisfies readonly AI_MODELS[]
 
 const RETIRED_MODEL_ID_SET = new Set<string>(RETIRED_MODEL_IDS)
 
 export const isRetiredModelId = (modelId: string): boolean =>
   RETIRED_MODEL_ID_SET.has(normalizeModelId(modelId))
+
+/**
+ * 退役型号 → 接替它的型号。存下来的旧选择（画布卡、模板、重跑、出图名单）落到
+ * 接替者上；⛔ 不进 `MODEL_ID_ALIASES`，历史作品要一直显示当时真正用的型号名。
+ * 没有接替者的退役型号不写在这里。
+ */
+const MODEL_SUCCESSORS: Partial<Record<string, AI_MODELS>> = {
+  [AI_MODELS.OPENAI_GPT_IMAGE_2]: AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE,
+  [AI_MODELS.GEMINI_FLASH_IMAGE]: AI_MODELS.GEMINI_NANO_BANANA_3,
+  [AI_MODELS.GEMINI_NANO_BANANA_21]: AI_MODELS.GEMINI_NANO_BANANA_3,
+}
+
+export const getModelSuccessor = (modelId: string): AI_MODELS | undefined =>
+  MODEL_SUCCESSORS[normalizeModelId(modelId)]
 
 /**
  * **Reserved**, the third reason a catalog entry can be `available: false` —
@@ -257,6 +276,7 @@ export const MODEL_FAMILIES: Record<string, string> = {
   [AI_MODELS.SEEDREAM_55_BYTEPLUS]: 'Seedream',
   [AI_MODELS.GEMINI_FLASH_LITE_IMAGE]: 'Gemini',
   [AI_MODELS.GEMINI_NANO_BANANA_21]: 'Gemini',
+  [AI_MODELS.GEMINI_NANO_BANANA_3]: 'Gemini',
   [AI_MODELS.IDEOGRAM_3]: 'Ideogram',
   [AI_MODELS.IDEOGRAM_45]: 'Ideogram',
   [AI_MODELS.RECRAFT_V4_PRO]: 'Recraft',

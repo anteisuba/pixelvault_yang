@@ -30,7 +30,7 @@ describe('resolveNextModel · Claude', () => {
           id: 'msg_1',
           type: 'message',
           role: 'assistant',
-          model: 'claude-sonnet-5-5',
+          model: 'claude-sonnet-5-6',
           content: [{ type: 'text', text: 'ok' }],
           stop_reason: 'end_turn',
           stop_sequence: null,
@@ -38,7 +38,7 @@ describe('resolveNextModel · Claude', () => {
         })
       }),
     )
-    const model = resolveNextModel(route, 'claude-sonnet-5-5')!
+    const model = resolveNextModel(route, 'claude-sonnet-5-6')!
 
     await generateText({
       model: model.model,
@@ -51,6 +51,17 @@ describe('resolveNextModel · Claude', () => {
       block_binding: { prefix_mismatch_behavior: 'drop_block' },
     })
     expect(requests[0]?.beta).toContain('thinking-binding-controls-2026-08-01')
+
+    // 联网被拒（组织没开）退下去的那一条同样要带，否则换了系统提示的下一跳会 400。
+    const withoutSearch = model.fallback!
+    expect(withoutSearch.nativeTools).toEqual({})
+    await generateText({
+      model: withoutSearch.model,
+      prompt: 'hi',
+      providerOptions: withoutSearch.providerOptions('key', 'high'),
+    })
+    expect(requests[1]?.body.thinking).toEqual(requests[0]?.body.thinking)
+    expect(withoutSearch.fallback?.fallback).toBeNull()
   })
 })
 
@@ -65,7 +76,7 @@ describe('resolveNextModel · Claude 缓存断点（11-10 + 12-01 扩展 1h TTL�
           id: 'msg_1',
           type: 'message',
           role: 'assistant',
-          model: 'claude-sonnet-5-5',
+          model: 'claude-sonnet-5-6',
           content: [{ type: 'text', text: 'ok' }],
           stop_reason: 'end_turn',
           stop_sequence: null,
@@ -73,7 +84,7 @@ describe('resolveNextModel · Claude 缓存断点（11-10 + 12-01 扩展 1h TTL�
         })
       }),
     )
-    const model = resolveNextModel(route, 'claude-sonnet-5-5', {
+    const model = resolveNextModel(route, 'claude-sonnet-5-6', {
       extendedCache,
     })!
     const history = [
@@ -248,7 +259,7 @@ describe('resolveNextModel · 照各家官方文档的请求参数（11-18）', 
 
     const astra = resolveNextModel(
       routeOf(AI_ADAPTER_TYPES.OPENAI, 'https://proxy.example.test/v1'),
-      'gpt-6.2-astra',
+      'gpt-6.3-astra',
     )!
     expect(astra.fallback?.rejectedI18nKey).toBe(
       'errors.provider.proxyNeedsResponsesApi',
@@ -323,7 +334,7 @@ describe('resolveNextModel · 照各家官方文档的请求参数（11-18）', 
 
   it('Claude：主循环带服务端拒答兜底（Haiku 5.5 没有，不带）；联网版本与单独联网调用同一个', async () => {
     const sent = captureRequests()
-    const sonnet = resolveNextModel(route, 'claude-sonnet-5-5')!
+    const sonnet = resolveNextModel(route, 'claude-sonnet-5-6')!
     const haiku = resolveNextModel(route, 'claude-haiku-5-5')!
     await send(sonnet)
     await send(sonnet.fallback!)

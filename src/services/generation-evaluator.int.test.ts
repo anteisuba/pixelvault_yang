@@ -239,7 +239,7 @@ describe('只用助手那一家（真库路由）', () => {
   it('选了 Claude 却只有 Gemini 的 key：照实抛缺 key，一个字都不发', async () => {
     await seedAssistantKey(me.id, AI_ADAPTER_TYPES.GEMINI)
     await db.assistantPersona.create({
-      data: { userId: me.id, routeModel: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5 },
+      data: { userId: me.id, routeModel: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6 },
     })
     const gen = await seed()
     await expect(evaluateGeneration(me.clerkId, gen.id)).rejects.toMatchObject({

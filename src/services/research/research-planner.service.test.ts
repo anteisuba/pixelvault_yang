@@ -145,7 +145,7 @@ describe('planResearchWithLlm · 只用所选那一家（2026-10-15）', () => {
   })
 
   it.each([
-    [AI_ADAPTER_TYPES.ANTHROPIC, LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5],
+    [AI_ADAPTER_TYPES.ANTHROPIC, LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6],
     [AI_ADAPTER_TYPES.XAI, undefined],
   ] as const)(
     '⭐ %s：改写那一跳打给的就是这一家、这把 key、这个型号',

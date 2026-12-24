@@ -78,7 +78,7 @@ export async function buildGeminiImageParts(
 
 /**
  * 「先搜再画」：Google 搜索落地，网页 + 图片两种都开（图片搜索只有 Nano
- * Banana 2.1 / 3.1 Flash 支持，能否开由应用侧按型号决定，这里只认参数）。
+ * Banana 3 / 2.1 支持，能否开由应用侧按型号决定，这里只认参数）。
  * https://ai.google.dev/api/generate-content （GoogleSearch.searchTypes）
  */
 export const GEMINI_SEARCH_GROUNDING_TOOL = {

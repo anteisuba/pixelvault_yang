@@ -62,7 +62,7 @@ vi.mock('@/lib/api-client/assistant-operator', async (importOriginal) => ({
   revertAssistantAssetWriteAPI,
 }))
 
-const GPT2 = AI_MODELS.OPENAI_GPT_IMAGE_2
+const GPT_IMAGE = AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE
 const NAI = AI_MODELS.NOVELAI_V5_FULL
 const LITE = 'seedream-5.0-lite-volcengine'
 const PRO = 'seedream-5.0-pro-volcengine'
@@ -71,7 +71,7 @@ const PRO = 'seedream-5.0-pro-volcengine'
 const KEYS = [
   apiKeyRecord({
     id: 'k-openai',
-    modelId: GPT2,
+    modelId: GPT_IMAGE,
     adapterType: AI_ADAPTER_TYPES.OPENAI,
   }),
   apiKeyRecord({
@@ -121,7 +121,7 @@ describe('useStudioWorkbenchOperatorHost 的生成入口', () => {
     const view = await renderHost(props)
     const trigger = view.host().apply.triggerGeneration
     const request = {
-      model: { id: GPT2, label: 'GPT Image' },
+      model: { id: GPT_IMAGE, label: 'GPT Image' },
       count: 1,
       specs: { aspectRatio: null, resolution: null, durationSeconds: null },
     }
@@ -304,7 +304,7 @@ describe('useStudioWorkbenchOperatorHost 的 face（D7b ③）', () => {
     view.dispatch({ type: 'SET_OPTION_ID', payload: 'key:k-openai' })
     expect(view.host().face.contextLine()).toBe(
       text('StudioOperator.face.image.context', {
-        model: text(`Models.${getModelMessageKey(GPT2)}.label`),
+        model: text(`Models.${getModelMessageKey(GPT_IMAGE)}.label`),
         ratio,
         count: 4,
       }),
@@ -347,8 +347,8 @@ describe('useStudioWorkbenchOperatorHost 当前工作台的模型边界', () => 
   const isNai = (id: string) => id.startsWith('nai-')
 
   it.each([
-    ['natural', GPT2, NAI],
-    ['tags', NAI, GPT2],
+    ['natural', GPT_IMAGE, NAI],
+    ['tags', NAI, GPT_IMAGE],
   ] as const)(
     '%s 台只给当前方言的模型及确认卡选项',
     async (dialect, allowed, denied) => {
@@ -376,7 +376,7 @@ describe('useStudioWorkbenchOperatorHost 当前工作台的模型边界', () => 
 
   it.each([
     ['natural', NAI],
-    ['tags', GPT2],
+    ['tags', GPT_IMAGE],
   ] as const)(
     '%s 台拒绝跨方言换模，表单与路由不变',
     async (dialect, modelId) => {
@@ -393,7 +393,7 @@ describe('useStudioWorkbenchOperatorHost 当前工作台的模型边界', () => 
   )
 
   it.each([
-    ['natural', GPT2],
+    ['natural', GPT_IMAGE],
     ['tags', NAI],
   ] as const)('%s 台内合法换模仍生效', async (dialect, modelId) => {
     const view = await renderHost()
@@ -421,6 +421,6 @@ describe('useStudioWorkbenchOperatorHost 当前工作台的模型边界', () => 
     // 自然语言台留下的 GPT 不算这一台的模型。
     expect(snapshot.model).toBeNull()
     expect(snapshot).not.toHaveProperty('extraModels')
-    expect(view.host().apply.resolveOptionId(GPT2)).toBeNull()
+    expect(view.host().apply.resolveOptionId(GPT_IMAGE)).toBeNull()
   })
 })

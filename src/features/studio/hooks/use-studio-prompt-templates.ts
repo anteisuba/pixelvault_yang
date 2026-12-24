@@ -4,6 +4,7 @@ import { useCallback, useMemo } from 'react'
 import { WORKFLOW_IDS } from '@/constants/workflows'
 import { useStudioForm } from '@/contexts/studio-context'
 import { readRecipeNegativePrompt } from '@/features/lora/core'
+import { findOptionByModelId } from '@/lib/model-options'
 import { getTagTemplateSource } from '@/lib/recipe-template-kind'
 import { parseTagChips, serializeTagChips } from '@/lib/tag-composer'
 import { overlayTagStyleTemplate } from '@/lib/tag-style-overlay'
@@ -119,9 +120,7 @@ export function useStudioPromptTemplates(modelOptions: StudioModelOption[]) {
         setRecipeLineage(recipe, 'apply')
         return
       }
-      const matchedOption = modelOptions.find(
-        (option) => option.modelId === recipe.modelId,
-      )
+      const matchedOption = findOptionByModelId(modelOptions, recipe.modelId)
       const aspectRatio = getRecipeAspectRatio(recipe)
       const advancedParams = AdvancedParamsSchema.safeParse(
         getRecipeAdvancedParams(recipe) ?? {},

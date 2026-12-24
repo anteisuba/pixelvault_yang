@@ -60,7 +60,7 @@ A single operator engine shared by the image, LoRA, video and canvas workspaces.
 
 - **Discuss first, act when told.** Questions get answers; instructions get changes; real conflicts get a short multiple-choice question.
 - **Five verbs:** look (inspect references and results), research (web search with cited sources), ask, apply (edit prompts, models, specs, canvas nodes) and request generation — which always stops at a confirmation card, because only you can start a paid generation.
-- **Bring your own planner model:** Claude (Opus 5.5 / Sonnet 5.5 / Fable 5.2), OpenAI GPT-6 family, Gemini 3.x Flash, DeepSeek and Grok.
+- **Bring your own planner model:** Claude (Opus 5.6 / Sonnet 5.6 / Fable 5.2), OpenAI GPT-6 family, Gemini 3.x Flash, DeepSeek and Grok.
 - Round summaries and optional long-term memory carry decisions across turns without replaying the whole history.
 
 ### Library
@@ -82,7 +82,7 @@ Model availability changes often; the source of truth is [`src/constants/models/
 
 | Modality | Model families                                                                                                                                                       | Routes                                                           |
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| Image    | GPT Image 2 / 2.5, Gemini Nano Banana Pro / 2.1 / 2 Lite, FLUX.2 Pro / Flash, FLUX Kontext Max, Seedream 5.0 Pro / Lite, Ideogram 4.5, Recraft V4, NovelAI V4.5 / V5 | OpenAI, Google, fal, Ideogram, NovelAI, Volcano Engine, BytePlus |
+| Image    | GPT Image 2.5 / 2.6, Gemini Nano Banana Pro / 3 / 2 Lite, FLUX.2 Pro / Flash, FLUX Kontext Max, Seedream 5.0 Pro / Lite, Ideogram 4.5, Recraft V4, NovelAI V4.5 / V5 | OpenAI, Google, fal, Ideogram, NovelAI, Volcano Engine, BytePlus |
 | Video    | Seedance 2.0 / 2.5, Kling V3 / O3 (incl. video-to-video edit), Wan 3.0, HappyHorse, Gemini Omni Flash, MiniMax H3                                                    | fal, Google, Volcano Engine, BytePlus, MiniMax                   |
 | Audio    | Fish Audio S2 Pro, ElevenLabs Sound Effects v2, ElevenLabs Music v2                                                                                                  | Fish Audio, ElevenLabs                                           |
 | 3D       | Rodin Gen-2.5, Hunyuan3D v3 / v3.1 Pro, TRELLIS 2, TripoSR                                                                                                           | Hyper3D, fal                                                     |

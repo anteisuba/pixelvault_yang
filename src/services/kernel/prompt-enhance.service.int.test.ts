@@ -159,7 +159,7 @@ describe('enhancePrompt', () => {
         { adapterType: AI_ADAPTER_TYPES.GEMINI },
         { adapterType: AI_ADAPTER_TYPES.ANTHROPIC },
       ],
-      routeModel: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5,
+      routeModel: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6,
     })
     mockLlmCompletion.mockResolvedValue(ENHANCED_REPLY)
 
@@ -169,7 +169,7 @@ describe('enhancePrompt', () => {
       expect.objectContaining({
         adapterType: AI_ADAPTER_TYPES.ANTHROPIC,
         apiKey: plainKeyOf(AI_ADAPTER_TYPES.ANTHROPIC),
-        modelId: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5,
+        modelId: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6,
       }),
     )
     expectSelectedProviderOnly(
@@ -215,7 +215,7 @@ describe('enhancePrompt', () => {
   it('⛔ 助手选的那一家没 key → 照实抛，⛔ 不拿别家的 key 润色', async () => {
     await seed({
       keys: [{ adapterType: AI_ADAPTER_TYPES.GEMINI }],
-      routeModel: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5,
+      routeModel: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6,
     })
 
     await expect(

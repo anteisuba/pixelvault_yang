@@ -225,7 +225,7 @@ describe('getErrorPayload', () => {
           errorCode: 'ASSISTANT_MODEL_KEY_MISSING',
           missingKey: {
             adapterType: AI_ADAPTER_TYPES.ANTHROPIC,
-            modelId: 'claude-sonnet-5-5',
+            modelId: 'claude-sonnet-5-6',
           },
         }),
         { status: 400 },
@@ -233,7 +233,7 @@ describe('getErrorPayload', () => {
     )
     expect(payload.missingKey).toEqual({
       adapterType: AI_ADAPTER_TYPES.ANTHROPIC,
-      modelId: 'claude-sonnet-5-5',
+      modelId: 'claude-sonnet-5-6',
     })
   })
 

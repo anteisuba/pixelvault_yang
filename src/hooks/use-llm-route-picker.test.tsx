@@ -86,13 +86,12 @@ describe('useLLMRoutePicker', () => {
         makeKey({ id: 'k3', adapterType: AI_ADAPTER_TYPES.VOLCENGINE }),
       ])
       const { result } = await renderPicker('enhance')
-      // One key × N registry tiers → N options (OpenAI 4, Gemini 6).
+      // One key × N registry tiers → N options (OpenAI 4, Gemini 5).
       expect(result.current.savedRoutes.map((r) => r.apiKeyId)).toEqual([
         'k1',
         'k1',
         'k1',
         'k1',
-        'k2',
         'k2',
         'k2',
         'k2',
@@ -144,12 +143,11 @@ describe('useLLMRoutePicker', () => {
           'OpenAI GPT-6 Luna',
           'OpenAI GPT-6.2 Sol',
           'OpenAI GPT-6.1 Terra',
-          'OpenAI GPT-6.2 Astra',
+          'OpenAI GPT-6.3 Astra',
           'Gemini 3.5 Flash Lite',
           'Gemini 3.8 Flash',
-          'Gemini 4 Hydrogen',
+          'Gemini Helium',
           'Gemini 4 Neon',
-          'Gemini 4 Argon',
           'Gemini 4 Carbon',
           'Grok 4.7',
         ].sort(),
@@ -196,10 +194,9 @@ describe('useLLMRoutePicker', () => {
         makeKey({ id: 'k5', adapterType: AI_ADAPTER_TYPES.ANTHROPIC }),
       ])
       const { result } = await renderPicker('assistant')
-      // Gemini five tiers (3.8 Flash + Gemini 4 Hydrogen/Neon/Argon/Carbon),
+      // Gemini four tiers (3.8 Flash + Helium / 4 Neon / 4 Carbon),
       // OpenAI four, Claude four; DeepSeek two.
       expect(result.current.savedRoutes.map((r) => r.apiKeyId)).toEqual([
-        'k1',
         'k1',
         'k1',
         'k1',
@@ -238,7 +235,6 @@ describe('useLLMRoutePicker', () => {
         AI_ADAPTER_TYPES.GEMINI,
         AI_ADAPTER_TYPES.GEMINI,
         AI_ADAPTER_TYPES.GEMINI,
-        AI_ADAPTER_TYPES.GEMINI,
         AI_ADAPTER_TYPES.DEEPSEEK,
         AI_ADAPTER_TYPES.DEEPSEEK,
         AI_ADAPTER_TYPES.ANTHROPIC,
@@ -249,7 +245,7 @@ describe('useLLMRoutePicker', () => {
       ])
     })
 
-    it('offers Sonnet 5.5 through the existing Claude key', async () => {
+    it('offers Sonnet 5.6 through the existing Claude key', async () => {
       givenKeys([
         makeKey({ id: 'claude-key', adapterType: AI_ADAPTER_TYPES.ANTHROPIC }),
       ])
@@ -257,21 +253,21 @@ describe('useLLMRoutePicker', () => {
       expect(result.current.savedRoutes).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
-            modelId: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5,
+            modelId: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6,
             apiKeyId: 'claude-key',
-            label: 'Claude Sonnet 5.5',
+            label: 'Claude Sonnet 5.6',
             adapterType: AI_ADAPTER_TYPES.ANTHROPIC,
           }),
         ]),
       )
       expect(result.current.savedRoutes[0]?.modelId).toBe(
-        LLM_TEXT_MODEL_IDS.CLAUDE_OPUS_5_5,
+        LLM_TEXT_MODEL_IDS.CLAUDE_OPUS_5_6,
       )
     })
   })
 
   it.each(['enhance', 'assistant'] as const)(
-    'exposes GPT-6.2 Astra with the saved OpenAI key in %s',
+    'exposes GPT-6.3 Astra with the saved OpenAI key in %s',
     async (scope) => {
       givenKeys([
         makeKey({ id: 'openai-key', adapterType: AI_ADAPTER_TYPES.OPENAI }),
@@ -280,9 +276,9 @@ describe('useLLMRoutePicker', () => {
       expect(result.current.savedRoutes).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
-            modelId: 'gpt-6.2-astra',
+            modelId: 'gpt-6.3-astra',
             apiKeyId: 'openai-key',
-            label: 'OpenAI GPT-6.2 Astra',
+            label: 'OpenAI GPT-6.3 Astra',
           }),
         ]),
       )

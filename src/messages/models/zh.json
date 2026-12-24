@@ -50,7 +50,7 @@
     },
     "openaiGptImage2": {
       "label": "OpenAI GPT Image 2",
-      "description": "OpenAI 当前旗舰图像模型，适合高速高质量的图像生成与编辑。"
+      "description": "上一代 OpenAI 图像模型，用于通用图像生成与编辑。"
     },
     "flux2Pro": {
       "label": "Flux 2 Pro",
@@ -76,9 +76,13 @@
       "label": "Gemini 3.1 Flash Lite Image",
       "description": "Google 最快、成本最低的图像档位——适合快速草稿与大批量迭代。"
     },
+    "geminiNanoBanana3": {
+      "label": "Gemini Nano Banana 3",
+      "description": "Google 当前的 Gemini 图像模型——图中文字清晰，最多 14 张参考图，支持 1K 到 4K。需要付费的 Gemini key。"
+    },
     "geminiNanoBanana21": {
       "label": "Gemini Nano Banana 2.1",
-      "description": "Google 最新的 Gemini 图像模型——图中文字更清晰，多轮修改角色更稳定，支持 1K 到 4K。"
+      "description": "上一代 Gemini 图像模型——图中文字清晰，多轮修改角色稳定，支持 1K 到 4K。"
     },
     "ideogram45": {
       "label": "Ideogram 4.5",

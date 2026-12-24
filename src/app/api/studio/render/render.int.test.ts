@@ -220,7 +220,7 @@ describe('/api/studio/render（真库，假 Worker）', () => {
         userId: me.id,
         adapterType: 'openai',
         provider: 'openai',
-        modelId: 'gpt-image-2',
+        modelId: 'gpt-image-2.6-flare',
       },
     })
     expect(

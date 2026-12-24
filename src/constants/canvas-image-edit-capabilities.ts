@@ -39,7 +39,6 @@ export const CANVAS_IMAGE_EDIT_CAPABILITIES = [
     models: [
       AI_MODELS.IDEOGRAM_45,
       'gemini-3-pro-image',
-      'gpt-image-2',
       ...GPT_IMAGE_EDIT_MODELS,
       'fal-ai/flux-pro/kontext/max/multi',
       'fal-ai/flux-2-pro/edit',
@@ -73,7 +72,6 @@ export const CANVAS_IMAGE_EDIT_CAPABILITIES = [
     models: [
       'fal-ai/flux-pro/v1/fill',
       AI_MODELS.IDEOGRAM_45,
-      'gpt-image-2',
       ...GPT_IMAGE_EDIT_MODELS,
     ],
     defaultModelId: 'fal-ai/flux-pro/v1/fill',
@@ -85,7 +83,6 @@ export const CANVAS_IMAGE_EDIT_CAPABILITIES = [
     input: SINGLE_IMAGE_INPUT,
     output: 'single-image',
     models: [
-      'gpt-image-2',
       ...GPT_IMAGE_EDIT_MODELS,
       'gemini-3-pro-image',
       'fal-ai/sam-3/image',
@@ -93,7 +90,7 @@ export const CANVAS_IMAGE_EDIT_CAPABILITIES = [
       'fal-ai/lang-segment-anything',
       'fal-ai/birefnet/v2',
     ],
-    defaultModelId: 'gpt-image-2',
+    defaultModelId: AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE,
   },
   // ⭐ 2026-08-19 E3 建成并提回 ready。默认模型是**实测选出来的**：同一张三
   // 视图 + 同样三条注释，Gemini 与 GPT 都一次改全且无标注痕，但 GPT 把
@@ -109,7 +106,6 @@ export const CANVAS_IMAGE_EDIT_CAPABILITIES = [
     models: [
       'gemini-3-pro-image',
       AI_MODELS.IDEOGRAM_45,
-      'gpt-image-2',
       ...GPT_IMAGE_EDIT_MODELS,
       'fal-ai/flux-pro/kontext/max/multi',
       'fal-ai/flux-2-pro/edit',

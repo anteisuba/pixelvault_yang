@@ -50,7 +50,7 @@
     },
     "openaiGptImage2": {
       "label": "OpenAI GPT Image 2",
-      "description": "OpenAI の現行フラッグシップ画像モデルによる、高速かつ高品質な画像生成と編集。"
+      "description": "旧世代の OpenAI 画像モデル。汎用の画像生成と編集。"
     },
     "flux2Pro": {
       "label": "Flux 2 Pro",
@@ -76,9 +76,13 @@
       "label": "Gemini 3.1 Flash Lite Image",
       "description": "Google の最速・最安の画像モデル。ラフを作ったり、何度も試したりする用途に。"
     },
+    "geminiNanoBanana3": {
+      "label": "Gemini Nano Banana 3",
+      "description": "Google の現行 Gemini 画像モデル。画像内の文字が読みやすく、参照画像は最大 14 枚、1K〜4K 対応。有料の Gemini キーが必要です。"
+    },
     "geminiNanoBanana21": {
       "label": "Gemini Nano Banana 2.1",
-      "description": "Google の最新 Gemini 画像モデル。画像内の文字がより鮮明に、編集を重ねてもキャラクターが崩れにくい。1K〜4K 対応。"
+      "description": "旧世代の Gemini 画像モデル。画像内の文字が鮮明で、編集を重ねてもキャラクターが崩れにくい。1K〜4K 対応。"
     },
     "ideogram45": {
       "label": "Ideogram 4.5",

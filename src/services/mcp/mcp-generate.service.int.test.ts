@@ -26,7 +26,7 @@ import {
 import { fakeBucket } from '@/test/int/fake-r2'
 import { seedGeneration } from '@/test/int/seed-generation'
 
-const MODEL = AI_MODELS.OPENAI_GPT_IMAGE_2
+const MODEL = AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE
 const NOW = new Date('2026-10-30T09:00:00.000Z')
 const LATER = new Date('2026-10-30T10:00:00.000Z')
 

@@ -48,7 +48,7 @@ const ONLY_KEY_CASES = [
     imageParts: (body: Record<string, unknown>) =>
       (body.messages as Array<{ content: Array<{ type: string }> }>)[0].content,
     imagePartType: 'image',
-    expectedModel: LLM_TEXT_MODEL_IDS.CLAUDE_OPUS_5_5,
+    expectedModel: LLM_TEXT_MODEL_IDS.CLAUDE_OPUS_5_6,
   },
   {
     adapterType: AI_ADAPTER_TYPES.DEEPSEEK,

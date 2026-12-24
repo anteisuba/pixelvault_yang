@@ -248,6 +248,14 @@ export const MODEL_STRENGTHS: Partial<Record<AI_MODELS, ModelStrength>> = {
       health: 0.9,
     },
   },
+  [AI_MODELS.GEMINI_NANO_BANANA_3]: {
+    bestFor: ['general', 'concept', 'text-in-image', 'instruction-following'],
+    promptStyle: 'natural-language',
+    negativePrompt: 'unsupported',
+    enhanceHint: `Gemini Nano Banana 3, Google's current all-round image model. ${GEMINI_PROMPT_FORMULA} It takes up to 14 references, at most 10 objects and 4 characters — describe each one's role rather than listing them.`,
+    editHint:
+      'Say which element changes and leave the rest alone: Change the sky to overcast. Do not change any other elements. Name the role of each input image when combining several.',
+  },
   [AI_MODELS.GEMINI_NANO_BANANA_21]: {
     bestFor: ['general', 'concept', 'text-in-image', 'instruction-following'],
     promptStyle: 'natural-language',

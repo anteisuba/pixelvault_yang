@@ -52,7 +52,7 @@ async function finish(context: RunContext): Promise<void> {
     runs.push({ runId: context.runId, outputType: context.outputType, apiKey })
     await emitRunResultCallback(env, context, {
       artifactUrl: `${SELF}/artifact/${context.runId}.png`,
-      imageR2Key: `e2e/${context.runId}.png`,
+      imageR2Key: `artifact/${context.runId}.png`,
       width: 64,
       height: 64,
       mimeType: 'image/png',

@@ -28,7 +28,7 @@ describe('withoutSearchGrounding', () => {
 describe('searchGroundingForRunItem', () => {
   it('参数开着、型号支持才算这一格开着搜索', () => {
     expect(
-      searchGroundingForRunItem('gemini-nano-banana-2.1', {
+      searchGroundingForRunItem('gemini-nano-banana-3', {
         searchGrounding: true,
       }),
     ).toEqual({ searchGrounding: {} })
@@ -37,7 +37,7 @@ describe('searchGroundingForRunItem', () => {
         searchGrounding: true,
       }),
     ).toEqual({})
-    expect(searchGroundingForRunItem('gemini-nano-banana-2.1', {})).toEqual({})
+    expect(searchGroundingForRunItem('gemini-nano-banana-3', {})).toEqual({})
   })
 })
 
@@ -78,7 +78,7 @@ describe('searchGroundingForRun', () => {
   const item = (patch: Partial<RunItem>): RunItem =>
     ({
       id: 'i',
-      modelId: 'gemini-nano-banana-2.1',
+      modelId: 'gemini-nano-banana-3',
       status: 'completed',
       generation: { id: 'g' },
       error: null,

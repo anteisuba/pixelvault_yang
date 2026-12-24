@@ -7,7 +7,7 @@ export const LLM_STRUCTURED_OUTPUT_MODELS: Partial<
   Record<AI_ADAPTER_TYPES, readonly string[]>
 > = {
   [AI_ADAPTER_TYPES.OPENAI]: [
-    LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_2_ASTRA,
+    LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_3_ASTRA,
     LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_2_SOL,
     LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_1_TERRA,
     LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_LUNA,
@@ -15,14 +15,13 @@ export const LLM_STRUCTURED_OUTPUT_MODELS: Partial<
   [AI_ADAPTER_TYPES.GEMINI]: [
     LLM_TEXT_MODEL_IDS.GEMINI_3_5_FLASH_LITE,
     LLM_TEXT_MODEL_IDS.GEMINI_3_8_FLASH,
-    LLM_TEXT_MODEL_IDS.GEMINI_4_HYDROGEN,
+    LLM_TEXT_MODEL_IDS.GEMINI_HELIUM,
     LLM_TEXT_MODEL_IDS.GEMINI_4_NEON,
-    LLM_TEXT_MODEL_IDS.GEMINI_4_ARGON,
     LLM_TEXT_MODEL_IDS.GEMINI_4_CARBON,
   ],
   [AI_ADAPTER_TYPES.ANTHROPIC]: [
-    LLM_TEXT_MODEL_IDS.CLAUDE_OPUS_5_5,
-    LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5,
+    LLM_TEXT_MODEL_IDS.CLAUDE_OPUS_5_6,
+    LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6,
     LLM_TEXT_MODEL_IDS.CLAUDE_FABLE_5_2,
     LLM_TEXT_MODEL_IDS.CLAUDE_HAIKU_5_5,
   ],
@@ -30,7 +29,8 @@ export const LLM_STRUCTURED_OUTPUT_MODELS: Partial<
 
 /**
  * 带思考档时**只能在 Responses API 上调工具**的 OpenAI 型号（11-26 照各自模型页）：
- * gpt-6.2-sol / gpt-6.2-astra / gpt-6.1-terra「Tool calling requires the Responses API.」；
+ * gpt-6.2-sol / gpt-6.1-terra「Tool calling requires the Responses API.」；gpt-6.3-astra 的模型页没写，
+ * 照上一代 gpt-6.2-astra 处理（这张表只决定报哪句话，12-24）；
  * gpt-6-luna「Chat Completions supports function calling only with `reasoning_effort` set to `none`.」
  * （助手不发 none）。
  * 助手走 OpenAI 代理时，代理没开 `/responses` 就退到 Chat Completions —— 这几个型号在那里注定被拒，
@@ -38,7 +38,7 @@ export const LLM_STRUCTURED_OUTPUT_MODELS: Partial<
  */
 export const OPENAI_TOOLS_NEED_RESPONSES_MODELS: ReadonlySet<string> = new Set([
   LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_2_SOL,
-  LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_2_ASTRA,
+  LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_3_ASTRA,
   LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_1_TERRA,
   LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_LUNA,
 ])
@@ -68,8 +68,8 @@ export const LLM_ENHANCE_ROUTE_MODELS = [
   },
   {
     adapterType: AI_ADAPTER_TYPES.OPENAI,
-    modelId: LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_2_ASTRA,
-    label: 'OpenAI GPT-6.2 Astra',
+    modelId: LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_3_ASTRA,
+    label: 'OpenAI GPT-6.3 Astra',
   },
   {
     adapterType: AI_ADAPTER_TYPES.GEMINI,
@@ -83,18 +83,13 @@ export const LLM_ENHANCE_ROUTE_MODELS = [
   },
   {
     adapterType: AI_ADAPTER_TYPES.GEMINI,
-    modelId: LLM_TEXT_MODEL_IDS.GEMINI_4_HYDROGEN,
-    label: 'Gemini 4 Hydrogen',
+    modelId: LLM_TEXT_MODEL_IDS.GEMINI_HELIUM,
+    label: 'Gemini Helium',
   },
   {
     adapterType: AI_ADAPTER_TYPES.GEMINI,
     modelId: LLM_TEXT_MODEL_IDS.GEMINI_4_NEON,
     label: 'Gemini 4 Neon',
-  },
-  {
-    adapterType: AI_ADAPTER_TYPES.GEMINI,
-    modelId: LLM_TEXT_MODEL_IDS.GEMINI_4_ARGON,
-    label: 'Gemini 4 Argon',
   },
   {
     adapterType: AI_ADAPTER_TYPES.GEMINI,

@@ -447,22 +447,21 @@ export const ASSISTANT_V3_MAX_OUTPUT_TOKENS = {
   /** 官方文档写的单次输出上限（2026-10-15 读取；出处逐条见下）。改型号表时一并核对这里。 */
   documentedMax: {
     // https://platform.claude.com/docs/en/about-claude/models/overview —「Max output 128K tokens」（四个都是）
-    [LLM_TEXT_MODEL_IDS.CLAUDE_OPUS_5_5]: 128_000,
-    [LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5]: 128_000,
+    [LLM_TEXT_MODEL_IDS.CLAUDE_OPUS_5_6]: 128_000,
+    [LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6]: 128_000,
     [LLM_TEXT_MODEL_IDS.CLAUDE_FABLE_5_2]: 128_000,
     [LLM_TEXT_MODEL_IDS.CLAUDE_HAIKU_5_5]: 128_000,
-    // https://developers.openai.com/api/docs/models/gpt-6.2-sol（/gpt-6.2-astra、/gpt-6-luna）—「128,000 max output tokens」（2026-11-26 读取）
+    // https://developers.openai.com/api/docs/models/gpt-6.2-sol（/gpt-6.3-astra、/gpt-6-luna）—「128,000 max output tokens」（2026-12-24 读取）
     [LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_2_SOL]: 128_000,
-    [LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_2_ASTRA]: 128_000,
+    [LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_3_ASTRA]: 128_000,
     [LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_LUNA]: 128_000,
     // https://developers.openai.com/api/docs/models/gpt-6.1-terra —「128,000 max output tokens」（2026-11-01 读取）
     [LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_1_TERRA]: 128_000,
     // https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash —「Output token limit 65,536」
     [LLM_TEXT_MODEL_IDS.GEMINI_3_8_FLASH]: 65_536,
-    // https://ai.google.dev/gemini-api/docs/models/gemini-4-{hydrogen,neon,argon,carbon} —「65,536 by default」（long decode 另算，2026-11-26 读取）
-    [LLM_TEXT_MODEL_IDS.GEMINI_4_HYDROGEN]: 65_536,
+    // https://aistudio.google.com/docs/models/{gemini-helium,gemini-4-neon,gemini-4-carbon} —「65,536 by default」（long decode 另算，2026-12-24 读取）
+    [LLM_TEXT_MODEL_IDS.GEMINI_HELIUM]: 65_536,
     [LLM_TEXT_MODEL_IDS.GEMINI_4_NEON]: 65_536,
-    [LLM_TEXT_MODEL_IDS.GEMINI_4_ARGON]: 65_536,
     [LLM_TEXT_MODEL_IDS.GEMINI_4_CARBON]: 65_536,
     // https://api-docs.deepseek.com/quick_start/pricing —「MAX OUTPUT MAXIMUM: 384K」（两个型号同一栏；
     // deepseek-flash 的 384K 仓库里也有：`LLM_TEXT_MODEL_IDS.DEEPSEEK_FLASH` 注释、providers.md）

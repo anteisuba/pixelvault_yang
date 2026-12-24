@@ -185,7 +185,7 @@ export const UI_STATE_CASES = [
     key: 'matrix-2x2-portrait',
     title: '2 模型 × 2 张 · 9:16（owner 截图那轮）',
     items: makeRunItems({
-      models: [AI_MODELS.GEMINI_PRO_IMAGE, AI_MODELS.OPENAI_GPT_IMAGE_2],
+      models: [AI_MODELS.GEMINI_PRO_IMAGE, AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE],
       perModel: 2,
     }),
     selectedIndex: null,
@@ -208,7 +208,7 @@ export const UI_STATE_CASES = [
     items: makeRunItems({
       models: [
         AI_MODELS.GEMINI_PRO_IMAGE,
-        AI_MODELS.OPENAI_GPT_IMAGE_2,
+        AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE,
         AI_MODELS.FLUX_2_PRO,
         AI_MODELS.GEMINI_FLASH_IMAGE,
       ],
@@ -223,7 +223,7 @@ export const UI_STATE_CASES = [
     key: 'matrix-2x2-selected',
     title: '2 模型 × 2 张 · 已选中第 2 格',
     items: makeRunItems({
-      models: [AI_MODELS.GEMINI_PRO_IMAGE, AI_MODELS.OPENAI_GPT_IMAGE_2],
+      models: [AI_MODELS.GEMINI_PRO_IMAGE, AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE],
       perModel: 2,
     }),
     selectedIndex: 1,

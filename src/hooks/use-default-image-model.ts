@@ -16,6 +16,7 @@ import {
 import type { StudioModelOption } from '@/types/model-option'
 import { useStudioForm } from '@/contexts/studio-context'
 import { isFreeModelOption } from '@/hooks/use-split-model-options'
+import { findOptionById } from '@/lib/model-options'
 
 /**
  * `/studio/image` 的默认模型（owner 2026-09-03 拍板；第 3 条 2026-12-24 加）。
@@ -214,9 +215,13 @@ export function useDefaultImageModel(
     )
       return
 
+    // 记着的型号可能已经退役：落到接替它的那个上。
+    const stored = readStoredImageModelOptionId(promptDialect)
     const optionId = pickDefaultImageModelOptionId(
       candidates,
-      readStoredImageModelOptionId(promptDialect),
+      stored
+        ? (findOptionById(dialectOptions, stored)?.optionId ?? null)
+        : null,
     )
     if (!optionId || optionId === selectedOptionId) return
     dispatch({

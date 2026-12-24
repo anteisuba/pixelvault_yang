@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { LLM_TEXT_MODEL_IDS } from '@/constants/config'
+import { getAssistantRouteModelEntry } from '@/constants/assistant-persona'
+import {
+  LLM_TEXT_MODEL_IDS,
+  LLM_TEXT_MODEL_SUCCESSORS,
+} from '@/constants/config'
 import {
   NODE_STUDIO_ASSISTANT_ROUTE_MODELS,
   NODE_STUDIO_NODE_PLACEMENT,
@@ -23,13 +27,13 @@ describe('resolveAssistantModelId', () => {
   })
 
   it.each([
-    LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5,
+    LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6,
     LLM_TEXT_MODEL_IDS.CLAUDE_FABLE_5_2,
   ])(
-    'defaults to Opus 5.5 while preserving an explicit %s selection',
+    'defaults to Opus 5.6 while preserving an explicit %s selection',
     (modelId) => {
       expect(resolveAssistantModelId(AI_ADAPTER_TYPES.ANTHROPIC)).toBe(
-        LLM_TEXT_MODEL_IDS.CLAUDE_OPUS_5_5,
+        LLM_TEXT_MODEL_IDS.CLAUDE_OPUS_5_6,
       )
       expect(resolveAssistantModelId(AI_ADAPTER_TYPES.ANTHROPIC, modelId)).toBe(
         modelId,
@@ -41,6 +45,22 @@ describe('resolveAssistantModelId', () => {
     },
   )
 
+  it('换下来的旧型号按接班的那一个算，不退回默认档 / 自动', () => {
+    const currentIds = new Set<string>(
+      NODE_STUDIO_ASSISTANT_ROUTE_MODELS.map((model) => model.modelId),
+    )
+    for (const [retired, successor] of Object.entries(
+      LLM_TEXT_MODEL_SUCCESSORS,
+    )) {
+      expect(currentIds.has(retired)).toBe(false)
+      const entry = getAssistantRouteModelEntry(retired)
+      expect(entry?.modelId).toBe(successor)
+      expect(resolveAssistantModelId(entry!.adapterType, retired)).toBe(
+        successor,
+      )
+    }
+  })
+
   it('OpenAI 默认档是 GPT-6.2 Sol（「自动」下问答也用它：一轮一个型号，chip 上写的就是它）', () => {
     expect(resolveAssistantModelId(AI_ADAPTER_TYPES.OPENAI)).toBe(
       LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_2_SOL,
@@ -48,12 +68,12 @@ describe('resolveAssistantModelId', () => {
     expect(
       resolveAssistantModelId(
         AI_ADAPTER_TYPES.OPENAI,
-        LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_2_ASTRA,
+        LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_3_ASTRA,
       ),
-    ).toBe(LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_2_ASTRA)
+    ).toBe(LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_3_ASTRA)
   })
 
-  it('Gemini 默认档与 chip 第一档对齐，都是 3.8 Flash，并保留 Gemini 4 四档可选', () => {
+  it('Gemini 默认档与 chip 第一档对齐，都是 3.8 Flash，并保留 Helium / Neon / Carbon 可选', () => {
     expect(resolveAssistantModelId(AI_ADAPTER_TYPES.GEMINI)).toBe(
       LLM_TEXT_MODEL_IDS.GEMINI_3_8_FLASH,
     )
@@ -63,9 +83,8 @@ describe('resolveAssistantModelId', () => {
       )!.modelId,
     )
     for (const tier of [
-      LLM_TEXT_MODEL_IDS.GEMINI_4_HYDROGEN,
+      LLM_TEXT_MODEL_IDS.GEMINI_HELIUM,
       LLM_TEXT_MODEL_IDS.GEMINI_4_NEON,
-      LLM_TEXT_MODEL_IDS.GEMINI_4_ARGON,
       LLM_TEXT_MODEL_IDS.GEMINI_4_CARBON,
     ]) {
       expect(resolveAssistantModelId(AI_ADAPTER_TYPES.GEMINI, tier)).toBe(tier)

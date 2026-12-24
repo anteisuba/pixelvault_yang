@@ -115,7 +115,7 @@ const OPENAI_SIZE_MAX_EDGE = 3840
 const OPENAI_SIZE_MIN_TOTAL_PIXELS = 655_360
 const OPENAI_SIZE_MAX_TOTAL_PIXELS = 8_294_400
 const OPENAI_DEFAULT_TARGET_PIXELS = 1536 * 1024
-// gpt-image-2 accepts any size satisfying: edges are multiples of 16, long
+// GPT Image accepts any size satisfying: edges are multiples of 16, long
 // edge <= 3840, and total pixels within [655_360, 8_294_400] — there is no
 // fixed enum, so tiers are pixel budgets rather than literal size strings.
 const OPENAI_RESOLUTION_TARGET_PIXELS: Record<ImageResolutionTier, number> = {

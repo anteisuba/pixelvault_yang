@@ -797,7 +797,7 @@ describe('StudioOperatorPanel 接线（切片 3a）', () => {
         ASSISTANT_OPERATOR_MODEL_KEY_MISSING_CODE,
         {
           adapterType: AI_ADAPTER_TYPES.ANTHROPIC,
-          modelId: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5,
+          modelId: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6,
         },
       ),
     )
@@ -814,7 +814,7 @@ describe('StudioOperatorPanel 接线（切片 3a）', () => {
     expect(keysApi.create).toHaveBeenCalledWith(
       expect.objectContaining({
         adapterType: AI_ADAPTER_TYPES.ANTHROPIC,
-        modelId: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5,
+        modelId: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6,
       }),
     )
   })
@@ -839,7 +839,7 @@ describe('StudioOperatorPanel 接线（切片 3a）', () => {
         ASSISTANT_OPERATOR_MODEL_KEY_MISSING_CODE,
         {
           adapterType: AI_ADAPTER_TYPES.ANTHROPIC,
-          modelId: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5,
+          modelId: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6,
         },
       ),
     )

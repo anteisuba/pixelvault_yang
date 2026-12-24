@@ -139,11 +139,11 @@ describe('ImageEditSurface · 提取元素凭据选择', () => {
     await renderExtraction()
     fireEvent.click(screen.getByRole('button', { name: T('extract.run') }))
 
-    expect(setupDialog()).toHaveTextContent('GPT Image 2')
+    expect(setupDialog()).toHaveTextContent('GPT Image 2.6 Flare')
     expect(extractRequests()).toHaveLength(0)
     await verifyInDialog()
     expect(savedKeys).toEqual([
-      { adapterType: AI_ADAPTER_TYPES.OPENAI, modelId: 'gpt-image-2' },
+      { adapterType: AI_ADAPTER_TYPES.OPENAI, modelId: 'gpt-image-2.6-flare' },
     ])
 
     fireEvent.click(screen.getByRole('button', { name: T('extract.run') }))
@@ -151,7 +151,7 @@ describe('ImageEditSurface · 提取元素凭据选择', () => {
   })
 
   it('配好 OpenAI 后换没配的 Gemini：弹 Gemini 配置，⛔ 沿用 OpenAI 那把去跑', async () => {
-    setup([makeKey('gpt-image-2', AI_ADAPTER_TYPES.OPENAI)])
+    setup([makeKey('gpt-image-2.6-flare', AI_ADAPTER_TYPES.OPENAI)])
     await renderExtraction()
     pickGemini()
 
@@ -165,7 +165,7 @@ describe('ImageEditSurface · 提取元素凭据选择', () => {
 
   it('切到已有对应凭据的 Gemini 后可直接提取', async () => {
     setup([
-      makeKey('gpt-image-2', AI_ADAPTER_TYPES.OPENAI),
+      makeKey('gpt-image-2.6-flare', AI_ADAPTER_TYPES.OPENAI),
       makeKey(GEMINI, AI_ADAPTER_TYPES.GEMINI),
     ])
     await renderExtraction()
@@ -202,7 +202,7 @@ describe('ImageEditSurface · 提取元素凭据选择', () => {
 
   it('同模型但不同 adapter 的已存凭据不能放行 Gemini', async () => {
     setup([
-      makeKey('gpt-image-2', AI_ADAPTER_TYPES.OPENAI),
+      makeKey('gpt-image-2.6-flare', AI_ADAPTER_TYPES.OPENAI),
       { ...makeKey(GEMINI, AI_ADAPTER_TYPES.OPENAI), id: 'wrong-adapter' },
     ])
     await renderExtraction()

@@ -70,7 +70,7 @@ describe('useImageModelOptions', () => {
 
   // 切模型 = 直接切（批注 36）：新模型不认识的**专属**值整个删掉（删 = 回默认），
   // 通用值（规格 / seed）一个都不动。⛔ 不写「上一个模型的快照」。
-  it('drops unsupported 2.5 quality when switching back to GPT Image 2', () => {
+  it('drops GPT-only quality when switching to Nano Banana 3', () => {
     const { result } = renderOptions()
     act(() =>
       dispatch(result)({
@@ -82,12 +82,12 @@ describe('useImageModelOptions', () => {
     act(() =>
       dispatch(result)({
         type: 'SET_OPTION_ID',
-        payload: `workspace:${AI_MODELS.OPENAI_GPT_IMAGE_2}`,
+        payload: `workspace:${AI_MODELS.GEMINI_NANO_BANANA_3}`,
       }),
     )
 
     expect(result.current.options.selectedModel?.modelId).toBe(
-      AI_MODELS.OPENAI_GPT_IMAGE_2,
+      AI_MODELS.GEMINI_NANO_BANANA_3,
     )
     expect(result.current.form.state.advancedParams).toEqual({
       resolution: '2K',
@@ -134,7 +134,7 @@ describe('useImageModelOptions', () => {
     (seedreamPrimary) => {
       // Seedream 这一侧的专属值用 5.0 Pro 的图层拆分开关（Ark 4.x / 5.x
       // 没有引导滑杆）；GPT 不认它，GPT 的 quality Seedream 也不认。
-      const gpt = `workspace:${AI_MODELS.OPENAI_GPT_IMAGE_2}`
+      const gpt = `workspace:${AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE}`
       const seedream = `workspace:${AI_MODELS.SEEDREAM_50_PRO_VOLCENGINE}`
       const [primary, extra] = seedreamPrimary
         ? [seedream, gpt]

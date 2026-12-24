@@ -70,7 +70,7 @@ beforeEach(async () => {
 async function generate(body: Record<string, unknown>) {
   const res = await POST(
     createPOST('/api/studio/generate', {
-      modelId: AI_MODELS.OPENAI_GPT_IMAGE_2,
+      modelId: AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE,
       apiKeyId: keyId,
       ...body,
     }),

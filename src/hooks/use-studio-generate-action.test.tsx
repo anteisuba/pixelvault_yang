@@ -91,12 +91,12 @@ vi.mock('@/lib/api-client/generation', async (importOriginal) => ({
 }))
 
 const FLARE = AI_MODELS.OPENAI_GPT_IMAGE_25_FLARE
-const GPT2 = AI_MODELS.OPENAI_GPT_IMAGE_2
+const FLARE_26 = AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE
 const SUNBURST = AI_MODELS.OPENAI_GPT_IMAGE_25_SUNBURST
 const SEEDREAM = AI_MODELS.SEEDREAM_50_PRO_VOLCENGINE
 const NAI_FULL = AI_MODELS.NOVELAI_V45_FULL
 const NAI_CURATED = AI_MODELS.NOVELAI_V45_CURATED
-const NANO_BANANA = AI_MODELS.GEMINI_NANO_BANANA_21
+const NANO_BANANA = AI_MODELS.GEMINI_NANO_BANANA_3
 
 /** 她配过的 key：每一把都绑在一个型号上，选项 id 是 `key:<id>`。 */
 const KEYS = [
@@ -106,8 +106,8 @@ const KEYS = [
     adapterType: AI_ADAPTER_TYPES.OPENAI,
   }),
   apiKeyRecord({
-    id: 'k-gpt2',
-    modelId: GPT2,
+    id: 'k-flare26',
+    modelId: FLARE_26,
     adapterType: AI_ADAPTER_TYPES.OPENAI,
   }),
   apiKeyRecord({
@@ -289,7 +289,7 @@ describe('useStudioGenerateAction', () => {
 
   it('carries the whole run list only when more than one model is picked', async () => {
     const view = await bench((dispatch) =>
-      pick(dispatch, SAVED('k-flare'), 'a cat', [SAVED('k-gpt2')]),
+      pick(dispatch, SAVED('k-flare'), 'a cat', [SAVED('k-flare26')]),
     )
     expect(view.action().runModels).toHaveLength(2)
 
@@ -300,7 +300,7 @@ describe('useStudioGenerateAction', () => {
       requests().map(({ modelId, apiKeyId }) => ({ modelId, apiKeyId })),
     ).toEqual([
       { modelId: FLARE, apiKeyId: 'k-flare' },
-      { modelId: GPT2, apiKeyId: 'k-gpt2' },
+      { modelId: FLARE_26, apiKeyId: 'k-flare26' },
     ])
   })
 
@@ -359,7 +359,7 @@ describe('useStudioGenerateAction', () => {
    */
   it('toggling a model already in the run list shortens it', async () => {
     const view = await bench((dispatch) =>
-      pick(dispatch, SAVED('k-flare'), 'a cat', [SAVED('k-gpt2')]),
+      pick(dispatch, SAVED('k-flare'), 'a cat', [SAVED('k-flare26')]),
     )
     expect(view.action().runModels).toHaveLength(2)
 
@@ -369,9 +369,9 @@ describe('useStudioGenerateAction', () => {
     act(() => view.action().handleToggleRunModel(primary))
 
     expect(view.action().runModels.map((o) => o.optionId)).toEqual([
-      SAVED('k-gpt2'),
+      SAVED('k-flare26'),
     ])
-    expect(state(view).selectedOptionId).toBe(SAVED('k-gpt2'))
+    expect(state(view).selectedOptionId).toBe(SAVED('k-flare26'))
     expect(state(view).extraModelOptionIds).toEqual([])
   })
 
@@ -381,17 +381,17 @@ describe('useStudioGenerateAction', () => {
     )
     const second = view
       .action()
-      .modelOptions.find((o) => o.optionId === SAVED('k-gpt2'))!
+      .modelOptions.find((o) => o.optionId === SAVED('k-flare26'))!
     act(() => view.action().handleToggleRunModel(second))
     expect(view.action().runModels.map((o) => o.optionId)).toEqual([
       SAVED('k-flare'),
-      SAVED('k-gpt2'),
+      SAVED('k-flare26'),
     ])
   })
 
   it('replaces the entire family and clears its parameters even on the same provider', async () => {
     const view = await bench((dispatch) => {
-      pick(dispatch, SAVED('k-flare'), 'a cat', [SAVED('k-gpt2')])
+      pick(dispatch, SAVED('k-flare'), 'a cat', [SAVED('k-flare26')])
       dispatch({ type: 'SET_ADVANCED_PARAMS', payload: { quality: 'high' } })
     })
     const other = view
@@ -409,7 +409,7 @@ describe('useStudioGenerateAction', () => {
   // 标签台只能单选（owner 2026-09-27）：同系列点一行 = 换成它，参数不归零。
   it('replaces the run list with one model and keeps same-family parameters', async () => {
     const view = await bench((dispatch) => {
-      pick(dispatch, SAVED('k-flare'), 'a cat', [SAVED('k-gpt2')])
+      pick(dispatch, SAVED('k-flare'), 'a cat', [SAVED('k-flare26')])
       dispatch({ type: 'SET_ADVANCED_PARAMS', payload: { quality: 'high' } })
     })
     const third = view

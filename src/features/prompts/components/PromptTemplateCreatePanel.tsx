@@ -70,7 +70,7 @@ interface PromptTemplateCreatePanelProps {
   renderTrigger?: ((open: () => void) => ReactNode) | null
 }
 
-const DEFAULT_MODEL_ID = AI_MODELS.OPENAI_GPT_IMAGE_2
+const DEFAULT_MODEL_ID = AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE
 const DEFAULT_PROVIDER = getDefaultProviderConfig(AI_ADAPTER_TYPES.OPENAI).label
 /** 标签模板那一格服务商跟着占格的 NAI 型号走（⛔ 界面不显示）。 */
 const TAG_TEMPLATE_PROVIDER = getDefaultProviderConfig(

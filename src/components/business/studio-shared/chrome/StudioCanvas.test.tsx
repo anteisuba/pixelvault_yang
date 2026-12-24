@@ -247,7 +247,7 @@ describe('舞台：结果 / 参考图 / 生成中', () => {
     })
     const b = generationFixture({
       id: 'gen-b',
-      model: AI_MODELS.OPENAI_GPT_IMAGE_2,
+      model: AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE,
       provider: 'openai',
     })
     await generate(studio, [a, b], {
@@ -259,7 +259,7 @@ describe('舞台：结果 / 参考图 / 生成中', () => {
       },
       compareModels: [
         { modelId: AI_MODELS.GEMINI_PRO_IMAGE },
-        { modelId: AI_MODELS.OPENAI_GPT_IMAGE_2 },
+        { modelId: AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE },
       ],
     })
     expect(studio.current.generation.activeRun?.mode).toBe('compare')
@@ -343,8 +343,8 @@ describe('「满意」评估缺 key', () => {
       ),
     )
     const { studio } = await satisfiedOnResult()
-    // 工作台此刻在用 GPT Image 2 出图；配的是助手那一家，⛔ 顺手换掉它。
-    const optionBefore = `workspace:${AI_MODELS.OPENAI_GPT_IMAGE_2}`
+    // 工作台此刻在用 GPT Image 2.6 出图；配的是助手那一家，⛔ 顺手换掉它。
+    const optionBefore = `workspace:${AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE}`
     act(() =>
       studio.current.dispatch({ type: 'SET_OPTION_ID', payload: optionBefore }),
     )
@@ -386,7 +386,7 @@ describe('「满意」评估缺 key', () => {
           errorCode: ASSISTANT_OPERATOR_MODEL_KEY_MISSING_CODE,
           missingKey: {
             adapterType: AI_ADAPTER_TYPES.ANTHROPIC,
-            modelId: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5,
+            modelId: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6,
           },
         },
         { status: 400 },

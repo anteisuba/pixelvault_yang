@@ -1235,7 +1235,7 @@ describe('llmTextCompletion - OpenAI', () => {
   it.each([
     LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_2_SOL,
     LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_LUNA,
-    LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_2_ASTRA,
+    LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_3_ASTRA,
   ])('floors low maxTokens for %s reasoning models', async (modelId) => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(
@@ -1861,7 +1861,7 @@ describe('llmTextCompletion - Claude (Anthropic)', () => {
     expect(second.max_tokens).toBe(LLM_TEXT_DEFAULT_MAX_TOKENS.ANTHROPIC + 1)
   })
 
-  it.each([undefined, LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5])(
+  it.each([undefined, LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6])(
     'calls the Messages API with the system prompt as a top-level field (%s)',
     async (modelId) => {
       const fetchMock = vi.fn().mockResolvedValue(
@@ -1902,7 +1902,7 @@ describe('llmTextCompletion - Claude (Anthropic)', () => {
       }
 
       expect(result).toBe('hello from claude')
-      expect(payload.model).toBe(modelId ?? LLM_TEXT_MODEL_IDS.CLAUDE_OPUS_5_5)
+      expect(payload.model).toBe(modelId ?? LLM_TEXT_MODEL_IDS.CLAUDE_OPUS_5_6)
       // 512 is below the Anthropic floor (thinking + answer share max_tokens).
       expect(payload.max_tokens).toBe(LLM_TEXT_DEFAULT_MAX_TOKENS.ANTHROPIC)
       // System prompt goes on the top-level `system` field — Anthropic has no
@@ -1918,7 +1918,7 @@ describe('llmTextCompletion - Claude (Anthropic)', () => {
     },
   )
 
-  it.each([undefined, LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5])(
+  it.each([undefined, LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6])(
     'asks for JSON in the system prompt and never sends an assistant prefill (%s)',
     async (modelId) => {
       const fetchMock = vi.fn().mockResolvedValue(
@@ -1963,7 +1963,7 @@ describe('llmTextCompletion - Claude (Anthropic)', () => {
     },
   )
 
-  it.each([undefined, LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5])(
+  it.each([undefined, LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6])(
     'sends a caller schema as output_config.format instead of the JSON instruction (%s)',
     async (modelId) => {
       const fetchMock = vi.fn().mockResolvedValue(
@@ -2005,8 +2005,8 @@ describe('llmTextCompletion - Claude (Anthropic)', () => {
   )
 
   it.each([
-    LLM_TEXT_MODEL_IDS.CLAUDE_OPUS_5_5,
-    LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5,
+    LLM_TEXT_MODEL_IDS.CLAUDE_OPUS_5_6,
+    LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6,
     LLM_TEXT_MODEL_IDS.CLAUDE_FABLE_5_2,
   ])(
     'sends supported thinking and fallback parameters for %s',
@@ -2061,7 +2061,7 @@ describe('llmTextCompletion - Claude (Anthropic)', () => {
     },
   )
 
-  it.each([undefined, LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5])(
+  it.each([undefined, LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6])(
     'throws PROVIDER_REFUSED when the classifiers decline (HTTP 200, stop_reason refusal) (%s)',
     async (modelId) => {
       // A refusal is a *successful* response with empty (pre-output) content —
@@ -2135,7 +2135,7 @@ describe('llmTextCompletion - Claude (Anthropic)', () => {
     ])
   })
 
-  it.each([undefined, LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5])(
+  it.each([undefined, LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6])(
     'sends images as base64 / url blocks ahead of the text (%s)',
     async (modelId) => {
       const fetchMock = vi
@@ -3197,6 +3197,19 @@ describe('LLM provider response regressions', () => {
       }),
     )
   })
+  it('a Claude reply that broke its schema is retried, never parsed', async () => {
+    respond({
+      content: [{ type: 'text', text: '{"half":' }],
+      stop_reason: 'schema_enforcement_failed',
+    })
+    await skipRetryWait(LLM_TEXT_RETRY.TRANSIENT_DELAY_MS, () =>
+      expect(
+        llmTextCompletion(input(AI_ADAPTER_TYPES.ANTHROPIC)),
+      ).rejects.toMatchObject({
+        errorCode: 'PROVIDER_TRANSIENT',
+      }),
+    )
+  })
   it.each(adapters)('%s whitespace is not a response', async (adapter) => {
     respond(
       adapter === AI_ADAPTER_TYPES.GEMINI
@@ -3874,7 +3887,7 @@ describe('llmNativeWebSearch（owner 2026-09-30：各家用自带联网）', () 
     ])
   })
 
-  it.each([undefined, LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5])(
+  it.each([undefined, LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6])(
     'Claude：服务端 web_search；被引用的排前，搜到没用的垫后，出错块不当结果 (%s)',
     async (modelId) => {
       const fetchMock = vi.fn().mockResolvedValue(
@@ -3941,7 +3954,7 @@ describe('llmNativeWebSearch（owner 2026-09-30：各家用自带联网）', () 
         thinking?: unknown
         temperature?: number
       }
-      expect(payload.model).toBe(modelId ?? LLM_TEXT_MODEL_IDS.CLAUDE_OPUS_5_5)
+      expect(payload.model).toBe(modelId ?? LLM_TEXT_MODEL_IDS.CLAUDE_OPUS_5_6)
       expect(payload.tools?.[0]).toMatchObject({
         name: 'web_search',
         type: ANTHROPIC_API.WEB_SEARCH_TOOL_TYPE,

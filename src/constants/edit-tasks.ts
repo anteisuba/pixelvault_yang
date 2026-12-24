@@ -99,11 +99,6 @@ export const EDIT_MODELS: Record<string, EditModelOption> = {
     provider: 'gemini',
     displayName: 'Nano Banana Pro',
   },
-  'gpt-image-2': {
-    id: 'gpt-image-2',
-    provider: 'openai',
-    displayName: 'GPT Image 2',
-  },
 }
 
 /**

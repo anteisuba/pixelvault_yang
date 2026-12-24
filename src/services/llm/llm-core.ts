@@ -231,7 +231,7 @@ export const LLM_TEXT_MODELS: Record<LlmTextAdapterType, string> = {
   [AI_ADAPTER_TYPES.GEMINI]: LLM_TEXT_MODEL_IDS.GEMINI_3_5_FLASH_LITE,
   [AI_ADAPTER_TYPES.DEEPSEEK]: LLM_TEXT_MODEL_IDS.DEEPSEEK_FLASH,
   [AI_ADAPTER_TYPES.OPENAI]: LLM_TEXT_MODEL_IDS.OPENAI_GPT_6_2_SOL,
-  [AI_ADAPTER_TYPES.ANTHROPIC]: LLM_TEXT_MODEL_IDS.CLAUDE_OPUS_5_5,
+  [AI_ADAPTER_TYPES.ANTHROPIC]: LLM_TEXT_MODEL_IDS.CLAUDE_OPUS_5_6,
   [AI_ADAPTER_TYPES.XAI]: LLM_TEXT_MODEL_IDS.XAI_GROK_4_7,
 }
 
@@ -538,7 +538,12 @@ export function checkTextFinishReason(
   if (reason === 'length' || reason === 'max_tokens') {
     throw textResponseError(modelId, true)
   }
-  if (reason === 'insufficient_system_resource') {
+  // Claude 5.6 起：输出没对上 schema 时回 HTTP 200 + `schema_enforcement_failed`，这份回复不能用，
+  // 官方说原样再发一次可能就好 —— 归「暂时不可用」，由统一重发那一层接住。
+  if (
+    reason === 'insufficient_system_resource' ||
+    reason === 'schema_enforcement_failed'
+  ) {
     throw new ApiRequestError(
       LLM_TEXT_PROVIDER_ERROR_CODES.temporarilyUnavailable,
       LLM_TEXT_PROVIDER_HTTP_STATUS.temporarilyUnavailable,

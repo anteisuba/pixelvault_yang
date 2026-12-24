@@ -11,6 +11,7 @@
  */
 
 import { ASSISTANT_PROVIDER_ORDER } from '@/constants/assistant'
+import { LLM_TEXT_MODEL_SUCCESSORS } from '@/constants/config'
 import { NODE_STUDIO_ASSISTANT_ROUTE_MODELS } from '@/constants/node-studio'
 import { AI_ADAPTER_TYPES } from '@/constants/providers'
 
@@ -101,16 +102,17 @@ export const ASSISTANT_ROUTE_MODEL_VALUES = [
  * 词表里的值 → 路由表那一条（`auto` 与词表外的值都是 `null`）。
  *
  * ⚠ 服务端与 chip 共用这一跳：**「这个选择对应哪个厂商、哪个模型」只有一个答案**。
- * 库里存着一个已经下架的 modelId 时回落到 `null`（= 自动），⛔ 不抛错、
- * ⛔ 也不假装用户选的还在。
+ * 库里存着换下来的旧型号时算接班的那一个（`LLM_TEXT_MODEL_SUCCESSORS`）；没有接班的
+ * 回落到 `null`（= 自动），⛔ 不抛错、⛔ 也不假装用户选的还在。
  */
 export function getAssistantRouteModelEntry(
   value: string | null | undefined,
 ): (typeof NODE_STUDIO_ASSISTANT_ROUTE_MODELS)[number] | null {
   if (!value || value === ASSISTANT_ROUTE_MODEL_AUTO) return null
+  const modelId = LLM_TEXT_MODEL_SUCCESSORS[value] ?? value
   return (
     NODE_STUDIO_ASSISTANT_ROUTE_MODELS.find(
-      (model) => model.modelId === value,
+      (model) => model.modelId === modelId,
     ) ?? null
   )
 }

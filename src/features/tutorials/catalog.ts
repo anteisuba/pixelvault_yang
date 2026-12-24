@@ -100,8 +100,6 @@ export function tutorialSource(model: string, lesson: Lesson) {
     return 'https://novelai.net/explore/image/d858a8f8-cd22-4265-aead-f6f4b42c7feb'
   if (model.startsWith('gpt-image-2.6'))
     return 'https://developers.openai.com/api/docs/guides/image-prompting?model=gpt-image-2.6'
-  if (model === 'gpt-image-2')
-    return 'https://github.com/YouMind-OpenLab/awesome-gpt-image-2'
   if (model.startsWith('seedance-2.5'))
     return 'https://github.com/apimodels/awesome-seedance2.5-prompts'
   if (model.startsWith('seedance-2.0'))

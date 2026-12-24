@@ -176,7 +176,7 @@ describe('操作员流成帧器', () => {
       events: async function* () {
         throw new AssistantModelKeyMissingError(
           AI_ADAPTER_TYPES.ANTHROPIC,
-          LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5,
+          LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6,
         )
       },
     })
@@ -188,7 +188,7 @@ describe('操作员流成帧器', () => {
       i18nKey: 'errors.assistant.modelKeyMissing',
       missingKey: {
         adapterType: AI_ADAPTER_TYPES.ANTHROPIC,
-        modelId: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_5,
+        modelId: LLM_TEXT_MODEL_IDS.CLAUDE_SONNET_5_6,
       },
     })
   })

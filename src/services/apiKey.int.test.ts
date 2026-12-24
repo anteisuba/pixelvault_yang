@@ -404,7 +404,7 @@ describe('verifyApiKey（真库，假网络）', () => {
 
   it('Anthropic：查模型列表，带版本 / workspace / key 头', async () => {
     const key = await seedKey('plain-anthropic-key', {
-      modelId: 'claude-opus-5-5',
+      modelId: 'claude-opus-5-6',
       adapterType: AI_ADAPTER_TYPES.ANTHROPIC,
       providerConfig: {
         label: 'Claude',
@@ -414,7 +414,7 @@ describe('verifyApiKey（真库，假网络）', () => {
     })
     net.respond = () =>
       Response.json({
-        data: [{ id: 'claude-opus-5-5', type: 'model' }],
+        data: [{ id: 'claude-opus-5-6', type: 'model' }],
         has_more: false,
       })
     expect((await verifyApiKey(key.id, me.id)).status).toBe('available')

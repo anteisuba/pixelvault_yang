@@ -194,7 +194,7 @@ describe('v3 收尾 · 后台抽记忆', () => {
   it('同厂商目录模型自动切快档：选了 Claude Opus，抽记忆走同厂 Haiku 且不换 key', async () => {
     const { run } = await prepareCards()
     run.route = { ...run.route, adapterType: AI_ADAPTER_TYPES.ANTHROPIC }
-    run.modelId = LLM_TEXT_MODEL_IDS.CLAUDE_OPUS_5_5
+    run.modelId = LLM_TEXT_MODEL_IDS.CLAUDE_OPUS_5_6
     look(run)
     fakeLlm.queue = [MEMORIES]
 

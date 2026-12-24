@@ -125,7 +125,7 @@ describe('POST /api/generate-multiview', () => {
       expect(job.prompt).toBe(
         MULTI_VIEW_PROMPTS[metadata.multiViewAngle as Angle],
       )
-      expect(job.modelId).toBe(AI_MODELS.OPENAI_GPT_IMAGE_2)
+      expect(job.modelId).toBe(AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE)
     }
     expect(worker.requests).toHaveLength(GENERATED_VIEW_ANGLES.length)
     for (const request of worker.requests) {
@@ -167,7 +167,7 @@ describe('generateMultiView', () => {
 
     await generateMultiView(me.clerkId, {
       imageUrl: FRONT,
-      modelId: AI_MODELS.GEMINI_NANO_BANANA_21,
+      modelId: AI_MODELS.GEMINI_NANO_BANANA_3,
       apiKeyId: key.id,
       projectId: project.id,
     })
@@ -175,7 +175,7 @@ describe('generateMultiView', () => {
     const jobs = await db.generationJob.findMany({ where: { userId: me.id } })
     expect(jobs).toHaveLength(3)
     expect(
-      jobs.every((job) => job.modelId === AI_MODELS.GEMINI_NANO_BANANA_21),
+      jobs.every((job) => job.modelId === AI_MODELS.GEMINI_NANO_BANANA_3),
     ).toBe(true)
     expect(worker.requests.map((r) => r.json.apiKeyId)).toEqual([
       key.id,
@@ -248,7 +248,7 @@ describe('checkMultiViewGenerationStatus', () => {
         userId,
         adapterType: AI_ADAPTER_TYPES.OPENAI,
         provider: 'openai',
-        modelId: AI_MODELS.OPENAI_GPT_IMAGE_2,
+        modelId: AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE,
         prompt: MULTI_VIEW_PROMPTS[angle],
         status,
         startedAt: options.startedAt ?? new Date(),

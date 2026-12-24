@@ -29,7 +29,7 @@ import { createTestUser, resetDatabase, seedAssistantKey } from '@/test/int/db'
 
 // 在售、声明了 8000 字上限、收参考图的型号（原测试用的 FLUX 2 Flash 已下架，真路由会拒）。
 const QUICK_INPUT: StudioGenerateRequest = {
-  modelId: AI_MODELS.GEMINI_NANO_BANANA_21,
+  modelId: AI_MODELS.GEMINI_NANO_BANANA_3,
   freePrompt: 'A studio portrait',
   aspectRatio: '1:1',
 }
@@ -161,7 +161,7 @@ describe('compileAndGenerate prompt limits', () => {
     const { job } = await onlyJob()
     expect(result).toMatchObject({ jobId: job.id })
     expect(job.prompt).toBe('a'.repeat(8000))
-    expect(job.modelId).toBe(AI_MODELS.GEMINI_NANO_BANANA_21)
+    expect(job.modelId).toBe(AI_MODELS.GEMINI_NANO_BANANA_3)
   })
 })
 
@@ -232,7 +232,7 @@ describe('compileAndGenerate 卡片总线（进度表 35 ⑤）', () => {
     const { card, look } = await seedDenia()
     await compileAndGenerate(me.clerkId, {
       ...QUICK_INPUT,
-      modelId: AI_MODELS.GEMINI_NANO_BANANA_21,
+      modelId: AI_MODELS.GEMINI_NANO_BANANA_3,
       freePrompt: 'Use @Image1 for the pose',
       referenceImages: ['https://example.com/pose.png'],
       advancedParams: { negativePrompt: 'blurry' },
@@ -276,7 +276,7 @@ describe('compileAndGenerate 卡片总线（进度表 35 ⑤）', () => {
     })
     await compileAndGenerate(me.clerkId, {
       ...QUICK_INPUT,
-      modelId: AI_MODELS.GEMINI_NANO_BANANA_21,
+      modelId: AI_MODELS.GEMINI_NANO_BANANA_3,
       characterCardIds: [card.id],
       characterImagePicks: {
         [card.id]: [{ slotId: 'slot-2' }, { generationId: generation.id }],

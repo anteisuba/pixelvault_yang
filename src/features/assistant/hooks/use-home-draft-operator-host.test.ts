@@ -73,9 +73,9 @@ describe('首页小配方 · 要不要先配 key', () => {
   })
 
   it('自带 key 的模型没配过：按生成先就地配它那一家', async () => {
-    const keySetup = await renderDraft(AI_MODELS.OPENAI_GPT_IMAGE_2)
+    const keySetup = await renderDraft(AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE)
     expect(keySetup()).toMatchObject({
-      modelId: AI_MODELS.OPENAI_GPT_IMAGE_2,
+      modelId: AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE,
       adapterType: AI_ADAPTER_TYPES.OPENAI,
     })
   })
@@ -87,18 +87,18 @@ describe('首页小配方 · 要不要先配 key', () => {
         data: [
           apiKeyRecord({
             id: 'k-openai',
-            modelId: AI_MODELS.OPENAI_GPT_IMAGE_2,
+            modelId: AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE,
             adapterType: AI_ADAPTER_TYPES.OPENAI,
           }),
         ],
       })
-    const keySetup = await renderDraft(AI_MODELS.OPENAI_GPT_IMAGE_2)
+    const keySetup = await renderDraft(AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE)
     expect(keySetup()).toBeNull()
   })
 
   it('key 名单还没回来 = 不知道，⛔ 当成没配', async () => {
     listKeys = () => new Promise<Response>(() => {})
-    const keySetup = await renderDraft(AI_MODELS.OPENAI_GPT_IMAGE_2)
+    const keySetup = await renderDraft(AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE)
     expect(keySetup()).toBeNull()
   })
 })

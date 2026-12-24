@@ -15,6 +15,8 @@ interface SearchFieldProps extends Omit<
   label: string
   /** 外框的额外样式（宽度之类）。 */
   className?: string
+  /** 不画药丸和焦点环，外观由宿主出：菜单、选择器顶上那一道下划线（ui-spec §9「菜单」）。 */
+  bare?: boolean
 }
 
 /** 搜索框 `SearchField`（ui-spec §9）：浅灰药丸，没边；36 高（触屏扩触控区不增粗视觉高度）。 */
@@ -23,13 +25,16 @@ export function SearchField({
   onChange,
   label,
   className,
+  bare = false,
   ...props
 }: SearchFieldProps) {
   return (
     <label
       data-slot="search-field"
       className={cn(
-        'touch-target-y flex h-9 min-w-0 items-center gap-2 rounded-full bg-muted px-3.5 text-muted-foreground max-md:focus-within:ring-1 max-md:focus-within:ring-foreground/15 md:focus-within:shadow-focus',
+        'touch-target-y flex h-9 min-w-0 items-center gap-2 text-muted-foreground',
+        !bare &&
+          'rounded-full bg-muted px-3.5 max-md:focus-within:ring-1 max-md:focus-within:ring-foreground/15 md:focus-within:shadow-focus',
         className,
       )}
     >

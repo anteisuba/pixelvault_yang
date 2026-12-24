@@ -39,7 +39,9 @@ import {
 import { useActiveLoraStack } from '@/features/lora/hooks/use-active-lora-stack'
 import { useCivitaiDownloadGate } from '@/features/lora/hooks/use-civitai-download-gate'
 import { useCivitaiLoraLibraryWithUrl } from '@/features/lora/hooks/use-civitai-lora-library-url'
+import { useBackToClose } from '@/hooks/use-back-to-close'
 import { useLibraryQuery } from '@/hooks/use-library-query'
+import { useReportLibraryItem } from '@/hooks/use-library-view'
 import { useLoadMoreOnScroll } from '@/hooks/use-load-more-on-scroll'
 import {
   consumeLoraLibrarySearch,
@@ -179,6 +181,10 @@ export function LoraLibraryBrowse({
     params.delete(LORA_LIBRARY_DETAIL_PARAM)
     query.replace(params)
   }, [openKey, query])
+  // 整页：详情记了一步历史，系统返回本来就先关它；框里没有历史，这里压一层。
+  useBackToClose(openItem !== null && query.back === null, closeDetail)
+  // 助手认得出「这把」（库开着时报给它，`use-library-view`）。
+  useReportLibraryItem(openItem ? { kind: 'lora', name: openItem.name } : null)
   // 刷新 / 贴来的链接：列表里没有这一把就按版本号取回来（取不到 = 去掉参数、说一声）。
   const missingKey = openKey && !openItem && !library.isLoading ? openKey : null
   const { replace: replaceQuery, params: queryParams } = query
@@ -619,13 +625,19 @@ export function LoraLibraryBrowse({
     }
   }
 
-  const { scope: libraryScope, note: libraryNote } = useLoraLibraryScope()
+  const {
+    scope: libraryScope,
+    note: libraryNote,
+    leading,
+    frameClass,
+  } = useLoraLibraryScope()
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
+    <div className={cn('relative flex min-h-0 flex-1 flex-col', frameClass)}>
       {/* 工具行（ui-spec §9）：（库整页）分组药丸 · 类型切换条 · 底模 · 分级 · 来源 ……… 搜索 · 排序。 */}
       <div className="flex shrink-0 flex-col gap-3 pb-3">
         <LibraryToolbar
+          leading={leading}
           scope={libraryScope}
           segments={
             <LiquidSegmented
@@ -636,6 +648,7 @@ export function LoraLibraryBrowse({
             />
           }
           searchFilled={library.search !== ''}
+          onSearchClear={() => library.setSearch('')}
           searchLabel={t('communitySearch')}
           search={
             <LoraLibrarySearchBox
@@ -702,8 +715,8 @@ export function LoraLibraryBrowse({
       <div
         ref={scrollRef}
         aria-busy={library.isRevalidating}
-        // `pt-1`：助手推荐那圈外扩 4px（2 白 + 2 黑），顶上不留这一截第一排会被裁掉。
-        className="@container relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pt-1"
+        // 助手推荐那圈外扩 4px（2 白 + 2 黑）：左右和顶上让出这一截免得被裁，再抵回来，图格才和工具行左缘对齐。
+        className="@container relative -mx-1 -mt-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pt-1"
       >
         {library.isLoading ? (
           <LibraryTileSkeletonGrid />

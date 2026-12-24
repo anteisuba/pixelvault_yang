@@ -324,6 +324,8 @@ const StudioOperatorHostContext = createContext<StudioOperatorHost | null>(null)
 interface StudioOperatorHostSlot {
   set(token: string, host: StudioOperatorHost, depth: number): void
   remove(token: string): void
+  /** 没有宿主可交的台（配音台、3D 台）只报一声「我到了」；返回撤销。 */
+  arrive(): () => void
 }
 
 /** 第几层台（外层 1、嵌进去的 2…）：子组件的 layout effect 先跑，挂载顺序说明不了谁在里面。 */
@@ -334,6 +336,9 @@ const StudioOperatorHostSlotContext =
 
 /** 此刻在场的是哪一次登记（`null` = 首页，没有台）。换了 = 换了台。 */
 const StudioOperatorBenchKeyContext = createContext<string | null>(null)
+
+/** 地址已经是台、台还没到（见 `useStudioOperatorBenchPending`）。 */
+const StudioOperatorBenchPendingContext = createContext(false)
 
 export function StudioOperatorHostProvider({
   host,
@@ -365,9 +370,12 @@ export function StudioOperatorHostProvider({
  */
 export function StudioOperatorHostSlotProvider({
   fallback,
+  benchExpected = false,
   children,
 }: {
   fallback: StudioOperatorHost
+  /** 地址是台：在它登记上来之前，`fallback` 只是垫着的，⛔ 别照着它说话。 */
+  benchExpected?: boolean
   children: (state: { host: StudioOperatorHost; bench: boolean }) => ReactNode
 }) {
   const [entries, setEntries] = useState<
@@ -394,21 +402,43 @@ export function StudioOperatorHostSlotProvider({
         : current,
     )
   }, [])
-  const slot = useMemo(() => ({ set, remove }), [set, remove])
+  const [arrivals, setArrivals] = useState(0)
+  const arrive = useCallback(() => {
+    setArrivals((count) => count + 1)
+    return () => setArrivals((count) => count - 1)
+  }, [])
+  const slot = useMemo(() => ({ set, remove, arrive }), [arrive, remove, set])
   const active = entries.reduce<(typeof entries)[number] | null>(
     (best, entry) => (!best || entry.depth >= best.depth ? entry : best),
     null,
   )
   const host = active?.host ?? fallback
+  const pending = benchExpected && active === null && arrivals === 0
   return (
     <StudioOperatorHostSlotContext.Provider value={slot}>
       <StudioOperatorBenchKeyContext.Provider value={active?.token ?? null}>
-        <StudioOperatorHostContext.Provider value={host}>
-          {children({ host, bench: active !== null })}
-        </StudioOperatorHostContext.Provider>
+        <StudioOperatorBenchPendingContext.Provider value={pending}>
+          <StudioOperatorHostContext.Provider value={host}>
+            {children({ host, bench: active !== null })}
+          </StudioOperatorHostContext.Provider>
+        </StudioOperatorBenchPendingContext.Provider>
       </StudioOperatorBenchKeyContext.Provider>
     </StudioOperatorHostSlotContext.Provider>
   )
+}
+
+/**
+ * 地址已经是台、台还没把自己交上来（刚点开 / 直接打开 / 从设置回来 / 换台的空档）：面板这时
+ * 手里是首页那张脸，照它说话就会先闪一下首页的开场白。台出错没挂上来就一直是 `true`。
+ */
+export function useStudioOperatorBenchPending(): boolean {
+  return useContext(StudioOperatorBenchPendingContext)
+}
+
+/** 没有宿主可交的台挂上时调：它到了，面板可以照首页那张脸说话了。 */
+export function useAnnounceHostlessBench(enabled: boolean): void {
+  const slot = useContext(StudioOperatorHostSlotContext)
+  useLayoutEffect(() => (enabled ? slot?.arrive() : undefined), [enabled, slot])
 }
 
 /**

@@ -32,6 +32,8 @@ export interface NodeModelChipProps {
   readonly groupBy?: ModelPickerGroupBy
   readonly disabled?: boolean
   readonly triggerEmptyLabel?: string
+  /** 价钱写在别处（手机抽屉的标题行）时传；画布卡上那颗本来就不写价。 */
+  readonly hideUnitPrice?: boolean
 }
 
 export function NodeModelChip({
@@ -41,6 +43,7 @@ export function NodeModelChip({
   groupBy,
   disabled = false,
   triggerEmptyLabel,
+  hideUnitPrice = false,
 }: NodeModelChipProps) {
   const canvas = useNodeV4Canvas()
   const openKeySettings = useKeySettingsAction()
@@ -59,6 +62,7 @@ export function NodeModelChip({
       {...(openKeySettings ? { onManageChannels: openKeySettings } : {})}
       {...(triggerEmptyLabel ? { triggerEmptyLabel } : {})}
       disabled={disabled}
+      hideUnitPrice={hideUnitPrice}
       onChange={(option) => {
         const picked = modelOptions.find(
           (item) => item.optionId === option.optionId,

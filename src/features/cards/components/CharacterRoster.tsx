@@ -72,12 +72,13 @@ import { cn } from '@/lib/utils'
  *   新角色；详情 = ‹ 角色 · 用她），右端是助手头像那一格（Dock 的 fixed 头像，
  *   锚点 `STUDIO_OPERATOR_WORKBENCH_COLUMN_ANCHOR`）；下面一张白卡。助手展开时面板从
  *   右侧滑进来，地台右内边距同一根弹簧让位（`CardsPageContent`）—— 并排，⛔ 不覆盖。
- * ⭐ 打开 / 返回 = **直接切**（原型「动画 2」）：旧的一层淡出 120ms，新的一层淡入并
- *   上移 8px（200ms）。⛔ 不做形状（液态长出来那版 owner 09-27 否了）。
+ * ⭐ 打开 / 返回 = **直接切**：详情（连它顶上那一行）整层盖在总览上面淡入（200ms），
+ *   返回时淡出（120ms）；总览全程不动、不先淡，⛔ 两层同时半透明会露出一帧白底。
+ *   ⛔ 不做形状（液态长出来那版 owner 09-27 否了）。
  * ⚠ 总览在详情开着时**不卸载**（藏起 + `inert`）：回来时滚动位置、搜索词、作品筛选
  *   都还在。
- * ⭐ 手机（iOS 稿 v16，owner 2026-10-16）：没有地台和白卡，总览顶上是吸住的磨砂胶囊
- *   （`CharacterPhoneBar`：分段 · 搜索 · ＋），地台那一行只在详情 / 草稿时出现；
+ * ⭐ 手机（iOS 稿 v16，owner 2026-10-16）：没有地台和白卡，总览顶上是库顶栏那两行
+ *   （`CharacterPhoneBar`），地台那一行只在详情 / 草稿时出现；
  *   长按一张卡从底部升起「编辑 / 复制 / 删除」，删除走确认弹层。
  */
 
@@ -89,6 +90,11 @@ const ROW_CLASS =
   'flex h-9 shrink-0 items-center gap-3 max-md:h-12 max-md:border-b max-md:border-border/50 max-md:bg-background/95 max-md:px-3 max-md:backdrop-blur-md'
 // 手机没有外层地台右内边距，浮在右上角的助手头像占 12px 边距 + 40px 直径，留 56px（pr-14）保持导航栏呼吸感。
 const ROW_AVATAR_GAP_CLASS = 'pr-12 max-md:pr-14'
+/** 盖在总览上面的整层：顶上那一行 + 正文一起进出，⛔ 那一行单插在外面（总览会被顶下去一截）。 */
+const LAYER_CLASS =
+  'absolute inset-0 flex flex-col gap-3 bg-background max-md:gap-0'
+/** 离场那一层淡完（120ms）或被盖满（200ms）之后才卸。 */
+const LAYER_LEAVE_MS = DURATION_MS.fast + DURATION_MS.fast
 
 /**
  * 把正在看的那一位写进地址栏（`?character=<id>`，11-17：详情可刷新、可后退）。
@@ -136,7 +142,10 @@ export function CharacterRoster() {
     }
   }
   /** 桌面总览「最近」那几张卡（手机总览没有这一段）。 */
-  const recentActivity = useCharacterRecentActivity(isMobile === false)
+  const recentActivity = useCharacterRecentActivity({
+    enabled: isMobile === false,
+    listReady: !characters.isLoading && flatCards.length > 0,
+  })
 
   // 画布「在角色页打开」带 `?character=<id>` 进来：直接打开那一位（找不到就是总览）。
   const searchParams = useSearchParams()
@@ -155,11 +164,16 @@ export function CharacterRoster() {
   /** 详情里正看着的那套造型（`null` = 默认）：图片带、外观、标签和「用她 ▾」训练都跟它。 */
   const [detailLookId, setDetailLookId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
-  /** 总览只看哪部作品（`null` = 全部）：桌面切换条在库工具行里、手机是总览里的作品 chip。 */
+  /** 总览只看哪部作品（`null` = 全部）：切换条在库工具行里（手机是第二行）。 */
   const [workKey, setWorkKey] = useState<string | null>(null)
   const { groups: works } = useCharacterWorks(flatCards)
-  /** 「新角色」草稿开着（owner 09-28：直接进空详情页，名字写好才建卡）。 */
-  const [drafting, setDrafting] = useState(false)
+  /**
+   * 「新角色」草稿（owner 09-28：直接进空详情页，名字写好才建卡）。`leaving` = 正在离场：
+   * 返回时淡出；建好了就垫在详情底下，等详情盖满再卸。
+   */
+  const [draft, setDraft] = useState<'closed' | 'open' | 'leaving'>('closed')
+  const drafting = draft === 'open'
+  const startDraft = () => setDraft('open')
   /** 「我的角色 / 卡库」页签（`?tab=library` 直接开卡库）。 */
   const [tab, setTab] = useState<CharacterPageTab>(() =>
     searchParams.get(CHUB_LIBRARY.TAB_PARAM) === CHARACTER_PAGE_TABS.library
@@ -328,12 +342,19 @@ export function CharacterRoster() {
     },
     [showCharacter],
   )
+  const endDraft = useCallback(
+    () =>
+      setDraft((now) =>
+        now !== 'open' ? now : reducedMotion ? 'closed' : 'leaving',
+      ),
+    [reducedMotion],
+  )
   // 助手改了角色库：名册重读（库叠层里这一页不当宿主，宿主那条 `libraryChanged` 够不着）。
   useLibraryChanged('cards', characters.refresh)
   // 助手翻给你看：按名字打开那一位（找不到就搜这个名字），或搜那个词。
   useLibraryShowRequest('cards', (show) => {
     setTab(CHARACTER_PAGE_TABS.roster)
-    setDrafting(false)
+    endDraft()
     const target = show.itemName?.toLowerCase()
     const found = target
       ? flatCards.find((card) => card.name.toLowerCase() === target)
@@ -359,9 +380,14 @@ export function CharacterRoster() {
     setClosingId(openId)
     closeTimer.current = window.setTimeout(
       () => setClosingId(null),
-      DURATION_MS.fast + DURATION_MS.fast,
+      LAYER_LEAVE_MS,
     )
   }, [openId, reducedMotion])
+  useEffect(() => {
+    if (draft !== 'leaving') return
+    const timer = window.setTimeout(() => setDraft('closed'), LAYER_LEAVE_MS)
+    return () => window.clearTimeout(timer)
+  }, [draft])
   const closeDetail = useCallback(() => {
     hideDetail()
     writeCharacterParam(null, pushedCharacterParam)
@@ -394,18 +420,18 @@ export function CharacterRoster() {
       // 已经处理掉的 Esc 不再收详情。
       if (event.defaultPrevented) return
       if (event.key !== 'Escape') return
-      if (drafting) setDrafting(false)
+      if (drafting) endDraft()
       else if (selected) closeDetail()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [closeDetail, drafting, selected])
+  }, [closeDetail, drafting, endDraft, selected])
 
   /** 草稿的名字写好了：这才建卡（只有名字，⛔ 不跑旧的上传 + 分析），建好直接打开她。 */
   const createFromDraft = async (name: string) => {
     const card = await characters.create({ name })
     if (!card) return false
-    setDrafting(false)
+    endDraft()
     openCharacter(card.id)
     return true
   }
@@ -457,11 +483,23 @@ export function CharacterRoster() {
     onDelete: () => deleteCharacter(card.id),
   })
 
-  /** 新的一层淡入并上移 8px；旧的一层淡出（原型「动画 2」）。 */
-  const enter = reducedMotion ? false : { opacity: 0, y: 8 }
-  const enterTransition = reducedMotion
-    ? { duration: 0 }
-    : { duration: DURATION.base, delay: DURATION.fast, ease: EASE_STANDARD }
+  /** 盖在总览上面的那一层（详情 / 草稿）：淡入 200，离场淡出 120。 */
+  const layerEnter = reducedMotion ? false : { opacity: 0 }
+  const layerShown = {
+    opacity: 1,
+    transition: {
+      duration: reducedMotion ? 0 : DURATION.base,
+      ease: EASE_STANDARD,
+    },
+  }
+  const layerGone = {
+    opacity: 0,
+    transition: { duration: DURATION.fast, ease: EASE_STANDARD },
+  }
+  const layerRowClass = cn(
+    ROW_CLASS,
+    !operatorHost.open && ROW_AVATAR_GAP_CLASS,
+  )
 
   /** 选文件那颗隐藏的 input：桌面「导入酒馆卡」与手机 ＋ 菜单共用。 */
   const importFileInput = (
@@ -496,143 +534,107 @@ export function CharacterRoster() {
   return (
     <StudioOperatorHostProvider host={operatorHost}>
       {importFileInput}
-      <div className="flex min-h-0 flex-1 flex-col gap-3 max-md:gap-0">
-        {/* ⚠ 不等旧的一行退场（AnimatePresence mode="wait" 的退场完成靠 rAF，后台标签页
-          冻结时整行卡在旧内容上）：换 key 即换，新的一行淡入上移。 */}
-        {/* 手机总览不要这一行（顶上是滚动区里的胶囊），详情 / 草稿才有。 */}
-        {isMobile ? <h1 className="sr-only">{t('title')}</h1> : null}
-        {/* 总览不要这一行（手机顶上是滚动区里的胶囊，桌面是库骨架），详情 / 草稿才有。 */}
-        {!selected && !drafting ? null : (
-          <motion.div
-            key={
-              drafting
-                ? 'draft'
-                : selected
-                  ? `detail:${selected.id}`
-                  : 'overview'
-            }
-            initial={enter}
-            animate={{ opacity: 1, y: 0 }}
-            transition={
-              reducedMotion
-                ? { duration: 0 }
-                : { duration: DURATION.base, ease: EASE_STANDARD }
-            }
-            className={cn(
-              ROW_CLASS,
-              !operatorHost.open && ROW_AVATAR_GAP_CLASS,
-            )}
-          >
-            {drafting ? (
-              <CharacterDetailHeader onBack={() => setDrafting(false)} />
-            ) : selected ? (
-              <CharacterDetailHeader
-                onBack={closeDetail}
-                {...(isMobile
-                  ? {
-                      title: <CharacterPhoneTitle card={selected} />,
-                    }
-                  : {})}
-              />
-            ) : null}
-          </motion.div>
-        )}
-
-        <div
-          className={cn(
-            // 总览和详情都直接画在库的白板上，⛔ 再套一张描边白卡（角色大项目 ①）。
-            'relative min-h-0 flex-1 overflow-hidden bg-background',
-          )}
-          // 酒馆卡 PNG / JSON 拖进总览即导入（详情、草稿开着时不接）。
-          onDragOver={(event) => {
-            if (selected || drafting || onLibrary || !isFileDrag(event)) return
-            event.preventDefault()
-            setDragOver(true)
+      <div
+        // 总览和详情都直接画在库的白板上，⛔ 再套一张描边白卡（角色大项目 ①）。
+        className="relative min-h-0 flex-1 bg-background"
+        // 酒馆卡 PNG / JSON 拖进总览即导入（详情、草稿开着时不接）。
+        onDragOver={(event) => {
+          if (selected || drafting || onLibrary || !isFileDrag(event)) return
+          event.preventDefault()
+          setDragOver(true)
+        }}
+        onDragLeave={(event) => {
+          if (event.currentTarget.contains(event.relatedTarget as Node)) {
+            return
+          }
+          setDragOver(false)
+        }}
+        onDrop={(event) => {
+          if (selected || drafting || onLibrary || !isFileDrag(event)) return
+          event.preventDefault()
+          setDragOver(false)
+          void importCard(event.dataTransfer.files[0])
+        }}
+      >
+        <DropOverlay
+          active={dragOver}
+          label={tDrop('importCharacterCard')}
+          className="rounded-2xl max-md:rounded-none"
+        />
+        <motion.div
+          inert={selected !== null || drafting}
+          // 详情盖满了才收起来；返回时先就位，⛔ 跟着淡（会露一帧白底）。
+          animate={{ opacity: selected || drafting ? 0 : 1 }}
+          transition={{
+            duration: 0,
+            delay: !reducedMotion && (selected || drafting) ? DURATION.base : 0,
           }}
-          onDragLeave={(event) => {
-            if (event.currentTarget.contains(event.relatedTarget as Node)) {
-              return
-            }
-            setDragOver(false)
-          }}
-          onDrop={(event) => {
-            if (selected || drafting || onLibrary || !isFileDrag(event)) return
-            event.preventDefault()
-            setDragOver(false)
-            void importCard(event.dataTransfer.files[0])
-          }}
+          className={
+            deskOverview
+              ? 'flex h-full flex-col overflow-y-auto pb-12'
+              : 'flex h-full flex-col gap-4 px-4 pt-1.5'
+          }
         >
-          <DropOverlay
-            active={dragOver}
-            label={tDrop('importCharacterCard')}
-            className="rounded-2xl max-md:rounded-none"
-          />
-          <motion.div
-            inert={selected !== null || drafting}
-            animate={{ opacity: selected || drafting ? 0 : 1 }}
-            transition={
-              reducedMotion
-                ? { duration: 0 }
-                : selected || drafting
-                  ? { duration: DURATION.fast, ease: EASE_STANDARD }
-                  : enterTransition
-            }
+          {deskOverview ? (
+            // 库骨架那一行（ui-spec §9「库顶栏」）：作品切换条 ……… 搜索 · 导入酒馆卡；
+            // 名字写在库框顶上那一行，这里只给读屏。「新角色」是格子第一格（没有角色时在空态里）。
+            <>
+              <h1 className="sr-only">{t('title')}</h1>
+              <LibraryToolbar
+                className="shrink-0 pb-5"
+                segments={
+                  works.length > 1 || workKey ? (
+                    <CharacterWorksSegmented
+                      groups={works}
+                      workKey={workKey}
+                      onChange={setWorkKey}
+                    />
+                  ) : undefined
+                }
+                search={{
+                  value: query,
+                  onChange: setQuery,
+                  placeholder: t('searchPlaceholder'),
+                  label: t('searchPlaceholder'),
+                }}
+                end={importButton}
+              />
+            </>
+          ) : null}
+          {isMobile ? (
+            <CharacterPhoneBar
+              tab={tab}
+              onTabChange={setTab}
+              works={works}
+              workKey={workKey}
+              onWorkKeyChange={setWorkKey}
+              query={onLibrary ? library.query : query}
+              onQueryChange={onLibrary ? library.setQuery : setQuery}
+              searchPlaceholder={
+                onLibrary
+                  ? t('librarySearchPlaceholder')
+                  : t('searchPlaceholder')
+              }
+              importing={importing}
+              onNew={startDraft}
+              onImport={() => importInput.current?.click()}
+            />
+          ) : null}
+          {/* 手机：顶栏钉在上面，只有下面这一块滚；桌面顶栏跟着内容一起滚（这层不占位）。 */}
+          <div
             className={
               deskOverview
-                ? 'flex h-full flex-col overflow-y-auto pb-12'
-                : 'h-full overflow-y-auto px-4 pb-12'
+                ? 'contents'
+                : '-mx-4 min-h-0 flex-1 overflow-y-auto px-4 pb-12'
             }
           >
-            {deskOverview ? (
-              // 库骨架那一行（ui-spec §9「库顶栏」）：作品切换条 ……… 搜索 · 导入酒馆卡；
-              // 名字写在库框顶上那一行，这里只给读屏。「新角色」是格子第一格（没有角色时在空态里）。
-              <>
-                <h1 className="sr-only">{t('title')}</h1>
-                <LibraryToolbar
-                  className="shrink-0 pb-5"
-                  segments={
-                    works.length > 1 || workKey ? (
-                      <CharacterWorksSegmented
-                        groups={works}
-                        workKey={workKey}
-                        onChange={setWorkKey}
-                      />
-                    ) : undefined
-                  }
-                  search={{
-                    value: query,
-                    onChange: setQuery,
-                    placeholder: t('searchPlaceholder'),
-                    label: t('searchPlaceholder'),
-                  }}
-                  end={importButton}
-                />
-              </>
-            ) : null}
-            {isMobile ? (
-              <CharacterPhoneBar
-                tab={tab}
-                onTabChange={setTab}
-                query={onLibrary ? library.query : query}
-                onQueryChange={onLibrary ? library.setQuery : setQuery}
-                searchPlaceholder={
-                  onLibrary
-                    ? t('librarySearchPlaceholder')
-                    : t('searchPlaceholder')
-                }
-                importing={importing}
-                onNew={() => setDrafting(true)}
-                onImport={() => importInput.current?.click()}
-                reducedMotion={reducedMotion}
-              />
-            ) : null}
             {onLibrary && !deskOverview ? (
               <CharacterLibrary
                 library={library}
                 importingPath={libraryImporting}
                 onImport={(fullPath) => void importFromLibrary(fullPath)}
               />
-            ) : characters.isLoading ? (
+            ) : characters.isLoading || recentActivity.waiting ? (
               <CharacterOverviewSkeleton />
             ) : characters.loadError && flatCards.length === 0 ? (
               // 一张都没拿到（⛔ 当成「还没有角色」劝人新建）：同画廊 / 素材那一块「没拿到 · 重试」。
@@ -652,7 +654,7 @@ export function CharacterRoster() {
                     type="button"
                     size="sm"
                     className="rounded-full"
-                    onClick={() => setDrafting(true)}
+                    onClick={startDraft}
                   >
                     {t('newCharacter')}
                   </Button>
@@ -669,63 +671,64 @@ export function CharacterRoster() {
                 onWorkKeyChange={setWorkKey}
                 {...(isMobile
                   ? { onMenu: setPressedId }
-                  : { recent: recentActivity, onNew: () => setDrafting(true) })}
+                  : {
+                      recent: recentActivity.rows,
+                      onNew: startDraft,
+                    })}
               />
             )}
-          </motion.div>
+          </div>
+        </motion.div>
 
-          {/*
+        {/*
             ⚠ 不用 AnimatePresence：09-27 真机上它的退场淡完了却没卸载（完成回调靠 rAF，
             后台标签页冻结），留下一层透明详情盖住总览、吞掉点击。这里自己管：返回时这一层
             淡出（`closingId`），定时器到点再卸；淡出期间 `pointer-events-none`。
           */}
-          {drafting ? (
-            <motion.div
-              key="draft"
-              initial={enter}
-              animate={{ opacity: 1, y: 0, transition: enterTransition }}
-              className="absolute inset-0 bg-background"
-            >
+        {draft !== 'closed' ? (
+          <motion.div
+            key="draft"
+            initial={layerEnter}
+            animate={drafting || selected ? layerShown : layerGone}
+            className={cn(LAYER_CLASS, !drafting && 'pointer-events-none')}
+          >
+            <div className={layerRowClass}>
+              <CharacterDetailHeader onBack={endDraft} />
+            </div>
+            <div className="relative min-h-0 flex-1 overflow-hidden">
               <CharacterDraftBody onCreate={createFromDraft} />
-            </motion.div>
-          ) : null}
-          {detailCard ? (
-            <motion.div
-              key={detailCard.id}
-              role="region"
-              aria-label={detailCard.name}
-              initial={enter}
-              animate={
-                selected
-                  ? { opacity: 1, y: 0, transition: enterTransition }
-                  : {
-                      opacity: 0,
-                      transition: {
-                        duration: DURATION.fast,
-                        ease: EASE_STANDARD,
-                      },
-                    }
-              }
-              className={cn(
-                'absolute inset-0 bg-background',
-                !selected && 'pointer-events-none',
-              )}
-            >
+            </div>
+          </motion.div>
+        ) : null}
+        {detailCard ? (
+          <motion.div
+            key={detailCard.id}
+            role="region"
+            aria-label={detailCard.name}
+            initial={layerEnter}
+            animate={selected ? layerShown : layerGone}
+            className={cn(LAYER_CLASS, !selected && 'pointer-events-none')}
+          >
+            <div className={layerRowClass}>
+              <CharacterDetailHeader
+                onBack={closeDetail}
+                {...(isMobile
+                  ? { title: <CharacterPhoneTitle card={detailCard} /> }
+                  : {})}
+              />
+            </div>
+            <div className="relative min-h-0 flex-1 overflow-hidden">
               {isMobile ? (
                 <CharacterDetailPhone
-                  key={detailCard.id}
                   cardId={detailCard.id}
                   body={<CharacterDetailBody {...detailProps(detailCard)} />}
                 />
               ) : (
-                <CharacterDetailDesk
-                  key={detailCard.id}
-                  {...detailProps(detailCard)}
-                />
+                <CharacterDetailDesk {...detailProps(detailCard)} />
               )}
-            </motion.div>
-          ) : null}
-        </div>
+            </div>
+          </motion.div>
+        ) : null}
       </div>
 
       {/* 手机点卡上的 ⋯ 或长按这张卡：从底部升起（桌面没有这两样，也就打不开）。 */}

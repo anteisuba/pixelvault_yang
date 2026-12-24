@@ -12,15 +12,8 @@ import {
 } from '@/constants/voice-cards'
 import type { VoiceCardRecord } from '@/types'
 import type { VoiceAsset } from '@/types/voice-library'
-import {
-  AudioLines,
-  Bookmark,
-  LayoutGrid,
-  Mic,
-  MoreHorizontal,
-} from '@/components/icons'
+import { AudioLines, Bookmark, LayoutGrid, Mic } from '@/components/icons'
 import { Button } from '@/components/ui/button'
-import { FavoriteBookmark } from '@/components/ui/favorite-bookmark'
 import {
   ResponsiveMenu,
   ResponsiveMenuContent,
@@ -29,7 +22,7 @@ import {
   ResponsiveMenuTrigger,
 } from '@/components/ui/responsive-menu'
 import { EmptyState } from '@/components/ui/empty-state'
-import { Skeleton } from '@/components/ui/skeleton'
+import { MobileDrawerTrigger } from '@/components/layout/MobileDrawerTrigger'
 import {
   LibraryGrid,
   LibraryNewTile,
@@ -38,6 +31,7 @@ import {
   LibraryRail,
   LibraryRailRow,
   LibraryScopeSelect,
+  LibrarySortMenuGroup,
   LibraryTileSkeletonGrid,
   LibraryToolbar,
 } from '@/components/ui/library-kit'
@@ -62,6 +56,11 @@ import { charactersOfVoice, voiceAvatarCover } from '@/lib/voice-avatar'
 import { cn } from '@/lib/utils'
 import { screenItemProps } from '@/lib/assistant-screen-scan'
 
+import {
+  VoiceLibraryPhoneRow,
+  VoicePhoneCloneKey,
+  VoicePhoneSkeletonList,
+} from './VoiceLibraryPhoneRow'
 import { VoiceTileMenuItems, type VoiceTileActions } from './VoiceTile'
 
 /**
@@ -161,9 +160,11 @@ export function VoicesLibraryDesk({
           progress={preview.progress}
           canPreview={canPreviewVoiceSample(target)}
           onPreview={() => preview.toggle(target)}
-          moreLabel={t('actions', { name: card.name })}
-          moreDisabled={page.pendingId === card.id}
-          menuItems={menuItems}
+          manage={{
+            moreLabel: t('actions', { name: card.name }),
+            moreDisabled: page.pendingId === card.id,
+            menuItems,
+          }}
         />
       )
     }
@@ -232,10 +233,12 @@ export function VoicesLibraryDesk({
           progress={preview.progress}
           canPreview={canPreviewVoiceSample(target)}
           onPreview={() => preview.toggle(target)}
-          favorite={favorite}
-          moreLabel={t('actions', { name: asset.title })}
-          moreDisabled={library.favoritePendingId === asset.id}
-          menuItems={menuItems}
+          manage={{
+            favorite,
+            moreLabel: t('actions', { name: asset.title }),
+            moreDisabled: library.favoritePendingId === asset.id,
+            menuItems,
+          }}
         />
       )
     }
@@ -292,7 +295,7 @@ export function VoicesLibraryDesk({
     ) : (
       <div className="flex flex-col gap-5 md:gap-6">
         {isPhone ? (
-          <div className="divide-y divide-border/60 overflow-hidden rounded-2xl bg-card shadow-ring">
+          <div className="divide-y divide-border/60">
             {mine.map(renderCard)}
             {publicVoices.map(renderAsset)}
           </div>
@@ -324,25 +327,19 @@ export function VoicesLibraryDesk({
       <div className="flex min-w-0 flex-1 flex-col">
         <VoiceLibraryFilters
           library={library}
+          leading={<MobileDrawerTrigger />}
           scope={
             <VoiceLibraryScopeSelect library={library} onSelect={select} />
           }
           trailingAction={
             isPhone && library.tab !== 'favorites' ? (
-              <button
-                type="button"
-                aria-label={t('clone')}
-                onClick={onClone}
-                className="touch-target grid size-9 shrink-0 place-items-center rounded-full bg-foreground text-background shadow-soft transition-transform duration-fast ease-standard active:scale-98 focus-visible:outline-none focus-visible:shadow-focus"
-              >
-                <Mic className="size-4" aria-hidden />
-              </button>
+              <VoicePhoneCloneKey onClone={onClone} />
             ) : null
           }
         />
         <div
           ref={scrollRef}
-          className="mt-2.5 min-h-0 flex-1 overflow-y-auto pb-6 md:mt-3"
+          className="mt-4 min-h-0 flex-1 overflow-y-auto pb-6 md:mt-3"
         >
           {body}
         </div>
@@ -385,6 +382,7 @@ export function VoiceLibraryTail({
   itemCount: number
 }) {
   const tFeedback = useTranslations('Feedback')
+  const isPhone = useIsMobile()
   const sentinelRef = useRef<HTMLDivElement>(null)
   const { hasMore, isLoadingMore, loadMoreFailed, loadMore } = library
   useLoadMoreOnScroll({
@@ -404,7 +402,13 @@ export function VoiceLibraryTail({
         }
         ended={!hasMore}
         onRetry={library.retry}
-        placeholder={<LibraryTileSkeletonGrid count={4} />}
+        placeholder={
+          isPhone ? (
+            <VoicePhoneSkeletonList count={3} />
+          ) : (
+            <LibraryTileSkeletonGrid count={4} />
+          )
+        }
       />
       <div ref={sentinelRef} aria-hidden className="h-px" />
     </>
@@ -454,7 +458,7 @@ export function visibleVoices(library: UseVoiceLibraryReturn) {
   return { onAll, needle, mine, publicVoices }
 }
 
-/** 分组药丸「全部音色 / 收藏 / 我的克隆」：库整页的工具行；挑选框在手机宽度（没地方摆左栏）也用它。 */
+/** 分组药丸「全部音色 / 收藏 / 我的克隆」：库整页的工具行；挑音色在手机上（没地方摆左栏）也用它。 */
 export function VoiceLibraryScopeSelect({
   library,
   onSelect,
@@ -531,14 +535,19 @@ export function VoiceLibrarySectionRail({
   )
 }
 
-/** 工具行：语言切换条（「全部」才有）……… 搜索 · 排序（「全部」才有）· 可选手机末尾主动作。库整页与挑选框共用。 */
+/**
+ * 工具行：语言切换条（「全部」才有）……… 搜索 · 排序（「全部」才有）· 可选手机末尾主动作。库整页与挑选框共用；
+ * 库整页给 `leading`（手机的抽屉键），那时手机上排序收进 ⋯。
+ */
 export function VoiceLibraryFilters({
   library,
+  leading,
   scope,
   trailingAction,
 }: {
   library: UseVoiceLibraryReturn
-  /** 库整页的分组药丸（挑选框不给 —— 那边分组在左栏）。 */
+  leading?: ReactNode
+  /** 分组药丸（桌面的挑选框不给 —— 那边分组在左栏）。 */
   scope?: ReactNode
   trailingAction?: ReactNode
 }) {
@@ -546,26 +555,19 @@ export function VoiceLibraryFilters({
   const tLib = useTranslations('VoicesPage.library')
   const tStudio = useTranslations('StudioPage')
   const onAll = library.tab === 'public'
-  const endContent =
-    onAll || trailingAction ? (
-      <>
-        {onAll ? (
-          <LibraryPillSelect
-            label={tStudio('voiceSortFilter')}
-            value={library.sortBy}
-            options={VOICE_LIBRARY_SORT_OPTIONS.map((option) => ({
-              value: option.value,
-              label: tStudio(option.labelKey),
-            }))}
-            onChange={library.setSortBy}
-          />
-        ) : null}
-        {trailingAction}
-      </>
-    ) : null
+  const sortChoice = {
+    label: tStudio('voiceSortFilter'),
+    value: library.sortBy,
+    options: VOICE_LIBRARY_SORT_OPTIONS.map((option) => ({
+      value: option.value,
+      label: tStudio(option.labelKey),
+    })),
+    onChange: library.setSortBy,
+  }
   return (
     <LibraryToolbar
       className="shrink-0"
+      leading={leading}
       scope={scope}
       segments={
         onAll ? (
@@ -586,134 +588,12 @@ export function VoiceLibraryFilters({
         placeholder: t('searchPlaceholder'),
         label: t('searchPlaceholder'),
       }}
-      end={endContent}
+      end={onAll ? <LibraryPillSelect {...sortChoice} /> : null}
+      mobileAction={trailingAction}
+      mobileMenu={
+        leading && onAll ? <LibrarySortMenuGroup {...sortChoice} /> : null
+      }
     />
-  )
-}
-
-/** 手机端 Apple Voice Memos / Music 风格的音色分组行：圆形可点试听头像 + 名字/来源 + 右侧收藏与底部动作单。 */
-function VoiceLibraryPhoneRow({
-  name,
-  cover,
-  meta,
-  playing,
-  loading,
-  progress,
-  canPreview,
-  onPreview,
-  favorite,
-  moreLabel,
-  moreDisabled,
-  menuItems,
-}: {
-  name: string
-  cover: string | null
-  meta: string
-  playing: boolean
-  loading: boolean
-  progress: number
-  canPreview: boolean
-  onPreview(): void
-  favorite?: {
-    saved: boolean
-    label: string
-    pending?: boolean
-    onToggle(): void
-  }
-  moreLabel: string
-  moreDisabled?: boolean
-  menuItems: ReactNode
-}) {
-  const t = useTranslations('VoicesPage')
-  return (
-    <div
-      data-testid="voice-tile"
-      className="flex min-h-16 items-center gap-3 px-3.5 py-2.5 transition-colors duration-fast active:bg-muted"
-      {...screenItemProps('voice', name, cover)}
-    >
-      <VoiceAvatarButton
-        cover={cover}
-        fallback="letter"
-        name={name}
-        size="library"
-        glyph="always"
-        playing={playing}
-        loading={loading}
-        progress={progress}
-        disabled={!canPreview}
-        ariaLabel={playing ? t('stopPreview') : t('preview')}
-        onToggle={onPreview}
-      />
-      <button
-        type="button"
-        disabled={!canPreview}
-        onClick={onPreview}
-        className="touch-target-y flex min-w-0 flex-1 flex-col items-start text-left disabled:pointer-events-none"
-      >
-        <span className="w-full truncate text-2sm font-semibold text-foreground">
-          {name}
-        </span>
-        <span className="w-full truncate text-2xs text-muted-foreground">
-          {meta}
-        </span>
-      </button>
-      <div className="flex shrink-0 items-center gap-1">
-        {favorite ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-pressed={favorite.saved}
-            aria-busy={favorite.pending || undefined}
-            aria-label={favorite.label}
-            disabled={favorite.pending}
-            onClick={() => {
-              if (!favorite.pending) favorite.onToggle()
-            }}
-          >
-            <FavoriteBookmark saved={favorite.saved} />
-          </Button>
-        ) : null}
-        <ResponsiveMenu modal={false}>
-          <ResponsiveMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label={moreLabel}
-              disabled={moreDisabled}
-            >
-              <MoreHorizontal aria-hidden />
-            </Button>
-          </ResponsiveMenuTrigger>
-          <ResponsiveMenuContent align="end" label={name}>
-            {menuItems}
-          </ResponsiveMenuContent>
-        </ResponsiveMenu>
-      </div>
-    </div>
-  )
-}
-
-function VoicePhoneSkeletonList() {
-  return (
-    <div
-      aria-hidden
-      className="divide-y divide-border/60 overflow-hidden rounded-2xl bg-card shadow-ring"
-    >
-      {Array.from({ length: 6 }, (_, index) => (
-        <div
-          key={index}
-          className="flex min-h-16 items-center gap-3 px-3.5 py-2.5"
-        >
-          <Skeleton className="size-10 shrink-0 rounded-full bg-muted" />
-          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <Skeleton className="h-3.5 w-2/5 rounded-sm bg-muted" />
-            <Skeleton className="h-3 w-3/5 rounded-sm bg-muted" />
-          </div>
-        </div>
-      ))}
-    </div>
   )
 }
 

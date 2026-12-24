@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ROUTES } from '@/constants/routes'
+import { SettingsLoading } from './SettingsLoading'
 import { SettingsLayoutFrame, SettingsShell } from './SettingsShell'
 
 vi.mock('next-intl', () => ({
@@ -130,5 +131,19 @@ describe('SettingsLayoutFrame', () => {
       </SettingsLayoutFrame>,
     )
     expect(screen.queryByRole('navigation')).toBeNull()
+  })
+
+  // 骨架画在外壳里面：以前它自带一条顶栏、自己居中，内容一到整页往左跳一下。
+  it('loads a section inside the board that is already there, with no header of its own', () => {
+    render(
+      <SettingsLayoutFrame>
+        <SettingsLoading />
+      </SettingsLayoutFrame>,
+    )
+    const content = screen.getByTestId('settings-section-content')
+    const skeleton = content.querySelector('[aria-busy="true"]')
+    expect(skeleton).toBeInTheDocument()
+    expect(skeleton?.className).toBe('')
+    expect(screen.getAllByRole('banner')).toHaveLength(1)
   })
 })

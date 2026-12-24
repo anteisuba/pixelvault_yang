@@ -44,8 +44,6 @@ export interface GenerationCostEstimate {
   unpricedCount: number
   /** 只知道上下界的那几个（不进 `total`）。 */
   rangeBounds: { min: number; max: number } | null
-  /** 恰好一条视频模型时的每秒单价（预览那一行写算式用）。 */
-  videoPerSecond: number | null
 }
 
 /** 这条模型这次真会出 GIF 吗 —— 声明了帧数能力的才会（其余在发送时被裁回 PNG）。 */
@@ -65,7 +63,6 @@ export function estimateGenerationCost(
   let rangeMin = 0
   let rangeMax = 0
   let rangedCount = 0
-  let perSecondForLine: number | null = null
   for (const model of models) {
     if (basis.kind === 'image') {
       // GIF：官方没有 GIF 单价，按实际用量计 —— 出图前估不出，按缺价报（⛔ 不拿
@@ -113,15 +110,26 @@ export function estimateGenerationCost(
     if (perSecond === null) continue
     sum += perSecond * basis.durationSeconds
     priced += 1
-    perSecondForLine = models.length === 1 ? perSecond : null
   }
   return {
     total: sum,
     pricedCount: priced,
     unpricedCount: models.length - priced - rangedCount,
     rangeBounds: rangedCount > 0 ? { min: rangeMin, max: rangeMax } : null,
-    videoPerSecond: perSecondForLine,
   }
+}
+
+/**
+ * 这一下报得出一个数（或一段区间）吗。成本预览画不画、旁边那颗模型药丸要不要让出单价
+ * 看同一条：⛔ 两边都写，也 ⛔ 两边都没有。
+ */
+export function canStateGenerationCost(
+  models: readonly { modelId: string }[],
+  basis: CostPreviewBasis | null,
+): boolean {
+  if (!basis) return false
+  const { pricedCount, rangeBounds } = estimateGenerationCost(models, basis)
+  return pricedCount > 0 || rangeBounds !== null
 }
 
 /**

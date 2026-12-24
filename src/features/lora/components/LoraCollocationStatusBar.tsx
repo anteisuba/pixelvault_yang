@@ -76,41 +76,6 @@ function formatAppliedParamLabel(
 }
 
 /**
- * 输入框平时收薄时，「搭配」状态条收成工具行最左这一颗（lora-generate.md §2.4，
- * owner 2026-09-29）：点它输入框长回全文、状态条回到顶上。只在「已应用、没有装不上、
- * 没在待审阅、没点开明细」时由调用方摆出来。
- */
-export function LoraCollocationChip({
-  sourceKind = 'recipe',
-  onClick,
-}: {
-  sourceKind?: 'recipe' | 'assistant'
-  onClick: () => void
-}) {
-  const tc = useTranslations('LoraWorkbench.generate.collocation')
-  const statusText =
-    sourceKind === 'assistant' ? tc('assistantApplied') : tc('recipeApplied')
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="touch-target-y inline-flex h-8 min-w-0 max-w-52 shrink items-center gap-1.5 overflow-hidden rounded-full bg-muted px-3 text-2sm whitespace-nowrap text-muted-foreground transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus group-data-compact/toolrow:max-w-36 group-data-compact/toolrow:px-2"
-    >
-      <span
-        aria-hidden
-        className="size-1.5 shrink-0 rounded-full bg-foreground"
-      />
-      <b className="min-w-0 truncate font-semibold text-foreground">
-        {tc('label')}
-      </b>
-      <span className="min-w-0 truncate group-data-compact/toolrow:hidden">
-        {statusText}
-      </span>
-    </button>
-  )
-}
-
-/**
  * 生成台 B 输入框顶上那一条「搭配」（lora-generate.md §2.4）：做同款 / 助手改了
  * 什么、有没有 LoRA 和底模装不上 ——「● 搭配 已应用来源配方」，装不上时多一段
  * 「· 1 个 LoRA 和底模装不上 · 换底模」，末尾「查看 / 收起」在原位展开明细。

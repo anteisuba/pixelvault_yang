@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl'
 
 import { formatUnitPriceAmount } from '@/constants/models/unit-prices'
 import {
+  canStateGenerationCost,
   estimateGenerationCost,
   type CostPreviewBasis,
 } from '@/lib/generation-cost'
@@ -28,7 +29,8 @@ interface StudioCostPreviewProps {
 }
 
 /**
- * 成本预览 —— 输入框里的**一行** mono 文本（`约 $0.12 · 5s × $0.024/s`）。
+ * 成本预览 —— 输入框里的**一个数**（`约 $0.12`）：按下去大概花多少。⛔ 不写算式：时长在
+ * 规格药丸上，单价在模型列表里。
  *
  * ## 两条底线
  *
@@ -55,11 +57,13 @@ export const StudioCostPreview = memo(function StudioCostPreview({
 }: StudioCostPreviewProps) {
   const t = useTranslations('StudioV2')
 
-  const { total, pricedCount, unpricedCount, rangeBounds, videoPerSecond } =
-    useMemo(() => estimateGenerationCost(models, basis), [models, basis])
+  const { total, unpricedCount, rangeBounds } = useMemo(
+    () => estimateGenerationCost(models, basis),
+    [models, basis],
+  )
 
   // 没选模型、或者一个价都报不出时不占位：拿一条空信息去挤别的没有意义。
-  if (pricedCount === 0 && !rangeBounds) return null
+  if (!canStateGenerationCost(models, basis)) return null
 
   const amount = rangeBounds
     ? t(unpricedCount > 0 ? 'costApproxRangeFrom' : 'costApproxRange', {
@@ -69,20 +73,12 @@ export const StudioCostPreview = memo(function StudioCostPreview({
     : t(unpricedCount > 0 ? 'costApproxFrom' : 'costApprox', {
         amount: formatUnitPriceAmount(total),
       })
-  // 后半段的 `Ns × $Y/s` 是**算式本身**，让「这个数怎么来的」在一行里说得清。
-  const rate =
-    basis.kind === 'video' && videoPerSecond !== null
-      ? t('costVideoRate', {
-          duration: basis.durationSeconds,
-          rate: formatUnitPriceAmount(videoPerSecond),
-        })
-      : null
   return (
     <p
       data-testid="studio-mobile-cost-line"
       className="truncate font-mono text-2xs tabular-nums text-muted-foreground"
     >
-      {rate ? `${amount} · ${rate}` : amount}
+      {amount}
     </p>
   )
 })

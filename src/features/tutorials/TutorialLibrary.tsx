@@ -5,7 +5,9 @@ import { useSearchParams } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
 
 import { AI_MODELS, getModelById } from '@/constants/models'
+import { MobileDrawerTrigger } from '@/components/layout/MobileDrawerTrigger'
 import { Button } from '@/components/ui/button'
+import { LibraryToolbar } from '@/components/ui/library-kit'
 import { Textarea } from '@/components/ui/textarea'
 import { useReportLibraryScreen } from '@/hooks/use-library-view'
 import {
@@ -47,6 +49,7 @@ export function TutorialLibrary() {
     tutorialLessons(id)[0]
   const caseId = params.get('case') ?? ''
   const t = useTranslations('Tutorials')
+  const tNav = useTranslations('Navbar.links')
   const library = useLocalLibrary()
   const [viewed, setViewed] = useState('')
   const practiceId =
@@ -75,7 +78,13 @@ export function TutorialLibrary() {
   }
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-3 px-4 pt-4 md:px-8">
+      <div className="shrink-0 px-4 pt-1.5 md:hidden">
+        <LibraryToolbar
+          leading={<MobileDrawerTrigger />}
+          mobileTitle={tNav('tutorials')}
+        />
+      </div>
+      <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-3 px-4 pt-2.5 md:px-8 md:pt-4">
         {library ? (
           <>
             <Button

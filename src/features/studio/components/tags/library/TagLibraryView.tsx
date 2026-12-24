@@ -1,9 +1,10 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 
 import { ChevronLeft } from '@/components/icons'
+import { MobileDrawerTrigger } from '@/components/layout/MobileDrawerTrigger'
 import { Button } from '@/components/ui/button'
 import { LibraryToolbar } from '@/components/ui/library-kit'
 import {
@@ -13,6 +14,7 @@ import {
 import { useDanbooruCatalog } from '@/hooks/use-danbooru-catalog'
 import { useDanbooruFavorites } from '@/hooks/use-danbooru-favorites'
 import { useDanbooruTagPages } from '@/hooks/use-danbooru-tag-library'
+import { useReportLibraryItem } from '@/hooks/use-library-view'
 import { useIsMobile } from '@/hooks/use-mobile'
 import {
   danbooruTagSearchUrl,
@@ -48,14 +50,15 @@ import {
 import { TAG_LIBRARY_PARAM, useTagLibraryParams } from './tag-library-params'
 
 /** 网格：按库这一栏的宽排列数（容器查询），⛔ 按整个窗口。 */
+// 每格自带 4px 内边距（按下时的底色）：往外收回来，图边和顶栏第二行对齐在 16。
 const GRID_CLASS =
-  'grid grid-cols-2 gap-x-2 gap-y-3 @sm:grid-cols-3 @xl:grid-cols-4 @3xl:grid-cols-5 @5xl:grid-cols-6'
+  '-mx-1 grid grid-cols-2 gap-x-2 gap-y-3 @sm:grid-cols-3 @xl:grid-cols-4 @3xl:grid-cols-5 @5xl:grid-cols-6'
 
 /**
  * 库叠层里的「标签」一类（第 9f 步 9f-2c）。桌面 = `TagLibraryDesk`（ui-spec §9 ㊴，左列表 +
  * 右详情）；手机照旧是下面这一副网格：
  *
- * - 顶上库骨架两行：分组药丸「全部标签 · 收藏」……… 搜索圆键；下面一行 角色 · 画风 · 作品 · 特征 四类，不搜就按作品数从多到少排、
+ * - 顶上库骨架两行：抽屉键 · 分组药丸「全部标签 · 收藏」……… 搜索圆键；下面一行 角色 · 画风 · 作品 · 特征 四类，不搜就按作品数从多到少排、
  *   滚到底接着翻；一搜就是搜到的那几个（中日英名都认，同查资料）。
  * - 点一张卡进详情：样图 · 别名 · Wiki 那一段 · 常一起出现的 · Danbooru 链接 · 收藏。
  * - 标签台开着（它登记了 `TagsLibraryAdder`）：顶上写「选给 标签 台」，详情能加到
@@ -77,8 +80,13 @@ function TagLibraryPhone() {
     tag: openTag,
     of: openKind,
     navigate,
+    back,
     setView,
   } = useTagLibraryParams()
+  // 助手认得出「这个标签」（库开着时报给它，`use-library-view`）。
+  useReportLibraryItem(openTag ? { kind: 'tag', name: openTag } : null)
+  /** 从格子点开的那一个（记了一步历史）：关的时候后退，⛔ 再叠一步。 */
+  const pushedTag = useRef<string | null>(null)
   const adder = useStudioLibraryPick().tags
   const favorites = useDanbooruFavorites()
   // 换一个候选还加到刚才那一位（刚建的新角色也算）。
@@ -93,8 +101,21 @@ function TagLibraryPhone() {
   const queryText = draft?.key === draftKey ? draft.text : urlQuery
   const searching = queryText.trim().length >= 2
 
-  const open = (item: LookupItem, of: DanbooruCatalogKind) =>
-    navigate({ [TAG_LIBRARY_PARAM.tag]: item.name, [TAG_LIBRARY_PARAM.of]: of })
+  // 点开记一步历史：系统返回先退回格子，再退出库。
+  const open = (item: LookupItem, of: DanbooruCatalogKind) => {
+    pushedTag.current = item.name
+    navigate(
+      { [TAG_LIBRARY_PARAM.tag]: item.name, [TAG_LIBRARY_PARAM.of]: of },
+      { push: true },
+    )
+  }
+  const close = () => {
+    const pushed = pushedTag.current === openTag
+    pushedTag.current = null
+    if (pushed) back()
+    else
+      navigate({ [TAG_LIBRARY_PARAM.tag]: null, [TAG_LIBRARY_PARAM.of]: null })
+  }
 
   const pages = useDanbooruTagPages(
     !favoritesView && !openTag && !searching ? kind : null,
@@ -158,12 +179,7 @@ function TagLibraryPhone() {
             variant="ghost"
             size="icon"
             aria-label={tLibrary('back')}
-            onClick={() =>
-              navigate({
-                [TAG_LIBRARY_PARAM.tag]: null,
-                [TAG_LIBRARY_PARAM.of]: null,
-              })
-            }
+            onClick={close}
           >
             <ChevronLeft aria-hidden />
           </Button>
@@ -327,9 +343,10 @@ function TagLibraryPhone() {
   )
 
   return (
-    <div className="flex min-h-full flex-col gap-2.5 px-3 pt-2.5 pb-4">
+    <div className="flex h-full min-h-0 flex-col gap-4 px-4 pt-1.5">
       <LibraryToolbar
         className="shrink-0"
+        leading={<MobileDrawerTrigger />}
         scope={
           <TagLibraryScopeSelect
             favoritesView={favoritesView}
@@ -377,7 +394,9 @@ function TagLibraryPhone() {
         }
       />
       {pickLine}
-      <div className="@container flex flex-col gap-4">{body}</div>
+      <div className="@container -mx-4 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
+        <div className="flex flex-col gap-4">{body}</div>
+      </div>
     </div>
   )
 }

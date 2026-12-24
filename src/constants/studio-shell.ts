@@ -202,7 +202,7 @@ export const STUDIO_SHELL_RAIL = {
   historyRecentLimit: 12,
 } as const
 
-/** 库顶栏、左栏与手机「我的」共用的顺序。 */
+/** 库顶栏、左栏与手机抽屉共用的顺序。 */
 export const STUDIO_LIBRARY_TAB_IDS = [
   'tutorials',
   'lora',

@@ -30,6 +30,7 @@ import {
   ResponsiveMenuItem,
   ResponsiveMenuTrigger,
 } from '@/components/ui/responsive-menu'
+import { MobileDrawerTrigger } from '@/components/layout/MobileDrawerTrigger'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   LIBRARY_PILL_CLASS,
@@ -65,7 +66,7 @@ const RATING_LABEL_KEYS: Record<LoraNsfwFilter, string> = {
 }
 
 /**
- * 酒馆库的工具行：分级 · 标签 ……… 搜 chub · 热门 / 最新（手机桌面同一份）。
+ * 酒馆库的工具行：分级 · 标签 ……… 搜 chub · 热门 / 最新（手机两行，第一行写库名）。
  */
 export function CharacterLibraryToolbar({
   library,
@@ -75,9 +76,12 @@ export function CharacterLibraryToolbar({
   const t = useTranslations('CharacterRoster')
   // 分级药丸与 LoRA 库同一颗（同一套三档、同一组文案），⛔ 另起一套词。
   const tLora = useTranslations('LoraWorkbench')
+  const tNav = useTranslations('Navbar.links')
   return (
     <LibraryToolbar
       className="shrink-0"
+      leading={<MobileDrawerTrigger />}
+      mobileTitle={tNav('tavern')}
       search={{
         value: library.query,
         onChange: library.setQuery,

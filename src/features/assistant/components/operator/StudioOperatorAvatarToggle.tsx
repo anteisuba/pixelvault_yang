@@ -209,7 +209,7 @@ export function StudioOperatorAvatarToggle({
             unoptimized
             /* ⚠ 绝对定位铺满：留在 grid 流里时，竖长的图会把 auto 行撑高（行高按图的
                天然比例算），头像就成了一根探出圆框的竖胶囊。 */
-            className="absolute inset-0 size-full rounded-full object-cover"
+            className="absolute inset-0 size-full rounded-full object-cover object-top"
           />
         ) : (
           <AssistantAvatarGlyph

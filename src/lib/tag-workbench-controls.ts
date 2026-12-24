@@ -75,3 +75,11 @@ export function getTagWorkbenchControls(
     }
   })
 }
+
+/**
+ * 只有挂了底图才成立的那几项（重绘强度 · 噪声）：住在输入卡里底图那一行的展开区，
+ * ⛔ 参数弹层里不再摆第二份。
+ */
+export function isReferenceRowControl(control: TagWorkbenchControl): boolean {
+  return control.chip.requiresReferenceImage
+}

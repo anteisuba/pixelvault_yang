@@ -48,6 +48,7 @@
     "capabilities": "機能",
     "close": "閉じる",
     "cancel": "キャンセル",
+    "more": "その他",
     "sidebar": "サイドバー",
     "sidebarDescription": "モバイル用サイドバーを表示します。",
     "toggleSidebar": "サイドバーを切り替え",
@@ -558,16 +559,11 @@
     "tabs": {
       "label": "メインナビゲーション",
       "chat": "チャット",
-      "cards": "キャラ",
       "profile": "マイ"
-    },
-    "me": {
-      "prompts": "プロンプト"
     },
     "drawer": {
       "label": "ナビゲーションと履歴",
-      "studios": "スタジオ",
-      "meSubtitle": "プロフィール・プロンプト・設定"
+      "studios": "スタジオ"
     }
   },
   "LocaleSwitcher": {

@@ -48,7 +48,7 @@ import { useLocale, useTranslations } from 'next-intl'
 import {
   AnimatePresence,
   motion,
-  useReducedMotion,
+  useReducedMotionConfig,
   type Variants,
 } from 'motion/react'
 
@@ -68,7 +68,7 @@ import {
   type EditTrackId,
 } from '@/constants/edit-desk'
 import { AUDIO_CLIP_SOURCE } from '@/constants/audio-options'
-import { LIQUID_TIMING } from '@/constants/motion'
+import { DURATION, EASE_STANDARD, LIQUID_TIMING } from '@/constants/motion'
 import { NODE_MEDIA_KIND_IDS } from '@/constants/node-types'
 import {
   countClipRiders,
@@ -83,6 +83,7 @@ import {
   RenderPlanError,
 } from '@/lib/edit-project'
 import { useEditDesk } from '@/features/canvas/hooks/use-edit-desk'
+import type { EditDeskPhase } from '@/features/canvas/hooks/use-edit-desk-mode'
 import type { NodeWorkflowRemoteChange } from '@/features/canvas/hooks/use-node-workflow-store'
 import { useEditShortcutPreset } from '@/features/canvas/hooks/use-edit-shortcut-preset'
 import { useStudioOperatorYield } from '@/features/assistant/hooks'
@@ -115,7 +116,14 @@ import {
  */
 const LIBRARY_LAND_MAX_FRAMES = 30
 
+/** 开合时台面缩到多小（开：从这里长到 1；关：退回这里）。 */
+const EDIT_DESK_AWAY_SCALE = 0.98
+
 export interface EditDeskProps {
+  /** 开合走到哪一拍（`useEditDeskMode`）；缺省 = 已经开着，不演进场。 */
+  readonly phase?: EditDeskPhase
+  /** 从哪儿长出来、退回哪儿去（CSS `transform-origin`）。 */
+  readonly origin?: string
   readonly state: NodeWorkflowStateV4
   /** 成片落在哪个项目下（R2 key 的第一段 + 「上次导出」的存储键）。 */
   readonly projectId: string
@@ -224,6 +232,8 @@ function isLiveReceipt(
 }
 
 export function EditDesk({
+  phase = 'open',
+  origin,
   state,
   projectId,
   dispatchBatch,
@@ -267,7 +277,16 @@ export function EditDesk({
    */
   const [materialsOpen, setMaterialsOpen] = useState(false)
   const materialsRef = useRef<HTMLDivElement | null>(null)
-  const reduceMotion = useReducedMotion()
+  // 系统的「减弱动态」或站内偏好「减少动效」，有一个就算。
+  const reduceMotion = useReducedMotionConfig() ?? false
+  /** 正在退：还画着，但已经不归它管 —— 键盘、点按、播放都放手。 */
+  const closing = phase === 'closing'
+  // 减弱动效时只淡不缩。到 1 时 motion 把 `transform` 写成 `none`：⛔ 在这层留 transform，
+  // 里面 `fixed` 的助手面板会改以它为准。
+  const deskAway = {
+    opacity: 0,
+    scale: reduceMotion ? 1 : EDIT_DESK_AWAY_SCALE,
+  }
   /**
    * 素材栏开合（样片 Q）：外层只管宽（clip-path 从左往右长，长满时四边多留一点给影子），
    * 里面的东西晚半拍糊着出来；收起时外层等里面先退完（`afterChildren`）再收窄。
@@ -302,7 +321,8 @@ export function EditDesk({
   }
   const [exportOpen, setExportOpen] = useState(false)
   /** 预览在不在播 —— 空格与走带行那颗钮共用这一份（spec §6「空格播放」）。 */
-  const [playing, setPlaying] = useState(false)
+  const [playingRequested, setPlaying] = useState(false)
+  const playing = playingRequested && !closing
   /** 走带行那颗声音键（预览跟着它静音）。 */
   const [muted, setMuted] = useState(false)
   /** 音频页的三档筛。 */
@@ -369,19 +389,20 @@ export function EditDesk({
   }
 
   /**
-   * 进模式时把「进剪辑台」带来的那几张卡追加进去 —— **只落一次**。
+   * 进模式时把「进剪辑台」带来的那几张卡追加进去 —— **每一批只落一次**（还没退完又点开
+   * 会在同一个台面上再来一批）。
    *
    * ⚠ 守卫是 ref 不是依赖数组：`addClips` 每落一次段就换一个身份（它读的是
    * 当前时间线），只靠依赖数组的话这个 effect 会在自己造成的重渲染里再跑一遍，
    * 一路加到轨道上限。⛔ 也不能只靠调用方清空 seed —— 那是**它**的纪律，不是
    * 本组件的安全带。
    */
-  const seedConsumedRef = useRef(false)
+  const seedConsumedRef = useRef<readonly string[] | null>(null)
   const { addClips } = desk
   useEffect(() => {
-    if (seedConsumedRef.current) return
     if (!initialNodeIds || initialNodeIds.length === 0) return
-    seedConsumedRef.current = true
+    if (seedConsumedRef.current === initialNodeIds) return
+    seedConsumedRef.current = initialNodeIds
     addClips(initialNodeIds)
     onInitialConsumed?.()
   }, [initialNodeIds, addClips, onInitialConsumed])
@@ -453,6 +474,8 @@ export function EditDesk({
   } = desk
   const playheadSec = desk.playheadSec
   useEffect(() => {
+    // `inert` 挡不住挂在 window / document 上的监听：退场那一下按 S / ⌫ 会真的改时间线。
+    if (closing) return undefined
     const onKeyDown = (event: KeyboardEvent) => {
       // 已经有人接过这一键（弹层 / 对话框的 Esc 由 Radix 在捕获阶段关掉自己并
       // `preventDefault`）—— ⛔ 再冒到这里就是「关个小弹层把整个剪辑台也退了」。
@@ -537,6 +560,7 @@ export function EditDesk({
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [
+    closing,
     desk.project,
     playheadSec,
     playing,
@@ -555,7 +579,7 @@ export function EditDesk({
 
   /** 点别处收回素材面板（图标列与面板自己除外）。 */
   useEffect(() => {
-    if (!materialsOpen) return undefined
+    if (!materialsOpen || closing) return undefined
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Element | null
       if (!target) return
@@ -566,7 +590,7 @@ export function EditDesk({
     document.addEventListener('pointerdown', onPointerDown, true)
     return () =>
       document.removeEventListener('pointerdown', onPointerDown, true)
-  }, [materialsOpen])
+  }, [closing, materialsOpen])
 
   /**
    * 「最新值 ref」——每渲染一次刷一遍（⛔ 不在渲染期直接写 `.current`）。
@@ -891,10 +915,22 @@ export function EditDesk({
   )
 
   const desk__root = (
-    <div
+    <motion.div
       data-testid="edit-desk"
       role="region"
       aria-label={t('title')}
+      inert={closing}
+      initial={phase === 'opening' ? deskAway : false}
+      animate={closing ? deskAway : { opacity: 1, scale: 1 }}
+      transition={{
+        duration: reduceMotion
+          ? DURATION.fast
+          : closing
+            ? DURATION.base
+            : DURATION.slow,
+        ease: EASE_STANDARD,
+      }}
+      style={{ transformOrigin: origin }}
       className="fixed inset-0 z-canvas-workspace flex"
     >
       {/*
@@ -1096,7 +1132,7 @@ export function EditDesk({
       />
 
       {assistant}
-    </div>
+    </motion.div>
   )
 
   // ⚠ SSR 时没有 `document` —— 全屏模式只在浏览器里存在，服务端渲染出一块盖住

@@ -1,156 +1,102 @@
 'use client'
 
-import { useState } from 'react'
-import { motion } from 'motion/react'
 import { useTranslations } from 'next-intl'
 
 import {
   CHARACTER_PAGE_TABS,
   type CharacterPageTab,
 } from '@/constants/cards/chub-library'
-import { springTransition } from '@/constants/motion'
-import { Plus, Search, Upload } from '@/components/icons'
+import { Plus, Upload } from '@/components/icons'
 import { MobileDrawerTrigger } from '@/components/layout/MobileDrawerTrigger'
+import { Button } from '@/components/ui/button'
+import { LibraryScopeSelect, LibraryToolbar } from '@/components/ui/library-kit'
 import {
   ResponsiveMenu,
   ResponsiveMenuContent,
   ResponsiveMenuItem,
   ResponsiveMenuTrigger,
 } from '@/components/ui/responsive-menu'
-import { SearchField } from '@/components/ui/search-field'
 import { Spinner } from '@/components/ui/spinner'
-import { cn } from '@/lib/utils'
+import {
+  CharacterWorksSegmented,
+  type CharacterWorkGroup,
+} from '@/features/cards/components/CharacterOverview'
 
 /**
- * 手机角色页顶部导航栏（Apple HIG S1 统一 48px 磨砂纯白顶栏，与素材/画廊同构）：
- * - 左：`[◧]` 全局侧栏触发键（锁死全站一致坐标 x=12, y=6）；
- * - 中：「我的角色 | 卡库」液态分段切换条（暖灰槽 + 浮白格，与全站 `LiquidSegmented` 一致）；
- * - 右：搜索圆钮 · ＋圆钮（新角色 / 导入酒馆卡，原生底部抽屉）。
- * 点放大镜整条顶栏切换为搜索输入态；取消清空并收回。
+ * 手机角色页的顶栏：库骨架那两行（`LibraryToolbar`，和素材 / 画廊同一副）——
+ * 抽屉键 · 我的角色 / 卡库 ▾ ……… 搜索 · ＋（新角色 / 导入酒馆卡）；第二行作品切换条（不止一部作品时）。
  */
 export function CharacterPhoneBar({
   tab,
   onTabChange,
+  works,
+  workKey,
+  onWorkKeyChange,
   query,
   onQueryChange,
   searchPlaceholder,
   importing,
   onNew,
   onImport,
-  reducedMotion,
 }: {
   tab: CharacterPageTab
   onTabChange(tab: CharacterPageTab): void
+  works: readonly CharacterWorkGroup[]
+  workKey: string | null
+  onWorkKeyChange(key: string | null): void
   query: string
   onQueryChange(query: string): void
   searchPlaceholder: string
   importing: boolean
   onNew(): void
   onImport(): void
-  reducedMotion: boolean
 }) {
   const t = useTranslations('CharacterRoster')
-  const [searching, setSearching] = useState(query !== '')
-  const tabs = [
-    { id: CHARACTER_PAGE_TABS.roster, label: t('tabRoster') },
-    { id: CHARACTER_PAGE_TABS.library, label: t('tabLibrary') },
-  ] as const
-
-  const closeSearch = () => {
-    setSearching(false)
-    onQueryChange('')
-  }
-
   return (
-    <header className="sticky top-0 z-20 -mx-4 flex h-12 items-center gap-2 border-b border-border/50 bg-background/90 px-3 backdrop-blur-md">
+    <>
       <h1 className="sr-only">{t('title')}</h1>
-      {searching ? (
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <SearchField
-            autoFocus
-            value={query}
-            onChange={onQueryChange}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') closeSearch()
-            }}
-            placeholder={searchPlaceholder}
-            label={t('phone.search')}
-            data-testid="roster-phone-search-input"
-            className="flex-1"
+      <LibraryToolbar
+        className="shrink-0"
+        leading={<MobileDrawerTrigger />}
+        scope={
+          <LibraryScopeSelect
+            label={t('title')}
+            value={tab}
+            items={[
+              { value: CHARACTER_PAGE_TABS.roster, label: t('tabRoster') },
+              { value: CHARACTER_PAGE_TABS.library, label: t('tabLibrary') },
+            ]}
+            onChange={onTabChange}
           />
-          <button
-            type="button"
-            onClick={closeSearch}
-            className="touch-target-y h-9 shrink-0 rounded-full px-2.5 text-2sm text-foreground transition-colors duration-fast ease-standard active:bg-muted"
-          >
-            {t('phone.searchCancel')}
-          </button>
-        </div>
-      ) : (
-        <>
-          <MobileDrawerTrigger />
-          <div className="flex min-w-0 flex-1 items-center justify-center">
-            <div
-              role="tablist"
-              aria-label={t('title')}
-              className="inline-flex h-9 items-center gap-0.5 rounded-full bg-fill-strong p-0.5 ring-1 ring-inset ring-foreground/6"
-            >
-              {tabs.map((item) => {
-                const active = tab === item.id
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    data-testid={`roster-phone-tab-${item.id}`}
-                    onClick={() => {
-                      if (active) return
-                      onTabChange(item.id)
-                    }}
-                    className={cn(
-                      'touch-target-y relative h-8 rounded-full px-3 text-2sm whitespace-nowrap outline-none transition-colors duration-fast ease-standard focus-visible:shadow-focus',
-                      active ? 'font-semibold text-foreground' : 'text-ink-2',
-                    )}
-                  >
-                    {active ? (
-                      <motion.span
-                        aria-hidden
-                        layoutId="roster-phone-tab-thumb"
-                        className="absolute inset-0 rounded-full bg-raise shadow-seg"
-                        transition={springTransition('slot', reducedMotion)}
-                      />
-                    ) : null}
-                    <span className="relative">{item.label}</span>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-          <button
-            type="button"
-            aria-label={t('phone.search')}
-            data-testid="roster-phone-search"
-            onClick={() => setSearching(true)}
-            className="touch-target grid size-9 shrink-0 place-items-center rounded-full bg-muted text-ink-2 outline-none transition-colors duration-fast ease-standard active:bg-fill-strong focus-visible:shadow-focus"
-          >
-            <Search className="size-4" aria-hidden />
-          </button>
+        }
+        segments={
+          tab === CHARACTER_PAGE_TABS.roster &&
+          (works.length > 1 || workKey) ? (
+            <CharacterWorksSegmented
+              groups={works}
+              workKey={workKey}
+              onChange={onWorkKeyChange}
+            />
+          ) : undefined
+        }
+        search={{
+          value: query,
+          onChange: onQueryChange,
+          placeholder: searchPlaceholder,
+          label: t('phone.search'),
+        }}
+        mobileAction={
           <ResponsiveMenu>
             <ResponsiveMenuTrigger asChild>
-              <button
+              <Button
                 type="button"
+                size="icon"
                 aria-label={t('phone.add')}
                 data-testid="roster-phone-add"
                 disabled={importing}
-                className="touch-target grid size-9 shrink-0 place-items-center rounded-full bg-muted text-ink-2 outline-none transition-colors duration-fast ease-standard active:bg-fill-strong focus-visible:shadow-focus"
               >
-                {importing ? (
-                  <Spinner size="sm" />
-                ) : (
-                  <Plus className="size-4" aria-hidden />
-                )}
-              </button>
+                {importing ? <Spinner size="sm" /> : <Plus aria-hidden />}
+              </Button>
             </ResponsiveMenuTrigger>
             <ResponsiveMenuContent label={t('phone.add')} align="end">
               <ResponsiveMenuItem onSelect={onNew}>
@@ -163,8 +109,8 @@ export function CharacterPhoneBar({
               </ResponsiveMenuItem>
             </ResponsiveMenuContent>
           </ResponsiveMenu>
-        </>
-      )}
-    </header>
+        }
+      />
+    </>
   )
 }

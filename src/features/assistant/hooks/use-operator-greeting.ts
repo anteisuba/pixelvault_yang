@@ -55,8 +55,19 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-function sameVersions(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((text, index) => text === b[index])
+function isOfferFor(
+  offer: OfferedGreeting | null,
+  threadId: string,
+  characterId: string,
+  versions: readonly string[],
+): offer is OfferedGreeting {
+  return (
+    offer !== null &&
+    offer.threadId === threadId &&
+    offer.characterId === characterId &&
+    offer.versions.length === versions.length &&
+    offer.versions.every((text, index) => text === versions[index])
+  )
 }
 
 /** 面板摆出来的那一份（`null` = 不摆）。线程换了、版本变了才重置选中的那一版。 */
@@ -69,13 +80,7 @@ export function offerOperatorGreeting(
     if (offered) publish(null)
     return
   }
-  if (
-    offered &&
-    offered.threadId === threadId &&
-    offered.characterId === characterId &&
-    sameVersions(offered.versions, versions)
-  )
-    return
+  if (isOfferFor(offered, threadId, characterId, versions)) return
   publish({ threadId, characterId, versions, index: 0 })
 }
 
@@ -146,15 +151,17 @@ export function useOperatorGreeting(
   onHome: boolean,
 ): {
   entry: StudioOperatorMessageEntry | null
+  /** 还不知道该不该由她开口（人设 / 她的卡没读回来）：⛔ 先画默认那句再换成她的开场白。 */
+  pending: boolean
   select(index: number): void
 } {
-  const { persona } = useAssistantPersona()
+  const { persona, isLoaded } = useAssistantPersona()
   const chatCharacter = useStudioOperatorSelector(
     (state) => state.chatCharacter,
   )
   const characterId = persona.character?.id ?? null
-  const chatting =
-    threadEmpty && onHome && characterId !== null && chatCharacter === null
+  const opening = threadEmpty && onHome && chatCharacter === null
+  const chatting = opening && characterId !== null
   const cards = useQuery(
     { ...characterCardsQuery, enabled: chatting },
     queryClient,
@@ -187,11 +194,16 @@ export function useOperatorGreeting(
     () => offered,
     () => null,
   )
+  // 登记（上面那个 effect）晚一拍：没登记好之前照第一版画，⛔ 空一帧。
+  const shown =
+    characterId === null || versions.length === 0
+      ? null
+      : isOfferFor(current, threadId, characterId, versions)
+        ? current
+        : { threadId, characterId, versions, index: 0 }
   return {
-    entry:
-      current && current.threadId === threadId && versions.length > 0
-        ? offeredGreetingEntry(current)
-        : null,
+    entry: offeredGreetingEntry(shown),
+    pending: opening && (!isLoaded || (chatting && cards.isPending)),
     select: selectOperatorGreeting,
   }
 }

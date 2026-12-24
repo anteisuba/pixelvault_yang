@@ -309,7 +309,12 @@ export function StudioOperatorModelChip({
             /* D12 T-A：一行**灰字**，不穿框（输入区整块只有一个边框）；hover /
                展开才垫一层浅底。⛔ 不翻成近黑信号位：那一档只给发送键。 */
             className={cn(
-              'touch-target flex min-w-0 shrink items-center gap-1 rounded-full transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none',
+              'flex min-w-0 shrink items-center gap-1 rounded-full transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none',
+              // 顶栏副标紧贴在名字下面：命中区只往下伸，⛔ `touch-target`（上下居中的 44 会盖住名字，
+              // 点名字开出「换模型」）。56 高的头放不下两条 44，这一处约 28，是例外。
+              mobileHeader
+                ? 'relative before:absolute before:inset-x-0 before:top-0 before:-bottom-2'
+                : 'touch-target',
               mobileHeader
                 ? 'h-5 max-w-full px-1.5 text-2xs text-muted-foreground hover:text-foreground'
                 : mobileComposer

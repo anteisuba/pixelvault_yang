@@ -16,6 +16,7 @@ const SHEET_HEIGHT = '95svh'
  * 工作台里开库（11-18）的手机形态：桌面盖在舞台上的那块（标签台「收藏」· LoRA 台
  * 「+ LoRA」）在 <1024 换成接近满屏的底部抽屉 —— 往下拖、系统返回、面板里「收起」都关。
  * 装的是与桌面同一个面板元素（`variant="sheet"`），⛔ 为手机另写一套内容。
+ * 手机上挑音色（`VoicePickerDialog`）也用这张抽屉。
  */
 export function BenchLibrarySheet({
   open,

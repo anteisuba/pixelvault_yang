@@ -39,6 +39,7 @@ import {
   type LoraRecipeViewerOrigin,
 } from '@/features/lora/components/LoraRecipeViewer'
 import { FavoriteBookmark } from '@/components/ui/favorite-bookmark'
+import { LoadReveal, useArrivedAfterWait } from '@/components/ui/load-reveal'
 import { useLoraStage } from '@/features/lora/components/lora-stage-context'
 import { useLoraBenchHandoff } from '@/contexts/studio-library-pick'
 import { useActiveLoraStack } from '@/features/lora/hooks/use-active-lora-stack'
@@ -342,7 +343,13 @@ export function LoraLibraryDetailPage({
         settled: mined.hasFetched && !mined.isLoading && !mined.error,
       })
     : null
+  // 三份都到齐了才画样例，画一次：版本取回会换掉手上这一版、跟着再挖一次配方，⛔ 边到边换
+  // （先六张没比例的预览、再一批、再一批带配方的 —— 连第一张都换，整墙跳三次）。
+  const samplesLoading =
+    detail.isLoading || mined.isLoading || showcase.isLoading
+  const samplesArrived = useArrivedAfterWait(samplesLoading)
   const samples = useMemo<readonly Sample[]>(() => {
+    if (samplesLoading) return []
     const withRecipe = visibleRecipes.map((recipe) => ({
       url: recipe.imageUrl,
       hasRecipe: true,
@@ -372,11 +379,11 @@ export function LoraLibraryDetailPage({
   }, [
     current.previewImageUrls,
     mined.previewImages.length,
+    samplesLoading,
     showcase.images,
     visiblePreviewImages,
     visibleRecipes,
   ])
-  const samplesLoading = mined.isLoading || showcase.isLoading
   // 查看器吃的是「配方」：没配方的样例补成只有图的一条（右栏写「这张没有公开配方」）。
   const viewerRecipes = useMemo<readonly CivitaiImageRecipe[]>(
     () => [
@@ -679,7 +686,7 @@ export function LoraLibraryDetailPage({
             className="flex flex-col gap-6 pb-5 @2xl:flex-row"
           >
             <div className="min-w-0 flex-1">
-              {samplesLoading && samples.length === 0 ? (
+              {samplesLoading ? (
                 <div className="columns-2 gap-3 @xl:columns-3" aria-hidden>
                   {[3 / 4, 2 / 3, 1, 4 / 5, 2 / 3, 3 / 4].map(
                     (ratio, index) => (
@@ -696,7 +703,10 @@ export function LoraLibraryDetailPage({
                   {tb('samplesEmpty')}
                 </p>
               ) : (
-                <div className="columns-2 gap-3 @xl:columns-3">
+                <LoadReveal
+                  play={samplesArrived}
+                  className="columns-2 gap-3 @xl:columns-3"
+                >
                   {samples.map((sample, index) => (
                     <button
                       key={sample.url}
@@ -736,7 +746,7 @@ export function LoraLibraryDetailPage({
                       )}
                     </button>
                   ))}
-                </div>
+                </LoadReveal>
               )}
             </div>
 

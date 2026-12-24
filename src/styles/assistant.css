@@ -615,6 +615,41 @@
   flex-direction: column;
 }
 
+/* 首页空着时：她的话 + 输入框成一组居中，上下空白 5 : 6（owner 2026-12-24）。
+   第三行 = 输入框歇着时的高，它多长出来的往第四行里伸 —— 多写几行、挂上图时，她的话和
+   输入框上沿都不动，框只往下长；伸到底了才开始往上让。她的话太长：先吃掉空白，再在自己那一格里滚。
+   ⚠ 第四行的下限写 `min-content`，⛔ `auto`：跨到弹性行上的项不撑 `auto` 的下限，框会伸出底边。
+   ⚠ 520 是手机和窄窗格的分界（全站只有这里要分）：手机输入框留在底部贴着拇指，只有她的话居中。 */
+@utility operator-seat-center {
+  --seat-composer: calc(var(--spacing) * 30);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows:
+    minmax(0, 5fr) minmax(0, auto) var(--seat-composer)
+    minmax(min-content, 6fr);
+
+  & > [data-operator-words] {
+    grid-row: 2;
+  }
+  & > [data-operator-dock] {
+    grid-row: 3 / span 2;
+    align-self: start;
+  }
+
+  @media (width < 48rem) {
+    --seat-composer: calc(var(--spacing) * 17);
+    padding-bottom: calc(var(--spacing) * 2);
+  }
+  @media (width <= 520px) {
+    padding-bottom: 0;
+    grid-template-rows: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr) auto;
+
+    & > [data-operator-dock] {
+      grid-row: 4;
+    }
+  }
+}
+
 /* 手机全屏私聊窗（C 风格）：普通 Markdown 回复在暖石底上同样包一层纯白柔影尾角气泡，
    与角色聊天气泡、左下侧边头像保持同一套 IM 语言；桌面（>=48rem）维持裸排正文。 */
 @media (width < 48rem) {

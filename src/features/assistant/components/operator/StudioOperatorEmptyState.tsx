@@ -2,7 +2,7 @@
 
 /**
  * 面板**空态**（D7c ④ · 画板 `DesignD7cFlow`「空态 · 改后」）—— 首次打开、或刚开
- * 一条新会话时，时间线那一格里长的东西。
+ * 一条新会话时，时间线那一格里长的东西。首页的默认助手另画一行大字：`StudioOperatorHomeLine`。
  *
  * ── 留白是**会让步的**那一格（owner 2026-09-20 真机第二轮）──────────
  * 画板那对 52 / 44 是宽松档的样子，直接写成 `padding` 的下场是：矮容器里它照样
@@ -32,6 +32,7 @@
 import { useTranslations } from 'next-intl'
 
 import { cardManagementPath } from '@/constants/routes'
+import { OPERATOR_OPENING_ATTR } from '@/features/assistant/components/operator/StudioOperatorSeatMotion'
 import { AssistantTimelineAvatar } from '@/features/assistant/components/operator/TimelineAvatar'
 import type { StudioOperatorFace } from '@/contexts/studio-operator-host'
 import { Link } from '@/i18n/navigation'
@@ -40,7 +41,7 @@ import type {
   AssistantPersonaCharacter,
 } from '@/types/assistant-persona'
 
-interface StudioOperatorEmptyStateProps {
+export interface StudioOperatorEmptyStateProps {
   /** 这个宿主那张脸 —— 空态只读 `emptyLine` 一格（药丸归输入区那一排）。 */
   face: StudioOperatorFace
   persona?: AssistantPersona
@@ -53,6 +54,7 @@ export function StudioOperatorEmptyState({
   return (
     <div
       data-testid="operator-empty"
+      {...{ [OPERATOR_OPENING_ATTR]: '' }}
       /* ⚠ `min-h-0` + `flex-1`：这一格**填满**会话区，两根 spacer 才有高度可分；
          少了 `min-h-0`，挤的时候它会顶着 min-content 不让步（见头注）。 */
       className="flex min-h-0 w-full flex-1 flex-col items-center px-4 text-center"
@@ -76,7 +78,7 @@ export function StudioOperatorEmptyState({
       </p>
 
       {persona?.character && !persona.character.hasProfile ? (
-        <NoProfileHint character={persona.character} />
+        <StudioOperatorNoProfileHint character={persona.character} />
       ) : null}
 
       {/* 下留白 44（画板）。 */}
@@ -89,7 +91,7 @@ export function StudioOperatorEmptyState({
  * 选了角色、她却一格设定都没写（owner 2026-11-12 说出原因；11-18 起与有没有台无关）：服务端这时照默认
  * 助手的口吻答，不说一句就像人设坏了。给一个去角色页补设定的入口。
  */
-function NoProfileHint({
+export function StudioOperatorNoProfileHint({
   character,
 }: {
   character: AssistantPersonaCharacter

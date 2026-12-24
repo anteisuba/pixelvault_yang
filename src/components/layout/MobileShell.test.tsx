@@ -44,8 +44,28 @@ vi.mock('@/i18n/navigation', () => ({
   ),
 }))
 
+const setWindowHeight = (height: number) =>
+  Object.defineProperty(window, 'innerHeight', {
+    configurable: true,
+    writable: true,
+    value: height,
+  })
+
+const openDrawer = async () => {
+  render(<MobileShell />)
+  await act(async () => {
+    setMobileDrawerOpen(true)
+  })
+}
+
+const hrefsIn = (testId: string) =>
+  [...screen.getByTestId(testId).querySelectorAll('a')].map((a) =>
+    a.getAttribute('href'),
+  )
+
 beforeEach(() => {
   nav.pathname = '/library/assets'
+  setWindowHeight(844)
   nav.push.mockReset()
   setMobileDrawerOpen(false)
   window.localStorage.clear()
@@ -61,28 +81,19 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('MobileShell Apple HIG 分组侧滑抽屉', () => {
-  it('主空间卡片列出对话 · 素材 · 画廊 · 角色，创作台折叠组默认收起、点开呈现 7 个台', async () => {
-    render(<MobileShell />)
-    expect(screen.queryByRole('navigation')).toBeNull()
-
-    await act(async () => {
-      setMobileDrawerOpen(true)
-    })
-    const navCard = screen.getByTestId('studio-mobile-drawer-nav')
-    const spaceHrefs = [...navCard.querySelectorAll('a')].map((a) =>
-      a.getAttribute('href'),
-    )
-    expect(spaceHrefs).toEqual([
+describe('MobileShell 手机抽屉', () => {
+  it('去处照桌面左栏的顺序排：对话 · 画廊 · 素材 · 提示词 · 角色；工作台收着、点开是七个台', async () => {
+    await openDrawer()
+    expect(hrefsIn('studio-mobile-drawer-nav')).toEqual([
       '/studio',
-      '/library/assets',
       '/gallery',
+      '/library/assets',
+      '/library/prompts',
       '/library/cards',
     ])
-    expect(navCard.querySelector('a[href="/library/assets"]')).toHaveAttribute(
-      'aria-current',
-      'page',
-    )
+    expect(
+      screen.getByTestId('studio-mobile-drawer-link-assets'),
+    ).toHaveAttribute('aria-current', 'page')
 
     const studiosToggle = screen.getByTestId(
       'studio-mobile-drawer-studios-toggle',
@@ -92,11 +103,7 @@ describe('MobileShell Apple HIG 分组侧滑抽屉', () => {
     fireEvent.click(studiosToggle)
     expect(studiosToggle).toHaveAttribute('aria-expanded', 'true')
 
-    const studiosGrid = screen.getByTestId('studio-mobile-drawer-studios-grid')
-    const toolHrefs = [...studiosGrid.querySelectorAll('a')].map((a) =>
-      a.getAttribute('href'),
-    )
-    expect(toolHrefs).toEqual([
+    expect(hrefsIn('studio-mobile-drawer-studios-grid')).toEqual([
       '/studio/image',
       '/studio/image/tags',
       '/studio/lora',
@@ -110,6 +117,45 @@ describe('MobileShell Apple HIG 分组侧滑抽屉', () => {
       '/settings',
     )
     await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled())
+  })
+
+  it('库默认就开着，五个库一点就到；收起后再打开抽屉又是开着的（⛔ 记开合）', async () => {
+    await openDrawer()
+    const toggle = () =>
+      screen.getByTestId('studio-mobile-drawer-library-toggle')
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true')
+    expect(hrefsIn('studio-mobile-drawer-library-grid')).toEqual([
+      '/library/tutorials',
+      '/library/lora',
+      '/library/tavern',
+      '/library/tags',
+      '/library/voices',
+    ])
+
+    fireEvent.click(toggle())
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false')
+    await act(async () => setMobileDrawerOpen(false))
+    await waitFor(() =>
+      expect(screen.queryByTestId('studio-mobile-drawer')).toBeNull(),
+    )
+    await act(async () => setMobileDrawerOpen(true))
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('667 高的屏上库先收着（历史要露得出三行），那一行写着在看哪个库', async () => {
+    setWindowHeight(667)
+    nav.pathname = '/library/tags'
+    await openDrawer()
+    const toggle = screen.getByTestId('studio-mobile-drawer-library-toggle')
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(toggle).toHaveTextContent('Navbar.links.tags')
+    expect(
+      screen.getByTestId('studio-mobile-drawer-library-tags'),
+    ).toHaveAttribute('aria-current', 'page')
+    // 人在库里不再算「我的」。
+    expect(screen.getByTestId('studio-mobile-drawer-me')).not.toHaveAttribute(
+      'aria-current',
+    )
   })
 
   it('侧栏「对话」回到上次那段对话，没有记录才去开新的', async () => {
@@ -139,7 +185,7 @@ describe('MobileShell Apple HIG 分组侧滑抽屉', () => {
 })
 
 describe('MobileShell 工作台顶栏与侧栏打通', () => {
-  it('工作台里点左上侧栏键：创作台分组自动展开且只高亮当前台（不误亮对话）', async () => {
+  it('工作台里点左上侧栏键：工作台自动展开、库让出地方，只高亮当前台（不误亮对话）', async () => {
     nav.pathname = '/studio/lora'
     render(<MobileShell />)
 
@@ -155,7 +201,10 @@ describe('MobileShell 工作台顶栏与侧栏打通', () => {
       screen.getByTestId('studio-mobile-drawer-studios-toggle'),
     ).toHaveAttribute('aria-expanded', 'true')
     expect(
-      screen.getByTestId('studio-mobile-drawer-tool-lora'),
+      screen.getByTestId('studio-mobile-drawer-library-toggle'),
+    ).toHaveAttribute('aria-expanded', 'false')
+    expect(
+      screen.getByTestId('studio-mobile-drawer-studios-lora'),
     ).toHaveAttribute('aria-current', 'page')
     expect(
       screen.getByTestId('studio-mobile-drawer-link-chat'),

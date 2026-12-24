@@ -306,7 +306,9 @@ describe('AccountMenu（D11 ④）', () => {
     const content = document.querySelector(
       '[data-slot="dropdown-menu-content"]',
     )
-    expect(content?.className).toContain('max-w-gutter')
+    expect(content?.className).toContain(
+      'max-w-(--radix-dropdown-menu-content-available-width)',
+    )
   })
 
   it('退出登录走 Clerk 同一条路，⛔ 没有二次确认', async () => {

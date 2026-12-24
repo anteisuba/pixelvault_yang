@@ -12,9 +12,8 @@ import {
 } from '@/constants/navigation'
 
 /**
- * 手机底栏的两样本地记忆（owner 2026-10-09「＋ 新建」v10）：
- * - **上次用的工具**：＋ 面板那一行标「上次」，长按 ＋ 直接进它；
- * - **进工作台之前站在哪页**：工作台顶上那颗 ← 回到那里（底栏随之升回来）。
+ * 手机导航的本地记忆：**上次用的工具**（抽屉「工作台」那一行右边写着它）、**上次那段对话**
+ * （抽屉「对话」回到它）、**进工作台之前站在哪页**。
  *
  * 纯本地偏好，不上服务端。读写全裹 try/catch：隐私窗口里 localStorage 会直接抛。
  */
@@ -66,8 +65,8 @@ export function useMobileReturnPath(): string | null {
 }
 
 /**
- * 底栏「对话」回到哪：上次停在的那段对话（`/studio/c/<编号>`）；没有 = null（去 `/studio`
- * 开新的）。⛔ 每点一次底栏就开一段新对话、刚才聊到哪找不回来；新对话从「记录」里开。
+ * 抽屉「对话」回到哪：上次停在的那段对话（`/studio/c/<编号>`）；没有 = null（去 `/studio`
+ * 开新的）。⛔ 每点一次就开一段新对话、刚才聊到哪找不回来；新对话有自己那颗键。
  */
 export function useLastChatPath(): string | null {
   return useSyncExternalStore(

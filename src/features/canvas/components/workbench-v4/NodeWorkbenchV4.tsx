@@ -84,7 +84,6 @@ import { isPullSourceNode, planShotPull } from '@/lib/shot-pull-plan'
 import type { ShotReadTarget } from '@/lib/shot-read-plan'
 import { DEFAULT_LOCALE, isAppLocale } from '@/i18n/routing'
 import { usePathname } from '@/i18n/navigation'
-import { studioShellRouteKind } from '@/lib/studio-shell-route'
 import type { ShotDetectRange } from '@/lib/shot-detect/scenes'
 import { pendingJobPatch, settledJobPatch } from '@/lib/node-media-patch'
 import { CANVAS_SELECTION_RUN_MAX_CONCURRENT_NODES } from '@/constants/config'
@@ -229,6 +228,7 @@ import {
   useStudioOperatorDockPlacement,
 } from '@/contexts/studio-operator-host'
 import { useCanvasOperatorHost } from '@/features/canvas/hooks/use-canvas-operator-host'
+import { useEditDeskMode } from '@/features/canvas/hooks/use-edit-desk-mode'
 import { ShellBottomBar } from './shell/ShellBottomBar'
 import { CanvasBackToContent } from './shell/CanvasBackToContent'
 import type { CanvasAddMenuActions } from './shell/CanvasAddMenu'
@@ -1538,6 +1538,15 @@ function NodeWorkbenchV4Inner() {
     whenCameraReady,
   ])
 
+  /** 剪辑台 · 全屏模式（S8 · spec §6）：开合都在 `useEditDeskMode` 里。 */
+  const pathname = usePathname()
+  const editDesk = useEditDeskMode({
+    initiallyOpen:
+      searchParams.get(EDIT_DESK_MODE_PARAM) === EDIT_DESK_MODE_VALUE,
+    pathname,
+  })
+  const { open: openEditDesk, close: exitEditDesk } = editDesk
+
   useWorkbenchShortcutsV4({
     graph,
     onGenerateSelected: generateNodes,
@@ -1548,52 +1557,11 @@ function NodeWorkbenchV4Inner() {
     onOpenCommandPalette: () => setPaletteOpen(true),
     onCreateProject: () => setProjectDialogMode('create'),
     onOpenUpload: () => openUpload(),
-    enabled: !heavyOverlayOpen,
+    // 剪辑台有自己的一套键（I / ⌫ / ⌘Z…）：⛔ 同一下又落到盖在底下的画布上。
+    enabled: !heavyOverlayOpen && !editDesk.ownsKeyboard,
   })
 
   /* ── 动作出口（v4 实现，替掉 ③d-4 之前那个 v3 适配器）──────────────── */
-  /* ── 剪辑台 · 全屏模式（S8 · spec §6）────────────────────────────────── */
-  /**
-   * ⚠ 模式是**本地 state + history 改参**，⛔ 不走 `router.push`：Next 的导航会让
-   * 这棵树重挂，画布视口与选中就没了 —— 而「退出即回到刚才那个地方」正是剪辑台
-   * 做成模式而不是新页的全部理由。URL 上仍然有 `?mode=edit`，刷新 / 分享都还在。
-   */
-  const [editMode, setEditMode] = useState(
-    () => searchParams.get(EDIT_DESK_MODE_PARAM) === EDIT_DESK_MODE_VALUE,
-  )
-  /**
-   * 剪辑台此刻是否真的画出来。从外壳里点开库（画廊 / 素材 / 我的主页…）是软跳转 + 拦截
-   * 路由：画布留在 `children` 里**不卸载**，库在 `@library` 那一格叠上来（见 `(shell)/layout.tsx`）。
-   * 而台面是 portal 到 body 的 `fixed inset-0 z-canvas-workspace` —— 不卸掉它就盖在库上面，
-   * 地址栏已经是 /library/… 屏幕上还是剪辑台（2026-11-17 生产实测）。库叠着时卸掉台面；
-   * `editMode` 不清：后退回画布时那条历史记录本来就带 `?mode=edit`，台面原样回来。
-   */
-  const pathname = usePathname()
-  const editDeskVisible =
-    editMode && studioShellRouteKind(pathname) !== 'library'
-  /** 「进剪辑台」带进来的那几张卡（台面开起来就先追加进 V 轨）。 */
-  const [editDeskSeed, setEditDeskSeed] = useState<readonly string[]>([])
-
-  const writeModeParam = useCallback((mode: string | null) => {
-    if (typeof window === 'undefined') return
-    const url = new URL(window.location.href)
-    if (mode) {
-      url.searchParams.set(EDIT_DESK_MODE_PARAM, mode)
-    } else {
-      url.searchParams.delete(EDIT_DESK_MODE_PARAM)
-    }
-    window.history.replaceState(null, '', url.toString())
-  }, [])
-
-  const openEditDesk = useCallback(
-    (nodeIds?: readonly string[]) => {
-      setEditDeskSeed(nodeIds ?? [])
-      setEditMode(true)
-      writeModeParam(EDIT_DESK_MODE_VALUE)
-    },
-    [writeModeParam],
-  )
-
   /**
    * 镜头表卡（H1，owner 2026-11-06）：项目级一张，坐在画布上。
    * 新建菜单 / ⌘K 的同一个入口 —— 还没有表就建一张（`set_shotlist` 带上 `board`，一步撤销），
@@ -1928,12 +1896,6 @@ function NodeWorkbenchV4Inner() {
     openEditDesk(graph.selectedNodeIds)
   }, [openEditDesk, graph.selectedNodeIds])
 
-  const exitEditDesk = useCallback(() => {
-    setEditMode(false)
-    setEditDeskSeed([])
-    writeModeParam(null)
-  }, [writeModeParam])
-
   /** 「回节点重生成这段」：关模式 + 定位并选中来源卡。 */
   const backToNodeFromEditDesk = useCallback(
     (nodeId: string) => {
@@ -2184,16 +2146,16 @@ function NodeWorkbenchV4Inner() {
   })
 
   /**
-   * 剪辑台开着时，助手面板搬进台面（④ 方向 A「舞台」，owner 2026-09-28）：头像落在
+   * 剪辑台开着时（正在退也算），助手面板搬进台面（④ 方向 A「舞台」，owner 2026-09-28）：头像落在
    * 台面顶栏最右那一格，面板从右侧滑入、舞台让位。⚠ 只换落点，宿主的其余部分（域、
    * 快照、落笔）原样 —— 剪辑台就是画布的全屏模式。
    */
   const operatorHostForMode = useMemo(
     () =>
-      editMode
+      editDesk.active
         ? { ...operatorHost, anchor: EDIT_DESK_OPERATOR_ANCHOR }
         : operatorHost,
-    [editMode, operatorHost],
+    [editDesk.active, operatorHost],
   )
 
   const assistantMode = !assistantOpen
@@ -2450,8 +2412,10 @@ function NodeWorkbenchV4Inner() {
                 }
                 onPlaceAsset={placeAssetFromMobileRail}
               />
-              {editDeskVisible ? (
+              {editDesk.visible ? (
                 <EditDesk
+                  phase={editDesk.phase}
+                  origin={editDesk.origin}
                   readOnly
                   state={graph.state}
                   projectId={store.currentProject.id}
@@ -2464,8 +2428,8 @@ function NodeWorkbenchV4Inner() {
                   onUndo={graph.undo}
                   onExit={exitEditDesk}
                   onBackToNode={backToNodeFromEditDesk}
-                  initialNodeIds={editDeskSeed}
-                  onInitialConsumed={() => setEditDeskSeed([])}
+                  initialNodeIds={editDesk.seed}
+                  onInitialConsumed={editDesk.consumeSeed}
                   subscribeRemoteChange={subscribeDeskRemoteChange}
                   restoreState={restoreDeskState}
                 />
@@ -2495,7 +2459,7 @@ function NodeWorkbenchV4Inner() {
            * 三处共用同一份行为）。留着它等于两层各管一半宽度 —— 那是「拖到一半
            * 弹回去」的形状。
            */
-          assistant={editMode ? null : benchDock}
+          assistant={editDesk.active ? null : benchDock}
         >
           <IngestDragProviderV4
             nodes={graph.nodes}
@@ -2763,8 +2727,10 @@ function NodeWorkbenchV4Inner() {
                   </motion.div>
                   {/* 剪辑台盖在外壳**之上**（S8）：画布留在 DOM 里只是被盖住，
                   退出时视口与选择原样还在。 */}
-                  {editDeskVisible ? (
+                  {editDesk.visible ? (
                     <EditDesk
+                      phase={editDesk.phase}
+                      origin={editDesk.origin}
                       state={graph.state}
                       projectId={store.currentProject.id}
                       dispatchBatch={graph.dispatchBatch}
@@ -2776,8 +2742,8 @@ function NodeWorkbenchV4Inner() {
                       onUndo={graph.undo}
                       onExit={exitEditDesk}
                       onBackToNode={backToNodeFromEditDesk}
-                      initialNodeIds={editDeskSeed}
-                      onInitialConsumed={() => setEditDeskSeed([])}
+                      initialNodeIds={editDesk.seed}
+                      onInitialConsumed={editDesk.consumeSeed}
                       assistant={benchDock}
                       subscribeRemoteChange={subscribeDeskRemoteChange}
                       restoreState={restoreDeskState}

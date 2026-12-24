@@ -11,6 +11,11 @@ beforeAll(() => {
   })
 })
 
+import { AI_MODELS } from '@/constants/models'
+import {
+  AI_ADAPTER_TYPES,
+  getDefaultProviderConfig,
+} from '@/constants/providers'
 import type { NodeV4 } from '@/types/node-workflow'
 
 // `has` 必须在：失败原因那条阶梯（`getGenerationErrorMessage`）收的是带 `.has()` 的翻译器。
@@ -168,6 +173,29 @@ describe('CanvasMobileRail', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     fireEvent.click(container.querySelector('[data-mobile-shot-open]')!)
     expect(screen.getByRole('dialog')).toHaveTextContent('站台')
+  })
+
+  it('价钱写在抽屉标题行：算得出这一下的总价写总价，算不出写单价', () => {
+    const model = {
+      optionId: 'key:1',
+      modelId: AI_MODELS.SEEDANCE_25_VOLCENGINE,
+      adapterType: AI_ADAPTER_TYPES.VOLCENGINE,
+      providerConfig: getDefaultProviderConfig(AI_ADAPTER_TYPES.VOLCENGINE),
+    }
+    // 2.5 只核过 720p 的价：换到 1080p 就算不出总价。
+    const headlinePrice = (resolution: string) => {
+      const { container, unmount } = renderRail({}, [
+        shot({ model, params: { duration: '5', resolution } }),
+      ])
+      fireEvent.click(container.querySelector('[data-mobile-shot-open]')!)
+      const price = screen
+        .getByRole('dialog')
+        .querySelector('[data-mobile-sheet-price]')?.textContent
+      unmount()
+      return price
+    }
+    expect(headlinePrice('720p')).toBe('costApprox')
+    expect(headlinePrice('1080p')).toBe('unitPrice.second')
   })
 
   it('什么都没有的镜头不留封面，名字底下写它在哪一步，点它进抽屉', () => {

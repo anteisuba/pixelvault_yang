@@ -180,10 +180,8 @@ describe('LoraWorkbench 参考图', () => {
     // 图生图默认走不裁切保比例（ImageScaleToTotalPixels）。
     expect(request.advancedParams?.runnerReferenceFit).toBe('preserve')
 
-    // 在参考图弹层切到「居中裁切」后，请求体切换为 runnerReferenceFit='crop'。
-    fireEvent.click(
-      screen.getByRole('button', { name: 'ImageChip:referenceLabel' }),
-    )
+    // 挂上的那一行自己展开着：切到「居中裁切」后，请求体切换为 runnerReferenceFit='crop'。
+    expect(screen.getByTestId('lora-reference-row')).toBeInTheDocument()
     fireEvent.click(
       screen.getByRole('radio', { name: 'ImageChip:referenceFitCrop' }),
     )
@@ -300,7 +298,8 @@ describe('LoraWorkbench GenerateBranch — pure base and Runner controls', () =>
       { target: { value: '3' } },
     )
     expect(chip).not.toHaveAttribute('aria-disabled', 'true')
-    expect(chip).toHaveAttribute('aria-pressed', 'true')
+    // 又起作用了：框还收着，键上说清里面写了东西。
+    expect(chip).toHaveAccessibleName('LoraWorkbench:generate.negativeWritten')
     expect((await generate()).advancedParams).toMatchObject({
       negativePrompt: 'worst quality',
       guidanceScale: 3,
@@ -515,48 +514,61 @@ describe('LoraWorkbench GenerateBranch — same-seed LoRA weight sweep', () => {
 })
 
 describe('LoraWorkbench GenerateBranch — negative prompt visibility', () => {
-  it('manually reveals an empty negative prompt field on request', async () => {
+  it('那颗键开合负面框；写了再收起，字留着、键上说一声', async () => {
     await renderBench()
 
-    // 生成台 B：工具行左组「负面」chip，点它在提示词下原位展开一行负面词。
     const toggle = screen.getByRole('button', {
-      name: /LoraWorkbench:generate\.negativePromptLabel/,
+      name: 'LoraWorkbench:generate.negativePromptLabel',
     })
+    const field = () => negativeBox().closest('.lora-mixwrap')
     expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    expect(field()).toHaveAttribute('data-open', 'false')
 
     fireEvent.click(toggle)
-
     expect(toggle).toHaveAttribute('aria-pressed', 'true')
-    // 平时（收薄）点「负面」：输入框一起长回，负面整块不挂 inert（否则聚焦落空）。
-    expect(negativeBox().closest('.lora-mixwrap')).toHaveAttribute(
-      'data-open',
-      'true',
+    expect(field()).toHaveAttribute('data-open', 'true')
+
+    fireEvent.change(negativeBox(), { target: { value: 'bad hands' } })
+    fireEvent.click(toggle)
+    expect(field()).toHaveAttribute('data-open', 'false')
+    expect(toggle).toHaveAccessibleName(
+      'LoraWorkbench:generate.negativeWritten',
     )
-    expect(screen.getByTestId('lora-composer-card')).toHaveAttribute(
-      'data-expanded',
-      'true',
-    )
+    expect(negativeBox()).toHaveValue('bad hands')
+  })
+})
+
+describe('LoraWorkbench 底栏的生成键', () => {
+  const foot = () => screen.getByTestId('studio-bench-foot')
+  const note = 'StudioPromptArea:blocked.promptRequired'
+
+  it('还没写提示词：左边写着差什么，按键把光标送进框里，不出图', async () => {
+    await renderBench()
+    fireEvent.change(promptBox(), { target: { value: '' } })
+    expect(foot()).toHaveTextContent(note)
+
+    fireEvent.click(generateButton())
+    expect(promptBox()).toHaveFocus()
+    expect(api.studioGenerateAPI).not.toHaveBeenCalled()
+
+    fireEvent.change(promptBox(), { target: { value: 'portrait' } })
+    expect(foot()).not.toHaveTextContent(note)
   })
 
-  // 输入框平时收薄（lora-generate §2.4，owner 09-29 第二轮 A）。
-  it('slims the composer at rest and grows it back while you write', async () => {
+  it('挂的 LoRA 没有能装的底模：键上还是「生成」，按下去打开整份底模列表', async () => {
+    seedLoraStack([
+      { asset: mountedLora({ baseModelFamily: 'Hunyuan Video' }), scale: 1 },
+    ])
     await renderBench()
-    const card = screen.getByTestId('lora-composer-card')
-    expect(card).toHaveAttribute('data-expanded', 'false')
 
-    fireEvent.focus(promptBox())
-    expect(card).toHaveAttribute('data-expanded', 'true')
-
-    // chip 弹层 / 标签补全不算「外面」。
-    const listbox = document.createElement('div')
-    listbox.setAttribute('role', 'listbox')
-    document.body.appendChild(listbox)
-    fireEvent.pointerDown(listbox)
-    expect(card).toHaveAttribute('data-expanded', 'true')
-    listbox.remove()
-
-    fireEvent.pointerDown(document.body)
-    expect(card).toHaveAttribute('data-expanded', 'false')
+    fireEvent.click(generateButton())
+    const list = await screen.findByRole('dialog', {
+      name: 'LoraWorkbench:spine.baseModel',
+    })
+    expect(
+      within(list).getAllByText('LoraWorkbench:pill.incompatible').length,
+    ).toBeGreaterThan(0)
+    expect(api.studioGenerateAPI).not.toHaveBeenCalled()
   })
 })
 

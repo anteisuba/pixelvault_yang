@@ -465,6 +465,15 @@ export const SHELL_MOTION = {
   pullMs: DURATION_MS.slow,
   /** 拖过头、松手就会收起的那一边变淡到多少。 */
   collapsePreviewOpacity: 0.4,
+  /** 首页输入框在「居中」与「沉底」之间搬位，她的话同一段时长一起走（owner 12-24）。 */
+  seatMs: DURATION_MS.slow,
+  /** 搬位时换了一句开场（或台到了、才知道说哪句）：新的那句淡进来。 */
+  openingFadeMs: DURATION_MS.base,
+  /** 第一句发出去：你那句晚一拍，从下面这么远处跟上来。 */
+  firstMessageDelayMs: DURATION_MS.fast,
+  firstMessageRisePx: 16,
+  /** 减弱动效：不滑，只淡这么一下。 */
+  seatReducedMs: DURATION_MS.fast,
   /** 换人（用户 10-27 要过渡）：对话头的头像 + 名字，旧的淡出缩小、新的模糊淡入。 */
   personaSwapS: DURATION.base,
   personaSwapScale: 0.85,
@@ -629,13 +638,4 @@ export const COMPARE_JELLY_SPRING = {
   stiffness: 620,
   damping: 44,
   maxBendPx: 42,
-} as const
-
-/**
- * 高斯邻域衰减照片手风琴（`ImageAccordion`）：悬停/聚焦某张时按高斯曲线向相邻项扩散。
- */
-export const IMAGE_ACCORDION_MOTION = {
-  speed: 55,
-  reach: 38,
-  open: 68,
 } as const

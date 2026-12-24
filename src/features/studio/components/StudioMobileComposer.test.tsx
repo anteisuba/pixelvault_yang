@@ -3,6 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { API_ENDPOINTS } from '@/constants/config'
 import { AI_MODELS } from '@/constants/models'
+import {
+  AI_ADAPTER_TYPES,
+  getDefaultProviderConfig,
+} from '@/constants/providers'
 import { type ImageBatchCount } from '@/constants/studio'
 import { stubBrowserLayout } from '@/test/browser-stubs'
 import { text } from '@/test/i18n-text'
@@ -47,6 +51,16 @@ const BLOCKED = (key: string, values?: Record<string, string | number>) =>
 const MODEL_LABEL = (key: string) => text(`Models.${key}.label`)
 
 const TEMPLATES = { open: false, onToggle: vi.fn() }
+const VOLCENGINE_KEY = {
+  id: 'key-volcengine',
+  modelId: AI_MODELS.SEEDANCE_25_VOLCENGINE,
+  adapterType: AI_ADAPTER_TYPES.VOLCENGINE,
+  providerConfig: getDefaultProviderConfig(AI_ADAPTER_TYPES.VOLCENGINE),
+  label: 'Ark',
+  maskedKey: '****',
+  isActive: true,
+  createdAt: '2026-01-01T00:00:00.000Z',
+}
 const REFERENCE = 'https://cdn.example.com/reference.png'
 
 let server: ReturnType<typeof fakeStudioServer>
@@ -279,10 +293,9 @@ describe('StudioMobileComposer', () => {
  * 按钮上的时长各自对，而闸门与请求组装仍旧只有 `useStudioGenerateAction` 一份。
  */
 describe('StudioMobileComposer · 视频档', () => {
-  it('模型 chip 写的是当前那一条型号 —— 视频恒单选', async () => {
+  it('模型 chip 写全是哪一家的哪一版 —— 视频恒单选', async () => {
     await renderComposer({ video: true })
-    // 视频那颗只写型号（`triggerVariantOnly`）：Seedance 2.0 → 「2.0」。
-    expect(modelChip()).toHaveTextContent('2.0')
+    expect(modelChip()).toHaveTextContent(/Seedance.*2\.0/)
     expect(modelChip()).not.toHaveTextContent(M('modelChipMulti', { count: 2 }))
   })
 
@@ -303,6 +316,40 @@ describe('StudioMobileComposer · 视频档', () => {
   it('费用行走共用的一行版报价', async () => {
     await renderComposer({ video: true })
     expect(screen.getByTestId('studio-mobile-cost-line')).toBeInTheDocument()
+  })
+
+  it('价钱只写一处：有总价时药丸不写单价，算不出总价时单价留在药丸上', async () => {
+    auth.userId = 'user-mobile-volcengine'
+    server.on('GET', API_ENDPOINTS.API_KEYS, () =>
+      Response.json({ success: true, data: [VOLCENGINE_KEY] }),
+    )
+    const PRICE = /\$\d/
+    // Seedance 2.5 只核过 720p 的价：换到 1080p 就算不出总价。
+    const studio = await renderComposer({
+      video: true,
+      model: AI_MODELS.SEEDANCE_25_VOLCENGINE,
+    })
+    act(() =>
+      studio.current.dispatch({
+        type: 'SET_VIDEO_RESOLUTION',
+        payload: '720p',
+      }),
+    )
+    await settle()
+    expect(screen.getByTestId('studio-mobile-cost-line')).toHaveTextContent(
+      PRICE,
+    )
+    expect(modelChip()).not.toHaveTextContent(PRICE)
+
+    act(() =>
+      studio.current.dispatch({
+        type: 'SET_VIDEO_RESOLUTION',
+        payload: '1080p',
+      }),
+    )
+    await settle()
+    expect(screen.queryByTestId('studio-mobile-cost-line')).toBeNull()
+    expect(modelChip()).toHaveTextContent(PRICE)
   })
 
   it('⭐ 生成键上带这一枪的时长，图片那枚张数角标不出现', async () => {

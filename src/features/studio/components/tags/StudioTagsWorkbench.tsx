@@ -211,6 +211,7 @@ export function StudioTagsWorkbench({
   templatesRestoring,
   overlay,
   onEditImage,
+  onEditFromTool,
   children,
 }: {
   panel: TagWorkbenchPanel | null
@@ -219,6 +220,8 @@ export function StudioTagsWorkbench({
   templatesRestoring?: boolean
   overlay?: ReactNode
   onEditImage?: (target: StudioImageEditTarget) => void
+  /** 手机「＋」里的「改图」：不带图进改图，进去再挑。 */
+  onEditFromTool?: () => void
   children: (slots: { stage: ReactNode; composer: ReactNode }) => ReactNode
 }) {
   const stageRef = useRef<HTMLDivElement>(null)
@@ -254,6 +257,7 @@ export function StudioTagsWorkbench({
         activePanel={panel}
         restoring={templatesRestoring}
         overlay={overlay}
+        onEditImage={onEditFromTool}
       />
     ),
   })

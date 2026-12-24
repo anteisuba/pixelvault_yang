@@ -139,12 +139,10 @@
      呼吸——`bottom-safe-bottom` 工具类消费。env() 不能塞进纯 Tailwind 间距刻度，
      故单开一个 token（Hard Rule 5：禁 arbitrary value，非禁自定义 token）。 */
   --spacing-safe-bottom: calc(env(safe-area-inset-bottom) + 0.75rem);
-  /* 手机底栏（iOS 稿，owner 2026-10-16）：60px 浮起胶囊 + 8px 离底 + 底部安全区。
-     底栏自己用 `pb-safe-inset-bottom`，贴在它上面的东西用 `bottom-mobile-tabbar`。 */
+  /* 贴底的东西让开底部安全区：`pb-safe-inset-bottom`。 */
   --spacing-safe-inset-bottom: env(safe-area-inset-bottom, 0px);
   /* 整屏盖上来的东西（手机看图）让开刘海 / 灵动岛：`pt-safe-inset-top`。 */
   --spacing-safe-inset-top: env(safe-area-inset-top, 0px);
-  --spacing-mobile-tabbar: calc(4.25rem + env(safe-area-inset-bottom, 0px));
   /* 统一模型选择器（D2 ④ 画板）：弹层 320px（owner 2026-10-03「太宽了」，与生成台
      输入框里那几颗 `w-80` 对齐；原 380），渠道面板浮在它右侧。
      渠道面板 220px（owner 09-24：190px 时「MiniMax China」被截成「MiniMax (…」，
@@ -1469,7 +1467,7 @@ html:lang(ja) {
    （ui-spec §1），白板在自己身上把它改成 `100svh - 1rem`，板里所有按整屏写的高
    （`h-page`、`.studio-workbench-shell`、LoRA 台…）一起扣掉，⛔ 把台底压出屏。
    ⛔ 新写的整屏高直接写 `100svh`：一律 `var(--screen-h, 100svh)`。 */
-/* 占满一屏的页面高度：手机扣掉外壳占的那一截（底栏或工作台顶栏，由主区的
+/* 占满一屏的页面高度：手机扣掉外壳占的那一截（工作台顶栏与刘海，由主区的
    `mobile-inset-*` 写进 `--mobile-chrome-height`）/ 桌面整屏。
    ⛔ 各页再写一遍 `h-[calc(100svh-3rem)]`。 */
 @utility h-page {
@@ -1574,18 +1572,6 @@ html:lang(ja) {
   }
 }
 
-/* 手机上内容铺到屏幕底、从浮起的底栏后面滑过去（素材页，owner 2026-10-17「图片没有
-   占整个页面」）：高度只扣顶部安全区，再用负外边距吃回主区给底栏留的那截内边距；
-   滚动区自己在底部垫 `pb-mobile-tabbar`，最后一行能滑到栏上面。≥768 同 `h-page`。 */
-@utility h-page-behind-tabbar {
-  height: calc(var(--screen-h, 100svh) - env(safe-area-inset-top, 0px));
-  margin-bottom: calc(-1 * var(--spacing-mobile-tabbar));
-  @media (width >= 48rem) {
-    height: var(--screen-h, 100svh);
-    margin-bottom: 0;
-  }
-}
-
 /* 手机 S1 统一暖石画布底（owner 2026-11-26）：对话、7 个创作台、设置页共用 #f2efea（暗房 #111214），
    不再与冷灰 #f4f4f1 打架；≥768 桌面维持原有 --surface-workbench 零改动。 */
 @media (width < 48rem) {
@@ -1606,19 +1592,6 @@ html:lang(ja) {
   @media (width >= 48rem) {
     --mobile-chrome-height: 0px;
     padding-top: 0;
-  }
-}
-
-@utility mobile-inset-tabbar {
-  --mobile-chrome-height: calc(
-    var(--spacing-mobile-tabbar) + env(safe-area-inset-top, 0px)
-  );
-  padding-top: env(safe-area-inset-top, 0px);
-  padding-bottom: var(--spacing-mobile-tabbar);
-  @media (width >= 48rem) {
-    --mobile-chrome-height: 0px;
-    padding-top: 0;
-    padding-bottom: 0;
   }
 }
 
@@ -1657,7 +1630,7 @@ html:lang(ja) {
   }
 }
 
-/* 手机侧栏「创作台」原生折叠展开（Apple HIG DisclosureGroup，0fr ↔ 1fr 平滑过渡）。 */
+/* 手机抽屉「工作台」「库」折叠展开（Apple HIG DisclosureGroup，0fr ↔ 1fr 平滑过渡）。 */
 .mobile-drawer-disclosure {
   display: grid;
   grid-template-rows: 0fr;

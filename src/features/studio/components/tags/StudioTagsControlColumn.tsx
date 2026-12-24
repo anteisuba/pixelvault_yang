@@ -26,6 +26,7 @@ import { isCapabilityChipVisible } from '@/lib/model-capability-chips'
 import { getTranslatedModelLabel } from '@/lib/model-options'
 import {
   getTagWorkbenchControls,
+  isReferenceRowControl,
   type TagWorkbenchControl,
 } from '@/lib/tag-workbench-controls'
 import type { AdvancedParams } from '@/types'
@@ -115,8 +116,10 @@ export function StudioTagsControlColumn({
     })
 
   // 画板顺序在前，表外的按能力表自己的声明顺序跟在后面。
+  // 弹层里不画底图那几项：它们在输入卡底图那一行的展开区里。
   const visible = controls.filter(
     (control) =>
+      !(inPopover && isReferenceRowControl(control)) &&
       (inPopover || !EDITOR_OWNED.includes(control.chip.capability)) &&
       isCapabilityChipVisible(
         control.chip,
@@ -206,7 +209,7 @@ export function StudioTagsControlColumn({
         )
       })}
 
-      {preciseReferenceCount > 0 ? (
+      {preciseReferenceCount > 0 && !inPopover ? (
         <p className="text-2xs text-muted-foreground">
           {t('preciseReferenceCost')}
         </p>
@@ -249,7 +252,7 @@ export function StudioTagsControlColumn({
           note={onlyForNote}
         />
       )}
-      {hasReferenceImage ? (
+      {hasReferenceImage && !inPopover ? (
         <span className="text-2xs text-muted-foreground">
           {t('referenceUsage.standard')}
         </span>

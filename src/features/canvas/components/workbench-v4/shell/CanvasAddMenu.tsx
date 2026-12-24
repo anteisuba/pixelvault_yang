@@ -229,7 +229,8 @@ export function CanvasAddMenuRowBody({
         <kbd
           data-testid={`${entry.testId}-shortcut`}
           className={cn(
-            'ml-auto pl-2 font-mono text-2xs whitespace-nowrap',
+            // 触屏上没有键盘键，不写（接了键盘照样能按）。
+            'ml-auto pl-2 font-mono text-2xs whitespace-nowrap coarse:hidden',
             TONE[tone].muted,
           )}
         >

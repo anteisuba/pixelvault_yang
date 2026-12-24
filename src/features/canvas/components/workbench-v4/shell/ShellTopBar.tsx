@@ -99,6 +99,8 @@ export function ShellTopBar({
         <button
           type="button"
           data-testid="shell-edit-desk"
+          // 剪辑台从这颗键长出来、退回这里（`useEditDeskMode`）。
+          data-edit-desk-key
           onClick={onOpenEditDesk}
           style={{ height: CANVAS_SHELL_LAYOUT.pillHeightPx }}
           className="touch-target-y canvas-glass pointer-events-auto inline-flex items-center gap-1.5 rounded-full px-3 text-2sm text-node-foreground hover:tint-hover focus-visible:shadow-focus focus-visible:outline-none"

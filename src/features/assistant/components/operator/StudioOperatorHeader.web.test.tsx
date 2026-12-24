@@ -80,6 +80,7 @@ const HISTORY: UseStudioOperatorHistoryResult = {
   currentSessionId: null,
   isHydrating: false,
   loadingSessionId: null,
+  restoring: false,
   renamingSessionId: null,
   renameSession: vi.fn().mockResolvedValue(true),
   error: null,

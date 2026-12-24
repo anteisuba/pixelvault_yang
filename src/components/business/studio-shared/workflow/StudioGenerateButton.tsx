@@ -20,8 +20,8 @@ interface StudioGenerateButtonProps {
   /** 无障碍名字 —— 文案会在三态之间换，`aria-label` 不跟着换。 */
   ariaLabel: string
   /**
-   * 缺什么就写在按钮上。**按钮仍然可点**（Krea 式：点了会 toast 并把焦点送到
-   * 该补的地方），⛔ 不靠禁用来表达「还差一步」。
+   * 缺什么 —— 由宿主写在键的左边，读屏接在键名后面念。**按钮仍然可点**（Krea 式：
+   * 点了把焦点送到该补的地方 / 打开模型单），⛔ 不靠禁用来表达「还差一步」。
    */
   blockedMessage?: string
   isGenerating: boolean
@@ -33,8 +33,9 @@ interface StudioGenerateButtonProps {
   /**
    * `round` = 底部输入框右端那颗 36px 圆键 ①（owner 2026-09-26）：只画 ↑，
    * 张数进角标，缺什么由宿主在左边写一行灰字 —— 键上不写字。
-   * `pill` = 规范的台输入框（ui-spec ㊲ / 样件 E）：右下一颗黑色文字键「生成」，32 高，
-   * 文案写在键上。
+   * `pill` = 标签 / LoRA 两台输入卡右下那颗文字键，32 高，**永远写「生成」**（owner
+   * 2026-12-24）：能出图 = 黑；还没选模型 = 灰底黑字（点它就是去选）；选了还差别的 =
+   * 灰底灰字。
    */
   variant?: 'round' | 'pill'
   /** `round` 的角标数（这一次出几张）；≤ 1 不画。 */
@@ -202,20 +203,25 @@ export function StudioGenerateButton({
         onGenerate()
       }}
       disabled={disabled}
-      aria-label={ariaLabel}
+      aria-label={
+        !isGenerating && blockedMessage
+          ? `${ariaLabel} · ${blockedMessage}`
+          : ariaLabel
+      }
       aria-busy={isGenerating}
       aria-disabled={!canGenerate}
       className={cn(
         'touch-target-y flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-full bg-primary px-4 text-2sm font-semibold text-primary-foreground',
         'transition-[background-color,scale,box-shadow] duration-fast ease-standard',
         'hover:tint-hover active:scale-98 focus-visible:outline-none focus-visible:shadow-focus',
-        // 挡住时降到次级填充。按钮上写着缺什么，就没有「点一下才知道」这层
-        // 信息了，所以不必再用满强度的实心黑去引诱点击 —— 整屏唯一的最高强调
-        // 留给真正能出图的那一刻。文字仍用 foreground 满强度：降的是底不是字，
-        // `muted-foreground` 落在浅底上过不了对比度。
+        // 出不了图就退到次级填充：整屏唯一的最高强调留给真正能出图的那一刻。
         !isGenerating &&
-          blockedMessage &&
+          !canGenerate &&
           'bg-muted text-foreground shadow-none hover:shadow-none',
+        !isGenerating &&
+          !canGenerate &&
+          blockedMessage &&
+          'text-muted-foreground',
         disabled &&
           'cursor-not-allowed bg-muted text-muted-foreground shadow-none hover:shadow-none',
         // 助手把表单配好了、价钱就在上面那行 —— 这一圈是「等你来点」。
@@ -223,7 +229,7 @@ export function StudioGenerateButton({
         //   更像「已经在跑」只会让人以为不用点了。
         isOperatorPrimed &&
           !isGenerating &&
-          !blockedMessage &&
+          canGenerate &&
           'ring-2 ring-primary/60 ring-offset-2 ring-offset-background',
         className,
       )}
@@ -234,7 +240,7 @@ export function StudioGenerateButton({
           {elapsedSeconds > 0 ? `${busyLabel} ${elapsedSeconds}s` : busyLabel}
         </>
       ) : (
-        (blockedMessage ?? label)
+        label
       )}
     </button>
   )

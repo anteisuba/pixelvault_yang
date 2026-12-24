@@ -2,6 +2,7 @@
 /* eslint-disable @next/next/no-img-element -- recent-asset thumbnails are remote URLs */
 
 import { useEffect, useState, type ReactNode } from 'react'
+import { useTranslations } from 'next-intl'
 import { Library, UploadCloud, X } from '@/components/icons'
 
 import { GENERATION_REVIEW_STATE_IDS } from '@/constants/assistant-operator'
@@ -15,6 +16,7 @@ import { cn } from '@/lib/utils'
 import type { GenerationRecord } from '@/types'
 
 interface ImagePickerPopoverBodyProps {
+  /** 鼠标上那一句（能拖、能粘贴）；触屏上换成本组件自己的「上传图片」。 */
   dropHint: string
   recentLabel: string
   recentEmptyLabel: string
@@ -54,6 +56,7 @@ export function ImagePickerPopoverBody({
   footerSlot,
   className,
 }: ImagePickerPopoverBodyProps) {
+  const t = useTranslations('ImageChip')
   const [assets, setAssets] = useState<GenerationRecord[] | null>(null)
   /** 审核态住操作员 store（切片 Y）—— 这里只读，⛔ 不在选择器里改它。 */
   const reviewStates = useStudioOperatorSelector((state) => state.reviewStates)
@@ -126,7 +129,8 @@ export function ImagePickerPopoverBody({
           )}
         >
           <UploadCloud className="size-4" />
-          {dropHint}
+          <span className="coarse:hidden">{dropHint}</span>
+          <span className="hidden coarse:inline">{t('dropHintTouch')}</span>
         </button>
 
         <div className="space-y-1.5">

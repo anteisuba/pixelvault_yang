@@ -63,17 +63,14 @@ interface CharacterOverviewProps {
   cards: CharacterCardRecord[]
   reducedMotion: boolean
   onOpen(id: string): void
-  /** 搜索词（桌面搜索框在库工具行里，`CharacterRoster`；手机在顶上胶囊里）。 */
+  /** 搜索词（搜索框在库工具行里：桌面 `CharacterRoster`、手机 `CharacterPhoneBar`）。 */
   query: string
   /** 搜不到时「清除搜索」。 */
   onClearSearch(): void
-  /**
-   * 只看哪部作品（`null` = 全部）：桌面切换条在库工具行里（`CharacterWorksSegmented`），
-   * 手机是这里的作品 chip，同一份状态由宿主拿着。
-   */
+  /** 只看哪部作品（`null` = 全部）：切换条在库工具行里（`CharacterWorksSegmented`），状态由宿主拿着。 */
   workKey: string | null
   onWorkKeyChange(key: string | null): void
-  /** 桌面「全部角色」第一格虚线「+ 新角色」（同提示词 / 声音的第一格）；手机不传（＋ 在胶囊里）。 */
+  /** 桌面「全部角色」第一格虚线「+ 新角色」（同提示词 / 声音的第一格）；手机不传（＋ 在顶栏里）。 */
   onNew?(): void
   /** 手机点卡上的 ⋯ 或长按这张卡：调用方出「编辑 / 复制 / 删除」。 */
   onMenu?(id: string): void
@@ -124,7 +121,7 @@ export function useCharacterWorks(cards: CharacterCardRecord[]) {
 }
 
 /**
- * 作品切换条（全部 · 各作品，带张数）：桌面放在库工具行的切换条位（`LibraryToolbar.segments`）。
+ * 作品切换条（全部 · 各作品，带张数）：放在库工具行的切换条位（`LibraryToolbar.segments`，手机是第二行）。
  * `groups` 来自 `useCharacterWorks`；画不画由宿主判（不止一部作品，或正停在某一部上）。
  */
 export function CharacterWorksSegmented({
@@ -249,29 +246,6 @@ export function CharacterOverview({
       {/* 桌面（角色大项目 ①，样件 O4）：最近 → 作品扇形 → 全部角色（作品切换条在库工具行里）；切到一部作品只留它的格子。 */}
       {!isMobile && !matches && !activeGroup && recent ? (
         <CharacterRecentCards rows={recent} cards={cards} onOpen={onOpen} />
-      ) : null}
-      {(groups.length > 1 || workKey) && isMobile ? (
-        <div
-          role="group"
-          aria-label={t('worksLabel')}
-          className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 coarse:-my-1.5 coarse:py-1.5 max-md:-mx-4 max-md:mt-3 max-md:gap-1.5 max-md:px-4 max-md:scrollbar-none"
-        >
-          <WorkChip
-            label={t('overviewAll')}
-            active={workKey === null}
-            onClick={() => setWorkKey(null)}
-          />
-          {groups.map((group) => (
-            <WorkChip
-              key={group.key}
-              label={group.label}
-              count={group.images}
-              cover={characterCoverUrl(group.entries[0]!.card)}
-              active={workKey === group.key}
-              onClick={() => setWorkKey(group.key)}
-            />
-          ))}
-        </div>
       ) : null}
 
       {matches && matches.length === 0 ? (
@@ -425,7 +399,7 @@ function Section({
   children: React.ReactNode
 }) {
   return (
-    <section className="mt-7 flex flex-col gap-3 max-md:mt-5 max-md:gap-2.5">
+    <section className="mt-7 flex flex-col gap-3 max-md:mt-5 max-md:gap-2.5 max-md:first:mt-0">
       <div className="flex items-baseline gap-2.5 max-md:gap-2">
         <h2 className="text-md font-semibold tracking-tight max-md:text-md">
           {title}
@@ -449,7 +423,7 @@ const SKELETON_TILES = 16
 export function CharacterOverviewSkeleton() {
   return (
     <div aria-busy className="flex flex-col" data-testid="roster-skeleton">
-      <section className="mt-7 flex flex-col gap-3 max-md:mt-4 max-md:gap-2.5">
+      <section className="mt-7 flex flex-col gap-3 max-md:mt-0 max-md:gap-2.5">
         <Skeleton className="h-5 w-24" />
         <CellGrid>
           {Array.from({ length: SKELETON_TILES }, (_, index) => (
@@ -485,60 +459,6 @@ function CellGrid({ children }: { children: React.ReactNode }) {
 /** 作品书架的网格：同样是「视口档 且 这一栏够宽」（见 `CellGrid`）。 */
 const WORK_SHELF_GRID_CLASS =
   'grid grid-cols-2 gap-x-4 gap-y-6 sm:@md:grid-cols-3 lg:@xl:grid-cols-4 2xl:@7xl:grid-cols-5'
-
-function WorkChip({
-  label,
-  count,
-  cover,
-  active,
-  onClick,
-}: {
-  label: string
-  count?: number
-  cover?: string | null
-  active: boolean
-  onClick(): void
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={cn(
-        'flex shrink-0 items-center gap-2 rounded-full py-1 pr-3.5 text-2sm transition-colors duration-fast',
-        // 手机 S1（Apple HIG 无边框浅灰胶囊，与素材/画廊控件语法一致）：
-        'touch-target-y max-md:h-8 max-md:gap-1.5 max-md:pr-3',
-        cover ? 'pl-1' : 'pl-3.5 max-md:pl-3',
-        active
-          ? 'bg-primary font-semibold text-primary-foreground'
-          : 'bg-muted text-ink-2 hover:tint-hover',
-      )}
-    >
-      {cover ? (
-        <span className="relative size-6 overflow-hidden rounded-full bg-background">
-          <Image
-            src={cover}
-            alt=""
-            fill
-            sizes="24px"
-            className="object-cover object-top"
-          />
-        </span>
-      ) : null}
-      {label}
-      {count !== undefined ? (
-        <span
-          className={cn(
-            'font-mono text-2xs tabular-nums',
-            active ? 'text-primary-foreground' : 'text-muted-foreground',
-          )}
-        >
-          {count}
-        </span>
-      ) : null}
-    </button>
-  )
-}
 
 function CharacterTile({
   entry,

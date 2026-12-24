@@ -82,6 +82,7 @@ import {
 } from './use-video-rail-binding'
 import {
   describeVideoSendAdjust,
+  videoCostEstimate,
   videoEffectiveParams,
   videoSupportsGeneratedAudio,
   videoVersions,
@@ -92,6 +93,8 @@ export interface VideoComposerOptions {
   readonly videoData: NodeV4VideoData
   /** 卡上显示的名字（镜头带带 `S02·` 前缀）——上传时当备注写。 */
   readonly displayName: string
+  /** 宿主自己写价钱（手机抽屉的标题行，读 `costEstimate`）时传，模型药丸不再写单价。 */
+  readonly hideUnitPrice?: boolean
 }
 
 /**
@@ -176,6 +179,8 @@ export interface VideoComposer extends Omit<
   readonly modelLabel: string | undefined
   readonly effectiveModel: NodeWorkflowModelSelection | undefined
   readonly effectiveParams: ReturnType<typeof videoEffectiveParams>
+  /** 这一下的总价（USD）；写不出一个数时 `null`（没价目的档、H3 自建走算力格）。 */
+  readonly costEstimate: number | null
   /** 挂 / 摘参考让档被吸走时的一行说明（卡上提示词栏顶上）；没变就 `undefined`。 */
   readonly sendAdjustNote: string | undefined
   /** 缺 key 闸（与图 / 声音卡同一份 `use-node-key-gate`）：宿主拿来写发送键。 */
@@ -187,6 +192,7 @@ export function useVideoComposer({
   id,
   videoData,
   displayName,
+  hideUnitPrice = false,
 }: VideoComposerOptions): VideoComposer {
   const tNode = useTranslations('StudioNode.v4')
   const tErrors = useTranslations('Errors')
@@ -846,6 +852,7 @@ export function useVideoComposer({
       value={effectiveModel?.optionId ?? null}
       disabled={generating || locked}
       triggerEmptyLabel={tVideo('model.title')}
+      hideUnitPrice={hideUnitPrice}
     />
   )
 
@@ -893,6 +900,9 @@ export function useVideoComposer({
     modelLabel,
     effectiveModel,
     effectiveParams,
+    costEstimate: isH3Video
+      ? null
+      : videoCostEstimate(sendModelId, effectiveParams),
     acceptsRefs: rail.acceptsRefs,
     runUpload: rail.runUpload,
     openFilePicker: rail.openFilePicker,

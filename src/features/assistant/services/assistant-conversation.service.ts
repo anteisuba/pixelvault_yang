@@ -5,6 +5,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { Prisma, type AssistantSurface } from '@/lib/generated/prisma/client'
 
 import { deriveAssistantConversationTitle } from '@/lib/assistant-conversation-title'
+import { sameConversationContent } from '@/features/assistant/conversation-content'
 import { scheduleAssistantConversationTitle } from '@/features/assistant/services/assistant-conversation-title.service'
 import {
   assistantWorkspaceFromKey,
@@ -276,7 +277,13 @@ export async function upsertAssistantConversation(
   if (input.id) {
     const existing = await db.assistantConversation.findFirst({
       where: { id: input.id, userId: user.id },
-      select: { id: true, surface: true, projectId: true, messages: true },
+      select: {
+        id: true,
+        surface: true,
+        projectId: true,
+        messages: true,
+        updatedAt: true,
+      },
     })
     if (!existing) {
       throw new ApiRequestError(
@@ -302,14 +309,24 @@ export async function upsertAssistantConversation(
             : undefined,
         }) ?? workspace.workspaceKey,
     }
-    const messages = stampChatCharacter(
-      stampWorkspace(sanitized, home),
-      input.chatCharacterId,
+    const stamp = (messages: AssistantConversationMessageStored[]) =>
+      stampChatCharacter(stampWorkspace(messages, home), input.chatCharacterId)
+    const messages = stamp(sanitized)
+    const stored = stamp(
+      Array.isArray(existing.messages)
+        ? sanitizeMessages(
+            existing.messages as AssistantConversationMessageStored[],
+          )
+        : [],
     )
     const updated = await db.assistantConversation.update({
       where: { id: existing.id, userId: user.id },
       data: {
         messages: messages as unknown as Prisma.InputJsonValue,
+        // 只换了台：换台细线照存，日期写回原来那个（不写 = `@updatedAt` 改成现在，这段跳到最上面）。
+        ...(sameConversationContent(stored, messages)
+          ? { updatedAt: existing.updatedAt }
+          : {}),
       },
     })
     return toRecord(updated)

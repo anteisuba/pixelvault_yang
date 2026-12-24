@@ -959,6 +959,7 @@ export function EditDeskTimeline({
                       desk={desk}
                       rowById={rowById}
                       committed={committedLayout}
+                      acceptsDrop={!readOnly}
                       onBlankPointerDown={deselect}
                     />
                   ))}
@@ -1233,13 +1234,12 @@ function OverviewClip({
   )
 }
 
-/** 一条轨的底：放置区（拖进来）+ 空白处按下 = 取消选中 + 空着时一句提示。 */
+/** 一条轨的底：放置区（拖进来）+ 空白处按下 = 取消选中 + `hint` 那一句提示。 */
 function LaneBed({
   testId,
   lane,
   top,
   height,
-  empty,
   hint,
   bed,
   onPointerDown,
@@ -1250,8 +1250,7 @@ function LaneBed({
   readonly lane?: EditTrackId
   readonly top: number
   readonly height: number
-  readonly empty: boolean
-  readonly hint: string
+  readonly hint?: string
   /** 主线有一层很淡的底（关键切片 `.lane-main`），别的轨没有。 */
   readonly bed?: boolean
   readonly dropping?: boolean
@@ -1269,7 +1268,7 @@ function LaneBed({
       )}
       style={{ top, height }}
     >
-      {empty ? (
+      {hint ? (
         <span className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-2xs text-muted-foreground">
           {hint}
         </span>
@@ -1288,7 +1287,6 @@ function TextLane({
   readonly committed: TimelineLayout
   onBlankPointerDown(): void
 }) {
-  const t = useTranslations('StudioNode.editDesk')
   const { layout } = useTimelineInteraction()
   const reduceMotion = useReducedMotion()
   return (
@@ -1297,8 +1295,6 @@ function TextLane({
         testId="edit-desk-track-text"
         top={LANE_TOP.text}
         height={G.textPx}
-        empty={desk.project.tracks.text.length === 0}
-        hint={t('tracks.textEmpty')}
         onPointerDown={onBlankPointerDown}
       />
       <AnimatePresence initial={false}>
@@ -1712,12 +1708,15 @@ function TrackLane({
   desk,
   rowById,
   committed,
+  acceptsDrop,
   onBlankPointerDown,
 }: {
   readonly track: EditTrackId
   readonly desk: EditDesk
   readonly rowById: ReadonlyMap<string, EditTimelineRow>
   readonly committed: TimelineLayout
+  /** 手机只看不剪：拖不进来，也就不写「把素材拖到这里」。 */
+  readonly acceptsDrop: boolean
   onBlankPointerDown(): void
 }) {
   const t = useTranslations('StudioNode.editDesk')
@@ -1737,8 +1736,14 @@ function TrackLane({
         height={lane.height}
         bed={track === EDIT_TRACK_IDS.video}
         dropping={dropping}
-        empty={desk.rows[track].length === 0}
-        hint={t('tracks.empty')}
+        // 只在主线上说一句：别的轨左边有名字，空着就空着。
+        hint={
+          acceptsDrop &&
+          track === EDIT_TRACK_IDS.video &&
+          desk.rows[track].length === 0
+            ? t('tracks.empty')
+            : undefined
+        }
         onPointerDown={onBlankPointerDown}
         lane={track}
       />

@@ -359,6 +359,7 @@ const HISTORY = {
   openSession: vi.fn(),
   retrySave: vi.fn().mockResolvedValue(true),
   loadingSessionId: null,
+  restoring: false,
   renamingSessionId: null,
   renameSession: vi.fn().mockResolvedValue(true),
   refreshSessions: vi.fn(),

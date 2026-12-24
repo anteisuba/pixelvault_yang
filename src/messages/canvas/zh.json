@@ -1822,8 +1822,7 @@
         "audio": "台词",
         "music": "配乐",
         "empty": "把素材拖到这里",
-        "text": "字幕",
-        "textEmpty": "在左边「文字」里加一条"
+        "text": "字幕"
       },
       "tools": {
         "split": "分割",

@@ -2,15 +2,16 @@
 
 import TextareaAutosize from 'react-textarea-autosize'
 
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from '@/components/ui/tooltip'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { focusUnlessTouch } from '@/lib/touch'
-import React, { createContext, useContext, useRef, useState } from 'react'
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 
 type PromptInputContextType = {
   isLoading: boolean
@@ -21,6 +22,10 @@ type PromptInputContextType = {
   disabled?: boolean
   textareaRef: React.RefObject<HTMLTextAreaElement | null>
 }
+
+/** 这些上面的点击各管各的，不把焦点让给提示词框。 */
+const OWN_CLICK_SELECTOR =
+  'button, a, input, textarea, select, label, [role="button"], [contenteditable]'
 
 const PromptInputContext = createContext<PromptInputContextType>({
   isLoading: false,
@@ -68,11 +73,14 @@ function PromptInput({
   }
 
   const handleClick: React.MouseEventHandler<HTMLDivElement> = (e) => {
-    // Expand the tap target to the whole composer padding on desktop. On touch
-    // this is skipped: a bubbled click from a toolbar chip / model picker / any
-    // child control must NOT focus the textarea (that pops the keyboard). The
-    // user can still tap the textarea directly — native focus handles that.
-    if (!disabled) focusUnlessTouch(textareaRef.current)
+    // 桌面上点卡里的空白 = 点提示词框（触屏不抢，见 `focusUnlessTouch`）。
+    // ⛔ 靠子行 `stopPropagation` 挡：Radix 的浮层在触屏上等 `document` 收到那一下
+    //    click 才算「点了外面」，挡掉之后按工具行就关不掉弹层。
+    // ⚠ React 的点击沿组件树冒上来，传到 body 的弹层里点一下也会到这儿。
+    const target = e.target as Element
+    const onBlankArea =
+      e.currentTarget.contains(target) && !target.closest(OWN_CLICK_SELECTOR)
+    if (!disabled && onBlankArea) focusUnlessTouch(textareaRef.current)
     onClick?.(e)
   }
 
@@ -130,6 +138,10 @@ function PromptInputTextarea({
 }: PromptInputTextareaProps) {
   const { value, setValue, onSubmit, disabled, textareaRef } = usePromptInput()
   const [isComposing, setIsComposing] = useState(false)
+  const revealTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  )
+  useEffect(() => () => clearTimeout(revealTimer.current), [])
 
   const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setValue(e.target.value)
@@ -167,8 +179,10 @@ function PromptInputTextarea({
   const handleFocus = (e: React.FocusEvent<HTMLTextAreaElement>) => {
     onFocus?.(e)
     // On mobile, scroll the input into view when virtual keyboard appears.
-    setTimeout(() => {
-      e.target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    const field = e.target
+    clearTimeout(revealTimer.current)
+    revealTimer.current = setTimeout(() => {
+      field.scrollIntoView({ behavior: 'smooth', block: 'center' })
     }, 300)
   }
 
@@ -193,55 +207,4 @@ function PromptInputTextarea({
   )
 }
 
-export type PromptInputActionsProps = React.HTMLAttributes<HTMLDivElement>
-
-function PromptInputActions({
-  children,
-  className,
-  ...props
-}: PromptInputActionsProps) {
-  return (
-    <div className={cn('flex items-center gap-2', className)} {...props}>
-      {children}
-    </div>
-  )
-}
-
-export type PromptInputActionProps = {
-  className?: string
-  tooltip: React.ReactNode
-  children: React.ReactNode
-  side?: 'top' | 'bottom' | 'left' | 'right'
-} & React.ComponentProps<typeof Tooltip>
-
-function PromptInputAction({
-  tooltip,
-  children,
-  className,
-  side = 'top',
-  ...props
-}: PromptInputActionProps) {
-  const { disabled } = usePromptInput()
-
-  return (
-    <Tooltip {...props}>
-      <TooltipTrigger
-        asChild
-        disabled={disabled}
-        onClick={(event) => event.stopPropagation()}
-      >
-        {children}
-      </TooltipTrigger>
-      <TooltipContent side={side} className={className}>
-        {tooltip}
-      </TooltipContent>
-    </Tooltip>
-  )
-}
-
-export {
-  PromptInput,
-  PromptInputTextarea,
-  PromptInputActions,
-  PromptInputAction,
-}
+export { PromptInput, PromptInputTextarea }

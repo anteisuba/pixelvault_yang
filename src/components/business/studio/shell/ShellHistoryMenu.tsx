@@ -164,7 +164,6 @@ export function ShellHistoryRows({
   actions,
   scrollRef,
   inMenu = false,
-  groupClassName,
   onPicked,
   onRequestDelete,
   testId,
@@ -174,8 +173,6 @@ export function ShellHistoryRows({
   /** 滚动的那一层：往下滚接着拿。 */
   scrollRef: RefObject<HTMLElement | null>
   inMenu?: boolean
-  /** 每一组外面那张卡（手机侧滑抽屉）。 */
-  groupClassName?: string
   /** 选了一段：抽屉先收起来（下拉自己会关）。 */
   onPicked?(): void
   onRequestDelete(session: AssistantConversationSummary): void
@@ -212,7 +209,7 @@ export function ShellHistoryRows({
               {t(`historyBucket.${bucket.id}`)}
             </p>
           )}
-          <div className={groupClassName}>
+          <div>
             {bucket.items.map((session) => (
               <StudioOperatorSessionRow
                 key={session.id}
@@ -242,7 +239,7 @@ export function ShellHistoryRows({
         </div>
       ))}
       {list.loading ? (
-        <div role="status" className={groupClassName}>
+        <div role="status">
           <span className="sr-only">{tFeedback('loadingMore')}</span>
           {SHELL_HISTORY_SKELETON_WIDTHS.map((width) => (
             <div key={width} className="flex h-9 items-center px-2.25">
@@ -254,16 +251,13 @@ export function ShellHistoryRows({
       {note ? (
         <p
           data-testid={`${testId}-${list.noMatch ? 'no-match' : 'empty'}`}
-          className={cn(
-            'px-2.25 py-3 text-2sm text-muted-foreground',
-            groupClassName,
-          )}
+          className="px-2.25 py-3 text-2sm text-muted-foreground"
         >
           {note}
         </p>
       ) : null}
       {list.error ? (
-        <div className={groupClassName}>
+        <div>
           <p role="alert" className="sr-only">
             {list.error}
           </p>
@@ -279,7 +273,7 @@ export function ShellHistoryRows({
         </div>
       ) : null}
       {list.canShowAll ? (
-        <div className={cn(!groupClassName && 'mt-1', groupClassName)}>
+        <div className="mt-1">
           <HistoryAction
             inMenu={inMenu}
             keepOpen

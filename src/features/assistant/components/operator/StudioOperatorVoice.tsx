@@ -153,6 +153,7 @@ export function StudioOperatorVoiceKey({
         <VoicePickerDialog
           open={picking}
           onOpenChange={setPicking}
+          currentId={voice.voiceCardId}
           onPick={(card) => void voice.bind(card)}
         />
       </>
@@ -275,6 +276,7 @@ export function StudioOperatorVoiceStrip() {
       <VoicePickerDialog
         open={picking}
         onOpenChange={setPicking}
+        currentId={voice.voiceCardId}
         onPick={(card) => void voice.bind(card)}
       />
     </div>
@@ -396,6 +398,7 @@ export function StudioOperatorChatVoice({
       <VoicePickerDialog
         open={dialog === 'voice'}
         onOpenChange={(next) => setDialog(next ? 'voice' : null)}
+        currentId={persona.voiceCardId}
         onPick={(card) =>
           void persona.bind(card).then((bound) => {
             if (bound) retry()

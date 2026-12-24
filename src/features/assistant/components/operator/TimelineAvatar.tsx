@@ -84,7 +84,7 @@ export function AssistantTimelineAvatar({
           width={64}
           height={64}
           unoptimized
-          className="size-full object-cover"
+          className="size-full object-cover object-top"
         />
       ) : (
         <span role="img" aria-label={label} className="size-full">

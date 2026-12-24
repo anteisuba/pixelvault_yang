@@ -719,6 +719,7 @@ function CharacterVoiceField({
       <VoicePickerDialog
         open={picking}
         onOpenChange={setPicking}
+        currentId={card.voiceCardId}
         onPick={(picked) => {
           preview.stop()
           void save({ voiceCardId: picked.id })

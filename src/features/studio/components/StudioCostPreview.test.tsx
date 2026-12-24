@@ -73,7 +73,7 @@ const [BASE_ONLY_VIDEO, BASE_ONLY_MISSING_TIER] = (() => {
 const amountOf = (modelId: string) =>
   getModelUnitPriceByStringId(modelId)?.amount ?? 0
 
-/** 那一行（视频后半段还带「时长 × 每秒单价」）。 */
+/** 那一个数。 */
 const line = () => screen.getByTestId('studio-mobile-cost-line')
 
 describe('StudioCostPreview', () => {
@@ -221,7 +221,8 @@ describe('StudioCostPreview', () => {
       )
       const perSecond = getVideoUnitPricePerSecond(TIERED_VIDEO, '720p')
       expect(perSecond).not.toBeNull()
-      expect(line()).toHaveTextContent(
+      // 只有这一个数：时长在规格药丸上，单价在模型列表里，⛔ 再写一遍算式。
+      expect(line().textContent).toBe(
         `costApprox:{"amount":"${formatUnitPriceAmount((perSecond ?? 0) * 10)}"}`,
       )
     })

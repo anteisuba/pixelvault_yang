@@ -278,7 +278,10 @@ export function StudioShell({
               value={libraryAssistantOpen}
             >
               <StudioLibraryPickProvider>
-                <StudioOperatorHostSlotProvider fallback={homeHost}>
+                <StudioOperatorHostSlotProvider
+                  fallback={homeHost}
+                  benchExpected={kind === 'bench'}
+                >
                   {() => (
                     <div
                       data-testid="studio-shell"
@@ -741,7 +744,11 @@ function StudioShellStage({
             {dock}
           </div>
         ) : !bench ? (
-          <ChatPageSkeleton withHeader withComposer />
+          <ChatPageSkeleton
+            withHeader
+            withComposer
+            home={conversationIdFromPath(benchPathname) === null}
+          />
         ) : null}
       </section>
 

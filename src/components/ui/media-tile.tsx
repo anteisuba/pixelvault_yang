@@ -4,6 +4,11 @@ import type { ReactNode } from 'react'
 
 import { Check, MoreHorizontal } from '@/components/icons'
 import { FavoriteBookmark } from '@/components/ui/favorite-bookmark'
+import {
+  ResponsiveMenu,
+  ResponsiveMenuContent,
+  ResponsiveMenuTrigger,
+} from '@/components/ui/responsive-menu'
 import { IconTooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
@@ -53,8 +58,9 @@ interface MediaTileActionsProps {
   more?: ReactNode
   /**
    * 触屏上动作行的露出策略：
-   * - `all`（默认）：悬停动作在触屏上常显（提示词、LoRA、嗓子等大卡）
-   * - `saved-only`：触屏上只常显已收藏的书签标记，避免小图格满屏未收藏白圆按钮挡画面
+   * - `all`（默认）：悬停动作在触屏上常显
+   * - `saved-only`：触屏上只常显已收藏的书签标记，⛔ 每张图上压一排键；动作收进名字
+   *   那一行右端的 ⋯（`MediaTileNameRow`）
    */
   coarseReveal?: 'all' | 'saved-only'
   className?: string
@@ -187,5 +193,56 @@ export function MediaTileCaption({
         <span className="truncate text-2xs text-muted-foreground">{meta}</span>
       ) : null}
     </span>
+  )
+}
+
+/**
+ * 图下面那一行：名字（点它同点图）+ 右端一颗 ⋯。
+ *
+ * ⚠ ⋯ 在**窄或触屏**时画，两个条件缺一不可：图上那一排按触屏藏（`saved-only`），这里
+ *   只按宽度藏的话，竖着拿的平板两颗都没有。
+ */
+export function MediaTileNameRow({
+  name,
+  meta,
+  onClick,
+  menuLabel,
+  menu,
+}: {
+  name: string
+  meta?: string | null
+  onClick: () => void
+  /** ⋯ 的读屏名（「更多」）；后面自动带上这一格的名字。 */
+  menuLabel: string
+  /** 一串 `ResponsiveMenuItem`。 */
+  menu: ReactNode
+}) {
+  return (
+    <div className="flex items-start gap-1">
+      <button
+        type="button"
+        tabIndex={-1}
+        onClick={onClick}
+        className="touch-target-y min-w-0 flex-1 text-left"
+      >
+        <MediaTileCaption name={name} meta={meta} />
+      </button>
+      <div className="mt-1.5 hidden shrink-0 max-md:block coarse:block">
+        <ResponsiveMenu modal={false}>
+          <ResponsiveMenuTrigger asChild>
+            <button
+              type="button"
+              aria-label={`${menuLabel}: ${name}`}
+              className="touch-target grid size-7 place-items-center rounded-full text-muted-foreground transition-colors duration-fast active:bg-muted focus-visible:outline-none focus-visible:shadow-focus"
+            >
+              <MoreHorizontal className="size-4" aria-hidden />
+            </button>
+          </ResponsiveMenuTrigger>
+          <ResponsiveMenuContent align="end" label={name}>
+            {menu}
+          </ResponsiveMenuContent>
+        </ResponsiveMenu>
+      </div>
+    </div>
   )
 }

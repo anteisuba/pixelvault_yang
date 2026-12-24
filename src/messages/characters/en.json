@@ -127,7 +127,6 @@
     "lorebookCount": "{count} entries",
     "phone": {
       "search": "Search",
-      "searchCancel": "Cancel",
       "add": "New character or import",
       "actions": "Actions for {name}",
       "edit": "Edit",

@@ -88,15 +88,10 @@ import {
   useStudioOperatorSelector,
 } from '@/hooks/use-studio-operator-store'
 import { useStudioConversationActivity } from '@/hooks/use-studio-conversation-activity'
-import {
-  AssistantAvatarGlyph,
-  assistantGlyphLetterName,
-} from '@/features/assistant/components/operator/AssistantAvatarGlyph'
 import { ArrivalReveal } from '@/components/ui/load-reveal'
 import { Skeleton } from '@/components/ui/skeleton'
 import { IconTooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
-import type { AssistantPersona } from '@/types/assistant-persona'
 import type { UseStudioOperatorHistoryResult } from '@/hooks/use-studio-operator-history'
 import { useSlowLoadingNotice } from '@/hooks/use-slow-loading-notice'
 import { useStudioShellAvatar } from '@/hooks/use-studio-shell-avatar'
@@ -209,7 +204,6 @@ interface StudioOperatorHeaderProps {
    * ⛔ 头部不自己 `useIsMobile()`：同一件事判两遍必然会漂。
    */
   avatar: StudioOperatorHeaderAvatar
-  persona?: AssistantPersona
   /**
    * **有未完成计划**（第三期 · 断点续跑）—— 刷新之后唯一还看得见的入口。
    *
@@ -236,7 +230,6 @@ export function StudioOperatorHeader({
   onOpenAssistantSettings,
   onCollapse,
   avatar,
-  persona,
   resume,
   mobileChatWindow = false,
   mobileSubtitle,
@@ -356,16 +349,10 @@ export function StudioOperatorHeader({
                 width: `${STUDIO_OPERATOR_SHELL.avatarHeaderSizePx}px`,
                 height: `${STUDIO_OPERATOR_SHELL.avatarHeaderSizePx}px`,
               }}
-              // 头像只有 22：触屏补到 44（`touch-target`）。裁圆放在里面那层 —— 键自己
-              // `overflow-hidden` 会把外扩的命中区一起裁掉。
+              // 头像只有 22：触屏补到 44（`touch-target`），⛔ 键自己 `overflow-hidden`（会把外扩的命中区裁掉）。
               className="touch-target grid shrink-0 place-items-center rounded-full border border-border bg-card text-foreground focus-visible:outline-none focus-visible:shadow-focus"
             >
-              <span className="grid size-full place-items-center overflow-hidden rounded-full">
-                <AssistantAvatarGlyph
-                  presetId={persona?.avatarPreset ?? null}
-                  letterName={assistantGlyphLetterName(persona)}
-                />
-              </span>
+              <StudioOperatorCurrentAvatar />
             </button>
           </IconTooltip>
         ) : board ? (

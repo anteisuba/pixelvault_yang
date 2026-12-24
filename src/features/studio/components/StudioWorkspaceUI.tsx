@@ -120,7 +120,7 @@ export function StudioWorkspaceUI() {
     (state.outputType === 'image' || state.outputType === 'video')
   /**
    * 自然语言图片台与视频台走「上画下条」（`layout="bottom"`）；
-   * 标签台桌面走方向 1「左编右画」满高双栏（`layout="columns"`, `lg:w-105`，owner 2026-11-27 确认），
+   * 标签台桌面走方向 1「左编右画」满高双栏（`layout="columns"`，owner 2026-11-27 确认），
    * 仅进入改图态时回到 `bottom`。
    */
   const isBottomComposer =
@@ -564,15 +564,11 @@ export function StudioWorkspaceUI() {
                 templatesRestoring={composerRestoring}
                 overlay={undoToast('above')}
                 onEditImage={beginEdit}
+                onEditFromTool={beginEditFromTool}
               >
                 {({ stage: tagsStage, composer: tagsComposer }) => (
                   <StudioWorkbenchLayout
                     layout={isBottomComposer ? 'bottom' : 'columns'}
-                    paramsWidthClass={
-                      isTagsWorkbench && !isEditing
-                        ? 'lg:w-100 xl:w-108'
-                        : undefined
-                    }
                     params={
                       useMobileComposer || (isEditing && !editTarget) ? null : (
                         <>

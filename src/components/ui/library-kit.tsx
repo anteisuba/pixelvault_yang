@@ -5,23 +5,29 @@ import {
   useEffect,
   useRef,
   useState,
-  useSyncExternalStore,
   type ReactNode,
   type RefObject,
 } from 'react'
-import { createPortal } from 'react-dom'
 import { useTranslations } from 'next-intl'
 
-import { Check, ChevronDown, Plus, Search, X } from '@/components/icons'
+import {
+  Check,
+  ChevronDown,
+  MoreHorizontal,
+  Plus,
+  Search,
+} from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import {
   ResponsiveMenu,
   ResponsiveMenuContent,
   ResponsiveMenuItem,
+  ResponsiveMenuLabel,
   ResponsiveMenuTrigger,
 } from '@/components/ui/responsive-menu'
 import { SearchField } from '@/components/ui/search-field'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useIsMobile } from '@/hooks/use-mobile'
 import { cn } from '@/lib/utils'
 
 /**
@@ -106,7 +112,7 @@ export function LibraryScopeSelect<T extends string>({
           data-testid="library-scope-select"
           className={cn(
             LIBRARY_PILL_CLASS,
-            'max-w-60 max-md:max-w-52 max-md:bg-transparent max-md:px-1.5 max-md:text-md max-md:font-semibold max-md:data-[state=open]:bg-muted max-md:[&>svg]:size-4',
+            'max-w-60 max-md:max-w-52 max-md:min-w-0 max-md:shrink max-md:bg-transparent max-md:px-1.5 max-md:text-md max-md:font-semibold max-md:data-[state=open]:bg-muted max-md:[&>svg]:size-4',
           )}
         >
           <span className="truncate">{shown?.label ?? label}</span>
@@ -141,6 +147,7 @@ export function LibraryScopeSelect<T extends string>({
     </ResponsiveMenu>
   )
 }
+
 /** 库的搜索框收的那几样（`LibraryToolbar.search` / `LibrarySearch`）。 */
 export interface LibrarySearchProps {
   value: string
@@ -319,27 +326,22 @@ function useLibrarySearchFit(ref: RefObject<HTMLElement | null>) {
   return fits
 }
 
+/** 工具行上的圆键（搜索 · 手机的 ⋯）：36 圆、浅灰底。 */
+const LIBRARY_ROUND_KEY_CLASS =
+  'grid size-9 shrink-0 place-items-center rounded-full bg-muted text-ink-2 transition-[background-color,opacity,filter] duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none [&>svg]:size-4'
+
 /**
  * 工具行（板头下面唯一一行）：分组药丸（`scope`）· 切换条（`segments`）· 其余筛选药丸（`pills`）
  * ……… 搜索（宽 280）· 排序等（`end`）。整行控件 36 高、间距 8。
  * 按实际量（`useLibrarySearchFit`，⛔ 固定阈值）：整行连 200 宽的搜索框都放得下就显示框（200–280 弹性）；
  * 放不下才收成 36 圆键，腾出来的宽度给药丸；点开就地展开（桌面 200 宽，手机占满一行），Esc / 失焦
  * 且空时收回，有字时一直展开。仍放不下才让切换条那一段横滚，右缘 24 渐隐（⛔ 换行、⛔ 整页横滚、⛔ 露半颗）。
- * 手机（<768）两行：分组药丸 ……… 搜索圆键 · 排序；下面一行切换条 + 药丸横滚。
- * `search` 给那几样就画标准搜索框；自己画的（LoRA 带搜索记录那颗）直接给元素，有字时传 `searchFilled`。
- * 搜索展没展开默认自己管；要自己说了算（素材手机：只有「取消」/ Esc 才收）给 `searchOpen` + `onSearchOpenChange`，
- * 圆键点开、失焦 / Esc 想收都只是来问一声。`end` 放什么都行（排序、上传、「选择」……）。
+ * 手机（<768）两行，每个库同一副：抽屉键（`leading`）· 分组药丸 ……… 搜索圆键 · 主动作
+ *（`mobileAction`：上传 / 克隆 / 新建，有才放）· ⋯（`mobileMenu`：排序、选择这些）；下面一行切换条 + 药丸横滚。
+ * 没有主动作的库不给 `mobileMenu`，排序药丸（`end`）直接摆在第一行。点开搜索 = 第一行整行换成搜索框 + 取消。
+ * `search` 给那几样就画标准搜索框；自己画的（LoRA 带搜索记录那颗）直接给元素，有字时传 `searchFilled`、
+ * 手机上按「取消」时要清的给 `onSearchClear`。`end` 放什么都行（排序、上传、「选择」……）。
  */
-const subscribeNoop = () => () => {}
-
-function useClientHydrated() {
-  return useSyncExternalStore(
-    subscribeNoop,
-    () => true,
-    () => false,
-  )
-}
-
 export function LibraryToolbar({
   leading,
   scope,
@@ -349,17 +351,15 @@ export function LibraryToolbar({
   search,
   searchFilled,
   searchLabel,
-  searchOpen: searchOpenProp,
-  onSearchOpenChange,
+  onSearchClear,
   searchYield = false,
-  mobileFloatingSearch = false,
-  mobileFloatingAction,
-  mobileSearchQuery,
-  onMobileSearchClear,
+  mobileTitle,
+  mobileAction,
+  mobileMenu,
   end,
   className,
 }: {
-  /** 手机根页左上的侧栏呼出键（搜索展开时随分组药丸一起让位）。 */
+  /** 手机库页左上的抽屉键。给了 = 这是一页（不是挑选框）：页边距 16，第一行往外探到 12；多选时键让位传 `null`，仍是一页。 */
   leading?: ReactNode
   scope?: ReactNode
   segments?: ReactNode
@@ -371,31 +371,22 @@ export function LibraryToolbar({
   searchFilled?: boolean
   /** 自己画的搜索框：收成圆键时那颗的读屏名。 */
   searchLabel?: string
-  /** 给了 = 搜索展没展开由调用方说了算（受控）；不给 = 自己管。 */
-  searchOpen?: boolean
-  /** 圆键点开（`true`）/ 失焦或 Esc 时框里没字想收（`false`）。受控时调用方决定听不听。 */
-  onSearchOpenChange?: (open: boolean) => void
+  /** 自己画的搜索框：手机上按「取消」时把字清掉（标准搜索框自己清）。 */
+  onSearchClear?: () => void
   /** 行上盖了一层（选择条）：搜索圆键 / 搜索框让位 —— 糊掉、`inert`。 */
   searchYield?: boolean
-  /** 手机端把搜索收进底部拇指区悬浮玻璃胶囊（Apple iOS 26 Photos 布局）。 */
-  mobileFloatingSearch?: boolean
-  /** 手机悬浮搜索胶囊旁的伴随主动作键（如上传）。 */
-  mobileFloatingAction?: ReactNode
-  /** 自定义搜索框时传已生效的搜索词，供悬浮胶囊显示与一键清除。 */
-  mobileSearchQuery?: string
-  /** 自定义搜索框时，点击悬浮胶囊里的清除钮回调。 */
-  onMobileSearchClear?: () => void
+  /** 只有一个分组的库（酒馆 · 教程）没有分组药丸：手机第一行那一格写库名。 */
+  mobileTitle?: string
+  /** 手机第一行搜索右边那颗主动作（上传 / 克隆 / 新建）。 */
+  mobileAction?: ReactNode
+  /** 手机第一行最右 ⋯ 里的几项。给了 = `end` 只在桌面画（里面那几样都收进 ⋯）。 */
+  mobileMenu?: ReactNode
   end?: ReactNode
   className?: string
 }) {
   const tCommon = useTranslations('Common')
-  const hydrated = useClientHydrated()
-  const [searchOpenState, setSearchOpenState] = useState(false)
-  const searchOpen = searchOpenProp ?? searchOpenState
-  const setSearchOpen = (open: boolean) => {
-    if (searchOpenProp === undefined) setSearchOpenState(open)
-    onSearchOpenChange?.(open)
-  }
+  const isPhone = useIsMobile()
+  const [searchOpen, setSearchOpen] = useState(false)
   const searchRef = useRef<HTMLDivElement>(null)
   const filtersRef = useRef<HTMLDivElement>(null)
   const filtersFade = useLibraryEdgeFade(filtersRef)
@@ -406,55 +397,54 @@ export function LibraryToolbar({
   const hasSearch = search !== undefined && search !== null && search !== false
   const filled = standard ? standard.value !== '' : Boolean(searchFilled)
   const expanded = hasSearch && (searchOpen || filled)
-  // 悬浮搜索模式在手机上只有「正在输入」才展开顶栏搜索条；回车或失焦后恢复干净顶栏，
-  // 并在底部悬浮玻璃胶囊上保留当前搜索词和一键清除。
-  const mobileExpanded = mobileFloatingSearch
-    ? hasSearch && searchOpen
-    : expanded
-  const activeMobileQuery = (
-    standard ? standard.value : (mobileSearchQuery ?? '')
-  ).trim()
-  const mobileSearchPlaceholder =
-    standard?.placeholder ?? searchLabel ?? standard?.label ?? ''
+  /** 手机上展开 = 占满第一行；行上盖了一层（多选）时让出来，⛔ 把「全选 / 完成」挤没。 */
+  const phoneExpanded = expanded && !searchYield
+  const isPage = leading !== undefined
   const hasFilters = Boolean(segments || pills)
-  const filtersOnOwnRow = Boolean(leading || scope || segments)
+  const filtersOnOwnRow = Boolean(isPage || scope || segments)
 
   useEffect(() => {
     if (searchOpen) searchRef.current?.querySelector('input')?.focus()
   }, [searchOpen])
 
-  /** 失焦（焦点出了搜索这一块）且框里没字：收回成圆键；悬浮模式下直接收起编辑态。 */
+  /** 失焦（焦点出了搜索这一块）且框里没字：收回成圆键。 */
   const collapseIfEmpty = (event: React.FocusEvent<HTMLDivElement>) => {
     if (event.currentTarget.contains(event.relatedTarget as Node | null)) return
-    if (mobileFloatingSearch) {
-      setSearchOpen(false)
-      return
-    }
     const input = event.currentTarget.querySelector('input')
     if (!input || input.value.trim() === '') setSearchOpen(false)
   }
 
   return (
-    <div className={cn('min-w-0', className)}>
+    <div className={cn('min-w-0', isPage && 'max-md:-mx-1', className)}>
       <div
         ref={rowRef}
-        className="flex flex-wrap items-center gap-2 md:flex-nowrap"
+        className={cn(
+          'flex flex-wrap items-center gap-2 md:flex-nowrap',
+          isPage && 'max-md:gap-y-2.5',
+        )}
       >
         {leading ? (
+          // 整层只在手机上在：键自己藏了，外面这层还会白吃一个间距（范围药丸就比图格往右 8）。
           <div
             className={cn(
-              'flex shrink-0 items-center empty:hidden',
-              mobileExpanded && 'max-md:hidden',
+              'flex shrink-0 items-center empty:hidden md:hidden',
+              phoneExpanded && 'max-md:hidden',
             )}
           >
             {leading}
           </div>
         ) : null}
+        {mobileTitle && !phoneExpanded ? (
+          <span className="min-w-0 flex-1 truncate px-1.5 text-md font-semibold md:hidden">
+            {mobileTitle}
+          </span>
+        ) : null}
         {scope ? (
           <div
+            // 手机：占住中间剩下的地方，名字长了自己截断，⛔ 把右边那几颗键挤到下一行。
             className={cn(
-              'flex min-w-0 shrink-0 items-center empty:hidden',
-              mobileExpanded && 'max-md:hidden',
+              'flex min-w-0 shrink-0 items-center max-md:flex-1 md:empty:hidden',
+              phoneExpanded && 'max-md:hidden',
             )}
           >
             {scope}
@@ -462,7 +452,7 @@ export function LibraryToolbar({
         ) : null}
         {hasFilters ? (
           // 横滚行会裁掉焦点环（4）和触屏 44 的命中区：四周让出 4（触屏上下 6）再抵回。
-          // 手机上有分组或分段条时排到第二行全宽通边横滚；只有轻筛选药丸（如酒馆）留在首行，避免首行半空。
+          // 手机上有分组或分段条时排到第二行全宽通边横滚；只有轻筛选药丸（LoRA 挑选框的收藏格）留在首行，避免首行半空。
           <div
             ref={filtersRef}
             data-libbar="scroll"
@@ -470,8 +460,12 @@ export function LibraryToolbar({
             className={cn(
               'library-mobile-facets scrollbar-none -my-1 flex min-w-0 items-center gap-2 overflow-x-auto py-1 *:shrink-0 coarse:-my-1.5 coarse:py-1.5 md:-mx-1 md:px-1',
               filtersOnOwnRow
-                ? 'max-md:order-last max-md:-mx-3 max-md:shrink-0 max-md:basis-full max-md:px-3'
-                : cn('max-md:shrink', mobileExpanded && 'max-md:hidden'),
+                ? cn(
+                    'max-md:order-last max-md:-mx-3 max-md:shrink-0 max-md:basis-full',
+                    // 整页：第二行从 16 起，和下面的内容左缘对齐；横滚铺到屏幕右边。
+                    isPage ? 'max-md:grow max-md:px-4' : 'max-md:px-3',
+                  )
+                : cn('max-md:shrink', phoneExpanded && 'max-md:hidden'),
               searchFits && 'md:shrink-0',
               filtersFade && LIBRARY_EDGE_FADE_CLASS,
             )}
@@ -483,7 +477,10 @@ export function LibraryToolbar({
         <div
           aria-hidden
           data-libbar="spacer"
-          className={cn('min-w-0 flex-1', mobileExpanded && 'max-md:hidden')}
+          className={cn(
+            'min-w-0 flex-1',
+            (scope || mobileTitle || phoneExpanded) && 'max-md:hidden',
+          )}
         />
         {hasSearch ? (
           <>
@@ -495,11 +492,11 @@ export function LibraryToolbar({
               inert={searchYield}
               onClick={() => setSearchOpen(true)}
               className={cn(
-                'touch-target grid size-9 shrink-0 place-items-center rounded-full bg-muted text-ink-2 transition-[background-color,opacity,filter] duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus motion-reduce:transition-none [&>svg]:size-4',
+                'touch-target',
+                LIBRARY_ROUND_KEY_CLASS,
                 searchFits && 'md:hidden',
-                expanded && 'md:hidden',
-                (mobileFloatingSearch || mobileExpanded) && 'max-md:hidden',
-                searchYield && LIBRARY_YIELD_HIDDEN_CLASS,
+                expanded && 'hidden',
+                searchYield && cn(LIBRARY_YIELD_HIDDEN_CLASS, 'max-md:hidden'),
               )}
             >
               <Search aria-hidden />
@@ -518,7 +515,7 @@ export function LibraryToolbar({
                 'flex shrink-0',
                 LIBRARY_YIELD_CLASS,
                 searchYield && LIBRARY_YIELD_HIDDEN_CLASS,
-                mobileExpanded
+                phoneExpanded
                   ? 'max-md:w-full max-md:min-w-0 max-md:basis-full'
                   : 'max-md:hidden',
                 !expanded && !searchFits && 'md:hidden',
@@ -526,8 +523,8 @@ export function LibraryToolbar({
                 searchFits ? 'md:w-70 md:min-w-50 md:shrink' : 'md:w-50',
               )}
             >
-              {standard ? (
-                <div className="flex min-w-0 flex-1 items-center gap-2">
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                {standard ? (
                   <SearchField
                     value={standard.value}
                     onChange={standard.onChange}
@@ -536,32 +533,34 @@ export function LibraryToolbar({
                     maxLength={standard.maxLength}
                     onKeyDown={(event) => {
                       standard.onKeyDown?.(event)
+                      // 手机键盘上的「搜索」键：收起键盘看结果，字留在框里（选字时的回车不算）。
                       if (
-                        !event.defaultPrevented &&
+                        isPhone &&
                         event.key === 'Enter' &&
-                        mobileFloatingSearch
-                      ) {
+                        !event.nativeEvent.isComposing
+                      )
                         event.currentTarget.blur()
-                        setSearchOpen(false)
-                      }
                     }}
                     className="flex-1"
                   />
+                ) : (
+                  <div className="min-w-0 flex-1">{custom}</div>
+                )}
+                {standard || onSearchClear ? (
                   <button
                     type="button"
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => {
-                      standard.onChange('')
+                      if (standard) standard.onChange('')
+                      else onSearchClear?.()
                       setSearchOpen(false)
                     }}
                     className="touch-target-y h-9 shrink-0 rounded-full px-2.5 text-2sm text-foreground transition-colors duration-fast ease-standard active:bg-muted md:hidden"
                   >
                     {tCommon('cancel')}
                   </button>
-                </div>
-              ) : (
-                custom
-              )}
+                ) : null}
+              </div>
             </div>
           </>
         ) : null}
@@ -570,76 +569,47 @@ export function LibraryToolbar({
             data-libbar="end"
             className={cn(
               'flex shrink-0 items-center gap-2',
-              mobileExpanded && 'max-md:hidden',
+              (mobileMenu || phoneExpanded) && 'max-md:hidden',
             )}
           >
             {end}
           </div>
         ) : null}
-      </div>
-
-      {/* Apple iOS 26 Photos 拇指区悬浮玻璃搜索胶囊：Portal 到 document.body，避免被带 backdrop-blur / transform 的吸顶容器劫持 fixed 坐标系。 */}
-      {hydrated &&
-      mobileFloatingSearch &&
-      hasSearch &&
-      !mobileExpanded &&
-      !searchYield
-        ? createPortal(
-            <div
-              data-testid="library-floating-search-dock"
-              className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex items-center justify-center gap-2.5 px-4 md:hidden"
-              style={{
-                paddingBottom:
-                  'max(var(--keyboard-safe-area-bottom, 0px), 0.875rem)',
-              }}
+        {mobileAction && !phoneExpanded ? (
+          <div className="flex shrink-0 items-center empty:hidden md:hidden">
+            {mobileAction}
+          </div>
+        ) : null}
+        {mobileMenu && !phoneExpanded ? (
+          <ResponsiveMenu modal={false}>
+            <ResponsiveMenuTrigger asChild>
+              <button
+                type="button"
+                aria-label={tCommon('more')}
+                data-testid="library-phone-more"
+                className={cn(
+                  'touch-target',
+                  LIBRARY_ROUND_KEY_CLASS,
+                  'data-[state=open]:bg-fill-strong md:hidden',
+                )}
+              >
+                <MoreHorizontal aria-hidden />
+              </button>
+            </ResponsiveMenuTrigger>
+            <ResponsiveMenuContent
+              align="end"
+              label={tCommon('more')}
+              className="min-w-48"
             >
-              <div className="pointer-events-auto flex h-11 max-w-68 items-center rounded-full bg-card/90 shadow-pop ring-1 ring-foreground/10 backdrop-blur-xl dark:bg-popover/90 dark:ring-foreground/15">
-                <button
-                  type="button"
-                  data-testid="library-floating-search-trigger"
-                  aria-label={standard?.label ?? searchLabel}
-                  onClick={() => setSearchOpen(true)}
-                  className={cn(
-                    'touch-target-y flex h-full min-w-0 items-center gap-2 rounded-full text-2sm transition-colors duration-fast ease-standard active:bg-muted',
-                    activeMobileQuery
-                      ? 'pr-2 pl-4 font-semibold text-foreground'
-                      : 'min-w-44 justify-center px-4 text-muted-foreground',
-                  )}
-                >
-                  <Search
-                    className="size-4 shrink-0 text-muted-foreground"
-                    aria-hidden
-                  />
-                  <span className="truncate">
-                    {activeMobileQuery || mobileSearchPlaceholder}
-                  </span>
-                </button>
-                {activeMobileQuery ? (
-                  <button
-                    type="button"
-                    aria-label={tCommon('cancel')}
-                    onClick={() => {
-                      if (standard) standard.onChange('')
-                      else onMobileSearchClear?.()
-                    }}
-                    className="touch-target mr-1.5 grid size-7 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground active:bg-fill-strong"
-                  >
-                    <X className="size-3.5" aria-hidden />
-                  </button>
-                ) : null}
-              </div>
-              {mobileFloatingAction ? (
-                <div className="pointer-events-auto shrink-0">
-                  {mobileFloatingAction}
-                </div>
-              ) : null}
-            </div>,
-            document.body,
-          )
-        : null}
+              {mobileMenu}
+            </ResponsiveMenuContent>
+          </ResponsiveMenu>
+        ) : null}
+      </div>
     </div>
   )
 }
+
 /** 库的搜索框（不在工具行里的地方用，如素材挑选弹层）：长相在 `ui/search-field.tsx`（ui-spec §9「搜索框」）。 */
 export function LibrarySearch(props: LibrarySearchProps) {
   return <SearchField {...props} />
@@ -648,6 +618,36 @@ export function LibrarySearch(props: LibrarySearchProps) {
 /** 药丸（筛选 / 排序的触发键）：浅灰无边，点开深一档；设了写选中的值，⛔ 换强调色。视觉 36 高，触屏命中区 44。 */
 export const LIBRARY_PILL_CLASS =
   'touch-target-y inline-flex h-9 shrink-0 items-center gap-1 rounded-full bg-muted px-3 text-2sm text-foreground transition-colors duration-fast ease-standard hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus data-[state=open]:bg-fill-strong [&>svg]:size-3.5 [&>svg]:text-ink-2'
+
+/** 手机 ⋯ 里的排序那一组：一行小标题 + 几项，当前那一项带勾（桌面同一份选项是 `LibraryPillSelect`）。 */
+export function LibrarySortMenuGroup<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string
+  value: T
+  options: readonly { value: T; label: string }[]
+  onChange: (value: T) => void
+}) {
+  return (
+    <>
+      <ResponsiveMenuLabel>{label}</ResponsiveMenuLabel>
+      {options.map((option) => (
+        <ResponsiveMenuItem
+          key={option.value}
+          onSelect={() => onChange(option.value)}
+        >
+          {option.label}
+          {option.value === value ? (
+            <Check className="ml-auto size-4" aria-hidden />
+          ) : null}
+        </ResponsiveMenuItem>
+      ))}
+    </>
+  )
+}
 
 /** 单选药丸（排序、底模、分级…）：点开是菜单，当前那一项带勾。 */
 export function LibraryPillSelect<T extends string>({
@@ -932,22 +932,30 @@ export function LibraryTileSkeletonGrid({
 
 /**
  * 整页还没到的那一拍（路由 `loading.tsx` / `useSearchParams` 的 Suspense）：同一道页边距（手机 16 / 桌面 22）、
- * 一行工具行的位置 + 这一页自己的格子灰块（不给 = 等宽格 `LibraryTileSkeletonGrid`）。⛔ 白屏、⛔ 转圈文字。
+ * 工具行的位置（桌面一行，手机两行：抽屉键 · 分组 ……… 搜索，下面切换条） + 这一页自己的格子灰块（不给 = 等宽格 `LibraryTileSkeletonGrid`）。⛔ 白屏、⛔ 转圈文字。
  */
 export function LibraryPageSkeleton({ children }: { children?: ReactNode }) {
   return (
     <div
       aria-busy="true"
-      className="flex h-page flex-col overflow-hidden bg-background px-4 pt-4 md:px-5.5"
+      className="flex h-page flex-col overflow-hidden bg-background px-4 pt-1.5 md:px-5.5 md:pt-4"
     >
-      <div aria-hidden className="flex h-9 shrink-0 items-center gap-2">
-        <Skeleton className="h-9 w-32 rounded-full bg-muted" />
+      <div
+        aria-hidden
+        className="flex h-9 shrink-0 items-center gap-2 max-md:-mx-1"
+      >
+        <Skeleton className="size-9 rounded-full bg-muted md:hidden" />
+        <Skeleton className="h-9 w-32 rounded-full bg-muted max-md:h-5 max-md:w-24" />
         <Skeleton className="h-9 w-64 rounded-full bg-muted max-md:hidden" />
         <span className="flex-1" />
         <Skeleton className="h-9 w-50 rounded-full bg-muted max-md:hidden" />
-        <Skeleton className="h-9 w-20 rounded-full bg-muted" />
+        <Skeleton className="h-9 w-20 rounded-full bg-muted max-md:w-9" />
       </div>
-      <div className="mt-3 min-h-0 flex-1 overflow-hidden">
+      <Skeleton
+        aria-hidden
+        className="mt-2.5 h-9 w-64 shrink-0 rounded-full bg-muted md:hidden"
+      />
+      <div className="mt-4 min-h-0 flex-1 overflow-hidden md:mt-3">
         {children ?? <LibraryTileSkeletonGrid />}
       </div>
     </div>

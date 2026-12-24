@@ -7,7 +7,7 @@ import { openMobileDrawer } from '@/hooks/use-mobile-drawer'
 import { cn } from '@/lib/utils'
 
 /**
- * 手机各根页面（对话 · 素材 · 画廊 · 角色 · 我的）左上角统一的侧栏呼出键。
+ * 手机各一级页（对话 · 抽屉里点得到的每个库 · 我的）左上角统一的侧栏呼出键。
  */
 export function MobileDrawerTrigger({ className }: { className?: string }) {
   const tMobile = useTranslations('MobileNav')

@@ -728,6 +728,28 @@ describe('ModelPickerPopover — 没有「自动」', () => {
     expect(chip?.getAttribute('data-status-tone')).toBeNull()
     expect(chip?.textContent).toMatch(PRICE)
   })
+
+  it('宿主说价钱写在别处：触发器收掉单价，「缺 key」照写', async () => {
+    const { rerender } = renderPicker(
+      <ModelPickerPopover
+        options={FIXTURE}
+        value="key:fal-1"
+        onChange={vi.fn()}
+        hideUnitPrice
+      />,
+    )
+    const chip = () => document.querySelector('[data-model-chip]')
+    expect(chip()?.textContent).toBe('Seedream5.0 Pro')
+    rerender(
+      <ModelPickerPopover
+        options={FIXTURE}
+        value="workspace:seedream-lite"
+        onChange={vi.fn()}
+        hideUnitPrice
+      />,
+    )
+    expect(chip()?.textContent).toContain(T('ModelPicker.missingKey'))
+  })
 })
 
 describe('ModelPickerPopover — 缺 key 渠道就地弹配置窗', () => {

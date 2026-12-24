@@ -45,6 +45,61 @@
     }
   }
 
+  /* 标签台与 LoRA 台共用的双栏（`StudioBenchColumns`，owner 2026-12-24）：
+     放不下两栏时图在上、卡在下（卡最多占六成高，图一直看得见）；≥56rem 左卡右图。 */
+  .studio-bench-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) fit-content(60%);
+    grid-template-areas: 'top' 'stage' 'card';
+  }
+
+  .studio-bench-top {
+    grid-area: top;
+    height: 0;
+    overflow: clip;
+    overflow-clip-margin: 4px;
+    transition: height var(--duration-slow) var(--ease-standard);
+  }
+
+  /* 36 高的那一行 + 12 行距。 */
+  .studio-bench-top[data-filled],
+  .studio-shell-chat-collapsed .studio-bench-top {
+    height: 3rem;
+  }
+
+  .studio-bench-card {
+    grid-area: card;
+    width: 100%;
+    max-width: 36rem;
+    margin-inline: auto;
+    padding-top: 1rem;
+  }
+
+  .studio-bench-stage {
+    grid-area: stage;
+  }
+
+  @container bench (min-width: 56rem) {
+    .studio-bench-columns {
+      grid-template-columns: 25rem minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
+      grid-template-areas: 'top stage' 'card stage';
+      column-gap: 1rem;
+    }
+
+    .studio-bench-card {
+      max-width: none;
+      padding-top: 0;
+    }
+  }
+
+  @container bench (min-width: 72rem) {
+    .studio-bench-columns {
+      grid-template-columns: 27rem minmax(0, 1fr);
+    }
+  }
+
   /* Studio 的竖屏视频按可用高度缩放，不再按结果栏全宽放大。
      外框跟随媒体宽度，播放器控件始终与实际视频边缘对齐。 */
   .video-player--contain {

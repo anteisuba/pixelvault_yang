@@ -21,10 +21,12 @@ import type { StudioOperatorShellAnchor } from '@/constants/studio-assistant-ope
 import { ApiKeysProvider } from '@/contexts/api-keys-context'
 import {
   StudioOperatorHostProvider,
+  StudioOperatorHostSlotProvider,
   type StudioOperatorHost,
 } from '@/contexts/studio-operator-host'
 import { StudioOperatorDock } from '@/features/assistant'
 import { useImageUpload } from '@/hooks/use-image-upload'
+import type { StudioOperatorHistoryRestore } from '@/hooks/use-studio-operator-history'
 import { serializeEditor } from '@/components/ui/mention-input'
 import { fakeServer, renderWithApp } from '@/test/app-harness'
 import { DOCK_USER } from '@/test/operator-dock-user'
@@ -39,6 +41,12 @@ export interface DockHostState {
   attachmentsMountReferences?: boolean
   results: { id: string; url: string; label?: string; outputType?: string }[]
   anchor?: StudioOperatorShellAnchor
+  /** 外壳中间那一栏：`home` = 首页，`bench` = 台旁边；缺席 = 浮起的那一块。 */
+  column?: 'home' | 'bench'
+  /** 一进来地址带着哪一段对话。 */
+  restore?: StudioOperatorHistoryRestore
+  /** 地址已经是台、台还没登记上来（面板拿着垫底的那份宿主）。 */
+  benchExpected?: boolean
   /** 宿主自己带出来的参考图（画布上的图，`implicit`）。 */
   implicitReferences: { url: string; name: string; implicit: true }[]
   /** 宿主被叫去摘掉的参考图（`apply.removeReference`）。 */
@@ -56,6 +64,9 @@ function freshHost(): DockHostState {
     collapseOnOutsidePointer: undefined,
     attachmentsMountReferences: undefined,
     anchor: undefined,
+    column: undefined,
+    restore: undefined,
+    benchExpected: undefined,
     results: [],
     implicitReferences: [],
     removedUrls: [],
@@ -162,10 +173,22 @@ function Bench() {
       anchor,
     ],
   )
+  const { column, restore } = DOCK_HOST
+  const dock = (
+    <StudioOperatorDock
+      {...(column ? { variant: 'column' as const } : {})}
+      {...(column === 'bench' ? { onCollapseColumn: () => {} } : {})}
+      {...(restore ? { restore } : {})}
+    />
+  )
+  if (DOCK_HOST.benchExpected)
+    return (
+      <StudioOperatorHostSlotProvider fallback={host} benchExpected>
+        {() => dock}
+      </StudioOperatorHostSlotProvider>
+    )
   return (
-    <StudioOperatorHostProvider host={host}>
-      <StudioOperatorDock />
-    </StudioOperatorHostProvider>
+    <StudioOperatorHostProvider host={host}>{dock}</StudioOperatorHostProvider>
   )
 }
 

@@ -118,7 +118,7 @@ function PersonaFace({
           width={144}
           height={144}
           unoptimized
-          className="size-full object-cover"
+          className="size-full object-cover object-top"
         />
       ) : (
         <AssistantAvatarGlyph presetId={preset} className="size-full" />

@@ -113,17 +113,18 @@ export const GalleryHeader = memo(function GalleryHeader({
 
   return (
     // 吸顶：白底盖住滚过去的图（外壳里吸在白板顶，单独打开吸在窗口顶）。
-    // 手机上和底栏一起「往下滑收起、往上滑回来」，图多露一截（窗口滚动才有，外壳里不动）。
+    // 手机上「往下滑收起、往上滑回来」，图多露一截（窗口滚动才有，外壳里不动）。
     <div
       className={cn(
-        'sticky top-0 z-30 -mx-2 bg-background/90 px-3 pt-0.5 pb-1.5 backdrop-blur-md transition-transform duration-base ease-standard motion-reduce:transition-none md:mx-0 md:-mt-3 md:bg-background md:px-0 md:pt-3 md:pb-1 md:backdrop-blur-none',
+        'sticky top-0 z-30 -mx-2 bg-background/90 px-3 pt-1.5 pb-1.5 backdrop-blur-md transition-transform duration-base ease-standard motion-reduce:transition-none md:mx-0 md:-mt-3 md:bg-background md:px-0 md:pt-3 md:pb-1 md:backdrop-blur-none',
         scrolledAway && 'max-md:-translate-y-full',
       )}
     >
       <h1 className="sr-only">{t('feedEyebrow')}</h1>
       <LibraryToolbar
-        leading={<MobileDrawerTrigger className="md:hidden" />}
-        mobileFloatingSearch
+        // 手机：顶栏自己有 12 的页边（要盖满屏宽），⛔ 再往外探。桌面照旧从 8 起。
+        className="max-md:mx-0"
+        leading={<MobileDrawerTrigger />}
         scope={
           <LibraryScopeSelect
             label={tFilters('tabs.scopeLabel')}

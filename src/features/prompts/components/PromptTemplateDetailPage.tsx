@@ -366,12 +366,12 @@ export function PromptTemplateDetailPage({
         <Button
           type="button"
           variant="ghost"
-          size="icon"
+          size="icon-sm"
           autoFocus
           onClick={onClose}
           aria-label={t('back')}
         >
-          <ChevronLeft aria-hidden className="size-4.5" />
+          <ChevronLeft aria-hidden />
         </Button>
         <div className="flex min-w-0 flex-col gap-1 max-md:flex-1">
           <h2 className="truncate text-xl leading-snug font-semibold text-foreground">

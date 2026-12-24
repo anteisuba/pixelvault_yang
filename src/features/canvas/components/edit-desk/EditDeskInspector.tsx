@@ -117,7 +117,10 @@ export function EditDeskInspector({
       {textClip ? (
         <TextClipFields clip={textClip} desk={desk} onEditText={onEditText} />
       ) : !row || !clip || !selection ? (
-        <span data-testid="edit-desk-inspector-empty">{t('empty')}</span>
+        // 一段都没有的时候没得选，⛔ 叫人「选中一段」。
+        desk.durationSec > 0 ? (
+          <span data-testid="edit-desk-inspector-empty">{t('empty')}</span>
+        ) : null
       ) : (
         <>
           {row.source.exists ? (

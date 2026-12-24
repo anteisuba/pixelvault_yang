@@ -1822,8 +1822,7 @@
         "audio": "Lines",
         "music": "Music",
         "empty": "Drop media here",
-        "text": "Captions",
-        "textEmpty": "Add one from Text on the left"
+        "text": "Captions"
       },
       "tools": {
         "split": "Split",

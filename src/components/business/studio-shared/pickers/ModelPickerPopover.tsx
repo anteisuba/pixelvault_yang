@@ -38,10 +38,10 @@ import {
 } from '@/constants/motion'
 import { getModelById } from '@/constants/models'
 import { resolveAudioKind } from '@/constants/models/audio'
-import { getModelUnitPriceByStringId } from '@/constants/models/unit-prices'
 import { useApiKeysContext } from '@/contexts/api-keys-context'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useModelPickerMemory } from '@/hooks/use-model-picker-memory'
+import { useUnitPriceText } from '@/hooks/use-unit-price-text'
 import { Link } from '@/i18n/navigation'
 import {
   isFreeModelOption,
@@ -190,6 +190,11 @@ export interface ModelPickerPopoverProps {
    * 两段都截成「No… Diffusio…」不如只留能区分的那一段；弹层里照旧按系列分组。
    */
   triggerVariantOnly?: boolean
+  /**
+   * 触发器不写单价（警示照写）。只给**旁边已经写着这一下要花多少**的宿主：视频台、手机
+   * 画布抽屉。⛔ 没有别处写价时传它 —— 钱不能两边都没有。
+   */
+  hideUnitPrice?: boolean
   contentClassName?: string
   side?: 'top' | 'bottom'
   align?: 'start' | 'center' | 'end'
@@ -338,6 +343,7 @@ export function ModelPickerPopover({
   disabled,
   className,
   triggerVariantOnly = false,
+  hideUnitPrice = false,
   contentClassName,
   side = 'top',
   align = 'end',
@@ -370,6 +376,7 @@ export function ModelPickerPopover({
   const tCommon = useTranslations('Common')
   const tModels = useTranslations('Models')
   const tTutorials = useTranslations('Tutorials')
+  const unitPriceText = useUnitPriceText()
   /**
    * 缺 key 的那一条：**就地**开通用配置弹窗（`QuickSetupDialog`），配好就是选中它
    * （owner 2026-10-07：缺 key 只在选模型时出现，一律就地弹窗，⛔ 跳 /settings/keys）。
@@ -394,7 +401,8 @@ export function ModelPickerPopover({
   const memory = useModelPickerMemory(memoryScope, gateId)
   // 触屏紧凑视口走底部 Sheet 分支（`ResponsivePopover` 内部同一条判据）：没有
   // hover，也没有右侧摆面板的地方，渠道列表只能在行里原地展开。
-  const sheet = useIsMobile() && isTouchPrimary()
+  const isMobile = useIsMobile()
+  const sheet = isMobile && isTouchPrimary()
   /**
    * 画布那一档（`StudioChipDensityProvider`）：弹层 280、行矮一截、字小一号，渠道面板
    * 同样小一号 —— 画布卡下那条栏比工作台输入框小得多（owner 2026-09-29）。⚠ 渠道仍是
@@ -478,18 +486,10 @@ export function ModelPickerPopover({
   const rows = useMemo<ModelRow[]>(() => {
     const toView = (channel: PickerChannel): ChannelView => {
       const { option } = channel
-      const free = isFreeModelOption(option)
-      const unitPrice = getModelUnitPriceByStringId(option.modelId)
       return {
         channel,
-        price: free
-          ? t('free')
-          : unitPrice
-            ? tCommon(`unitPrice.${unitPrice.unit}`, {
-                amount: unitPrice.amount,
-              })
-            : null,
-        free,
+        price: unitPriceText(option),
+        free: isFreeModelOption(option),
         hasKey: isRunnableModelOption(option),
         missingKey: isMissingKeyModelOption(option, keysLoaded),
       }
@@ -565,7 +565,7 @@ export function ModelPickerPopover({
     if (!keyless) return built
     const runnable = (row: ModelRow) => row.channels.some((c) => c.hasKey)
     return [...built.filter(runnable), ...built.filter((r) => !runnable(r))]
-    // t / tCommon 随语言变，分组本身只跟着清单、key 健康与记忆走。
+    // 价格文案随语言变，分组本身只跟着清单、key 健康与记忆走。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [options, healthMap, keysLoaded, memory, labelOf, value, canvasCompact])
 
@@ -1207,6 +1207,13 @@ export function ModelPickerPopover({
 
   const empty = visibleRows.length === 0
 
+  // 分组头钉在列表顶：行里只写型号，滚到哪都得看得见这是谁家的。底色跟着它所在的那层
+  // 走 —— 弹层是 `popover`，手机抽屉是 `background`（暗房里两个不是一个色）。
+  const groupHeadingClass = cn(
+    'sticky top-0 z-1 px-2.5 pt-2.5 pb-1 text-2xs text-muted-foreground',
+    sheet || (inline && isMobile) ? 'bg-background' : 'bg-popover',
+  )
+
   const body = (
     <div
       ref={surfaceRef}
@@ -1220,13 +1227,15 @@ export function ModelPickerPopover({
       <div
         className={cn(canvasCompact ? 'flex min-h-0 flex-1 flex-col' : 'p-1.5')}
       >
+        {/* 菜单里的搜索是一道下划线（ui-spec §9），线由这一行画、贯到「教程」那颗底下。 */}
         <div
           className={cn(
-            'flex items-center gap-1',
-            canvasCompact && 'mx-2 mt-2 mb-1 shrink-0',
+            'flex shrink-0 items-center gap-1 border-b border-border px-1',
+            canvasCompact ? 'mx-3 mt-1 mb-1' : 'mx-1.5',
           )}
         >
           <SearchField
+            bare
             value={search}
             onChange={setSearch}
             label={searchPlaceholder ?? t('searchPlaceholder')}
@@ -1249,12 +1258,14 @@ export function ModelPickerPopover({
         <div
           role="listbox"
           aria-label={triggerEmptyLabel ?? tCommon('selectModel')}
+          // `scroll-pt`：键盘走到上一行时别停在钉住的分组头底下。
           className={cn(
+            'scroll-pt-8 overflow-y-auto pb-1.5',
             canvasCompact
-              ? 'min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5'
+              ? 'min-h-0 flex-1 px-1.5'
               : sheet
-                ? 'mt-1 max-h-120 overflow-y-auto pb-1.5'
-                : 'mt-1 max-h-80 overflow-y-auto pb-1.5',
+                ? 'mt-1 max-h-120'
+                : 'mt-1 max-h-80',
           )}
         >
           {empty ? (
@@ -1268,9 +1279,7 @@ export function ModelPickerPopover({
               `underSeriesHeading = false`，厂商名照写。 */}
           {recentRows.length > 0 ? (
             <div data-picker-recent>
-              <p className="px-2.5 pt-2.5 pb-1 text-2xs text-muted-foreground">
-                {t('recent')}
-              </p>
+              <p className={groupHeadingClass}>{t('recent')}</p>
               {recentRows.map((row) => renderRow(row, false, true))}
             </div>
           ) : null}
@@ -1280,7 +1289,7 @@ export function ModelPickerPopover({
                 <div key={group.key}>
                   <p
                     data-picker-group={group.key}
-                    className="px-2.5 pt-2.5 pb-1 text-2xs text-muted-foreground"
+                    className={groupHeadingClass}
                   >
                     {group.label}
                   </p>
@@ -1519,9 +1528,10 @@ export function ModelPickerPopover({
             variantLabel={
               triggerVariantOnly ? null : (selectedRow?.variant ?? null)
             }
-            // 只写型号的窄 chip 上不再挤价格 —— 只留「缺 key」这一类警示。
+            // 只写型号的窄 chip、旁边已经有总价的 chip 不写价格 —— 只留「缺 key」这一类警示。
             statusLabel={
-              triggerVariantOnly && triggerStatus.tone !== 'warning'
+              (triggerVariantOnly || hideUnitPrice) &&
+              triggerStatus.tone !== 'warning'
                 ? null
                 : triggerStatus.label
             }

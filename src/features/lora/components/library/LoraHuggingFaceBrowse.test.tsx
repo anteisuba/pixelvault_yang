@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -19,7 +20,12 @@ import {
   LoraStackProvider,
   useActiveLoraStack,
 } from '@/features/lora/hooks/use-active-lora-stack'
+import {
+  readLibraryView,
+  setLibraryViewCategory,
+} from '@/hooks/use-library-view'
 import { LORA_STACK_CLERK_ID } from '@/test/lora-stack'
+import { MOBILE_WIDTH, setViewportWidth } from '@/test/viewport'
 import type { HuggingFaceLoraSearchItem } from '@/types'
 
 import { LoraHuggingFaceBrowse } from './LoraHuggingFaceBrowse'
@@ -279,6 +285,23 @@ describe('LoraHuggingFaceBrowse（库 B · Hugging Face）', () => {
     expect(props.onImport).not.toHaveBeenCalled()
   })
 
+  it('a mounted repo says so on the picture, and tapping that takes it off again', async () => {
+    await renderBrowse()
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'LoraWorkbench.benchLibrary:quickMount:{"name":"anima style"}',
+      }),
+    )
+    expect(stackText()).not.toBeEmptyDOMElement()
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'LoraWorkbench.benchLibrary:quickUnmount:{"name":"anima style"}',
+      }),
+    )
+    expect(stackText()).toBeEmptyDOMElement()
+  })
+
   it('sends a multi-file repo to its detail page to pick the file, then mounts that file', async () => {
     await renderBrowse()
 
@@ -301,6 +324,34 @@ describe('LoraHuggingFaceBrowse（库 B · Hugging Face）', () => {
         `${RESOLVE}/weights/epoch-20.safetensors`,
       ),
     )
+  })
+
+  it('触屏上系统返回先关详情、库还在；开着时把「这把」报给助手', async () => {
+    setViewportWidth(MOBILE_WIDTH, { touch: true })
+    setLibraryViewCategory('lora')
+    try {
+      await renderBrowse()
+      fireEvent.click(screen.getByRole('button', { name: 'anima style' }))
+      expect(
+        await screen.findByTestId('lora-library-detail'),
+      ).toBeInTheDocument()
+      expect(readLibraryView()?.item).toEqual({
+        kind: 'lora',
+        name: 'anima style',
+      })
+
+      act(() => window.dispatchEvent(new PopStateEvent('popstate')))
+      await waitFor(() =>
+        expect(screen.queryByTestId('lora-library-detail')).toBeNull(),
+      )
+      expect(readLibraryView()?.item).toBeUndefined()
+      expect(
+        screen.getByRole('button', { name: 'anima style' }),
+      ).toBeInTheDocument()
+    } finally {
+      setLibraryViewCategory(null)
+      vi.unstubAllGlobals()
+    }
   })
 
   it('favorites from the detail page with the snapshot of when that batch came back', async () => {

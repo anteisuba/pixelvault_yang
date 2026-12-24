@@ -14,7 +14,6 @@ import {
   Eye,
   LayoutGrid,
   Layers,
-  MoreHorizontal,
   Plus,
   Tag,
 } from '@/components/icons'
@@ -25,12 +24,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import {
-  ResponsiveMenu,
-  ResponsiveMenuContent,
-  ResponsiveMenuItem,
-  ResponsiveMenuTrigger,
-} from '@/components/ui/responsive-menu'
+import { ResponsiveMenuItem } from '@/components/ui/responsive-menu'
+import { MobileDrawerTrigger } from '@/components/layout/MobileDrawerTrigger'
 import { EmptyState } from '@/components/ui/empty-state'
 import {
   LibraryGrid,
@@ -38,17 +33,19 @@ import {
   LibraryNoResults,
   LibraryPillSelect,
   LibraryScopeSelect,
+  LibrarySortMenuGroup,
   LibraryToolbar,
 } from '@/components/ui/library-kit'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
 import {
   MEDIA_TILE_CLASS,
   MediaTileActions,
-  MediaTileCaption,
   MediaTileMoreTrigger,
+  MediaTileNameRow,
   MediaTileShade,
 } from '@/components/ui/media-tile'
 import { usePromptTemplateModelLabel } from '@/features/prompts/hooks/use-prompt-template-model-label'
+import { useBackToClose } from '@/hooks/use-back-to-close'
 import {
   useLibraryChanged,
   useLibraryShowRequest,
@@ -232,6 +229,8 @@ export function PromptLibraryDesk({
   const openItem = openId
     ? (items.find((recipe) => recipe.id === openId) ?? null)
     : null
+  // 系统返回先关详情，⛔ 直接离开库。
+  useBackToClose(openItem !== null, () => setOpenId(null))
   // 助手认得出「这一条」（库开着时报给它，`use-library-view`）。
   useReportLibraryItem(
     openItem ? { kind: 'prompt', name: openItem.name } : null,
@@ -268,6 +267,16 @@ export function PromptLibraryDesk({
     }
     if (found) setOpenId(found.id)
   })
+
+  const sortChoice = {
+    label: t('sortLabel'),
+    value: sort,
+    options: [
+      { value: 'recent' as const, label: t('sortRecent') },
+      { value: 'created' as const, label: t('sortCreated') },
+    ],
+    onChange: setSort,
+  }
 
   const body =
     shown.length === 0 && favoritesOnly && !needle && type === 'ALL' ? (
@@ -312,9 +321,13 @@ export function PromptLibraryDesk({
       <div className="relative flex min-w-0 flex-1 flex-col">
         {/* 页名：库顶上那一排已经写着「提示词」，这里只给读屏（与画廊 / 素材 / 声音同一种写法）。 */}
         <h1 className="sr-only">{t('pageTitle')}</h1>
-        <div inert={openItem !== null} className="flex min-h-0 flex-1 flex-col">
+        <div
+          inert={openItem !== null}
+          className="flex min-h-0 flex-1 flex-col max-md:px-4 max-md:pt-1.5"
+        >
           <LibraryToolbar
             className="shrink-0"
+            leading={<MobileDrawerTrigger />}
             scope={
               <LibraryScopeSelect
                 label={t('library.scopeLabel')}
@@ -347,30 +360,20 @@ export function PromptLibraryDesk({
               placeholder: t('library.search'),
               label: t('library.search'),
             }}
-            end={
-              <>
-                <LibraryPillSelect
-                  label={t('sortLabel')}
-                  value={sort}
-                  options={[
-                    { value: 'recent', label: t('sortRecent') },
-                    { value: 'created', label: t('sortCreated') },
-                  ]}
-                  onChange={setSort}
-                />
-                <Button
-                  type="button"
-                  size="icon"
-                  aria-label={t('createAction')}
-                  onClick={() => setCreateOpen(true)}
-                  className="shadow-soft md:hidden"
-                >
-                  <Plus className="size-4.5" aria-hidden />
-                </Button>
-              </>
+            end={<LibraryPillSelect {...sortChoice} />}
+            mobileMenu={<LibrarySortMenuGroup {...sortChoice} />}
+            mobileAction={
+              <Button
+                type="button"
+                size="icon"
+                aria-label={t('createAction')}
+                onClick={() => setCreateOpen(true)}
+              >
+                <Plus aria-hidden />
+              </Button>
             }
           />
-          <div className="mt-2.5 min-h-0 flex-1 overflow-y-auto pb-6 md:mt-3">
+          <div className="mt-4 min-h-0 flex-1 overflow-y-auto pb-6 md:mt-3">
             {body}
             {shown.length === 0 && (needle || type !== 'ALL') ? (
               <LibraryNoResults
@@ -539,62 +542,47 @@ function PromptLibraryTile({
           }
         />
       </div>
-      <div className="flex items-start gap-1">
-        <button
-          type="button"
-          tabIndex={-1}
-          onClick={onOpen}
-          className="touch-target-y min-w-0 flex-1 text-left"
-        >
-          <MediaTileCaption name={title} meta={meta} />
-        </button>
-        <div className="mt-1.5 shrink-0 md:hidden">
-          <ResponsiveMenu modal={false}>
-            <ResponsiveMenuTrigger asChild>
-              <button
-                type="button"
-                aria-label={t('moreActions')}
-                className="touch-target grid size-7 place-items-center rounded-full text-muted-foreground transition-colors duration-fast active:bg-muted focus-visible:outline-none focus-visible:shadow-focus"
-              >
-                <MoreHorizontal className="size-4" aria-hidden />
-              </button>
-            </ResponsiveMenuTrigger>
-            <ResponsiveMenuContent align="end" label={title}>
-              <ResponsiveMenuItem onSelect={onOpen}>
-                <Eye className="size-4" aria-hidden />
-                {t('viewDetail')}
-              </ResponsiveMenuItem>
-              <ResponsiveMenuItem onSelect={onToggleFavorite}>
-                <Bookmark className="size-4" aria-hidden />
-                {recipe.isFavorite
-                  ? t('library.unfavorite')
-                  : t('library.favorite')}
-              </ResponsiveMenuItem>
-              {recipe.templateKind === 'TAGS' ? (
-                <>
-                  <ResponsiveMenuItem onSelect={() => use('tags')}>
-                    <Tag className="size-4" aria-hidden />
-                    {t('useOnTagBench')}
-                  </ResponsiveMenuItem>
-                  <ResponsiveMenuItem onSelect={() => use('lora')}>
-                    <Layers className="size-4" aria-hidden />
-                    {t('useOnLoraBench')}
-                  </ResponsiveMenuItem>
-                </>
-              ) : (
-                <ResponsiveMenuItem onSelect={() => use()}>
-                  <LayoutGrid className="size-4" aria-hidden />
-                  {t('useAction')}
+      <MediaTileNameRow
+        name={title}
+        meta={meta}
+        onClick={onOpen}
+        menuLabel={t('moreActions')}
+        menu={
+          <>
+            <ResponsiveMenuItem onSelect={onOpen}>
+              <Eye className="size-4" aria-hidden />
+              {t('viewDetail')}
+            </ResponsiveMenuItem>
+            <ResponsiveMenuItem onSelect={onToggleFavorite}>
+              <Bookmark className="size-4" aria-hidden />
+              {recipe.isFavorite
+                ? t('library.unfavorite')
+                : t('library.favorite')}
+            </ResponsiveMenuItem>
+            {recipe.templateKind === 'TAGS' ? (
+              <>
+                <ResponsiveMenuItem onSelect={() => use('tags')}>
+                  <Tag className="size-4" aria-hidden />
+                  {t('useOnTagBench')}
                 </ResponsiveMenuItem>
-              )}
-              <ResponsiveMenuItem onSelect={() => void copy()}>
-                <Copy className="size-4" aria-hidden />
-                {t('copyPromptAction')}
+                <ResponsiveMenuItem onSelect={() => use('lora')}>
+                  <Layers className="size-4" aria-hidden />
+                  {t('useOnLoraBench')}
+                </ResponsiveMenuItem>
+              </>
+            ) : (
+              <ResponsiveMenuItem onSelect={() => use()}>
+                <LayoutGrid className="size-4" aria-hidden />
+                {t('useAction')}
               </ResponsiveMenuItem>
-            </ResponsiveMenuContent>
-          </ResponsiveMenu>
-        </div>
-      </div>
+            )}
+            <ResponsiveMenuItem onSelect={() => void copy()}>
+              <Copy className="size-4" aria-hidden />
+              {t('copyPromptAction')}
+            </ResponsiveMenuItem>
+          </>
+        }
+      />
     </div>
   )
 }

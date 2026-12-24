@@ -1,5 +1,5 @@
 /**
- * 助手外壳（`StudioOperatorDock`）的草稿与附件那一半（L2b）：草稿跟着对话走、📎 上传、
+ * 助手外壳（`StudioOperatorDock`）的草稿与附件那一半（L2b）：草稿跟着人走、📎 上传、
  * 新结果自动带进下一句、挂参考位的宿主（画布）的一套 chip。
  *
  * 真 Dock + 真面板 + 真宿主 Provider（`src/test/operator-dock.tsx`），只假上传那两条
@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   addOperatorMention,
   getOperatorState,
+  loadOperatorThread,
   resetOperatorThread,
 } from '@/hooks/use-studio-operator-store'
 import { installFakeVideoDecoding } from '@/test/fake-video-element'
@@ -117,8 +118,8 @@ function removeAllChips() {
 
 const references = () => dockBench.references.referenceImages
 
-describe('StudioOperatorDock · 草稿跟着对话走', () => {
-  it('草稿和非图片附件：换台留着，新对话 / 换账号清空（9d）', async () => {
+describe('StudioOperatorDock · 草稿跟着人走', () => {
+  it('草稿和非图片附件：换台、新对话、翻开旧对话都留着，换账号才清空', async () => {
     const view = renderDock()
     await settleDock()
     typeDockDraft('natural assistant draft')
@@ -131,10 +132,19 @@ describe('StudioOperatorDock · 草稿跟着对话走', () => {
     expect(dockAttachmentLabels()).toHaveLength(1)
 
     act(() => resetOperatorThread())
-    expect(dockDraft()).toBe('')
-    expect(dockAttachmentLabels()).toEqual([])
+    expect(dockDraft()).toBe('natural assistant draft')
+    expect(dockAttachmentLabels()).toHaveLength(1)
 
-    typeDockDraft('private')
+    act(() =>
+      loadOperatorThread({
+        sessionId: 'conv-1',
+        sessionSurface: 'IMAGE_STUDIO',
+        history: [{ kind: 'message', id: 'message-1', text: '上次说到这儿。' }],
+      }),
+    )
+    expect(dockDraft()).toBe('natural assistant draft')
+    expect(dockAttachmentLabels()).toHaveLength(1)
+
     DOCK_USER.id = 'user-b'
     view.rerender()
     await settleDock()

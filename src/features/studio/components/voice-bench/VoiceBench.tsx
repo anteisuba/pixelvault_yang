@@ -522,7 +522,7 @@ export function VoiceBench() {
                   disabled={!draft.trim() || rewriting}
                   aria-label={t('speak')}
                   data-testid="voice-bench-speak"
-                  className="lg:size-8"
+                  className="disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 lg:size-8"
                 >
                   <ArrowUp aria-hidden />
                 </Button>
@@ -537,6 +537,7 @@ export function VoiceBench() {
         onOpenChange={(next) => {
           if (!next) setDialog(null)
         }}
+        currentId={tempVoice?.id ?? voice.voiceCardId}
         onPick={(card) => {
           const retryKey = dialog?.retryKey
           void voice.bind(card).then((bound) => {
@@ -649,7 +650,7 @@ function CueMenu({
     ? picked.map((id) => t(`cues.${id}`)).join(' · ')
     : t('cue')
   return (
-    <ResponsivePopover open={open} onOpenChange={setOpen} modal={false}>
+    <ResponsivePopover open={open} onOpenChange={setOpen}>
       <ResponsivePopoverTrigger asChild>
         <button
           type="button"

@@ -17,6 +17,7 @@ import { PhoneViewer } from '@/components/business/viewer/PhoneViewer'
 import { InPlaceViewerContext } from '@/components/business/viewer/in-place-viewer-context'
 import { ViewerThumb } from '@/components/business/viewer/ViewerThumb'
 import { Button } from '@/components/ui/button'
+import { useBackToClose } from '@/hooks/use-back-to-close'
 import { cn } from '@/lib/utils'
 
 export {
@@ -174,6 +175,9 @@ function StageViewer<T extends { id: string }>({
       ?.focus({ preventScroll: true })
     onClose()
   }, [current.id, onClose, tileAttribute])
+
+  // 浏览器后退 = 关上这张，留在原来那一页。
+  useBackToClose(!closing, requestClose)
 
   useEffect(() => {
     if (closing || keyboardBlocked) return

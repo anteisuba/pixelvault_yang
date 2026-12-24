@@ -103,6 +103,24 @@ describe('aiGatewayFetch（给 AI SDK 的 fetch）', () => {
     ])
   })
 
+  // 12-24：网关地址是部署配置（端到端测试里就是本机的假大模型），内网检查只管用户填得到的地址。
+  it('网关在本机也照发；用户填的内网地址照拦，请求不出门', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response('{}'))
+    vi.stubGlobal('fetch', fetchMock)
+    vi.stubEnv('CLOUDFLARE_AI_GATEWAY_URL', 'https://localhost:4011')
+
+    await aiGatewayFetch('https://api.deepseek.com/anthropic/v1/messages')
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      'https://localhost:4011/deepseek/anthropic/v1/messages',
+    )
+    expect(fetchMock.mock.calls[0]?.[1]?.redirect).toBe('error')
+
+    await expect(
+      aiGatewayFetch('https://localhost:8443/v1/chat/completions'),
+    ).rejects.toThrow('Blocked hostname')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
   // 11-05：Node fetch 默认流上 300 秒没字节就断（undici bodyTimeout）—— 想得久的模型会被误杀。
   // 每条助手模型请求都必须带上关掉静默计时的 dispatcher（真断线行为 11-05 用本地脚本实测过）。
   it('每条请求都带关掉静默断线的 dispatcher（改道与直连都带）', async () => {

@@ -67,7 +67,7 @@ describe('Gemini Omni video execution', () => {
       makeVideoInput({
         providerId: 'gemini',
         providerInput: {
-          externalModelId: 'gemini-omni-1.1-flash',
+          externalModelId: 'gemini-omni-1.2-flash',
           referenceImages: ['data:image/png;base64,cmVm'],
           outputStorageKey: 'video/test.mp4',
           duration: 8,
@@ -92,7 +92,7 @@ describe('Gemini Omni video execution', () => {
     )
     const body = JSON.parse(fetchMock.mock.calls[0][1].body)
     expect(body).toMatchObject({
-      model: 'gemini-omni-1.1-flash',
+      model: 'gemini-omni-1.2-flash',
       background: false,
       store: false,
       input: [

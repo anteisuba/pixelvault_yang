@@ -67,6 +67,7 @@ ${SEEDANCE_CONTROL_RULES_BODY}
 
 export const SEEDANCE_20_CONTROL_RULES = `SEEDANCE 2.0 CONTROL RULES — finalPrompt structure and stability.
 ${SEEDANCE_CONTROL_RULES_BODY}
+- A spoken line in a language other than Chinese or English names it (用日语说道{こんにちは}); never mix Chinese and English inside one line.
 - Pacing: one event per beat, and 2.0 cuts on the shot label only — 镜头1 / 镜头2 / 镜头3 / 镜头4. Write the range after the label for the reader (镜头1（0-3秒）), but never ranges alone: without the 镜头N labels the whole timeline collapses into one shot. Four beats: opener / development / escalation / resolution. If it feels rushed, cut events, never stretch a beat.
 - Prefer one native single-shot generation over anything that implies stitching.`
 

@@ -1,5 +1,6 @@
 import { isTagBasedPromptModel } from '@/constants/model-strengths'
 import {
+  AI_MODELS,
   getModelById,
   isRetiredModelId,
   MODEL_OPTIONS,
@@ -31,12 +32,16 @@ export const WEB_MODELS = [
   },
 ]
 
+/** 官网教学和站内直连是同一个型号，练习与出处共用。 */
+const isKlingPreview = (id: string): boolean =>
+  id === KLING_PREVIEW || id === AI_MODELS.KLING_45_PREVIEW
+
 export const TUTORIAL_MODELS = MODEL_OPTIONS.filter(
   (model) => model.available && !isRetiredModelId(model.id),
 )
 
 export function tutorialLessons(id: string): Lesson[] {
-  if (id === KLING_PREVIEW)
+  if (isKlingPreview(id))
     return [...practiceKeys('kling-4-5-preview'), 'volume']
   if (id === KLING_OMNI) return ['omni']
   const model = getModelById(id)
@@ -80,7 +85,7 @@ function videoLessons(id: string): Lesson[] {
 }
 
 export function tutorialSource(model: string, lesson: Lesson) {
-  if (model === KLING_PREVIEW) {
+  if (isKlingPreview(model)) {
     if (lesson === 'fight')
       return 'https://www.novitckii.com/resources/kling-anime-prompts/'
     if (lesson === 'toon')

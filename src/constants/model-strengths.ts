@@ -99,18 +99,18 @@ export const ADAPTER_PROMPT_HINTS: Record<string, string> = {
   [AI_ADAPTER_TYPES.BYTEPLUS]:
     'Target model: Seedream / Seedance (BytePlus ModelArk — same family as VolcEngine). Prefer structured, concrete clauses in a fixed order: subject, action, environment, camera, lighting, style. Chinese and English both work equally well. Do not mix in tag or weight syntax.',
   [AI_ADAPTER_TYPES.FISH_AUDIO]:
-    'Target model: Fish Audio S2 (text-to-speech). The prompt IS the spoken script — write the exact words to be said, with real punctuation, and nothing else. Delivery is steered by square-bracket emotion tags such as [sad], [excited], [whispering]: put one at the start of the sentence it colours, and use at most three in a script. No stage directions, no visual language.',
+    'Target model: Fish Audio S2 (text-to-speech). The prompt IS the spoken script — write the exact words to be said, with real punctuation, and nothing else. Delivery is steered by square-bracket emotion tags such as [sad], [excited], [whispering]: put one at the start of the sentence it colours, one main emotion per sentence. Pauses are [break] and [long-break]. No stage directions, no visual language.',
   [AI_ADAPTER_TYPES.ELEVENLABS]:
     'Target model: ElevenLabs v3 (speech), SFX v3, and Music v2.5. For speech the prompt IS the spoken script; delivery comes from inline audio tags in square brackets such as [whispers], [laughs], [sighs], [sarcastic] — only audible events, never visual direction. SSML is not supported: shape pacing with punctuation and tags instead. For sound effects and music, describe the sound itself, not a picture of it.',
   [AI_ADAPTER_TYPES.MINIMAX]:
-    'Target model: MiniMax H3 (video). Prefer plain natural-language sentences in shot order: what is in frame, what moves, how the camera moves. No tag syntax and no weight brackets.',
+    'Target model: MiniMax H3 (video). Write its three English sections: integrated_multimodal_description (shots in order: what is in frame, what moves, how the camera moves, who speaks), overall_soundscape, non_diegetic_music. Spoken lines stay in their original language. No tag syntax and no weight brackets.',
   // 两个站同一个模型，方言自然也是同一条（见 registry 的 MINIMAX_CN 注释）。
   [AI_ADAPTER_TYPES.MINIMAX_CN]:
-    'Target model: MiniMax H3 (video, CN station — same model as the global one). Prefer plain natural-language sentences in shot order: what is in frame, what moves, how the camera moves. Chinese works as well as English. No tag syntax and no weight brackets.',
+    'Target model: MiniMax H3 (video, CN station — same model as the global one). Write its three English sections: integrated_multimodal_description (shots in order: what is in frame, what moves, how the camera moves, who speaks), overall_soundscape, non_diegetic_music. Spoken lines stay in their original language. No tag syntax and no weight brackets.',
   [AI_ADAPTER_TYPES.KLING]:
     'Kling 4.5 Preview supports natural language, timed actions, camera directions and native dialogue. Describe exclusions in the prompt.',
   [AI_ADAPTER_TYPES.SAND_AI]:
-    'Target model: Sand AI MAGI-2 (video). Write concrete natural-language cinematography: subject, action, camera movement, lighting, and a trailing Audio: cue line for dialogue, SFX, and music. Assign each mounted reference asset an explicit role (Image 1, Video 1, Audio 1). No tag syntax or negative-prompt field.',
+    'Target model: Sand AI MAGI-2 (video). Write concrete natural-language cinematography: subject, action, camera movement, lighting, on a timeline (Shot 1 | 0–3 seconds | title), with sounds and quoted lines written at the moment they happen. Give each mounted reference a role (@Image1, Video 1, Audio 1). No tag syntax or negative-prompt field.',
   [AI_ADAPTER_TYPES.RUNNER]:
     'Target model: self-hosted SDXL / Illustrious / Pony checkpoint on the Comfy runner. Prefer English comma-separated danbooru-style tags with quality tags first, then subject, then scene. Parenthesised weights such as (tag:1.2) are parsed here. Negatives are tags, not sentences.',
   /**
@@ -141,6 +141,13 @@ const FLUX2_PROMPT_SYNTAX =
 const FLUX_EDIT_DIALECT =
   'Change the named thing and nothing else: Change the car to red. Replace "OPEN" with "CLOSED". Name the target with a noun, never a pronoun, and spell out what must survive — while maintaining the same facial features, pose, framing and lighting. One change per sentence; vague verbs such as improve or enhance move the whole frame. Quote any text exactly as it should appear.'
 
+/** 来源 https://developers.openai.com/api/docs/guides/image-prompting（2026-12-23） */
+const GPT_IMAGE_PROMPT_FORMULA =
+  'For a busy request write labelled sections: Scene / Subject / Details / Constraints; a short one can stay one paragraph. Text to render goes in quotes with its position, typeface and how many times it appears, plus "no extra text"; small or dense text needs medium or high quality. Number the references and give each a role — Image 1: the model. Image 2: the jacket. — then instruct across them. Constraints may be stated directly: "No watermarks, no logos", "Do not add new elements". There is no negative prompt field, so they belong in the prompt.'
+
+const GPT_IMAGE_EDIT_DIALECT =
+  'Write "Change only X", then list what must stay (identity, pose, framing, lighting, text) and end with Do not change anything else. Repeat that keep list on every follow-up edit, one change per round. Name each source as Image 1 / Image 2 in attachment order. Replace rendered words by quoting both: replace "SALE" with "SOLD".'
+
 /** 来源 https://ai.google.dev/gemini-api/docs/image-generation */
 const GEMINI_PROMPT_FORMULA =
   'Write a narrative paragraph, never a comma-separated attribute list: subject, action, location, composition, then style and lighting as full sentences. Describe what should be in frame in positive terms — "an empty street at dawn" works, asking for the absence of cars does not, because a negated thing tends to appear. Aspect ratio is a request parameter, never prose. With several reference images say what each one contributes: the jacket from the second image worn by the person in the first. When editing, name the single element that changes and close with "Do not change any other elements." The API does not take a negative prompt.'
@@ -166,6 +173,10 @@ const SEEDREAM_EDIT_DIALECT =
 const SDXL_TAG_NEGATIVE_DIALECT =
   'Negatives are a long comma-separated tag string (worst quality, low quality, bad anatomy, jpeg artifacts, watermark, signature), never a sentence.'
 
+/** 来源 https://huggingface.co/circlestone-labs/Anima，与 LoRA 台的 `anima-dit` 方言同一套 */
+const ANIMA_PROMPT_SYNTAX =
+  'English danbooru tags in lowercase with spaces; only the score tags keep an underscore. Start with masterpiece, best quality, score_7, safe, then 1girl / 1boy → character → series → @artist → everything else. An artist name needs the @ in front. Close with at least two plain sentences about the scene: very short prompts give unstable results. Weighting works but takes more than on SDXL, up to (chibi:2). It renders single words at most, so keep text out.'
+
 /** Per-model strengths and enhancement hints */
 export const MODEL_STRENGTHS: Partial<Record<AI_MODELS, ModelStrength>> = {
   // ── OpenAI ──────────────────────────────────────────────────────
@@ -175,7 +186,7 @@ export const MODEL_STRENGTHS: Partial<Record<AI_MODELS, ModelStrength>> = {
     promptStyle: 'natural-language',
     negativePrompt: 'unsupported',
     enhanceHint:
-      'GPT Image 2. Write detailed natural language: subject, setting, composition, lighting, mood. Words that must be rendered go in quotes or ALL CAPS and stay short — long strings degrade. With multiple references, address them by position: Image 1: the model. Image 2: the jacket. Then instruct across them — put the jacket from Image 2 on the person in Image 1. Masks are prompt-guided rather than pixel-exact, so state the change and then write Do not change anything else. The API takes no negative prompt field: describe the wanted result, not the unwanted one.',
+      'GPT Image 2. Write detailed natural language: subject, setting, composition, lighting, mood. Words that must be rendered go in quotes or ALL CAPS and stay short — long strings degrade. With multiple references, address them by position: Image 1: the model. Image 2: the jacket. Then instruct across them — put the jacket from Image 2 on the person in Image 1. Masks are prompt-guided rather than pixel-exact, so state the change and then write Do not change anything else. The API takes no negative prompt field: write exclusions into the prompt as plain constraints — "No watermarks", "Do not add new elements".',
     editHint:
       'Editing is the same prompt box. Address each input as Image 1 / Image 2 in the order attached, say exactly what changes, and end with Do not change anything else. With a mask, the mask narrows the region but the sentence still has to name the change. Replace rendered words by quoting both: replace "SALE" with "SOLD".',
     routerWeights: {
@@ -189,37 +200,29 @@ export const MODEL_STRENGTHS: Partial<Record<AI_MODELS, ModelStrength>> = {
     bestFor: ['general', 'concept', 'creative', 'editing', 'text-in-image'],
     promptStyle: 'natural-language',
     negativePrompt: 'unsupported',
-    enhanceHint:
-      'GPT Image 2.6 Flare. Describe the subject, composition, lighting and desired style in natural language. Quote text to render exactly. Identify reference images by position (Image 1, Image 2) and explain their roles. Describe the wanted result; there is no negative prompt field.',
-    editHint:
-      'Change only the named element and specify what to preserve. Refer to each source as Image 1 / Image 2 in attachment order. Quote replacement text exactly and keep unrelated details unchanged.',
+    enhanceHint: `GPT Image 2.6 Flare. Describe the subject, composition, lighting and style in natural language. ${GPT_IMAGE_PROMPT_FORMULA}`,
+    editHint: GPT_IMAGE_EDIT_DIALECT,
   },
   [AI_MODELS.OPENAI_GPT_IMAGE_26_SUNBURST]: {
     bestFor: ['general', 'concept', 'creative', 'editing', 'text-in-image'],
     promptStyle: 'natural-language',
     negativePrompt: 'unsupported',
-    enhanceHint:
-      'GPT Image 2.6 Sunburst. Use precise natural-language instructions for composition, materials, lighting and fine details. Quote text to render exactly. Give every reference image a clear role and state what must remain consistent. There is no negative prompt field.',
-    editHint:
-      'Change the specified element with precise location and attributes. Identify sources as Image 1 / Image 2 in attachment order, preserve the subject and composition, and explicitly keep unrelated details unchanged.',
+    enhanceHint: `GPT Image 2.6 Sunburst. The precise tier: spell out materials, lighting, fine details and what must stay consistent. ${GPT_IMAGE_PROMPT_FORMULA}`,
+    editHint: GPT_IMAGE_EDIT_DIALECT,
   },
   [AI_MODELS.OPENAI_GPT_IMAGE_25_FLARE]: {
     bestFor: ['general', 'concept', 'creative', 'editing', 'text-in-image'],
     promptStyle: 'natural-language',
     negativePrompt: 'unsupported',
-    enhanceHint:
-      'GPT Image 2.5 Flare. Describe the subject, composition, lighting and desired style in natural language. Quote text to render exactly. Identify reference images by position (Image 1, Image 2) and explain their roles. Describe the wanted result; there is no negative prompt field.',
-    editHint:
-      'Change only the named element and specify what to preserve. Refer to each source as Image 1 / Image 2 in attachment order. Quote replacement text exactly and keep unrelated details unchanged.',
+    enhanceHint: `GPT Image 2.5 Flare. Describe the subject, composition, lighting and style in natural language. ${GPT_IMAGE_PROMPT_FORMULA}`,
+    editHint: GPT_IMAGE_EDIT_DIALECT,
   },
   [AI_MODELS.OPENAI_GPT_IMAGE_25_SUNBURST]: {
     bestFor: ['general', 'concept', 'creative', 'editing', 'text-in-image'],
     promptStyle: 'natural-language',
     negativePrompt: 'unsupported',
-    enhanceHint:
-      'GPT Image 2.5 Sunburst. Use precise natural-language instructions for composition, materials, lighting and fine details. Quote text to render exactly. Give every reference image a clear role and state what must remain consistent. There is no negative prompt field.',
-    editHint:
-      'Change the specified element with precise location and attributes. Identify sources as Image 1 / Image 2 in attachment order, preserve the subject and composition, and explicitly keep unrelated details unchanged.',
+    enhanceHint: `GPT Image 2.5 Sunburst. The precise tier: spell out materials, lighting, fine details and what must stay consistent. ${GPT_IMAGE_PROMPT_FORMULA}`,
+    editHint: GPT_IMAGE_EDIT_DIALECT,
   },
   // ── Google Gemini ───────────────────────────────────────────────
   // 来源 https://ai.google.dev/gemini-api/docs/image-generation
@@ -639,7 +642,7 @@ export const MODEL_STRENGTHS: Partial<Record<AI_MODELS, ModelStrength>> = {
     promptStyle: 'natural-language',
     negativePrompt: 'unsupported',
     enhanceHint:
-      'Qwen-Image-2.1 Turbo on the Comfy runner (8 steps, CFG 1, so a negative prompt has no effect — say what to avoid in the prompt itself). Use clear Chinese or English descriptions of subjects, composition, lighting and exact text to render. For image editing, explicitly describe what to change and what to preserve in the supplied reference images. Do not add SDXL or Pony quality prefixes.',
+      'Qwen-Image-2.1 Turbo on the Comfy runner (8 steps, CFG 1, so a negative prompt has no effect — say what to avoid in the prompt itself). Write a long natural-language description in Chinese or English — expand a short idea into full sentences covering subject, composition, lighting and setting. Text to render goes in double quotes. For image editing, explicitly describe what to change and what to preserve in the supplied reference images. Do not add SDXL or Pony quality prefixes.',
   },
   // ─── Comfy Runner 上的自托管 checkpoint ───────────────────────────
   // 它们与上面那些托管模型共享同一条 tag 方言，但每个底模有**自己的必带前缀** ——
@@ -667,7 +670,7 @@ export const MODEL_STRENGTHS: Partial<Record<AI_MODELS, ModelStrength>> = {
     promptStyle: 'tag-based',
     negativePrompt: 'supported',
     enhanceHint:
-      'Pony Diffusion V6 XL on the Comfy runner. It is score-conditioned: EVERY positive prompt must start with score_9, score_8_up, score_7_up, immediately followed by a source tag — source_anime, source_cartoon, source_furry or source_pony. Only then the danbooru tags. Without that prefix the output collapses; it is not an optional quality booster. A1111/Comfy emphasis like (feature:1.2) is parsed. Negatives are barely used on Pony — the whole convention is score_6, score_5, score_4 plus worst quality, low quality.',
+      'Pony Diffusion V6 XL on the Comfy runner. It is score-conditioned: EVERY positive prompt must start with score_9, score_8_up, score_7_up, immediately followed by a source tag — source_anime, source_cartoon, source_furry or source_pony — and a rating tag: rating_safe for a safe picture, otherwise rating_questionable or rating_explicit. Only then the danbooru tags; plain sentences are understood too. Without that prefix the output collapses; it is not an optional quality booster. A1111/Comfy emphasis like (feature:1.2) is parsed. Most pictures need no negative; when one helps, the convention is score_6, score_5, score_4 plus worst quality, low quality.',
   },
   [AI_MODELS.SDXL_10_RUNNER]: {
     bestFor: ['general', 'concept', 'illustration'],
@@ -679,14 +682,13 @@ export const MODEL_STRENGTHS: Partial<Record<AI_MODELS, ModelStrength>> = {
     bestFor: ['anime', 'illustration', 'character-design'],
     promptStyle: 'tag-based',
     negativePrompt: 'supported',
-    enhanceHint: `Anima (Cosmos-Predict2 DiT) on the Comfy runner. Danbooru tags remain the reliable dialect; short natural-language clauses are also understood because the text encoder is Qwen-Image, not CLIP. Tags first, then a clause or two of scene description. Keep tag vocabulary English. ${SDXL_TAG_NEGATIVE_DIALECT}`,
+    enhanceHint: `Anima (Cosmos-Predict2 DiT, Qwen3 0.6B text encoder) on the Comfy runner. ${ANIMA_PROMPT_SYNTAX} Negative: worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, chromatic aberration.`,
   },
   [AI_MODELS.ANIMA_TURBO_RUNNER]: {
     bestFor: ['anime', 'illustration', 'character-design'],
     promptStyle: 'tag-based',
     negativePrompt: 'supported',
-    enhanceHint:
-      'Anima Turbo v1.1 (step-distilled Cosmos-Predict2 DiT) on the Comfy runner. Same dialect as Anima: danbooru tags first, then a clause or two of scene description, English vocabulary. It samples at CFG 1, where the negative prompt has no effect — put everything that matters into the positive prompt and do not propose negatives unless the creator raises CFG above 1.',
+    enhanceHint: `Anima Turbo v1.1 (step-distilled Cosmos-Predict2 DiT) on the Comfy runner. ${ANIMA_PROMPT_SYNTAX} It samples at CFG 1, where the negative prompt has no effect: do not propose negatives unless the creator raises CFG above 1.`,
   },
   [AI_MODELS.KREA2_TURBO_RUNNER]: {
     bestFor: ['photorealistic', 'illustration', 'general'],

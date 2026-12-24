@@ -313,7 +313,7 @@ function modelSection(
     isTagBasedPromptModel(modelId)
       ? isNovelAiV5Model(modelId)
         ? `- It takes English Danbooru-style tags plus 1–2 short plain English sentences for pose, action, or layout. Read 技能·${SKILL.tagPrompts} before writing prompts, and 技能·${SKILL.artistStyleMix} when composing artist strings or designing an original scene.`
-        : `- It takes English Danbooru-style tags, never sentences. Read 技能·${SKILL.tagPrompts} before you write its prompt, and 技能·${SKILL.artistStyleMix} when composing artist strings.`
+        : `- It takes English Danbooru-style tags; add plain sentences only where the rule above asks for them. Read 技能·${SKILL.tagPrompts} before you write its prompt, and 技能·${SKILL.artistStyleMix} when composing artist strings.`
       : null,
     face === ASSISTANT_V3_FACE_IDS.video
       ? `- Read 技能·${SKILL.videoShots} before you write or rewrite a clip.`

@@ -187,9 +187,40 @@ describe('各家模型的关键语法', () => {
     }
   })
 
-  it('Gemini Omni：参考图从 0 起编号，单镜头要明写', () => {
+  it('自托管 H3 与官方款同一套三段格式，台词走站内的画内 / 画外写法', () => {
+    for (const modelId of [
+      AI_MODELS.MINIMAX_H3_PRISM_RUNNER,
+      AI_MODELS.MINIMAX_H3_PRISM_RUNNER_REFERENCE,
+      AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER,
+      AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER_REFERENCE,
+    ]) {
+      const hint = hintOf(modelId)
+      expect(hint).toContain('integrated_multimodal_description')
+      expect(hint).toContain('[Shot 2] At 00:03.000')
+      expect(hint).toContain('Name (off-screen): words')
+      expect(hint).toContain('<Picture 1>')
+      expect(hint).not.toContain('<d>')
+    }
+  })
+
+  it('MAGI-2：@Image1 指图、时间线分镜、声音跟着时间点，没有 Audio: 收尾行', () => {
+    const hint = hintOf(AI_MODELS.MAGI_2_REFERENCE)
+    expect(hint).toContain('@Image1')
+    expect(hint).toContain('Shot 1 | 0–3 seconds |')
+    expect(hint).not.toContain('Audio:')
+  })
+
+  it('Seedance 2.0 的外语台词标明语种；2.5 不带这条', () => {
+    expect(hintOf(AI_MODELS.SEEDANCE_20_VOLCENGINE)).toContain('用日语说道')
+    expect(hintOf(AI_MODELS.SEEDANCE_25_VOLCENGINE)).not.toContain('用日语说道')
+    expect(SEEDANCE_20_CONTROL_RULES).toContain('用日语说道')
+    expect(SEEDANCE_25_CONTROL_RULES).not.toContain('用日语说道')
+  })
+
+  it('Gemini Omni：用平常话说明每张图的用途，不写已弃用的标记，单镜头要明写', () => {
     const hint = hintOf(AI_MODELS.GEMINI_OMNI_FLASH)
-    expect(hint).toContain('<IMAGE_REF_0>')
+    expect(hint).toContain('Image 1 is')
+    expect(hint).not.toContain('<')
     expect(hint).toContain('No scene cuts')
   })
 
@@ -205,7 +236,9 @@ describe('各家模型的关键语法', () => {
       AI_MODELS.FISH_AUDIO_S2_PRO_FREE,
     ]) {
       const hint = hintOf(modelId)
-      expect(hint).toContain('[')
+      expect(hint).toContain('[break]')
+      expect(hint).toContain('one main emotion per sentence')
+      expect(hint).not.toContain('[pause]')
       expect(hint).toContain('<|speaker:0|>')
     }
   })

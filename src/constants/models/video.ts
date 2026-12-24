@@ -171,7 +171,7 @@ export const VIDEO_MODEL_OPTIONS: ModelOption[] = [
     cost: 6,
     adapterType: AI_ADAPTER_TYPES.GEMINI,
     providerConfig: getDefaultProviderConfig(AI_ADAPTER_TYPES.GEMINI),
-    externalModelId: 'gemini-omni-1.1-flash',
+    externalModelId: 'gemini-omni-1.2-flash',
     outputType: 'VIDEO',
     available: true,
     officialUrl: 'https://ai.google.dev/gemini-api/docs/omni',

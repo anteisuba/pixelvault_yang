@@ -13,9 +13,9 @@
   "orbit": "Stylized 3D animation of a clay crab carrying a glass bead across a wooden table. Fixed warm window light from screen left. Low camera arcs a quarter turn around the crab as its claws tighten. Foreground spool crosses quickly, rear shelves drift slowly. Feet grip the wood. The bead rolls a little after the crab stops.",
   "inkTags": "1boy, adult, solo, traveling merchant, profile, long scarf, satchel, wind, ink drawing, hatching, monochrome, white background, full body",
   "paletteTags": "scenery, no humans, seaside town, lighthouse, evening, limited palette, blue theme, orange sky, watercolor (medium), textured paper, wide shot",
-  "matchCut": "Side view. A courier in a yellow coat crosses from left to right. An umbrella fills the lens. Cut on the wipe to the station platform. The same courier finishes that stride to the right, scarf still trailing.",
-  "follow": "Low side tracking shot of a white kitten following one orange butterfly across wet paving stones. The kitten stops. The camera settles, then focus moves to the butterfly landing on a leaf. One continuous take.",
-  "dialogue": "Station ticket window at dusk. The clerk looks up and quietly asks, “Last train?” A beat of silence. The traveler nods once and slides a folded map under the glass. Keep the clerk on the left, traveler on the right.",
+  "matchCut": "镜头1（0-3秒）：侧面跟拍，穿黄外套的信使从左向右走过街口，一把雨伞迎面挡满镜头。镜头2（3-6秒）：借伞面遮挡切到车站月台，同一位信使接着向右迈完这一步，红围巾还在身后飘。",
+  "follow": "integrated_multimodal_description: [Shot 1] Low side tracking shot of a white kitten following one orange butterfly across wet paving stones. The kitten stops and the camera settles with it, then focus moves to the butterfly landing on a leaf. One continuous take. overall_soundscape: Soft paws on wet stone, a light breeze, water dripping from leaves. non_diegetic_music: N/A",
+  "dialogue": "Station ticket window at dusk, clerk on the left and traveler on the right throughout. Shot 1 | 0–6 seconds | The last train. Fixed medium two-shot. The clerk looks up and quietly asks, “Last train?” A beat of silence, rain on the roof. At 4 seconds the traveler nods once and slides a folded map under the glass, paper rustling. No background music or subtitles.",
   "frames": "Locked medium shot. 0–2s the courier opens a yellow umbrella. 2–5s one step into the rain. Hold the last pose for a second. Water rolls off the rim.",
   "fight": "Hand-drawn animation. Blue jacket on the left, ochre on the right. 0–2s blue feints low. 2–4s ochre sidesteps. 4–6s their wooden staffs meet once and recoil. A boot lands, sending ripples through a puddle. 6–8s both settle, still on their original sides. One fixed wide shot.",
   "anime": "Thin navy outlines, flat cel colors, one shadow tone. The courier hears a bell, turns to a three-quarter profile and holds. The scarf settles a beat later. Static camera.",
@@ -31,6 +31,6 @@
   "vEdit": "Add light rain to the source clip. Preserve the original person, walking rhythm, shot length, camera path and architecture.",
   "mesh": "One brass lantern with a thick curved handle, entire object visible, three-quarter view from slightly above, diffuse light, plain grey background, no cast shadow.",
   "speech": "The rain has stopped. Can you hear the last drops?",
-  "music": "Instrumental, 74 BPM. Soft felt piano over sparse brushed percussion. A quiet opening resolves into warm chords. End on a single sustained note.",
+  "music": "Instrumental only. 74 BPM. Soft felt piano over sparse brushed percussion. A quiet opening resolves into warm chords. End on a single sustained note.",
   "sfx": "Close-up, a wet umbrella snaps shut, fabric rustles, then three drops hit stone. No voices or music."
 }

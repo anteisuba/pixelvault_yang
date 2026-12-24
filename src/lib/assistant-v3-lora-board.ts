@@ -170,7 +170,7 @@ export function renderAssistantV3LoraBoard(input: {
   const viewing = snapshot.viewingRecipe
 
   return [
-    'LORA WORKBENCH — this is the form. Change it with edit (model, parameters, LoRA weights) and write (prompt, negative).',
+    'LORA WORKBENCH — this is the form. Change it with edit (model, parameters, count, LoRA weights) and write (prompt, negative).',
     `Base model: ${snapshot.model ? `${snapshot.model.label} [${snapshot.model.id}]` : '(none picked)'}${loras?.baseFamily ? ` · family ${loras.baseFamily}` : ''}`,
     ...(otherBases.length
       ? [
@@ -180,6 +180,15 @@ export function renderAssistantV3LoraBoard(input: {
     `Prompt: ${quote(snapshot.prompt, BOARD_PROMPT_CHARS)}`,
     `Negative: ${quote(snapshot.negativePrompt, BOARD_NEGATIVE_CHARS)}`,
     parametersLine(snapshot),
+    ...(snapshot.count
+      ? [
+          `Pictures per run: ${snapshot.count.value} (${
+            snapshot.count.options.length > 1
+              ? `options: ${snapshot.count.options.join(', ')}`
+              : 'fixed: the weight comparison is on, one picture per weight; the creator turns it off in the size menu'
+          })`,
+        ]
+      : []),
     loras?.items.length
       ? [
           `LoRAs mounted (each weight ${loras.minWeight}–${loras.maxWeight}; enabled weights add up to ${total}${budget !== null ? `, this base model allows at most ${budget}` : ''}):`,

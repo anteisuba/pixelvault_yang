@@ -218,6 +218,7 @@ const OPS_BY_FACE: Record<BenchFace, readonly AssistantNextEditOp[]> = {
     OP.prompt,
     OP.negative,
     OP.model,
+    OP.count,
     OP.removeReference,
     OP.addLora,
     OP.loraWeight,
@@ -747,7 +748,9 @@ export function toV3Mutation(
     case OP.count:
       if (typeof change.count !== 'number') return need(change.op, 'count')
       return edit({
-        op: ASSISTANT_V3_IMAGE_EDIT_OP_IDS.setCount,
+        op: lora
+          ? ASSISTANT_V3_LORA_EDIT_OP_IDS.setCount
+          : ASSISTANT_V3_IMAGE_EDIT_OP_IDS.setCount,
         count: Math.round(change.count),
       })
     case OP.option:

@@ -180,11 +180,18 @@ describe('新工具的一条改动 → v3 执行函数的入参', () => {
     })
   })
 
+  it('LoRA 台能改张数', () => {
+    expect(toV3Mutation('lora', { op: 'count', count: 4 })).toEqual({
+      tool: 'edit',
+      input: { ops: [{ op: 'set_count', count: 4 }] },
+    })
+  })
+
   it('台上没有的那一格回一句说明，列出这台有的（⛔ 不抛）', () => {
-    const mutation = toV3Mutation('lora', { op: 'count', count: 2 })
+    const mutation = toV3Mutation('lora', { op: 'specs', aspectRatio: '1:1' })
     expect(mutation.tool).toBeNull()
     expect(mutation.tool === null && mutation.error).toContain(
-      '"count" is not a control on this bench',
+      '"specs" is not a control on this bench',
     )
     expect(mutation.tool === null && mutation.error).toContain('add_lora')
     const cards = toV3Mutation('cards', { op: 'prompt', text: 'x' })

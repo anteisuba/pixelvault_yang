@@ -188,6 +188,22 @@ describe('useLoraOperatorHost.buildSnapshot 的触发词三格', () => {
     ).toBe(false)
   })
 
+  it('张数进快照；助手改张数落到装配台自己那只手上', () => {
+    const set = vi.fn()
+    const { result } = renderHook(() =>
+      useLoraOperatorHost({
+        ...hostInput([]),
+        count: { value: 4, options: [1, 2, 4], set },
+      }),
+    )
+    expect(result.current.buildSnapshot().count).toEqual({
+      value: 4,
+      options: [1, 2, 4],
+    })
+    result.current.apply.dispatch({ type: 'SET_IMAGE_BATCH_COUNT', payload: 2 })
+    expect(set).toHaveBeenCalledWith(2)
+  })
+
   it('触发词空串归一成 null；推荐提示词照给', () => {
     const { result } = renderHook(() =>
       useLoraOperatorHost(

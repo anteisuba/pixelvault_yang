@@ -292,15 +292,16 @@ export function getStudioVideoTokenFormat(
             prefixed: false,
           }
     case 'magi':
+      // 官方指南只给图片定了 @Image1；视频、音频按上传顺序用平常话点名。
       return {
-        image: (n) => `Image ${n}`,
+        image: (n) => `@Image${n}`,
         video: (n) => `Video ${n}`,
         audio: (n) => `Audio ${n}`,
         prefixed: false,
       }
     case 'gemini':
       return {
-        image: (n) => `<IMAGE_REF_${n - 1}>`,
+        image: (n) => `Image ${n}`,
         video: (n) => `Video ${n}`,
         audio: (n) => `Audio ${n}`,
         prefixed: false,

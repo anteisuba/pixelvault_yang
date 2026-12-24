@@ -123,7 +123,7 @@ describe('Sand AI MAGI-2 catalog & adapter wiring', () => {
       AI_MODELS.MAGI_2_REFERENCE,
       AI_ADAPTER_TYPES.SAND_AI,
     )
-    expect(tokenFormat.image(1)).toBe('Image 1')
+    expect(tokenFormat.image(1)).toBe('@Image1')
     expect(tokenFormat.video(2)).toBe('Video 2')
     expect(tokenFormat.audio(3)).toBe('Audio 3')
     expect(tokenFormat.prefixed).toBe(false)

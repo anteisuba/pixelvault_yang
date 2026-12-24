@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 
+import { AI_MODELS } from '@/constants/models'
+
 import {
   buildNextSystemPrompt,
   chatReminder,
@@ -663,6 +665,32 @@ describe('方案 B 切片 2：p-user-profile 进 L1，跨会话 Episodes 进 L3 
         'TODAY: 2026-12-01 (Tuesday) · 02:35 (late night) · Last message: 3 days ago',
     })
     expect(expanded).toContain('THE MODEL ON THE BENCH NOW')
+  })
+
+  it('台上是 Anima 时，标签那一行不和它自己的写法打架（要句子的型号 ⛔ 说「从不写句子」）', () => {
+    const section = turnFactsSection({
+      face: 'image',
+      request: {
+        domain: 'image',
+        snapshot: {
+          prompt: '',
+          model: { id: AI_MODELS.ANIMA_DIT_RUNNER, label: 'Anima' },
+          availableModels: [],
+        },
+        messages: [{ role: 'user', content: '写一条雨夜的' }],
+      } as unknown as Parameters<typeof turnFactsSection>[0]['request'],
+      persona: {
+        name: null,
+        characterCardId: null,
+        promptCharacter: null,
+      } as unknown as Parameters<typeof turnFactsSection>[0]['persona'],
+      memories: [],
+      bench: true,
+      includeModelDialect: true,
+    })
+    expect(section).toContain('at least two plain sentences')
+    expect(section).toContain('sentences only where the rule above asks')
+    expect(section).not.toContain('never sentences')
   })
 
   it('⭐ 方案 B 切片 5：characterRules 去否定堆叠与粉红大象触发词，角色聊天态 nextStepHint 融进人设口吻', () => {

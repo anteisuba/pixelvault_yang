@@ -837,7 +837,7 @@ export function renderState(
     const railAudios = request.snapshot.audioReferences?.items ?? []
     if (railImages.length + railVideos.length + railAudios.length > 0) {
       lines.push(
-        "ASSETS ON THE LEFT RAIL — numbered exactly as the creator sees them (图片N / 视频N / 音频N, each type counted on its own, in this order). Write each in THIS model's own token from its rules (image 1 is 图片1, @Image1, 图1, Image 1 or <IMAGE_REF_0> depending on the model):",
+        "ASSETS ON THE LEFT RAIL — numbered exactly as the creator sees them (图片N / 视频N / 音频N, each type counted on its own, in this order). Write each in THIS model's own token from its rules (image 1 is 图片1, @Image1, 图1, Image 1 or <Picture 1> depending on the model):",
       )
       railImages.forEach((image, index) =>
         lines.push(

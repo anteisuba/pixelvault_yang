@@ -33,6 +33,9 @@ describe('creative tutorials', () => {
     expect(tutorialLessons(AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE)).toContain(
       'styleRecipe',
     )
+    expect(tutorialLessons(AI_MODELS.KLING_45_PREVIEW)).toEqual(
+      tutorialLessons(KLING_PREVIEW),
+    )
     expect(tutorialLessons(KLING_PREVIEW)).toContain('keypose')
     expect(tutorialLessons(AI_MODELS.KLING_O3_PRO_V2V_EDIT)).toEqual(['vEdit'])
     expect(tutorialLessons(AI_MODELS.MINIMAX_H3_REFERENCE)[0]).toBe('follow')

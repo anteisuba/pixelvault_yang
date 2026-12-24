@@ -20,9 +20,10 @@ import {
   SEEDANCE_25_CONTROL_RULES,
 } from '@/constants/seedance-prompt-plan'
 
-// ANTEI syntax consumed by src/lib/h3-dialogue.ts before the native H3 prompt.
+// Same weights as the API model, so the same three sections (writing guide below).
+// Spoken lines keep ANTEI syntax: src/lib/h3-dialogue.ts rewrites them per speaker.
 const H3_CAST_HINT =
-  'ANTEI accepts up to 9 pictures (<Picture 1>) and 3 voice samples (<Audio 1>). Preserve @character names. For dialogue, put each turn on its own line as Name (on-screen): words or Name (off-screen): words, keeping actions on separate lines. Leave audio numbers out unless the user supplied them.'
+  'Three labelled English sections. integrated_multimodal_description: "[Shot 1]" style, framing, subject, action, camera inside the sentence; later shots open "[Shot 2] At 00:03.000, the camera cuts to …". overall_soundscape: 1–4 sentences of ambience and action sounds. non_diegetic_music: instruments and tempo, or N/A. Spoken turns go in the first section, each on its own line: Name (on-screen): words or Name (off-screen): words, in their own language, actions on separate lines. Preserve @character names. Up to 9 pictures (<Picture 1>) and 3 voice samples (<Audio 1>); leave audio numbers out unless the user supplied them.'
 
 /* ── Seedance ──────────────────────────────────────────────────────────────
  * https://www.volcengine.com/docs/82379/2607689
@@ -41,6 +42,10 @@ const SEEDANCE_COMMON =
 const SEEDANCE_20_TIMELINE =
   'Label shots 镜头1（0-3秒）/ 镜头2（3-5秒）: 2.0 cuts on the 镜头N label and ignores the seconds, which are there for the reader.'
 
+/** https://docs.volcengine.com/docs/ark/seedance-2-0-prompt-guide?lang=zh */
+const SEEDANCE_20_DIALOGUE =
+  "Name a foreign line's language: 用日语说道{こんにちは}. One language per line."
+
 const SEEDANCE_25_TIMELINE =
   'Label shots 镜头1（0-3秒）/ 镜头2（3-7秒）: 2.5 reads the whole-second timestamp, so the ranges really cut; up to 30 seconds over a four-beat spine.'
 
@@ -50,8 +55,8 @@ const SEEDANCE_FAL_ASSETS =
 const SEEDANCE_ARK_ASSETS =
   'Mounted assets are 图片1, 图片2… / 视频1 / 音频1, each counted in mount order. Bind before use — 将图片1中的红发女孩定义为林夏，音频1是林夏的声音 — then call her by the name, and give every asset one job.'
 
-const SEEDANCE_20_FAL_HINT = `Seedance 2.0 (ByteDance, fal). ${SEEDANCE_20_TIMELINE} ${SEEDANCE_COMMON} ${SEEDANCE_FAL_ASSETS}`
-const SEEDANCE_20_ARK_HINT = `Seedance 2.0 (ByteDance, Ark). ${SEEDANCE_20_TIMELINE} ${SEEDANCE_COMMON} ${SEEDANCE_ARK_ASSETS}`
+const SEEDANCE_20_FAL_HINT = `Seedance 2.0 (ByteDance, fal). ${SEEDANCE_20_TIMELINE} ${SEEDANCE_COMMON} ${SEEDANCE_20_DIALOGUE} ${SEEDANCE_FAL_ASSETS}`
+const SEEDANCE_20_ARK_HINT = `Seedance 2.0 (ByteDance, Ark). ${SEEDANCE_20_TIMELINE} ${SEEDANCE_COMMON} ${SEEDANCE_20_DIALOGUE} ${SEEDANCE_ARK_ASSETS}`
 const SEEDANCE_25_FAL_HINT = `Seedance 2.5 (ByteDance, fal). ${SEEDANCE_25_TIMELINE} ${SEEDANCE_COMMON} ${SEEDANCE_FAL_ASSETS}`
 const SEEDANCE_25_ARK_HINT = `Seedance 2.5 (ByteDance, Ark). ${SEEDANCE_25_TIMELINE} ${SEEDANCE_COMMON} ${SEEDANCE_ARK_ASSETS}`
 
@@ -141,12 +146,13 @@ const MINIMAX_H3_HINT =
 const MINIMAX_H3_CN_HINT = `${MINIMAX_H3_HINT} CN station: same format — section text in English, spoken lines in their original language.`
 
 /**
+ * https://sand.ai/resource/magi-2-prompt-guide/
  * Sand AI MAGI-2 (official Ark-compatible API, fixed 1080p, 4–30s, <=15000 chars).
  * Supports native synchronized audio (toggleable), seed, first/last frames, or
  * multimodal references (<=10 images, <=5 videos, <=5 audio clips, 20 total).
  */
 const MAGI_2_HINT =
-  'MAGI-2 (Sand AI). Natural-language cinematic prose in Chinese or English, up to 15,000 characters, 4–30s at fixed 1080p. Describe subject, concrete motion, camera direction, lighting, and multi-shot beats in chronological order. Close with an explicit Audio: line for dialogue (in quotes with delivery cues), ambience, SFX, or music (or note silence when generate_audio is off). No negative prompt field: state exclusions positively. Mounted assets are Image 1 / Video 1 / Audio 1, counted per type in mount order — assign every asset a clear role (e.g. Image 1 as main character, Video 1 for camera motion, Audio 1 for voice/music). First/last frames and multimodal references never mix.'
+  'MAGI-2 (Sand AI). Concrete Chinese or English prose, up to 15,000 characters, 4–30s at fixed 1080p; long and structured beats short. Order: what each reference is for, a one-line overview, the timeline, then what must stay continuous. Timeline: "Shot 1 | 0–3 seconds | Getting ready", later shots open "At 3 seconds, hard cut to a low-angle medium shot."; the ranges add up to the clip length. Write sounds and spoken lines at the moment they happen, naming the speaker and quoting the words; continuous ambience is stated once. No negative field: write a plain sentence — "No background music, subtitles, or watermark." Mounted images are @Image1, @Image2… in upload order, videos and audio Video 1 / Audio 1; say which part to take (only the face from @Image1). First/last frames and references never mix.'
 
 /**
  * https://ltx.io/blog/ltx-2-3-prompt-guide · fal OpenAPI (no negative_prompt)
@@ -161,10 +167,11 @@ const HAPPYHORSE_HINT =
   'HappyHorse (Alibaba, fal). Short English prose — roughly 20–60 words: subject, action, setting, time, and one camera cue last; longer prompts make faces, hands and gait drift. Several beats become a short shot list with times: Shot 1 (0-2s): … Shot 2 (2-5s): … . Dialogue sits inside the narration: her voice low and steady: "…". It generates sound on its own; there is no audio switch and no negative field. The first frame is the mounted image: describe only what moves.'
 
 /**
- * https://ai.google.dev/gemini-api/docs/omni
+ * https://aistudio.google.com/docs/omni
+ * The <FIRST_FRAME> / <IMAGE_REF_0> tags are deprecated there: roles are plain language.
  */
 const GEMINI_OMNI_FLASH_HINT =
-  'Gemini Omni Flash (Google). English is the only evaluated language. Prose covering camera, action, movement, light and sound. It cuts scenes on its own: write "In a single continuous shot" / "No scene cuts" for one take; time beats with [0-3s] … [3-6s] … . Reference images are <IMAGE_REF_0>, <IMAGE_REF_1>… counted from 0 in mount order — the workbench\'s 图片1 is <IMAGE_REF_0>; first and last frames are <FIRST_FRAME> / <LAST_FRAME>. Sound in plain sentences (Sound design: …). No negative field: say it in the text ("No dialogue").'
+  'Gemini Omni Flash (Google). English is the best-supported language. Prose covering camera, action, movement, light and sound. It cuts scenes on its own: write "In a single continuous shot" / "No scene cuts" for one take; time beats with [0-3s] … [3-6s] … . Say in plain language how each mounted image is used, by its number: Image 1 is the woman, Image 2 is the café. For a start and an end frame, say so and describe the move between them: Open on Image 1 and end on Image 2 as she crosses the room. Angle-bracket tags such as FIRST_FRAME no longer work. Sound in plain sentences (Sound design: …). No negative field: say it in the text ("No dialogue").'
 
 /* ── Audio ─────────────────────────────────────────────────────────────── */
 
@@ -172,13 +179,13 @@ const GEMINI_OMNI_FLASH_HINT =
  * https://docs.fish.audio/developer-guide/core-features/emotions
  */
 const FISH_AUDIO_HINT =
-  'Fish Audio S2.1 Pro (speech). The prompt IS the spoken script: the exact words, with real punctuation, and nothing else — no stage directions, no visual language. S2 takes free-language cues in [square brackets] (S1\'s fixed 64-tag parenthesis table does not apply here). A cue can sit at the start of a sentence or anywhere inside it — [excited], [whispering], [pause], [sigh] — and acts from that point on; keep them sparse. A sound-effect cue still needs the matching words after it — [laughing] then "Ha, ha, ha" — or nothing is heard. Multi-speaker is S2-only, marked <|speaker:0|> / <|speaker:1|> at the start of each turn. Fish publishes no per-request character ceiling.'
+  'Fish Audio S2.1 Pro (speech). The prompt IS the spoken script: the exact words, with real punctuation, and nothing else — no stage directions, no visual language. S2 takes free-language cues in [square brackets] (S1\'s fixed 64-tag parenthesis table does not apply here). Emotion goes at the start of its sentence — [excited], [whispering] — one main emotion per sentence, three combined at most. Tone and sound cues can sit anywhere; [break] is a short pause, [long-break] a long one. A sound-effect cue needs the matching words after it: [laughing] then "Ha, ha, ha". Multi-speaker is S2-only, marked <|speaker:0|> / <|speaker:1|> at the start of each turn. Fish publishes no per-request character ceiling.'
 
 /**
  * https://docs.fish.audio/developer-guide/models-pricing/models-overview
  */
 const FISH_AUDIO_DRAMA_3_HINT =
-  'Fish Audio Drama 3 (speech, most expressive tier). The prompt IS the spoken script. Bracket cues are free descriptions in any language and can go anywhere in a sentence: [压低声音，带着笑意], [pause], [laughs softly]. Paired tags change just the words they wrap: <whisper>…</whisper>, <emphasis>, <soft>, <fast>, <slow>, <stress>, <forceful>. A sound cue still needs its words after it. Multi-speaker turns start with <|speaker:0|> / <|speaker:1|>.'
+  'Fish Audio Drama 3 (speech, most expressive tier). The prompt IS the spoken script. Bracket cues are free descriptions in any language: [压低声音，带着笑意] at the start of its sentence, one main emotion each; sounds such as [laughs softly] go anywhere. Pauses are [break] and [long-break]. Paired tags change just the words they wrap: <whisper>…</whisper>, <emphasis>, <soft>, <fast>, <slow>, <stress>, <forceful>. A sound cue still needs its words after it. Multi-speaker turns start with <|speaker:0|> / <|speaker:1|>.'
 
 /**
  * https://elevenlabs.io/docs/best-practices/prompting/eleven-v3
@@ -196,7 +203,7 @@ const ELEVENLABS_SFX_HINT =
  * https://elevenlabs.io/docs/api-reference/music/compose
  */
 const ELEVENLABS_MUSIC_HINT =
-  'ElevenLabs Music v2.5. Keep the prompt within 4100 characters. Answer five questions in the prompt, in this order: genre, mood, instrumentation, tempo (name the BPM), and era or production style. Then say what the track is FOR and how it should move across its length — intro, build, drop, outro — because music_length_ms (3000-600000) is the only structural knob on the plain-prompt path. prompt and composition_plan are mutually exclusive: send a prompt for one-shot generation or a composition_plan for section-by-section control, never both. Say "instrumental" explicitly when you want no vocals; lyrics go in the prompt as the actual lines.'
+  'ElevenLabs Music v2.5. Keep the prompt within 4100 characters. Answer five questions in the prompt, in this order: genre, mood, instrumentation, tempo (name the BPM), and era or production style. Then say what the track is FOR and how it should move across its length — intro, build, drop, outro — because music_length_ms (3000-600000) is the only structural knob on the plain-prompt path. prompt and composition_plan are mutually exclusive: send a prompt for one-shot generation or a composition_plan for section-by-section control, never both. For no singing at all, write "Instrumental only." as its own sentence: the app then turns on the setting that guarantees it. Lyrics go in the prompt as the actual lines.'
 
 /**
  * Per-model strengths for every video and audio model in the catalog.
@@ -302,19 +309,19 @@ export const MEDIA_MODEL_STRENGTHS: Partial<Record<AI_MODELS, ModelStrength>> =
     [AI_MODELS.MINIMAX_H3_PRISM_RUNNER]: {
       bestFor: ['general', 'motion-quality', 'native-audio', 'quick-iteration'],
       promptStyle: 'natural-language',
-      enhanceHint: `Self-hosted MiniMax H3 PRISM Uncensored (Modal H200). Describe subject, motion, camera and stereo audio in natural language. Supports 480p draft, 1080p two-pass refine, optional first/last frame guides and H3 LoRAs. ${H3_CAST_HINT}`,
+      enhanceHint: `Self-hosted MiniMax H3 PRISM (Modal H200): freer motion, 480p draft, 1080p two-pass refine, optional first/last frame guides, H3 LoRAs. ${H3_CAST_HINT}`,
       negativePrompt: 'unsupported',
     },
     [AI_MODELS.MINIMAX_H3_PRISM_RUNNER_REFERENCE]: {
       bestFor: ['reference-driven', 'motion-quality', 'native-audio'],
       promptStyle: 'natural-language',
-      enhanceHint: `Self-hosted MiniMax H3 PRISM Ref2VA (Modal H200). Describe motion, identity and outfits. Supports H3 LoRAs and 480p draft → 1080p refine. ${H3_CAST_HINT}`,
+      enhanceHint: `Self-hosted MiniMax H3 PRISM Ref2VA (Modal H200): give each picture a job (identity, outfit, place). H3 LoRAs, 480p draft → 1080p refine. ${H3_CAST_HINT}`,
       negativePrompt: 'unsupported',
     },
     [AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER]: {
       bestFor: ['general', 'motion-quality', 'native-audio'],
       promptStyle: 'natural-language',
-      enhanceHint: `Self-hosted MiniMax H3 Official Ref2VA int8 checkpoint (Modal H200). Describe lighting, framing, style and synchronized native audio. Supports 480p draft, 1080p two-pass refine, optional first/last frame guides and H3 LoRAs. ${H3_CAST_HINT}`,
+      enhanceHint: `Self-hosted MiniMax H3 Official (Modal H200): faithful light and style, 480p draft, 1080p two-pass refine, optional first/last frame guides, H3 LoRAs. ${H3_CAST_HINT}`,
       negativePrompt: 'unsupported',
     },
     [AI_MODELS.MINIMAX_H3_OFFICIAL_RUNNER_REFERENCE]: {
@@ -325,7 +332,7 @@ export const MEDIA_MODEL_STRENGTHS: Partial<Record<AI_MODELS, ModelStrength>> =
         'native-audio',
       ],
       promptStyle: 'natural-language',
-      enhanceHint: `Self-hosted MiniMax H3 Official Ref2VA (Modal H200). Describe reference art style, shading and framing, with synchronized audio and optional H3 LoRAs. ${H3_CAST_HINT}`,
+      enhanceHint: `Self-hosted MiniMax H3 Official Ref2VA (Modal H200): give each picture a job (identity, art style, place). Optional H3 LoRAs. ${H3_CAST_HINT}`,
       negativePrompt: 'unsupported',
     },
     // ── Sand AI MAGI-2 ──────────────────────────────────────────────────

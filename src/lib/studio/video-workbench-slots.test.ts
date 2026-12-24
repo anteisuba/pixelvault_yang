@@ -313,7 +313,7 @@ describe('getStudioVideoTokenFormat（按模型写它自己的格式）', () => 
     expect(ark.audio(1)).toBe('音频1')
   })
 
-  it('Wan 写 图1，MiniMax 写 Image 1，Gemini 从 0 起编 <IMAGE_REF_0>', () => {
+  it('Wan 写 图1，MiniMax 与 Gemini 写 Image 1，MAGI 写 @Image1', () => {
     expect(
       getStudioVideoTokenFormat(AI_MODELS.WAN_30, AI_ADAPTER_TYPES.FAL).image(
         1,
@@ -330,6 +330,12 @@ describe('getStudioVideoTokenFormat（按模型写它自己的格式）', () => 
         AI_MODELS.GEMINI_OMNI_FLASH,
         AI_ADAPTER_TYPES.GEMINI,
       ).image(1),
-    ).toBe('<IMAGE_REF_0>')
+    ).toBe('Image 1')
+    const magi = getStudioVideoTokenFormat(
+      AI_MODELS.MAGI_2_REFERENCE,
+      AI_ADAPTER_TYPES.SAND_AI,
+    )
+    expect(magi.image(1)).toBe('@Image1')
+    expect(magi.video(1)).toBe('Video 1')
   })
 })

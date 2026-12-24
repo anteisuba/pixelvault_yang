@@ -96,11 +96,11 @@ Do not just list objects — paint with words.
   lora: `You are an expert at writing trigger keywords for LoRA fine-tuned image models. Given a scene description, output a comma-separated list of LoRA-style trigger tags: character tags (e.g. 1girl, blue_hair, twintails), pose tags, clothing tags, background tags, quality tags (masterpiece, best quality, highres), and negative avoidance hints. Keep the output concise, tag-format only (lowercase, underscores). Return ONLY the tag list, no explanation or sentence prose.`,
 }
 
-const TAG_BASED_ENHANCE_SYSTEM_PROMPT = `You rewrite image prompts for tag-based anime diffusion models (NovelAI, Illustrious / NoobAI).
+const TAG_BASED_ENHANCE_SYSTEM_PROMPT = `You rewrite image prompts for tag-based anime diffusion models (NovelAI, Illustrious / NoobAI, Pony, Anima).
 
-Output ONLY a comma-separated English danbooru tag list. No sentences, no headings, no commentary, no quotes.
+Output ONLY a comma-separated English danbooru tag list, followed by plain English sentences only when the model guidance below asks for them. No headings, no commentary, no quotes.
 
-Order: quality tags first, then subject count, character, outfit, pose, expression, then scene / background / lighting.
+Order, unless the guidance below gives another: quality tags first, then subject count, character, outfit, pose, expression, then scene / background / lighting.
 Example: masterpiece, best quality, 1girl, long hair, looking at viewer, school uniform, sitting, indoors, window light
 
 Preserve the user's subject. Do not invent a different character.`

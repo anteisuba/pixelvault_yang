@@ -51,7 +51,7 @@ export interface MentionToken {
   slotLabel?: string
   /**
    * 正文里**不带 `@`**、按原文出现的引用（视频档按模型写的素材编号：`图片1` /
-   * `图1` / `Image 1` / `<IMAGE_REF_0>`，owner 09-24「按模型写它自己的格式」）。
+   * `图1` / `Image 1` / `<Picture 1>`，owner 09-24「按模型写它自己的格式」）。
    * ⚠ 存储即 `name` 原文 —— 序列化写回的就是它，所见即所发；只有显示换成胶囊。
    */
   literal?: boolean

@@ -229,7 +229,7 @@ export const LORA_PROMPT_DIALECTS: Record<LoraBaseFamily, LoraPromptDialect> = {
   pony: {
     fingerprint: 'Danbooru tags, score prefix first and required',
     order:
-      'score_9, score_8_up, score_7_up → source_anime (anime only) → 1girl / solo → character → appearance → clothing → expression → framing and pose → lighting → background',
+      'score_9, score_8_up, score_7_up → source_anime (anime only) → rating_safe (or rating_questionable / rating_explicit) → 1girl / solo → character → appearance → clothing → expression → framing and pose → lighting → background',
     skeleton: {
       subject:
         'score_9, score_8_up, score_7_up, {trigger}, {subject}, portrait, dynamic pose, soft cinematic lighting',
@@ -259,7 +259,7 @@ export const LORA_PROMPT_DIALECTS: Record<LoraBaseFamily, LoraPromptDialect> = {
     fingerprint:
       'Danbooru tags in lowercase with spaces, quality tags first with score_N (no _up), @ before an artist name, (tag:1.3) to (tag:2) weighting — higher than on SDXL',
     order:
-      'quality / year / safety tags → 1girl / 1boy → character → series → @artist → everything else; one or two plain sentences may follow the tags',
+      'quality / year / safety tags → 1girl / 1boy → character → series → @artist → everything else; at least two plain sentences follow the tags — very short prompts are unstable',
     skeleton: {
       subject:
         'masterpiece, best quality, score_7, safe, {trigger}, {subject}, portrait, dynamic pose, soft cinematic lighting',
@@ -276,6 +276,7 @@ export const LORA_PROMPT_DIALECTS: Record<LoraBaseFamily, LoraPromptDialect> = {
       'artist name',
       'blurry',
       'jpeg artifacts',
+      'chromatic aberration',
     ],
     parameters:
       'er_sde + simple (or euler_ancestral), 28–30 steps, CFG 4–5, 832×1216 portrait',

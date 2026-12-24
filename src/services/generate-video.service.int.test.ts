@@ -296,7 +296,7 @@ describe('submitVideoGeneration · 派发', () => {
     expect(dispatched()).toMatchObject({
       providerId: 'gemini',
       apiKeyId: gemini.id,
-      providerInput: { externalModelId: 'gemini-omni-1.1-flash' },
+      providerInput: { externalModelId: 'gemini-omni-1.2-flash' },
     })
     expect(worker.requests[0]!.body).not.toContain('sk-test-not-a-real-key')
   })

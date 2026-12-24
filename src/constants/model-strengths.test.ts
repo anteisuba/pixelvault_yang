@@ -367,6 +367,37 @@ describe('各家官方语法的关键事实写进了 hint', () => {
     expect(hint).toContain('Do not change anything else')
   })
 
+  /** 官方提示词指南：排除项直接写成约束句，改图每轮重复保留清单。 */
+  it.each([
+    AI_MODELS.OPENAI_GPT_IMAGE_26_FLARE,
+    AI_MODELS.OPENAI_GPT_IMAGE_26_SUNBURST,
+    AI_MODELS.OPENAI_GPT_IMAGE_25_FLARE,
+    AI_MODELS.OPENAI_GPT_IMAGE_25_SUNBURST,
+  ] as const)('%s 写了分节、图中文字与改图保留清单', (modelId) => {
+    const strength = MODEL_STRENGTHS[modelId]
+    expect(strength?.enhanceHint).toContain('Scene / Subject / Details')
+    expect(strength?.enhanceHint).toContain('no extra text')
+    expect(strength?.enhanceHint).toContain('No watermarks')
+    expect(strength?.editHint).toContain('Repeat that keep list')
+    expect(strength?.editHint).toContain('Do not change anything else')
+  })
+
+  it.each([AI_MODELS.ANIMA_DIT_RUNNER, AI_MODELS.ANIMA_TURBO_RUNNER] as const)(
+    '%s 与 LoRA 台同一套写法：score_7 前缀、@ 画师、标签后接句子',
+    (modelId) => {
+      const hint = MODEL_STRENGTHS[modelId]?.enhanceHint ?? ''
+      expect(hint).toContain('masterpiece, best quality, score_7, safe')
+      expect(hint).toContain('@artist')
+      expect(hint).toContain('two plain sentences')
+    },
+  )
+
+  it('Pony 在来源标签后写分级标签', () => {
+    expect(MODEL_STRENGTHS[AI_MODELS.PONY_DIFFUSION_V6]?.enhanceHint).toContain(
+      'rating_safe',
+    )
+  })
+
   /**
    * Gemini 官方明写：**不要用否定句**（写 empty street，不写 no cars）。
    * 所以这份方言说明本身也不能示范 "no xxx" —— 助手会照抄示例。

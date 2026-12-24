@@ -155,6 +155,20 @@ describe('elevenLabsAdapter 的时限', () => {
 })
 
 describe('elevenLabsAdapter.generateMusic', () => {
+  it.each([
+    ['Warm lo-fi piano, 80 BPM. Instrumental only.', true],
+    ['夜雨钢琴，80 BPM，纯音乐', true],
+    ['雨の夜のピアノ。ボーカルなし。', true],
+    ['Instrumental intro, then a woman sings: "Come home"', undefined],
+    ['No vocals in the intro, then a full choir', undefined],
+    ['纯音乐开场，然后女声进入', undefined],
+  ])('整首不要人声时才保证纯音乐：%s', async (prompt, expected) => {
+    const mockFetch = mockAudioFetch()
+    await elevenLabsAdapter.generateMusic!({ ...BASE_AUDIO_INPUT, prompt })
+    const [, init] = mockFetch.mock.calls[0] as [string, RequestInit]
+    expect(JSON.parse(String(init.body)).force_instrumental).toBe(expected)
+  })
+
   it('sends the upgraded catalog model to Compose and returns the audio', async () => {
     const generateMusic = elevenLabsAdapter.generateMusic
     if (!generateMusic) throw new Error('ElevenLabs generateMusic missing')

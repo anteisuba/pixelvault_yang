@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest'
 
 import common from '@/messages/common/zh.json'
 import models from '@/messages/models/zh.json'
+import { stubBrowserObservers } from '@/test/fake-routes'
 import { TutorialLibrary } from './TutorialLibrary'
 import prompts from './prompts.json'
 import { localTutorialMatches } from './hooks'
@@ -11,6 +12,8 @@ import {
   readLibraryView,
   setLibraryViewCategory,
 } from '@/hooks/use-library-view'
+
+stubBrowserObservers()
 
 vi.mock('next/navigation', () => ({
   useSearchParams: () =>
@@ -26,10 +29,16 @@ it('opens the linked exercise, keeps edits local and separates incompatible mode
   const draft = screen.getByRole('textbox')
   expect(draft).toHaveValue(prompts.fight)
   fireEvent.change(draft, { target: { value: '雨中比剑' } })
-  const picker = screen.getByRole('combobox')
-  fireEvent.change(picker, { target: { value: 'kling-4-0' } })
+  const pick = (model: string) => {
+    fireEvent.keyDown(screen.getByRole('combobox', { name: '选择模型' }), {
+      key: 'Enter',
+    })
+    const option = screen.getByRole('option', { name: model })
+    fireEvent.keyDown(option, { key: 'Enter' })
+  }
+  pick('Kling 4.0')
   expect(draft).toHaveValue(prompts.omni)
-  fireEvent.change(picker, { target: { value: 'kling-4-5-preview' } })
+  pick(models.Models.kling45Preview.label)
   expect(draft).toHaveValue(prompts.keypose)
   fireEvent.click(screen.getByRole('button', { name: '雨巷过招' }))
   expect(draft).toHaveValue('雨中比剑')

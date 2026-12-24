@@ -15,7 +15,6 @@ import {
   getTranslatedModelLabel,
 } from '@/lib/model-options'
 import {
-  KLING_PREVIEW,
   TUTORIAL_MODELS,
   WEB_MODELS,
   tutorialLessons,
@@ -25,6 +24,7 @@ import {
 import prompts from './prompts.json'
 import { Artwork, PairedViewer } from './PairedViewer'
 import { StyleDeck } from './StyleDeck'
+import { TutorialPicker } from './TutorialPicker'
 import { familyId, modelGroup } from './paired'
 import { connectLibrary, disconnectLibrary, useLocalLibrary } from './hooks'
 
@@ -43,7 +43,9 @@ export function TutorialLibrary() {
   const locale = useLocale()
   const style = params.get('style') ?? ''
   const requested = params.get('model') ?? ''
-  const id = tutorialLessons(requested).length ? requested : KLING_PREVIEW
+  const id = tutorialLessons(requested).length
+    ? requested
+    : AI_MODELS.KLING_45_PREVIEW
   const lesson =
     tutorialLessons(id).find((key) => key === params.get('lesson')) ??
     tutorialLessons(id)[0]
@@ -205,28 +207,22 @@ function TutorialDesk({
     <div className="h-full overflow-y-auto overscroll-contain">
       <div className="mx-auto max-w-5xl px-4 py-5 md:px-8 md:py-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <select
-            className="h-11 max-w-full min-w-0 truncate rounded-xl border bg-background px-3 text-2sm font-semibold"
-            aria-label={t('model')}
+          <TutorialPicker
+            label={t('model')}
             value={id}
-            onChange={(e) => {
-              const next = e.target.value
+            options={[
+              ...TUTORIAL_MODELS.map((m) => ({
+                value: m.id,
+                label: getTranslatedModelLabel(models, m.id),
+              })),
+              ...WEB_MODELS.map((m) => ({ value: m.id, label: m.label })),
+            ]}
+            onChange={(next) => {
               setId(next)
               setLesson(tutorialLessons(next)[0])
               setCopied(false)
             }}
-          >
-            {WEB_MODELS.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.label}
-              </option>
-            ))}
-            {TUTORIAL_MODELS.map((m) => (
-              <option key={m.id} value={m.id}>
-                {getTranslatedModelLabel(models, m.id)}
-              </option>
-            ))}
-          </select>
+          />
           {guide && (
             <a
               className="text-2sm text-muted-foreground hover:text-foreground"

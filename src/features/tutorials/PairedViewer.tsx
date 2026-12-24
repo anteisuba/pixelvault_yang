@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl'
 import VideoPlayer from '@/components/business/VideoPlayer'
 import { NaiBreakdown } from './NaiBreakdown'
 import { Button } from '@/components/ui/button'
+import { SearchField } from '@/components/ui/search-field'
 import { Textarea } from '@/components/ui/textarea'
 import { useReportLibraryScreen } from '@/hooks/use-library-view'
 import { readLocalMedia, type LocalLibrary } from './hooks'
@@ -17,6 +18,7 @@ import {
   topicKeys,
   type Pair,
 } from './paired'
+import { TutorialPicker } from './TutorialPicker'
 
 export function Artwork({
   row,
@@ -142,65 +144,61 @@ export function PairedViewer({
     setDrafts((prev) => ({ ...prev, [row.id]: value }))
     setCopied('')
   }
-  const input = 'h-11 min-w-0 rounded-xl border bg-background px-3 text-2sm'
   return (
     <div className="h-full overflow-y-auto overscroll-contain">
       <div className="mx-auto max-w-5xl space-y-5 px-4 py-4 md:px-8">
         <div className="flex flex-wrap gap-2">
-          <select
-            className={input + ' max-w-full'}
-            aria-label={t('model')}
+          <TutorialPicker
+            label={t('model')}
             value={group}
-            onChange={(e) => {
-              setGroup(e.target.value)
+            options={[
+              { value: '', label: t('allModels') },
+              ...models.map(({ id, label, count }) => ({
+                value: id,
+                label: `${label} · ${count}`,
+              })),
+            ]}
+            onChange={(next) => {
+              setGroup(next)
               select('')
             }}
-          >
-            <option value="">{t('allModels')}</option>
-            {models.map(({ id, label, count }) => (
-              <option key={id} value={id}>
-                {label} · {count}
-              </option>
-            ))}
-          </select>
-          <select
-            className={input}
-            aria-label={t('allTopics')}
+          />
+          <TutorialPicker
+            label={t('allTopics')}
             value={topic}
-            onChange={(e) => {
-              setTopic(e.target.value)
+            options={[
+              { value: '', label: t('allTopics') },
+              ...topicKeys.map((key) => ({
+                value: key,
+                label: t(`topics.${key}`),
+              })),
+            ]}
+            onChange={(next) => {
+              setTopic(next)
               select('')
             }}
-          >
-            <option value="">{t('allTopics')}</option>
-            {topicKeys.map((key) => (
-              <option key={key} value={key}>
-                {t(`topics.${key}`)}
-              </option>
-            ))}
-          </select>
-          <select
-            className={input}
-            aria-label={t('kind')}
+          />
+          <TutorialPicker
+            label={t('kind')}
             value={kind}
-            onChange={(e) => {
-              setKind(e.target.value)
+            options={[
+              { value: '', label: t('both') },
+              { value: 'video', label: t('video') },
+              { value: 'image', label: t('image') },
+              { value: 'fight', label: t('action') },
+            ]}
+            onChange={(next) => {
+              setKind(next)
               select('')
             }}
-          >
-            <option value="">{t('both')}</option>
-            <option value="video">{t('video')}</option>
-            <option value="image">{t('image')}</option>
-            <option value="fight">{t('action')}</option>
-          </select>
-          <input
-            className={input + ' grow'}
-            type="search"
+          />
+          <SearchField
+            className="grow"
+            label={t('search')}
             placeholder={t('search')}
-            aria-label={t('search')}
             value={query}
-            onChange={(e) => {
-              setQuery(e.target.value)
+            onChange={(next) => {
+              setQuery(next)
               select('')
             }}
           />

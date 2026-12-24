@@ -470,19 +470,26 @@ export function recheckSlice(
         `Civitai left out more than ${MAX_LOOKUPS} LoRAs we asked for by id, so its answers look incomplete`,
       )
     }
-    for (const id of missing) if (await upstream.isGone(id)) gone.push(id)
+    try {
+      for (const id of missing) {
+        const isGone = await upstream.isGone(id)
+        progress.lookups += 1
+        if (isGone) gone.push(id)
+      }
+    } finally {
+      // 问到一半被叫停，这一页下次要重来：已确认没有的先删掉，⛔ 每次从头问同一批。
+      if (gone.length > 0) {
+        await db.prepare(DELETE_SQL).bind(JSON.stringify(gone)).run()
+        progress.deleted += gone.length
+      }
+    }
 
     const { rows, unreadable } = readModels(models, now)
     const { written, countsUpdated } = await writeRows(db, rows)
-    if (gone.length > 0) {
-      await db.prepare(DELETE_SQL).bind(JSON.stringify(gone)).run()
-    }
     progress.models += models.length
     progress.unreadable += unreadable
     progress.written += written
     progress.countsUpdated += countsUpdated
-    progress.lookups += missing.length
-    progress.deleted += gone.length
     progress.cursor = String(ids.at(-1))
     progress.done = ids.length < PAGE_SIZE
   })

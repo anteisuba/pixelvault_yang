@@ -399,6 +399,37 @@ describe('recheckSlice', () => {
     expect(await localRows()).toHaveLength(1)
   })
 
+  it('gets through a page with more missing models than Civitai answers in one go', async () => {
+    await load(
+      db,
+      Array.from({ length: 12 }, (_, index) => ({
+        id: due(index),
+        name: `deleted ${index}`,
+      })),
+    )
+    const civitai = serve([{ id: due(12), name: 'kept' }])
+    // 每次重来只答得了 1 次列表 + 4 次单独问，第 6 次请求就叫停。
+    for (let n = 5; n < 60; n += 6) {
+      civitai.overrides.set(n, () =>
+        jsonResponse({}, 429, { 'Retry-After': '60' }),
+      )
+    }
+
+    expect(await recheck()).toMatchObject({
+      done: false,
+      waitMs: 60_000,
+      lookups: 4,
+      deleted: 4,
+    })
+    expect(await localRows()).toHaveLength(8)
+
+    const rest = await runToEnd((cursor, sofar) =>
+      recheck(cursor, sofar.lookups),
+    )
+    expect(rest).toMatchObject({ lookups: 8, deleted: 8 })
+    expect(await localRows()).toHaveLength(0)
+  })
+
   it('stops asking one by one when far too many are left out', async () => {
     await load(db, [{ id: due(0), name: 'kept' }])
     const civitai = serve([])

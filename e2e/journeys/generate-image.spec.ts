@@ -12,7 +12,7 @@ import { api, type Envelope } from './helpers'
  */
 
 const FAKE_WORKER = process.env.FAKE_WORKER_URL ?? 'http://localhost:4010'
-const MODEL_ID = 'gpt-image-2'
+const MODEL_ID = 'gpt-image-2.6-flare'
 const KEY_VALUE = 'openai-e2e-not-a-real-key'
 
 /** 测试账号上一把 OpenAI 的 key（重跑时复用上一次存的）。 */

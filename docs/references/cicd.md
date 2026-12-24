@@ -76,6 +76,11 @@ push 重推不值得。代价：某次部署失败后，后续不碰该目录的
   `scripts/vercel-ignore-build.sh` 再把其余非 production 一律跳过。起因：线程分支一天推几十次，
   每个 Preview 各存一份函数包，40 小时 49 个 READY 预览，Hobby 的 Function / Deployment Storage
   超到 2 倍，生产被暂停。CI 的 build job 照样构建每个分支；要看 UI 用本地 `next start` 跑 ui-check。
+- **只改环境变量怎么生效（2026-12-24）**：改完在 Vercel 对**当前线上那条部署**点 Redeploy（或
+  `vercel redeploy <线上部署地址> --target production`）。提交没变时 `vercel-ignore-build.sh` 会放行构建，
+  切域名仍等 Deployment Checks。⚠ 检查会不会直接认这个提交已有的 CI 结果还没完整走过一次：构建完
+  域名没切，就在 GitHub 重跑 release 上最近一次 CI。别用 `vercel deploy` 从本机上传：那种部署不关联
+  GitHub，检查永远等不到结果。
 - Production 部署成功 → `deploy-check` 自动冒烟；失败开 issue。
 - 环境变量边界：`NEXT_PUBLIC_` 只准 Clerk public key / CDN domain / App URL；其余机密只进服务端。
 

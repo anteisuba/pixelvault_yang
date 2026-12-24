@@ -85,6 +85,8 @@ export function useEmailCodeAuth() {
   /** 每次报错 +1：验证码框靠它知道「又错了一次」，要清空、回第一格。 */
   const [errorSerial, setErrorSerial] = useState(0)
   const [resendIn, setResendIn] = useState(0)
+  /** 重发成功了几次：她点头、读屏播报「已重新发到」都看它。 */
+  const [resent, setResent] = useState(0)
   const emailAddressId = useRef<string | null>(null)
 
   const ready = signInLoaded && signUpLoaded
@@ -95,6 +97,15 @@ export function useEmailCodeAuth() {
     const timer = setTimeout(() => setResendIn((s) => s - 1), 1000)
     return () => clearTimeout(timer)
   }, [resendIn])
+
+  /* 去了 Google 又按返回：页面是冻着回来的，圈还在转。松开，按键就能再点。 */
+  useEffect(() => {
+    const thaw = (event: PageTransitionEvent) => {
+      if (event.persisted) setPending(null)
+    }
+    window.addEventListener('pageshow', thaw)
+    return () => window.removeEventListener('pageshow', thaw)
+  }, [])
 
   const fail = useCallback((key: AuthErrorKey) => {
     setError(key)
@@ -137,8 +148,12 @@ export function useEmailCodeAuth() {
       markAuthArrival()
       setSucceeded(true)
       const target = afterAuthUrl(kind)
-      /* 键上的 ✓ 先停一拍，再走。 */
-      window.setTimeout(() => router.push(target), AUTH_SUCCESS_HOLD_MS)
+      /* 门先拉开一拍再走。`replace`：从工作台按返回，回到登录之前那一页，⛔ 回到登录页。 */
+      const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      window.setTimeout(
+        () => router.replace(target),
+        calm ? 0 : AUTH_SUCCESS_HOLD_MS,
+      )
     },
     [afterAuthUrl, fail, router, setActive],
   )
@@ -250,6 +265,7 @@ export function useEmailCodeAuth() {
         await signUp.prepareEmailAddressVerification({ strategy: 'email_code' })
       }
       setResendIn(AUTH_RESEND_COOLDOWN_S)
+      setResent((n) => n + 1)
     } catch (err) {
       fail(errorKeyOf(err, 'generic'))
     } finally {
@@ -297,6 +313,7 @@ export function useEmailCodeAuth() {
     error,
     errorSerial,
     resendIn,
+    resent,
     submitEmail,
     verify,
     resend,

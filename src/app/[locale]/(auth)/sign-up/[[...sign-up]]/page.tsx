@@ -1,4 +1,6 @@
 import '@/app/auth.css'
+import '@/app/auth-door.css'
+import '@/app/her.css'
 
 import type { Metadata } from 'next'
 import { SignUp } from '@clerk/nextjs'
@@ -6,7 +8,8 @@ import { getTranslations } from 'next-intl/server'
 
 import { ROUTES } from '@/constants/routes'
 import { AuthCard } from '@/components/business/auth/AuthCard'
-import { AuthFlow } from '@/components/business/auth/AuthFlow'
+import { AuthConsent } from '@/components/business/auth/AuthConsent'
+import { AuthDoor } from '@/components/business/auth/AuthDoor'
 import { getPathname, Link } from '@/i18n/navigation'
 import type { AppLocale } from '@/i18n/routing'
 import { clerkAuthAppearance } from '@/lib/clerk-appearance'
@@ -28,17 +31,14 @@ export async function generateMetadata({
 }
 
 /**
- * Kept because Clerk needs a `signUpUrl` to hand off to and because email links
- * point here, not because anything on the site links to it — the one door in
- * the header opens the dialog. Same card as `/sign-in`, so a visitor who lands
- * on either sees one window, not two different pages.
- *
- * Same split as `/sign-in`: the bare route runs our own one-door flow, and the
- * sub-routes (`continue` when the dashboard asks for more fields,
- * `verify-email-address`, `sso-callback`) stay with Clerk's prebuilt `<SignUp>`.
+ * 站内没有链接指过来，留着是因为 Clerk 要一个 `signUpUrl`、邮件链接也指这里。
+ * 登录注册是同一扇门，所以和 `/sign-in` 一样画 `AuthDoor`；子路由（后台要求补填的
+ * `continue`、`verify-email-address`、`sso-callback`）仍归 Clerk 预制的 `<SignUp>`。
  */
 export default async function SignUpPage({ params }: SignUpPageProps) {
   const { locale, 'sign-up': subPath } = await params
+  if (!subPath?.length) return <AuthDoor />
+
   const t = await getTranslations({ locale, namespace: 'Auth' })
   const tCommon = await getTranslations({ locale, namespace: 'Common' })
   const signInPath = getPathname({ locale, href: ROUTES.SIGN_IN })
@@ -55,19 +55,16 @@ export default async function SignUpPage({ params }: SignUpPageProps) {
         }
         description={<p className="auth-subtitle">{t('subtitle')}</p>}
       >
-        {subPath?.length ? (
-          <SignUp
-            path={signUpPath}
-            routing="path"
-            signInUrl={signInPath}
-            fallbackRedirectUrl={studioPath}
-            signInFallbackRedirectUrl={studioPath}
-            appearance={clerkAuthAppearance}
-          />
-        ) : (
-          <AuthFlow />
-        )}
+        <SignUp
+          path={signUpPath}
+          routing="path"
+          signInUrl={signInPath}
+          fallbackRedirectUrl={studioPath}
+          signInFallbackRedirectUrl={studioPath}
+          appearance={clerkAuthAppearance}
+        />
       </AuthCard>
+      <AuthConsent />
 
       <Link href={ROUTES.HOME} className="auth-page-back">
         {t('backHome')}

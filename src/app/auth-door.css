@@ -1,0 +1,882 @@
+/* 登录「她来开门」的皮肤：首页盖上来的那扇门和 /sign-in、/sign-up 是同一套。施工图：docs/references/pages/auth.md。
+   全部规则挂在 .auth-door 下（渲染在 body 上，⛔ 在 .home-v6 里面）。她的骨架在 her.css。
+   门关在首页窗口上时，位置由 src/lib/home-v6/open-door.ts 量出来写成 --home-*。 */
+.auth-door {
+  --paper: #f6f1e7;
+  --paper-deep: #e6decd;
+  --paper-hover: #eee7d9;
+  --ink: #1b1a18;
+  --ink-2: #6a665f; /* 对白 5.6、对纸 5.0 */
+  --key: #1a1a1a;
+  --bad: #b3261e; /* 对白 6.5 */
+  --edge: #8a8272; /* 输入框边线：对白 3.8、对纸 3.4 */
+  --rule: #b9b1a2; /* 链接下划线 */
+  --slide: cubic-bezier(0.32, 0.72, 0, 1);
+  --spring: cubic-bezier(0.34, 1.32, 0.5, 1);
+
+  /* 和首页同一套尺寸：她在左下，作品墙在右边，门装在作品墙前面 */
+  --her: min(520px, 110px + 26vw, 58vh);
+  --wall-x: max(33vw, calc(var(--her) * 0.84 + 10px));
+  --pad: clamp(12px, 2vw, 28px);
+  --leaf: calc(75% + 1.5px); /* 四列画只露第一列，门边正好立在缝里 */
+
+  position: fixed;
+  inset: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-stack-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+.auth-door[data-locale='ja'] {
+  font-family:
+    var(--font-geist), var(--font-noto-sans-jp), 'Hiragino Sans',
+    'Yu Gothic UI', ui-sans-serif, system-ui, sans-serif;
+}
+.auth-door :is(a, .way, .last, .go, .link):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+.auth-door :is(.way, .last, .go, .link) {
+  cursor: pointer;
+}
+.auth-door .page {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: var(--vt, 0px);
+  height: var(--vh, 100dvh);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* ───────── 顶栏：首页那一条 ───────── */
+.auth-door .nav {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  top: 14px;
+  translate: -50% 0;
+  width: min(100% - 28px, max(50vw, 720px));
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px 0 22px;
+  background: #fff;
+  border-radius: 26px;
+  box-shadow:
+    0 0 0 1px rgba(27, 26, 24, 0.04),
+    0 10px 26px -14px rgba(80, 60, 30, 0.35);
+  transition: opacity 0.24s;
+}
+.auth-door .nav a {
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  border-radius: 22px;
+  font-size: 14px;
+  text-decoration: none;
+}
+.auth-door .nav .plate {
+  font-weight: 600;
+  font-size: 16px;
+  letter-spacing: -0.02em;
+}
+.auth-door .nav .home {
+  padding: 0 16px;
+  color: var(--ink-2);
+}
+.auth-door .nav .home:hover {
+  color: var(--ink);
+}
+.auth-door .nav .state {
+  display: none;
+  padding: 0 16px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.auth-door[data-view='in'] .nav .state {
+  display: inline;
+}
+.auth-door[data-view='in'] .nav .home {
+  display: none;
+}
+
+/* ───────── 她，和她问的那句话：永远挨在一起 ───────── */
+.auth-door .side {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  top: 66px;
+  width: var(--wall-x);
+  pointer-events: none;
+}
+.auth-door .her {
+  position: absolute;
+  left: calc(var(--her) * -0.1);
+  bottom: calc(var(--her) * -0.1);
+  width: var(--her);
+  height: var(--her);
+}
+.auth-door .her .em {
+  display: none;
+}
+.auth-door .say {
+  position: absolute;
+  left: clamp(20px, 2.45vw, 36px);
+  bottom: calc(var(--her) * 0.82 + clamp(12px, 2.4vh, 28px));
+  animation: auth-say 0.42s var(--slide) backwards;
+}
+@keyframes auth-say {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+.auth-door h1 {
+  font-size: clamp(32px, 1.9vw + 19px, 46px);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  outline: none;
+}
+
+/* ───────── 作品墙，前面一扇推拉门 ───────── */
+.auth-door .wall {
+  position: absolute;
+  left: var(--wall-x);
+  right: var(--pad);
+  top: clamp(76px, 10.6vh, 96px);
+  bottom: var(--pad);
+  background: #fff;
+  border-radius: 20px;
+  overflow: hidden;
+  isolation: isolate;
+  box-shadow:
+    0 0 0 1px rgba(27, 26, 24, 0.05),
+    0 20px 50px -24px rgba(80, 60, 30, 0.25);
+}
+.auth-door .cols {
+  position: absolute;
+  inset: 12px;
+  display: flex;
+  gap: 10px;
+  overflow: hidden;
+}
+.auth-door .cols > div {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.auth-door .cols img {
+  width: 100%;
+  border-radius: 12px;
+  display: block;
+}
+.auth-door .wall::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 120px;
+  background: linear-gradient(transparent, #fff 88%);
+  opacity: 0;
+  transition: opacity 0.4s;
+  pointer-events: none;
+}
+.auth-door[data-view='in'] .wall::after {
+  opacity: 1;
+}
+/* 门板 */
+.auth-door .leaf {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  right: -40px;
+  width: calc(var(--leaf) + 40px);
+  padding-right: 40px;
+  background: #fff;
+  border-left: 10px solid var(--paper-deep);
+  container-type: size;
+  box-shadow: -14px 0 34px rgba(30, 20, 8, 0.34);
+  transition:
+    transform 0.6s var(--slide),
+    visibility 0s;
+}
+.auth-door:not([data-view='login']) .leaf {
+  transform: translateX(calc(100% + 30px));
+  visibility: hidden;
+  transition:
+    transform 0.6s var(--slide),
+    visibility 0s 0.6s;
+}
+/* 内容从固定的一条线往下排：换步骤、报错、收起提示，上面的东西都不动 */
+.auth-door .face {
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: max(16px, (100cqh - 420px) / 2) clamp(20px, 3vw, 40px) 16px;
+}
+.auth-door .flow {
+  max-width: 460px;
+  margin: 0 auto;
+}
+.auth-door .step > * {
+  animation: auth-come 0.36s var(--slide) both;
+}
+@keyframes auth-come {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ───────── 第一步：怎么进来 ───────── */
+.auth-door .what {
+  font-size: 18px;
+  line-height: 1.4;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.auth-door .what b {
+  font-weight: 600;
+}
+.auth-door .to {
+  color: var(--ink-2);
+}
+@media (min-width: 521px) {
+  .auth-door .what {
+    font-size: 20px;
+  }
+  .auth-door[data-locale='ja'] .what {
+    font-size: 18px;
+  }
+}
+@media (min-width: 900px) {
+  .auth-door .what {
+    font-size: 22px;
+  }
+  .auth-door[data-locale='ja'] .what {
+    font-size: 20px;
+  }
+}
+@media (min-width: 1200px) {
+  .auth-door[data-locale] .what {
+    font-size: 26px;
+  }
+}
+.auth-door[data-locale] .what.sent {
+  font-size: 17px;
+  font-weight: 400;
+}
+@media (min-width: 1200px) {
+  .auth-door[data-locale] .what.sent {
+    font-size: 20px;
+  }
+}
+.auth-door .ways {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 16px;
+}
+.auth-door .way {
+  height: 60px;
+  border-radius: 18px;
+  background: var(--paper);
+  font-weight: 600;
+  font-size: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+  transition:
+    background 0.15s,
+    transform 0.25s var(--spring),
+    opacity 0.2s;
+}
+.auth-door .way .logo {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.auth-door .way .full {
+  display: none;
+}
+.auth-door .way:hover {
+  background: var(--paper-hover);
+}
+.auth-door :is(.way, .go, .last):active {
+  transform: scale(0.97);
+}
+/* 上次用的那一家 */
+.auth-door .last {
+  width: 100%;
+  height: 64px;
+  margin-top: 16px;
+  padding: 0 20px;
+  border-radius: 20px;
+  background: var(--key);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 600;
+  font-size: 17px;
+  text-align: left;
+  white-space: nowrap;
+  transition:
+    background 0.15s,
+    transform 0.25s var(--spring),
+    opacity 0.2s;
+}
+.auth-door .last:hover {
+  background: #33312e;
+}
+.auth-door .last .logo {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.auth-door .last .txt {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 10px;
+}
+.auth-door .last .tag {
+  font-size: 13px;
+  font-weight: 400;
+  color: #cfcac1;
+}
+.auth-door :is(.last, .mail) + .ways {
+  margin-top: 8px;
+}
+.auth-door .auto:focus-visible {
+  outline: none;
+}
+.auth-door :is([aria-disabled='true'], :disabled) {
+  cursor: default;
+}
+.auth-door .busy :is(.way, .last):not(.on),
+.auth-door .busy .mail:not([data-sending]) {
+  opacity: 0.4;
+}
+
+.auth-door .mail {
+  margin-top: 8px;
+  transition: opacity 0.2s;
+}
+.auth-door .mail.first {
+  margin-top: 16px;
+}
+.auth-door .field {
+  display: flex;
+  align-items: center;
+  height: 60px;
+  padding: 0 8px 0 18px;
+  border-radius: 18px;
+  box-shadow: inset 0 0 0 1px var(--edge);
+  transition: box-shadow 0.15s;
+}
+.auth-door .field:focus-within,
+.auth-door .first .field {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.auth-door .field.bad {
+  box-shadow: inset 0 0 0 2px var(--bad);
+}
+.auth-door .field input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  background: none;
+  outline: none;
+  font-size: 16px; /* ⛔ 更小：iOS 会把整页放大 */
+}
+.auth-door .field input::placeholder {
+  color: var(--ink-2);
+  opacity: 1;
+}
+.auth-door .go {
+  height: 44px;
+  min-width: 72px;
+  padding: 0 16px;
+  border-radius: 12px;
+  background: var(--paper-hover);
+  font-weight: 600;
+  font-size: 15px;
+  display: inline-grid;
+  place-items: center;
+  transition:
+    transform 0.25s var(--spring),
+    background 0.2s,
+    color 0.2s;
+}
+/* 一屏最多一颗黑键：填了邮箱才轮到「继续」 */
+.auth-door .filled .go {
+  background: var(--key);
+  color: #fff;
+}
+.auth-door .note {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink-2);
+  margin-top: 8px;
+}
+.auth-door .note:empty,
+.auth-door .captcha:not(:empty) {
+  margin-top: 12px;
+}
+.auth-door .note.bad {
+  color: var(--bad);
+}
+.auth-door .legal {
+  margin-top: 14px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.auth-door :is(.legal a, .link) {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--rule);
+}
+.auth-door :is(.legal a, .link):hover {
+  text-decoration-color: currentColor;
+}
+.auth-door .link {
+  border-radius: 8px;
+  white-space: nowrap;
+}
+
+/* ───────── 第二步：验证码 ───────── */
+.auth-door .code {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+  margin-top: 16px;
+}
+.auth-door .code i {
+  height: 64px;
+  border-radius: 18px;
+  box-shadow: inset 0 0 0 1px var(--edge);
+  font-style: normal;
+  font-weight: 600;
+  font-size: 26px;
+  line-height: 64px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  transition:
+    box-shadow 0.15s,
+    background 0.2s,
+    opacity 0.2s;
+}
+.auth-door .code i.at {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.auth-door .code i.has {
+  animation: auth-digit 0.22s var(--spring);
+}
+@keyframes auth-digit {
+  from {
+    transform: scale(0.9);
+  }
+}
+.auth-door .code.bad i {
+  background: #fbf0ee;
+  box-shadow: inset 0 0 0 1.5px var(--bad);
+}
+.auth-door .code.bad i.at {
+  box-shadow: inset 0 0 0 2.5px var(--bad);
+}
+.auth-door .code.busy i {
+  opacity: 0.5;
+}
+/* 六格上面盖着的那一个真输入框 */
+.auth-door .code input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font-size: 16px;
+  cursor: text;
+}
+.auth-door .code + .note {
+  display: block;
+  min-height: 20px;
+  margin-top: 12px;
+}
+.auth-door .again {
+  margin-top: 10px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ───────── 隐私提示：跟在登录内容后面的一小段，不钉底，所以不可能压到任何东西 ───────── */
+.auth-ask {
+  overflow: hidden;
+}
+.auth-door .auth-ask {
+  max-width: 460px;
+  margin: 0 auto;
+}
+.auth-ask > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 14px;
+  padding: 12px 4px 8px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #6a665f;
+}
+.auth-ask p {
+  flex: 1 1 220px;
+}
+:lang(zh) .auth-ask p {
+  flex-basis: 150px;
+}
+.auth-ask a {
+  color: #1b1a18;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: #b9b1a2;
+  white-space: nowrap;
+}
+.auth-ask span {
+  display: flex;
+  gap: 6px;
+}
+/* 登录的门开着时，全站那张隐私卡收起：它会压在手机的标题和表单上 */
+body:has(.auth-door:not([data-off]), .auth-page) .privacy-consent {
+  display: none;
+}
+
+/* ───────── 窄一点的电脑和平板 ───────── */
+@media (max-width: 1199px) {
+  .auth-door {
+    --leaf: calc(66.67% + 3px);
+  }
+  .auth-door .cols > :nth-child(4) {
+    display: none;
+  }
+}
+@media (max-width: 899px) {
+  .auth-door {
+    --leaf: calc(100% - 72px);
+  }
+  .auth-door .cols > :nth-child(3) {
+    display: none;
+  }
+  .auth-door .face {
+    padding-inline: 18px;
+  }
+  .auth-door .code {
+    gap: 6px;
+  }
+  .auth-door .code i {
+    border-radius: 14px;
+  }
+}
+@media (min-width: 521px) and (min-height: 600px) {
+  .auth-door .ways.all {
+    grid-template-columns: 1fr;
+  }
+  .auth-door .ways.all .full {
+    display: inline;
+  }
+  .auth-door .ways.all .name {
+    display: none;
+  }
+}
+/* 再窄就露不出一条完整的画，门关严；关着时画往里收 4px，免得圆角漏边 */
+@media (max-width: 659px) {
+  .auth-door {
+    --leaf: calc(100% + 10px);
+  }
+  .auth-door .cols {
+    clip-path: inset(0 round 0);
+    transition: clip-path 0s;
+  }
+  .auth-door[data-view='login'] .cols {
+    clip-path: inset(4px round 28px);
+    transition-delay: 0.6s;
+  }
+}
+@media (min-width: 521px) and (max-width: 767px), (max-width: 359px) {
+  .auth-door .way {
+    gap: 6px;
+  }
+  .auth-door .last .txt {
+    flex-direction: column;
+    align-items: flex-start;
+    line-height: 1.35;
+  }
+}
+@media (min-width: 521px) and (max-width: 559px) {
+  .auth-door .ways {
+    grid-template-columns: 1fr;
+  }
+}
+@media (min-width: 521px) and (max-height: 599px) {
+  .auth-door .face {
+    padding-top: 14px;
+  }
+  .auth-door :is(.way, .field) {
+    height: 52px;
+  }
+  .auth-door .last {
+    height: 56px;
+  }
+  .auth-door .legal {
+    margin-top: 10px;
+  }
+  .auth-door h1 {
+    font-size: 28px;
+  }
+}
+
+/* ───────── 手机：她趴在门上沿，话贴着她的脸；门关严，登录成功才滑开 ───────── */
+@media (max-width: 520px) {
+  .auth-door .page {
+    display: grid;
+    grid-template-rows:
+      58px minmax(150px, calc(56.8vw + 24px))
+      minmax(max-content, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    overflow: hidden auto;
+  }
+  .auth-door .nav {
+    top: 8px;
+    height: 50px;
+    padding-left: 18px;
+    width: calc(100% - 20px);
+  }
+  .auth-door .side {
+    --s: min(66cqw, (100cqh - 20px) / 0.86);
+    position: relative;
+    grid-area: 2 / 1;
+    top: 0;
+    width: auto;
+    container-type: size;
+  }
+  .auth-door .her {
+    left: calc(var(--s) * -0.08);
+    bottom: calc(var(--s) * -0.14);
+    width: var(--s);
+    height: var(--s);
+  }
+  .auth-door .say {
+    left: calc(var(--s) * 0.84 + 8px);
+    bottom: calc(var(--s) * 0.26);
+  }
+  .auth-door h1 {
+    font-size: clamp(26px, 8.2vw, 36px);
+  }
+  .auth-door[data-locale='en'] h1 {
+    font-size: min(7vw, 32px);
+  }
+  .auth-door .wall {
+    position: relative;
+    grid-area: 3 / 1;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    border-radius: 24px 24px 0 0;
+    box-shadow:
+      0 -10px 30px -18px rgba(80, 60, 30, 0.4),
+      0 420px 0 #fff;
+  }
+  .auth-door .cols {
+    inset: 0;
+  }
+  .auth-door .cols img {
+    border-radius: 0;
+  }
+  .auth-door .leaf {
+    position: relative;
+    right: auto;
+    width: auto;
+    margin: 0 -40px 0 -7px;
+    min-height: 100%;
+    container-type: normal;
+    border-left-width: 7px;
+    box-shadow: -8px 0 18px rgba(30, 20, 8, 0.34);
+  }
+  .auth-door .face {
+    padding: 24px 20px max(40px, env(safe-area-inset-bottom));
+    overflow: visible;
+    height: auto;
+  }
+  .auth-door .way {
+    height: 54px;
+    border-radius: 16px;
+    gap: 7px;
+  }
+  .auth-door :is(.ways, .last, .mail.first, .code) {
+    margin-top: 12px;
+  }
+  .auth-door .field {
+    height: 56px;
+    padding: 0 6px 0 16px;
+  }
+  .auth-door .last {
+    height: 58px;
+    font-size: 16px;
+    padding: 0 16px;
+  }
+  .auth-door .code i {
+    height: 56px;
+    line-height: 56px;
+  }
+  .auth-door .legal {
+    margin-top: 12px;
+  }
+}
+/* 高手机：她更大，话坐在她右耳上方，头顶不留空 */
+@media (max-width: 520px) and (min-height: 740px) {
+  .auth-door {
+    --s: min(92vw, 390px);
+    --h: min(9.4vw, 40px);
+  }
+  .auth-door .page {
+    grid-template-rows:
+      58px calc(
+        var(--s) * 0.67 + var(--h) * 2.4 + 6px +
+          max(22px, (100dvh - 740px) * 0.3)
+      )
+      minmax(max-content, 1fr);
+  }
+  .auth-door .side {
+    --s: min(92vw, 390px);
+  }
+  .auth-door .say {
+    left: calc(var(--s) * 0.54);
+    bottom: calc(var(--s) * 0.67 + 6px);
+  }
+  .auth-door h1 {
+    font-size: var(--h);
+  }
+  .auth-door[data-locale='en'] h1 {
+    font-size: calc(var(--h) * 0.85);
+  }
+}
+/* 键盘弹起：她缩回门后，话排成一行，门板上移 */
+@media (max-width: 520px) {
+  .auth-door.kb .page {
+    grid-template-rows: 60px 42px minmax(0, 1fr);
+    overflow: hidden;
+  }
+  .auth-door.kb .wall {
+    overflow: hidden auto;
+  }
+  .auth-door.kb .her {
+    transform: translateY(105%);
+  }
+  .auth-door.kb .say {
+    left: 20px;
+    bottom: auto;
+    top: 5px;
+  }
+  .auth-door.kb[data-locale] h1 {
+    font-size: 22px;
+  }
+  .auth-door.kb :is(h1 br, .auth-ask) {
+    display: none;
+  }
+  .auth-door.kb .face {
+    padding-top: 14px;
+  }
+}
+
+/* ───────── 盖在首页上的时候 ───────── */
+.auth-door[data-overlay] {
+  z-index: 90;
+  background: none;
+}
+.auth-door[data-off] {
+  visibility: hidden;
+  pointer-events: none;
+}
+/* 备着没开的时候只取第一列画（关着的门只露这一列） */
+.auth-door[data-off] .cols > :not(:first-child) {
+  display: none;
+}
+.auth-door[data-view='home'] .nav {
+  opacity: 0;
+  pointer-events: none;
+}
+.auth-door[data-view='home'] .say {
+  opacity: 0;
+  transition: opacity 0.18s;
+}
+/* 从舞台上开门：门后就是首页自己的窗口，她也站在首页她站的地方，所以这一层只有门、话和顶栏 */
+.auth-door[data-glass] .wall {
+  background: none;
+  box-shadow: none;
+}
+.auth-door[data-glass] .cols,
+.auth-door[data-glass] .wall::after {
+  display: none;
+}
+.auth-door[data-glass] .say {
+  animation-delay: 0.14s;
+}
+/* 从名单、页脚开门：那里没有窗口，整页换成登录页 */
+.auth-door[data-overlay]:not([data-glass]) .page {
+  background: var(--paper);
+  transition: background-color 0.18s;
+}
+.auth-door[data-overlay]:not([data-glass])[data-view='login']
+  :is(.wall, .side) {
+  transition: opacity 0.24s 0.14s;
+}
+.auth-door[data-overlay]:not([data-glass])[data-view='login'] .leaf {
+  transition-delay: 0.2s;
+}
+/* 回去时先收起登录的画面，再露出首页，⛔ 两幅画面半透明叠在一起 */
+.auth-door[data-overlay]:not([data-glass])[data-view='home'] .page {
+  background: transparent;
+  transition: background-color 0.26s 0.2s;
+}
+.auth-door[data-overlay]:not([data-glass])[data-view='home'] :is(.wall, .side) {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+@media (min-width: 521px) {
+  /* 和首页同一个她：大小、裁口都照首页 */
+  .auth-door[data-glass] {
+    --her: var(--home-her);
+  }
+  .auth-door[data-glass] .wall {
+    left: var(--home-l);
+    right: var(--home-r);
+    top: var(--home-t);
+    bottom: var(--home-b);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-door,
+  .auth-door :is(*, ::before, ::after) {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+  }
+}

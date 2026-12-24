@@ -1,9 +1,8 @@
-/* ── auth domain skin ──────────────────────────────────────────────────────
+/* ── Clerk 预制步骤的卡 ────────────────────────────────────────────────────
  *
- * One card, two carriers: the modal opened from a marketing CTA and the
- * `/sign-in` `/sign-up` path pages both render `.auth-surface > .auth-card`, so
- * a visitor who lands on the path page (OAuth return, email deep link,
- * middleware redirect) sees the same window they would have seen in place.
+ * Only `/sign-in/*` and `/sign-up/*` sub-routes (OAuth return, second factor,
+ * email links) render `.auth-surface > .auth-card`. The sign-in door itself —
+ * over the home and at the bare routes — is `auth-door.css`.
  *
  * Every value below is measured off the reference window at haivis.ai —
  * geometry, type and colour, read out of `getComputedStyle` rather than judged
@@ -18,8 +17,7 @@
  * leans on the card's own drop shadow and on layout instead. `--auth-dim` at
  * 4.31 is also a hair under 4.5.
  *
- * This domain does NOT share the `.home-v6` tokens. It opens over the home but
- * is its own world, and the sign-in page has to stand on its own.
+ * This card does NOT share the `.home-v6` tokens; it stands on its own.
  */
 
 .auth-surface {
@@ -126,55 +124,6 @@
   color: var(--auth-ink);
 }
 
-/* ── the modal carrier ───────────────────────────────────────────────────── */
-
-/* The shared dialog is a bordered panel on the app background; here the card
-   IS the surface, so the panel chrome is removed and the card sizes itself. */
-/* Width is set here rather than left to the card's `max-width`: the dialog is a
-   grid box that shrink-wraps its content, so the card would settle at whatever
-   the Clerk widget happened to need — 304px in practice. */
-.auth-dialog {
-  width: min(440px, calc(100vw - 32px));
-  max-width: none;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  gap: 0;
-}
-
-/* The default overlay is a light veil, which barely registers over the white
-   marketing home. Auth dims hard so the card is the only thing left.
- *
- * Matched through the overlay's own sibling, not through the portal: Radix
- * portals straight into `<body>` and renders no wrapper, so the
- * `data-slot="dialog-portal"` this used to hang off never exists in the DOM. */
-[data-slot='dialog-overlay']:has(+ .auth-dialog) {
-  background: rgb(12 11 10 / 0.55);
-  backdrop-filter: blur(6px);
-}
-
-/* The shared close control shrink-wraps its 16px glyph, which is well under a
-   comfortable target. The glyph stays 16px; the button around it grows. */
-.auth-dialog [data-slot='dialog-close'] {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  top: 12px;
-  right: 12px;
-  width: 32px;
-  height: 32px;
-  border-radius: 999px;
-  color: var(--auth-dim);
-  opacity: 1;
-  transition: background-color 160ms ease;
-}
-
-.auth-dialog [data-slot='dialog-close']:hover {
-  background: color-mix(in oklab, var(--auth-ink) 7%, transparent);
-  color: var(--auth-ink);
-}
-
 /* ── the page carrier ────────────────────────────────────────────────────── */
 
 .auth-page {
@@ -185,7 +134,8 @@
   justify-content: center;
   gap: 18px;
   padding: 32px 20px;
-  background: #eeebe4;
+  /* 和登录那扇门同一张纸底（auth-door.css） */
+  background: #f6f1e7;
 }
 
 .auth-page-back {
@@ -342,9 +292,8 @@
   background: #fbfaf7;
 }
 
-/* Clerk's own "last used" tag, on the prebuilt sub-routes only. It used to be
-   hidden because it hung off the top edge like a notch; it now wears the same
-   small dark pill as ours, inside the row. */
+/* Clerk's own "last used" tag: a small dark pill inside the row instead of a
+   notch hanging off its top edge. */
 .auth-surface .cl-lastAuthenticationStrategyBadge {
   position: static;
   margin-left: auto;
@@ -433,275 +382,9 @@
   font-weight: 500;
 }
 
-/* ── our own flow (`AuthFlow`) ──────────────────────────────────────────────
- *
- * The bare `/sign-in`, `/sign-up` and the dialog run our own two-step flow
- * instead of Clerk's widget (docs/references/pages/auth.md「为什么自建」). It
- * reuses the class names above — `.auth-social`, `.auth-input`, `.auth-primary`,
- * the divider — so the card looks exactly as it did; what follows is only the
- * structure Clerk used to provide, plus the pieces Clerk never had: the
- * last-used pill, the six code boxes, the error line and the resend row.
- */
-
-/* The card height springs between steps (motion animates `height` on this
-   box), so it has to clip. A 5px bleed keeps the focus rings and the control
-   hairlines — all drawn as box-shadows outside the box — from being cut. */
-.auth-flow {
-  margin: -5px;
-  overflow: hidden;
-}
-
-.auth-flow > div {
-  padding: 5px;
-}
-
-.auth-step {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.auth-form {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  margin: 0;
-}
-
-.auth-surface .auth-social {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  padding: 0 12px;
-  cursor: pointer;
-}
-
-.auth-surface .auth-social:disabled {
-  cursor: default;
-}
-
-.auth-social-logo {
-  width: 16px;
-  height: 16px;
-  flex: none;
-}
-
-/* 「上次用的」: a small dark pill at the row's far end, and the row it sits on
-   gets a darker hairline. Remembers the method only, never the address. */
-.auth-last-used {
-  position: absolute;
-  top: 50%;
-  right: 8px;
-  transform: translateY(-50%);
-  padding: 2px 7px;
-  border-radius: 999px;
-  /* 16.05:1 with white text */
-  background: var(--auth-input-ink);
-  color: var(--auth-on-solid);
-  font-size: 10.5px;
-  font-weight: 500;
-  line-height: 1.4;
-  pointer-events: none;
-}
-
-.auth-surface .auth-social[data-last-used],
-.auth-surface .auth-field[data-last-used] .auth-input {
-  box-shadow: 0 0 0 1px var(--auth-input-ink) !important;
-}
-
-.auth-surface .auth-divider-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.auth-surface .auth-divider-line {
-  flex: 1;
-  height: 1px;
-}
-
-.auth-field {
-  position: relative;
-}
-
-.auth-surface .auth-input {
-  width: 100%;
-  padding: 0 12px;
-  outline: none;
-}
-
-.auth-surface .auth-field[data-last-used] .auth-input {
-  padding-right: 76px;
-}
-
-/* The darker hairline above out-ranks the shared focus ring; put it back. */
-.auth-surface .auth-field[data-last-used] .auth-input:focus {
-  box-shadow:
-    0 0 0 1px var(--auth-ink),
-    0 0 0 4px rgb(23 29 43 / 0.12) !important;
-}
-
-.auth-surface .auth-input::placeholder {
-  color: var(--auth-dim);
-}
-
-.auth-surface .auth-primary-own {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  cursor: pointer;
-}
-
-/* Pending and done are not "disabled" to the eye: the key keeps its fill while
-   the label turns into a spinner and then a tick. */
-.auth-surface .auth-primary-own:disabled {
-  cursor: default;
-}
-
-.auth-surface .auth-primary-own:disabled:hover {
-  background: var(--auth-solid);
-}
-
-.auth-code-sent,
-.auth-resend {
-  margin: 0;
-  text-align: center;
-  font-size: var(--auth-control-font);
-  line-height: 1.6;
-  color: var(--auth-dim);
-}
-
-.auth-code-sent b {
-  color: var(--auth-ink);
-  font-weight: 600;
-}
-
-.auth-code-sent .auth-text-button {
-  margin-left: 4px;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.auth-resend {
-  display: flex;
-  justify-content: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.auth-resend .auth-text-button {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.auth-text-button {
-  display: inline-flex;
-  align-items: center;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--auth-ink);
-  font: inherit;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.auth-text-button:hover:not(:disabled) {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.auth-text-button:disabled {
-  cursor: default;
-}
-
-/* Six boxes, centred, 42×48 (36×44 on a phone) as in the prototype. */
-.auth-code {
-  display: flex;
-  justify-content: center;
-  gap: 8px;
-}
-
-.auth-surface .auth-code-box {
-  width: 42px;
-  min-width: 0;
-  height: 48px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--auth-radius);
-  background: var(--auth-white);
-  box-shadow: 0 0 0 1px var(--auth-line);
-  color: var(--auth-input-ink);
-  font-size: 19px;
-  font-weight: 600;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-  outline: none;
-  transition: box-shadow 160ms ease;
-}
-
-.auth-surface .auth-code-box:focus-visible,
-.auth-surface .auth-code-box:focus {
-  box-shadow:
-    0 0 0 1px var(--auth-ink),
-    0 0 0 4px rgb(23 29 43 / 0.12);
-}
-
-/* Wrong code: the boxes go red (and are cleared by the component). No shake. */
-.auth-surface .auth-code[data-invalid] .auth-code-box {
-  box-shadow: 0 0 0 1px var(--destructive);
-}
-
-.auth-surface .auth-code[data-invalid] .auth-code-box:focus {
-  box-shadow:
-    0 0 0 1px var(--destructive),
-    0 0 0 4px color-mix(in oklab, var(--destructive) 14%, transparent);
-}
-
-/* One line under the field: a red dot and the sentence in ink. The text is not
-   red: --destructive on the cream card is 4.2:1, under 4.5 for body text; the
-   dot is a graphic and clears 3:1. */
-.auth-error {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  margin: 0;
-  font-size: var(--auth-control-font);
-  line-height: 1.5;
-  color: var(--auth-ink);
-}
-
-.auth-error-dot {
-  width: 6px;
-  height: 6px;
-  flex: none;
-  border-radius: 999px;
-  background: var(--destructive);
-}
-
-.auth-captcha:empty {
-  display: none;
-}
-
-@media (max-width: 640px) {
-  .auth-code {
-    gap: 5px;
-  }
-
-  .auth-surface .auth-code-box {
-    width: 36px;
-    height: 44px;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .auth-social,
-  .auth-primary,
-  .auth-code-box {
+  .auth-primary {
     transition: none;
   }
 }

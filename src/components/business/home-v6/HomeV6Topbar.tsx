@@ -1,14 +1,12 @@
 'use client'
 
-import { useSyncExternalStore } from 'react'
-
-import { useAuth } from '@clerk/nextjs'
 import { useLocale, useTranslations } from 'next-intl'
 
 import { ROUTES } from '@/constants/routes'
-import { Link, usePathname, useRouter } from '@/i18n/navigation'
+import { Link, usePathname } from '@/i18n/navigation'
 import { LOCALES } from '@/i18n/routing'
-import { useAuthDialog } from '@/components/business/auth/AuthDialog'
+
+import { useHomeV6Entry } from './HomeV6Door'
 
 /**
  * 浮岛登录条 — a centred capsule, not a full-width bar.
@@ -27,29 +25,17 @@ import { useAuthDialog } from '@/components/business/auth/AuthDialog'
  * 个人主页也是壳里的东西 —— 把它们搬到营销页的门厅，只会让「设置在哪」「我的
  * 主页在哪」各多出一个答案。
  *
- * 右端因此只剩**一颗入口按钮**，文案随登录态换：未登录「登录」（现有 Clerk
- * 入口），已登录「进入工作台」（`ROUTES.STUDIO_IMAGE`，⛔ 不手写路径）。
+ * 右端因此只剩**一颗入口按钮**（`useHomeV6Entry`），文案随登录态换：未登录「登录」
+ * （窗口关上一扇门），已登录「进入工作台」。
  * 它在 Clerk 解析出来之前就按「登录」画出来 —— 边缘缓存的营销页不必等鉴权，
  * 而 Clerk 会把已登录访客自己转走。
  */
 export function HomeV6Topbar() {
-  const tAuth = useTranslations('Auth')
   const tCommon = useTranslations('Common')
   const tLocale = useTranslations('LocaleSwitcher')
   const activeLocale = useLocale()
   const pathname = usePathname()
-  const router = useRouter()
-  const { isLoaded, isSignedIn } = useAuth()
-  const { openAuth } = useAuthDialog()
-
-  /* 服务端没有登录态，首帧一律按「登录」画；页面接管以后再按登录态换字，
-     不然已登录的人一打开首页就是一次 hydration 不匹配。 */
-  const hydrated = useSyncExternalStore(
-    noopSubscribe,
-    () => true,
-    () => false,
-  )
-  const isIn = hydrated && isLoaded && isSignedIn
+  const entry = useHomeV6Entry()
 
   return (
     <header className="topbar">
@@ -74,21 +60,9 @@ export function HomeV6Topbar() {
         ))}
       </nav>
 
-      <button
-        type="button"
-        className="login"
-        onClick={() => {
-          if (isIn) {
-            router.push(ROUTES.STUDIO_IMAGE)
-            return
-          }
-          openAuth()
-        }}
-      >
-        {isIn ? tAuth('enterStudio') : tAuth('open')}
+      <button type="button" className="login touch-target-y" {...entry.button}>
+        {entry.label}
       </button>
     </header>
   )
 }
-
-const noopSubscribe = () => () => {}

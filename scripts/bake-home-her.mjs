@@ -62,12 +62,12 @@ try {
 
   /* 2. 静态图：真渲染器、减少动态效果（停在 idle 不眨眼）、只截画布 */
   await transpile(tmp, ['her-geometry', 'her-colors', 'her-rig'])
-  const css = await readFile(path.join(ROOT, 'src/app/home-v6.css'), 'utf8')
+  const css = await readFile(path.join(ROOT, 'src/app/her.css'), 'utf8')
   const html = `<!doctype html><style>${css}
-    html, body, .home-v6 { margin: 0; background: transparent; }
-    .home-v6 .her-wrap svg { display: none !important; }
+    html, body { margin: 0; background: transparent; }
+    .her-wrap svg { display: none !important; }
   </style>
-  <div class="home-v6"><div id="h" style="position:relative;width:${STILL_PX}px;height:${STILL_PX}px"></div></div>
+  <div id="h" style="position:relative;width:${STILL_PX}px;height:${STILL_PX}px"></div>
   <script type="module">
     import { mountHer } from './her-rig.js'
     mountHer(document.getElementById('h'), { base: './her-base.webp', parts: './her-parts.webp', transparent: true })

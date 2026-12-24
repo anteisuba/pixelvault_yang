@@ -26,6 +26,25 @@ const ELEVENLABS_DEFAULT_VOICE_ID = '21m00Tcm4TlvDq8ikWAM'
 /** Approximate MP3 bitrate for duration estimation (128 kbps ≈ 16000 B/s). */
 const ELEVENLABS_MP3_BYTES_PER_SEC = 16000
 
+const NO_VOCALS =
+  /^(?:(?:purely )?instrumental(?: only)?|no (?:vocals|singing)|纯音乐|无人声|没有人声|不要人声|インストのみ|ボーカルなし|歌なし)$/i
+
+/**
+ * 整首都不要人声：单独成句（「Instrumental only.」），或只有一句时放在句尾
+ * （「…，纯音乐」）。⛔ 不认夹在句子里的说法 ——「前奏纯音乐，然后女声进入」也会命中，
+ * 而 `force_instrumental` 会把后面要的人声一起去掉。
+ */
+function asksForNoVocals(prompt: string): boolean {
+  const sentences = prompt
+    .split(/[.。!！;；\n]/)
+    .map((sentence) => sentence.trim())
+    .filter(Boolean)
+  if (sentences.some((sentence) => NO_VOCALS.test(sentence))) return true
+  if (sentences.length !== 1) return false
+  const last = sentences[0].split(/[,，、]/).at(-1)
+  return last !== undefined && NO_VOCALS.test(last.trim())
+}
+
 function buildVoiceSettings(
   input: ProviderAudioInput,
 ): Record<string, unknown> {
@@ -183,6 +202,7 @@ export const elevenLabsAdapter: ProviderAdapter = {
       prompt,
       model_id: modelId,
       music_length_ms: musicLengthMs,
+      ...(asksForNoVocals(prompt) ? { force_instrumental: true } : {}),
     }
 
     const response = await safeFetch(

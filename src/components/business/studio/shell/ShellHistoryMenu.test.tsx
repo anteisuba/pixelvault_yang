@@ -8,7 +8,12 @@ import { STUDIO_SHELL_RAIL } from '@/constants/studio-shell'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { setMobileDrawerOpen } from '@/hooks/use-mobile-drawer'
-import { fakeServer, message, renderWithApp } from '@/test/app-harness'
+import {
+  fakeServer,
+  hydrateWithApp,
+  message,
+  renderWithApp,
+} from '@/test/app-harness'
 import type { AssistantConversationSummary } from '@/types/assistant-conversation'
 
 import { MobileChatDrawer } from './MobileChatDrawer'
@@ -292,5 +297,21 @@ describe('没登录的访客', () => {
     )
     expect(signInUrl()).toEqual(['/sign-in', window.location.href])
     expect(server.requests).toEqual([])
+  })
+
+  // 登录服务的脚本常比页面接管更早到：第一拍就知道没登录，服务端画的却是头像菜单。
+  it('电脑左栏：登录态先到，接管时与服务端画的对得上，随后换成「登录」', () => {
+    fakeServer()
+    nav.isSignedIn = undefined
+    const mismatches = hydrateWithApp(
+      <SidebarProvider>
+        <StudioConversationList />
+      </SidebarProvider>,
+      () => (nav.isSignedIn = false),
+    )
+    expect(mismatches).toEqual([])
+    expect(
+      screen.getByRole('button', { name: message('Navbar.signIn') }),
+    ).toBeInTheDocument()
   })
 })

@@ -7,6 +7,7 @@ import { Compass } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ROUTES } from '@/constants/routes'
+import { useHasHydrated } from '@/hooks/use-has-hydrated'
 import { Link } from '@/i18n/navigation'
 
 /**
@@ -16,7 +17,7 @@ import { Link } from '@/i18n/navigation'
 export function NotFoundState() {
   const t = useTranslations('NotFound')
   const { isSignedIn } = useAuth()
-  const signedOut = isSignedIn === false
+  const signedOut = useHasHydrated() && isSignedIn === false
 
   return (
     <div className="flex min-h-page items-center justify-center px-4 py-16">

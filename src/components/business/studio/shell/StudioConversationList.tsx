@@ -51,6 +51,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { useHasHydrated } from '@/hooks/use-has-hydrated'
 import { useIntentPrefetch } from '@/hooks/use-intent-prefetch'
 import { useMyProfile } from '@/hooks/use-my-profile'
 import { useNavIndicator } from '@/hooks/use-nav-indicator'
@@ -427,6 +428,7 @@ function StudioConversationListAccount({ expanded }: { expanded: boolean }) {
   const pathname = usePathname()
   const { profile } = useMyProfile()
   const { isSignedIn } = useAuth()
+  const hasHydrated = useHasHydrated()
   const { ensureSignedIn } = useSignInGate()
   const avatar = (
     <ProfileAvatar
@@ -439,7 +441,7 @@ function StudioConversationListAccount({ expanded }: { expanded: boolean }) {
   )
 
   // 收着也把字写出来：访客认不出一颗小人是「登录」。
-  if (isSignedIn === false)
+  if (hasHydrated && isSignedIn === false)
     return (
       <button
         type="button"

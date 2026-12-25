@@ -3,7 +3,12 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ROUTES } from '@/constants/routes'
-import { fakeServer, message, renderWithApp } from '@/test/app-harness'
+import {
+  fakeServer,
+  hydrateWithApp,
+  message,
+  renderWithApp,
+} from '@/test/app-harness'
 
 import { SettingsAccountSection } from './SettingsAccountSection'
 
@@ -152,5 +157,15 @@ describe('SettingsAccountSection', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
     expect(saved).toHaveLength(1)
     click.mockRestore()
+  })
+
+  it('登录信息比页面接管更早到：接管时与服务端画的对得上，随后出邮箱', () => {
+    const { user } = clerk
+    clerk.user = null
+    const mismatches = hydrateWithApp(<SettingsAccountSection />, () => {
+      clerk.user = user
+    })
+    expect(mismatches).toEqual([])
+    expect(screen.getByText(EMAIL)).toBeInTheDocument()
   })
 })

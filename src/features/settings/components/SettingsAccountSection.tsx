@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl'
 
 import { ROUTES } from '@/constants/routes'
 import { useErrorText } from '@/hooks/use-error-text'
+import { useHasHydrated } from '@/hooks/use-has-hydrated'
 import { useSignOut } from '@/hooks/use-sign-out'
 import { closeAccountAPI, downloadAccountDataAPI } from '@/lib/api-client'
 import { toastError } from '@/lib/toast'
@@ -30,8 +31,11 @@ const ROW_BUTTON_CLASS = cn(
 export function SettingsAccountSection() {
   const t = useTranslations('Settings')
   const { user } = useUser()
+  const hasHydrated = useHasHydrated()
   // 与服务端核对的是同一个邮箱（Clerk 的主邮箱）。
-  const email = user?.primaryEmailAddress?.emailAddress
+  const email = hasHydrated
+    ? user?.primaryEmailAddress?.emailAddress
+    : undefined
 
   return (
     <section>

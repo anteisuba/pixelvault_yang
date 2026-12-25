@@ -13,6 +13,7 @@ import type { ComponentType, ReactElement, ReactNode } from 'react'
 import { render, renderHook } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import { NextRequest } from 'next/server'
+import { renderToString } from 'react-dom/server'
 import { vi } from 'vitest'
 
 import type { AppLocale } from '@/i18n/routing'
@@ -60,6 +61,30 @@ export function renderWithApp(
   options: AppRenderOptions = {},
 ) {
   return render(ui, { wrapper: appWrapper(options) })
+}
+
+/**
+ * 先按服务端画一遍，再由浏览器接管（`hydrate`），返回 React 报的「两边对不上」。
+ * `onClient` 在两步之间跑：放「服务端不知道、浏览器第一拍就知道」的东西（如登录态）。
+ */
+export function hydrateWithApp(
+  ui: ReactElement,
+  onClient: () => void,
+  options: AppRenderOptions = {},
+): unknown[] {
+  const Wrapper = appWrapper(options)
+  const container = document.createElement('div')
+  container.innerHTML = renderToString(<Wrapper>{ui}</Wrapper>)
+  document.body.append(container)
+  onClient()
+  const mismatches: unknown[] = []
+  render(ui, {
+    wrapper: Wrapper,
+    container,
+    hydrate: true,
+    onRecoverableError: (error) => mismatches.push(error),
+  })
+  return mismatches
 }
 
 export function renderHookWithApp<T>(

@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { motionTransition } from '@/constants/motion'
+import { useBackToClose } from '@/hooks/use-back-to-close'
 import { cn } from '@/lib/utils'
 
 export interface MediaTransitionOrigin {
@@ -105,6 +106,7 @@ export function MediaDetailViewer({
   const [transitionOverlay, setTransitionOverlay] =
     useState<TransitionOverlayState | null>(null)
   const [hideMediaForTransition, setHideMediaForTransition] = useState(false)
+  useBackToClose(open, () => onOpenChange(false))
 
   const canTransition = useMemo(
     () => Boolean(transitionOrigin && transitionImageSrc),

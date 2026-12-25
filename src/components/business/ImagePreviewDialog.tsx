@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { ThirdPartyImage } from '@/components/business/ThirdPartyImage'
+import { useBackToClose } from '@/hooks/use-back-to-close'
 
 export interface PreviewImage {
   url: string
@@ -94,6 +95,7 @@ export function ImagePreviewDialog({
   const total = images.length
   const current = openIndex === null ? null : (images[index] ?? null)
   const canPage = Boolean(navigation) && total > 1
+  useBackToClose(current !== null, onClose)
   const move = (delta: number) =>
     setIndex((value) => Math.max(0, Math.min(total - 1, value + delta)))
 

@@ -30,6 +30,7 @@ import {
 import { isCjkLocale } from '@/i18n/routing'
 import { Link } from '@/i18n/navigation'
 
+import { useBackToClose } from '@/hooks/use-back-to-close'
 import { useDownloadWork } from '@/hooks/use-download-work'
 import { toggleGenerationVisibility } from '@/lib/api-client'
 import { getApiErrorMessage } from '@/lib/api-error-message'
@@ -87,6 +88,9 @@ export function ImageDetailModal({
   const [isPinned, setIsPinned] = useState(generation.isFeatured ?? false)
   const [isPinning, setIsPinning] = useState(false)
   const [referencePreviewOpen, setReferencePreviewOpen] = useState(false)
+  useBackToClose(open && referencePreviewOpen, () =>
+    setReferencePreviewOpen(false),
+  )
   const format = useFormatter()
   const locale = useLocale()
   const { isSignedIn } = useAuth()

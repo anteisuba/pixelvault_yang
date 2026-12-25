@@ -5,6 +5,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { VOICE_CARD_PROVIDER } from '@/constants/voice-cards'
 import { Drawer, DrawerContent, DrawerTitle } from '@/components/ui/drawer'
 import type { VoiceCardRecord } from '@/types'
+import { releaseOverlayLayers } from '@/lib/overlay-history'
 import { renderWithApp } from '@/test/app-harness'
 import { MOBILE_WIDTH, setViewportWidth } from '@/test/viewport'
 
@@ -61,6 +62,8 @@ beforeEach(() => {
   api.createVoiceCardAPI.mockResolvedValue({ success: true, data: CREATED })
 })
 afterEach(() => {
+  // jsdom 退历史不一定发 popstate：上一条测试压的层在这里放掉。
+  releaseOverlayLayers()
   vi.clearAllMocks()
   vi.unstubAllGlobals()
 })
@@ -236,7 +239,7 @@ describe('VoicePickerDialog · 手机（底部抽屉 + 一行一副）', () => {
   })
 
   it('叠在另一张抽屉里：系统返回只关挑音色这一层', async () => {
-    // 返回手势只在触屏生效；jsdom 的 history.back() 不发 popstate，手动发。
+    // jsdom 退历史不一定发 popstate，手动发。
     setViewportWidth(MOBILE_WIDTH, { touch: true })
     const closeOuter = vi.fn()
     function Nested() {

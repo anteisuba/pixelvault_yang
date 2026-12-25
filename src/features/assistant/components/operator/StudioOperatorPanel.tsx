@@ -214,6 +214,7 @@ import type { UseStudioOperatorWebImportResult } from '@/features/assistant/hook
 import {
   mentionChipToken,
   useAssistantMentionComposer,
+  type AssistantMentionPrepared,
 } from '@/features/assistant/hooks/use-assistant-mention-composer'
 import {
   useLiveOperatorMessage,
@@ -896,12 +897,26 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
    */
 
   /**
-   * 结果卡上的**「用它当参考」**（v2 §6.2 第二行）。
-   *
-   * ⭐ 落成正文里的一枚 `@` 胶囊（统一引用模型 §10b）—— 与菜单 / 素材库按钮同一种
-   * 东西。⛔ 面板不自己去调宿主的挂载手、也不偷偷挂成参考位。
-   * ⚠ 挂完把焦点还给输入框：用户点这颗的下一个动作多半是接着说「照这张再来一版」。
+   * 挑来的图 / 片子落在字上面那一排 —— 和上传的同一处（owner 2026-12-25「选好图片后图片出现
+   * 的位置好像有好几种」），⛔ 再插成正文里的胶囊；胶囊只留给手打的 `@`。已经挂着的跳过。
+   * 挂完把焦点还给输入框：下一个动作多半是接着说「照这张再来一版」。
    */
+  const attach = useCallback(
+    (items: readonly StudioOperatorAttachment[]) => {
+      const next = [...attachments]
+      for (const item of items) {
+        if (!item.url) continue
+        if (next.some((held) => held.id === item.id || held.url === item.url))
+          continue
+        next.push(item)
+      }
+      if (next.length > attachments.length) onAttachmentsChange(next)
+      inputRef.current?.focus()
+    },
+    [attachments, onAttachmentsChange],
+  )
+
+  /** 结果卡上的**「用它当参考」**（v2 §6.2 第二行）。 */
   const useResultAsReference = useCallback(
     (item: StudioOperatorResultItem, from?: HTMLElement) => {
       /* 图从那一格飞进输入框（owner 2026-10-07）—— 纯装饰，挂载不等它。 */
@@ -911,28 +926,18 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
           inputAreaRef.current,
           item.thumbnailUrl ?? item.url,
         )
-      const picked = mentionFromAttachment(
+      attach([
         {
           id: item.id,
           url: item.url,
           label: item.label ?? item.id,
-          kind: item.outputType === 'video' ? 'video' : 'image',
+          kind: item.outputType?.toUpperCase() === 'VIDEO' ? 'video' : 'image',
           ...(item.thumbnailUrl ? { thumbnailUrl: item.thumbnailUrl } : {}),
-          ...(item.seq === undefined ? {} : { seq: item.seq }),
+          ...(item.seq == null ? {} : { seq: item.seq }),
         },
-        ASSISTANT_MENTION_SCOPE_IDS.result,
-      )
-      if (draftMentionKeys.has(mentionKey(picked))) {
-        inputRef.current?.focus()
-        return
-      }
-      composer.register(picked)
-      inputRef.current?.insertToken(
-        formatMentionToken(picked),
-        mentionChipToken(picked),
-      )
+      ])
     },
-    [composer, draftMentionKeys],
+    [attach],
   )
 
   const referenceImages = operatorHost.referenceImages
@@ -957,46 +962,20 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
     [composer.groups],
   )
 
-  /**
-   * 从素材库弹层挑中的那些 = **正文里各留一枚 `@` 胶囊**（切片 #7c → §10b）。
-   *
-   * ⭐ 按 id 指（scope `library`），⛔ 不再挂成参考位再按「图N」编号 —— 一次挑三张
-   * 时三枚胶囊各指各的那一张，删掉一张参考位也不会让后面的号挪位。
-   * ⚠ 已经在正文里的跳过（同一件再插一枚只是重复）。
-   */
+  /** 素材库弹层 / ＋ 里最近的一张：一次可以挑好几张。 */
   const pickLibraryAssets = (generations: readonly GenerationRecord[]) => {
-    const picked: string[] = []
-    for (const generation of generations) {
-      if (!generation.url) continue
-      const item = mentionFromAttachment(
-        toOperatorAttachment(generation),
-        ASSISTANT_MENTION_SCOPE_IDS.library,
-      )
-      const key = mentionKey(item)
-      if (draftMentionKeys.has(key) || picked.includes(key)) continue
-      picked.push(key)
-      composer.register(item)
-      inputRef.current?.insertToken(
-        formatMentionToken(item),
-        mentionChipToken(item),
-      )
-    }
-    composer.remember(picked)
-    inputRef.current?.focus()
-  }
-
-  /** ＋ 里点了最近的一张：与素材库挑图同一条路（登记 → 插胶囊 → 记进最近）。 */
-  const insertMentionCandidates = (candidate: AssistantMentionCandidate) => {
-    const key = mentionKey(candidate)
-    if (!draftMentionKeys.has(key)) {
-      composer.register(candidateToMention(candidate))
-      inputRef.current?.insertToken(
-        formatMentionToken(candidate),
-        mentionChipToken(candidate),
-      )
-      composer.remember([key])
-    }
-    inputRef.current?.focus()
+    const picked = generations.map((generation) =>
+      toOperatorAttachment(generation),
+    )
+    attach(picked)
+    // 记进 `@` 菜单的「最近」：下次可以直接点名。
+    composer.remember(
+      picked.map((item) =>
+        mentionKey(
+          mentionFromAttachment(item, ASSISTANT_MENTION_SCOPE_IDS.library),
+        ),
+      ),
+    )
   }
 
   /**
@@ -1086,7 +1065,7 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
   const submit = useCallback(
     (text: string) => {
       const value = text.trim()
-      if (!value) return
+      if (!value && messageAttachments.length === 0) return
       // 见上面 `uploading` 的注释：在飞的上传是发送的硬前提。
       // 要去的那段对话还没载到：这时说的话会落进换走的那一段。
       if (uploading || threadLoading) return
@@ -1095,7 +1074,14 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
        * `@名字` 先换成记号；指的东西没了 = 整条拦下并说清楚（⛔ 不悄悄少带一张）。
        * 通过之后记号换成 `「名字」`（同名的补序号），引用列表随这条消息一起走。
        */
-      const prepared = composer.prepare(value)
+      // 只挂了图、没写字：正文就是它们的名字（气泡里原位放成图），没有记号要解析。
+      const prepared: AssistantMentionPrepared = value
+        ? composer.prepare(value)
+        : {
+            ok: true,
+            text: messageAttachments.map((item) => item.label).join(' '),
+            mentions: [],
+          }
       if (!prepared.ok) {
         toast.info(
           prepared.reason === 'missing'
@@ -3347,91 +3333,6 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
                     data-testid="operator-attachment-row"
                     className="flex shrink-0 flex-wrap items-center gap-1.5 px-1 pt-1"
                   >
-                    {/* ── 上传中 / 上传失败的 chip（P3-A）──────────────────────
-          ⭐ 与下面「已挂上的附件」是同一排、同一种形状：对用户来说这就是
-          「我加进来的东西」的那一行，只是有的还在路上。
-          ⛔ 但它们在**代码里**是两个类型（见 `types/studio-assistant-operator.ts`
-          的 `StudioOperatorUpload` 头注）：没有 https URL 的东西进不了附件数组，
-          于是 `blob:` 地址在结构上不可能被发出去。 */}
-                    {upload.uploads.map((item) => {
-                      const failed = item.status === 'error'
-                      return (
-                        <span
-                          key={item.id}
-                          data-testid={
-                            failed
-                              ? 'operator-upload-error'
-                              : 'operator-upload-pending'
-                          }
-                          data-progress={item.progress}
-                          title={item.error ?? item.fileName}
-                          className={cn(
-                            'flex items-center gap-1.5 rounded-md bg-muted p-1 text-2sm',
-                            failed
-                              ? 'text-status-risk'
-                              : 'text-muted-foreground',
-                          )}
-                        >
-                          <span className="relative grid size-5 place-items-center overflow-hidden rounded-sm bg-background">
-                            {/* 本地预览（只有图片有）—— 还没上传完就已经看得见自己加了什么。 */}
-                            {item.previewUrl ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img
-                                src={item.previewUrl}
-                                alt=""
-                                className={cn(
-                                  'size-full object-cover',
-                                  !failed && 'opacity-50',
-                                )}
-                              />
-                            ) : null}
-                            <span className="absolute inset-0 grid place-items-center">
-                              {failed ? (
-                                <TriangleAlert className="size-3" aria-hidden />
-                              ) : (
-                                <Spinner size="sm" className="size-3" />
-                              )}
-                            </span>
-                          </span>
-                          <span className="max-w-24 truncate">
-                            {item.fileName}
-                          </span>
-                          {/* 真进度（R2 直传的 XHR 事件），不是假动画。 */}
-                          {failed ? null : (
-                            <span className="tabular-nums">
-                              {`${item.progress}%`}
-                            </span>
-                          )}
-                          {failed ? (
-                            <IconTooltip
-                              label={item.error ?? t('attach.upload.retry')}
-                            >
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon-xs"
-                                data-testid="operator-upload-retry"
-                                aria-label={t('attach.upload.retry')}
-                                onClick={() => upload.retryUpload(item.id)}
-                              >
-                                <RotateCw aria-hidden />
-                              </Button>
-                            </IconTooltip>
-                          ) : null}
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            data-testid="operator-upload-dismiss"
-                            aria-label={t('attach.remove')}
-                            onClick={() => upload.dismissUpload(item.id)}
-                          >
-                            <X aria-hidden />
-                          </Button>
-                        </span>
-                      )
-                    })}
-
                     {/* ── 已挂上的附件 chip（可摘）──────────────────────────── */}
                     {attachments.map((attachment) =>
                       /* 图只放图（u-thumbnails，owner 11-02）：名字退到悬停提示，点开看大图。
@@ -3522,6 +3423,92 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
                       ),
                     )}
 
+                    {/* ── 上传中 / 上传失败的 chip（P3-A）──────────────────────
+          ⭐ 排在已挂上的附件后面 —— 传完就地变成最后那一张，⛔ 从队头跳到队尾。
+          两种是同一排、同一种形状：对用户来说这就是
+          「我加进来的东西」的那一行，只是有的还在路上。
+          ⛔ 但它们在**代码里**是两个类型（见 `types/studio-assistant-operator.ts`
+          的 `StudioOperatorUpload` 头注）：没有 https URL 的东西进不了附件数组，
+          于是 `blob:` 地址在结构上不可能被发出去。 */}
+                    {upload.uploads.map((item) => {
+                      const failed = item.status === 'error'
+                      return (
+                        <span
+                          key={item.id}
+                          data-testid={
+                            failed
+                              ? 'operator-upload-error'
+                              : 'operator-upload-pending'
+                          }
+                          data-progress={item.progress}
+                          title={item.error ?? item.fileName}
+                          className={cn(
+                            'flex items-center gap-1.5 rounded-md bg-muted p-1 text-2sm',
+                            failed
+                              ? 'text-status-risk'
+                              : 'text-muted-foreground',
+                          )}
+                        >
+                          <span className="relative grid size-5 place-items-center overflow-hidden rounded-sm bg-background">
+                            {/* 本地预览（只有图片有）—— 还没上传完就已经看得见自己加了什么。 */}
+                            {item.previewUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={item.previewUrl}
+                                alt=""
+                                className={cn(
+                                  'size-full object-cover',
+                                  !failed && 'opacity-50',
+                                )}
+                              />
+                            ) : null}
+                            <span className="absolute inset-0 grid place-items-center">
+                              {failed ? (
+                                <TriangleAlert className="size-3" aria-hidden />
+                              ) : (
+                                <Spinner size="sm" className="size-3" />
+                              )}
+                            </span>
+                          </span>
+                          <span className="max-w-24 truncate">
+                            {item.fileName}
+                          </span>
+                          {/* 真进度（R2 直传的 XHR 事件），不是假动画。 */}
+                          {failed ? null : (
+                            <span className="tabular-nums">
+                              {`${item.progress}%`}
+                            </span>
+                          )}
+                          {failed ? (
+                            <IconTooltip
+                              label={item.error ?? t('attach.upload.retry')}
+                            >
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-xs"
+                                data-testid="operator-upload-retry"
+                                aria-label={t('attach.upload.retry')}
+                                onClick={() => upload.retryUpload(item.id)}
+                              >
+                                <RotateCw aria-hidden />
+                              </Button>
+                            </IconTooltip>
+                          ) : null}
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-xs"
+                            data-testid="operator-upload-dismiss"
+                            aria-label={t('attach.remove')}
+                            onClick={() => upload.dismissUpload(item.id)}
+                          >
+                            <X aria-hidden />
+                          </Button>
+                        </span>
+                      )
+                    })}
+
                     {/* ── 「将看 N 张」（§10b「看图上限统一为一个数」）────────────────
           ⭐ 胶囊就在正文里（一套 chip），这里只剩那一句承诺：`@` 的图 + 📎 的图按地址
             去重后一共几张。超过 `lookImages` 转 warning 并**明说只细看前 N 张** ——
@@ -3584,7 +3571,9 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
                         />
                       ) : (
                         <StudioOperatorAddMenu
-                          onPickRecent={insertMentionCandidates}
+                          onPickRecent={(generation) =>
+                            pickLibraryAssets([generation])
+                          }
                           onOpenLibrary={() => setLibraryOpen(true)}
                           onUpload={() => uploadInputRef.current?.click()}
                           onMention={() => inputRef.current?.openMention()}
@@ -3676,7 +3665,7 @@ export const StudioOperatorPanel = memo(function StudioOperatorPanel({
                     />
                   )
                   const hasInput =
-                    draft.trim().length > 0 || attachments.length > 0
+                    draft.trim().length > 0 || messageAttachments.length > 0
                   const sendSizePx = mobileChatWindow ? 36 : SEND_BUTTON_SIZE_PX
                   const sendControl = (
                     <IconTooltip label={showStop ? t('stop') : sendLabel}>

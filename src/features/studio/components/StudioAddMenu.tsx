@@ -1,9 +1,12 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useTranslations } from 'next-intl'
 
-import { ChevronLeft, Plus } from '@/components/icons'
+import { motionTransition } from '@/constants/motion'
+import { ChevronLeft } from '@/components/icons'
+import type { useImageUpload } from '@/hooks/use-image-upload'
 import type { UseStudioVideoAssetsReturn } from '@/hooks/use-studio-video-assets'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -12,18 +15,20 @@ import {
   studioOutlineChipSetClass,
 } from '@/components/ui/chip'
 import {
-  ReferenceImageCountLine,
   ReferenceImageLibraryDialog,
-  ReferenceImagePickerBody,
+  ReferenceImageMenu,
 } from '@/features/studio/components/ReferenceImageChip'
-import {
-  StudioAddMenuItem,
-  StudioAddMenuToggle,
-} from '@/features/studio/components/StudioAddMenuRows'
 import {
   StudioVideoAssetLibraryDialog,
   StudioVideoAssetMenu,
 } from '@/features/studio/components/StudioVideoAssetChip'
+import {
+  StudioAddMenuDivider,
+  StudioAddMenuItem,
+  StudioAddMenuPlus,
+  StudioAddMenuToggle,
+  studioAddMenuContentClass,
+} from '@/components/business/studio-shared/StudioAddMenuRows'
 import { StudioBenchToolKey } from '@/components/business/studio-shared/chrome/StudioBenchFoot'
 import {
   StudioToolPopoverContent,
@@ -65,7 +70,12 @@ interface StudioAddMenuProps {
    * 标签：底图重绘 · 精确参考 · 从图读串 · 改图 · 角色构图，手机再加工具行那几颗）。
    */
   rows: readonly StudioAddMenuRow[]
-  /** 视频档那一份素材（与输入框顶上的素材排同一份）；不给 = 参考图。 */
+  /**
+   * 上半截「加图」落进哪一份参考图（图片台、LoRA 台）；视频台给 `videoAssets`（与输入框
+   * 顶上的素材排同一份）。都不给 = 只有下半截几行（标签台：图分底图 / 精确参考两种，
+   * 各在自己那一页里加）。
+   */
+  images?: ReturnType<typeof useImageUpload>
   videoAssets?: UseStudioVideoAssetsReturn
   /**
    * 挂了输入框里看不见的东西（选了角色 / 填了画中文字）—— 「＋」的字变正文色，与
@@ -73,119 +83,145 @@ interface StudioAddMenuProps {
    */
   hasHiddenSetting?: boolean
   /**
-   * 上半截「挂素材」那块（参考图 / 视频素材）要不要出。LoRA 台的参考图住在装配栏
-   * 里、不走工作台那份参考图状态，所以它的「＋」只有下半截几行。
-   */
-  attachments?: boolean
-  /**
    * `sheet` = 手机输入条那颗灰圆键 + 抽屉里带图标底块的大行；`bench` = 桌面台输入卡
-   * 工具行最左的图标键 + 紧凑菜单（40 一行，光图标）。
+   * 工具行最左的图标键 + 紧凑菜单（光图标）。
    */
   look?: 'sheet' | 'bench'
 }
+
+/** 推进一页 / 退回来时横移多少。 */
+const PAGE_SHIFT_PX = 16
 
 /**
  * 输入框里那颗「＋」（owner 2026-10-02 选「Claude 式最简」）：往这一枪里加东西的入口
  * 全收在这里，手机输入条只剩 提示词 / ＋ · 模型 · 规格 · 参数 · 生成。标签台桌面
  * 的工具行也用它（owner 2026-12-24）。
  *
- * - 上半截是「挂素材」本体：参考图（上传 · 最近素材 · 素材库），视频档 = 与桌面
- *   「素材」chip 同一份菜单（图 · 参考视频 · 音频；这个型号不收的不画）。
+ * - 上半截是加图：最近的图 · 从素材挑图 · 上传图片（每个台同一段 `ImageSourceMenu`，
+ *   owner 2026-12-25）；视频档再加参考视频 · 音频（这个型号不收的不画）。
  * - 下半截一行一项，由宿主给（`rows`）。模型参数是规格旁边那颗 chip（owner
  *   2026-10-03），⛔ 不收进这里。
  *
- * ⚠ 素材库弹窗挂在抽屉**外面**：点「素材库」先收抽屉再开弹窗，弹窗不跟着卸载
- *   （与 `ReferenceImageChip` 同一个理由）。
+ * ⚠ 素材库弹窗挂在菜单**外面**：点「从素材挑图」先收菜单再开弹窗，弹窗不跟着卸载。
  */
 export function StudioAddMenu({
   disabled,
   rows,
+  images,
   videoAssets,
   hasHiddenSetting = false,
-  attachments = true,
   look = 'sheet',
 }: StudioAddMenuProps) {
   const bench = look === 'bench'
   const t = useTranslations('StudioMobile')
+  const transition = motionTransition('base', useReducedMotion())
   const [open, setOpen] = useState(false)
   const [pageKey, setPageKey] = useState<string | null>(null)
   const [videoPicker, setVideoPicker] = useState<'image' | 'video' | null>(null)
-
-  const isVideo = videoAssets !== undefined
   const [imageLibraryOpen, setImageLibraryOpen] = useState(false)
   const activePage = rows.find((row) => row.key === pageKey && row.page)
+  // 换页时菜单的高跟着内容走过去：量的是**当前那一页**自己的高。
+  const [height, setHeight] = useState<number | 'auto'>('auto')
+  const measurePage = useCallback((node: HTMLDivElement | null) => {
+    if (!node || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => setHeight(node.offsetHeight))
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
 
   const handleOpenChange = (next: boolean) => {
     setOpen(next)
-    if (!next) setPageKey(null)
+    if (next) return
+    setPageKey(null)
+    setHeight('auto')
   }
   const close = () => handleOpenChange(false)
 
+  const attach = videoAssets ? (
+    <StudioVideoAssetMenu
+      assets={videoAssets}
+      disabled={disabled}
+      bench={bench}
+      onDone={close}
+      onPickLibrary={setVideoPicker}
+    />
+  ) : images ? (
+    <ReferenceImageMenu
+      imageUpload={images}
+      bench={bench}
+      disabled={disabled}
+      onDone={close}
+      onOpenLibrary={() => setImageLibraryOpen(true)}
+    />
+  ) : null
+
   const root = (
-    <div className="flex flex-col gap-3">
-      {!attachments ? null : isVideo ? (
-        <StudioVideoAssetMenu
-          assets={videoAssets}
-          disabled={disabled}
-          bench={bench}
-          onDone={close}
-          onPickLibrary={setVideoPicker}
-        />
-      ) : (
-        <ReferenceImagePickerBody
-          disabled={disabled}
-          onDone={close}
-          onOpenLibrary={() => {
-            close()
-            setImageLibraryOpen(true)
-          }}
-          headerSlot={<ReferenceImageCountLine />}
-        />
+    <>
+      {attach}
+      {attach && rows.length > 0 ? <StudioAddMenuDivider /> : null}
+      {rows.map((row) =>
+        row.toggle ? (
+          <StudioAddMenuToggle
+            key={row.key}
+            icon={row.icon}
+            label={row.label}
+            hint={row.detail}
+            checked={row.toggle.checked}
+            onChange={row.toggle.onChange}
+            disabled={disabled}
+            testId={`studio-mobile-add-${row.key}`}
+          />
+        ) : (
+          <StudioAddMenuItem
+            key={row.key}
+            icon={row.icon}
+            label={row.label}
+            detail={row.detail}
+            bench={bench}
+            pushes={Boolean(row.page)}
+            disabled={disabled}
+            testId={`studio-mobile-add-${row.key}`}
+            onClick={() => {
+              if (row.page) {
+                setPageKey(row.key)
+                return
+              }
+              close()
+              row.onSelect?.()
+            }}
+          />
+        ),
       )}
-      {rows.length > 0 ? (
-        <>
-          {attachments ? (
-            <div className="h-px bg-border/60" aria-hidden />
-          ) : null}
-          <div className="flex flex-col">
-            {rows.map((row) =>
-              row.toggle ? (
-                <StudioAddMenuToggle
-                  key={row.key}
-                  icon={row.icon}
-                  label={row.label}
-                  hint={row.detail}
-                  checked={row.toggle.checked}
-                  onChange={row.toggle.onChange}
-                  disabled={disabled}
-                  testId={`studio-mobile-add-${row.key}`}
-                />
-              ) : (
-                <StudioAddMenuItem
-                  key={row.key}
-                  icon={row.icon}
-                  label={row.label}
-                  detail={row.detail}
-                  bench={bench}
-                  pushes={Boolean(row.page)}
-                  disabled={disabled}
-                  testId={`studio-mobile-add-${row.key}`}
-                  onClick={() => {
-                    if (row.page) {
-                      setPageKey(row.key)
-                      return
-                    }
-                    close()
-                    row.onSelect?.()
-                  }}
-                />
-              ),
-            )}
-          </div>
-        </>
-      ) : null}
-    </div>
+    </>
   )
+
+  const page = activePage ? (
+    <>
+      <div
+        className={cn(
+          'flex shrink-0 items-center gap-1',
+          bench ? 'h-9' : '-ml-1.5 h-11',
+        )}
+      >
+        <Button
+          type="button"
+          variant="ghost"
+          size={bench ? 'icon-sm' : 'icon'}
+          onClick={() => setPageKey(null)}
+          aria-label={t('back')}
+          className={bench ? undefined : 'size-11'}
+        >
+          <ChevronLeft aria-hidden />
+        </Button>
+        <span className={cn('font-semibold', bench ? 'text-2sm' : 'text-md')}>
+          {activePage.label}
+        </span>
+      </div>
+      {typeof activePage.page === 'function'
+        ? activePage.page(close)
+        : activePage.page}
+    </>
+  ) : null
 
   return (
     <>
@@ -198,7 +234,7 @@ export function StudioAddMenu({
               disabled={disabled}
               data-testid="studio-mobile-add"
             >
-              <Plus aria-hidden />
+              <StudioAddMenuPlus open={open} />
             </StudioBenchToolKey>
           </StudioToolSurfaceTrigger>
         ) : (
@@ -220,12 +256,12 @@ export function StudioAddMenu({
                 open && studioOutlineChipOpenClass,
               )}
             >
-              <Plus className="size-4" aria-hidden />
+              <StudioAddMenuPlus open={open} />
             </button>
           </StudioToolSurfaceTrigger>
         )}
         <StudioToolPopoverContent
-          size="action"
+          size={bench ? 'small' : 'action'}
           side="top"
           align="start"
           sideOffset={8}
@@ -233,45 +269,45 @@ export function StudioAddMenu({
           className={cn(
             studioToolPopoverMaxHeightClass,
             'overflow-y-auto',
-            bench && (activePage ? 'p-3.5' : 'w-60 p-1.5'),
+            bench && studioAddMenuContentClass,
           )}
         >
-          {activePage ? (
-            <div className="flex flex-col gap-2">
-              <div className="-ml-2 flex h-11 items-center gap-1">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setPageKey(null)}
-                  aria-label={t('back')}
-                  className="size-11"
-                >
-                  <ChevronLeft aria-hidden />
-                </Button>
-                <span className="text-md font-semibold">
-                  {activePage.label}
-                </span>
-              </div>
-              {typeof activePage.page === 'function'
-                ? activePage.page(close)
-                : activePage.page}
-            </div>
-          ) : (
-            root
-          )}
+          {/* 推进一页 / 退回来：两页一进一出、横移 16。外扩 6 再垫回来 = 焦点圈不被裁。 */}
+          <motion.div
+            initial={false}
+            animate={{ height }}
+            transition={transition}
+            className="relative -m-1.5 overflow-hidden"
+          >
+            <AnimatePresence mode="popLayout" initial={false}>
+              <motion.div
+                key={activePage?.key ?? 'root'}
+                ref={measurePage}
+                initial={{
+                  opacity: 0,
+                  x: activePage ? PAGE_SHIFT_PX : -PAGE_SHIFT_PX,
+                }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0 }}
+                transition={transition}
+                className="flex w-full flex-col p-1.5"
+              >
+                {page ?? root}
+              </motion.div>
+            </AnimatePresence>
+          </motion.div>
         </StudioToolPopoverContent>
       </StudioToolSurface>
 
-      {attachments && isVideo ? (
+      {videoAssets ? (
         <StudioVideoAssetLibraryDialog
           assets={videoAssets}
           kind={videoPicker}
           onClose={() => setVideoPicker(null)}
         />
-      ) : null}
-      {attachments && !isVideo ? (
+      ) : images ? (
         <ReferenceImageLibraryDialog
+          imageUpload={images}
           open={imageLibraryOpen}
           onOpenChange={setImageLibraryOpen}
         />

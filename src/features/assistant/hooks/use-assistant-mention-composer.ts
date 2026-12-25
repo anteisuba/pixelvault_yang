@@ -39,8 +39,8 @@ import type { StudioOperatorHost } from '@/contexts/studio-operator-host'
 import type { MentionToken } from '@/components/ui/mention-input'
 import { useCharacterLibraryCards } from '@/features/cards/hooks'
 import {
-  addOperatorMention,
   registerOperatorMentions,
+  requestOperatorAttachment,
   takeOperatorMentionInbox,
   useStudioOperatorSelector,
 } from '@/hooks/use-studio-operator-store'
@@ -661,14 +661,14 @@ export function useAssistantMentionComposer({
       const ids = parseDroppedAssetIds(dataTransfer.getData(ASSET_DND_MIME))
       if (ids.length > 0) {
         /**
-         * ⚠ 拖拽只递了 id，胶囊上要缩略图与名字，所以现取一次详情（`/api/generations/{id}`
+         * ⚠ 拖拽只递了 id，字上面那一排要缩略图与名字，所以现取一次详情（`/api/generations/{id}`
          * 的详情口，⛔ 不是列表口）。取不到就静默跳过：拖来的可能是已经删掉的行。
          */
         void Promise.all(ids.map((id) => fetchGenerationByIdAPI(id))).then(
           (fetched) => {
             for (const result of fetched) {
               if (!result.success || !result.data.url) continue
-              addOperatorMention(toOperatorAttachment(result.data))
+              requestOperatorAttachment(toOperatorAttachment(result.data))
             }
           },
         )

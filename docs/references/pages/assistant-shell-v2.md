@@ -631,7 +631,7 @@ Owner 已选择三方向原型中的 A 并授权修复。关键切片为四张�
 ### 4.4 输入区（两行）
 
 **上行**：文本框（多行自增高）。
-**下行**（P4 改，owner 2026-10-16）：**＋**（最近的图 / 从素材挑图 / 上传文件 / @ 角色或素材，⛔ 无拍照）· LLM 模型 chip · 思考 · 自动生成开关 ……右端发送键。＋ 只收这几样添加动作，⛔ 不是旧「+」菜单（上下文卡 / 指定来源，D12 T-A 已删）：提及 = 打 `@` 或点 `@` 键，指定来源在话里说（`research.onlySources`），上下文卡只剩助手提议那张确认卡。 手机例外（iOS 稿 owner 2026-10-16，另一会话）：手机上是 `StudioOperatorPhoneAddCard`（多一行「拍照」），＋ / 模型 / 思考都在按钮正上方弹卡片，不从底部升起；＋ 卡顶一排最近 3 张素材 +「全部」，模型卡顶有搜索，自动生成收进思考卡底部。
+**下行**（P4 改，owner 2026-10-16）：**＋**（最近的图 / 从素材挑图 / 上传文件 / @ 角色或素材，⛔ 无拍照；最近那排与各个台的「＋」同一份 `RecentImagesRow`）· LLM 模型 chip · 思考 · 自动生成开关 ……右端发送键。＋ 只收这几样添加动作，⛔ 不是旧「+」菜单（上下文卡 / 指定来源，D12 T-A 已删）：提及 = 打 `@` 或点 `@` 键，指定来源在话里说（`research.onlySources`），上下文卡只剩助手提议那张确认卡。 手机例外（iOS 稿 owner 2026-10-16，另一会话）：手机上是 `StudioOperatorPhoneAddCard`（多一行「拍照」），＋ / 模型 / 思考都在按钮正上方弹卡片，不从底部升起；＋ 卡顶一排最近 3 张素材 +「全部」，模型卡顶有搜索，自动生成收进思考卡底部。
 
 #### `@` 引用（设计方案 §10b，2026-10-15）
 
@@ -639,14 +639,16 @@ Owner 已选择三方向原型中的 A 并授权修复。关键切片为四张�
 
 - **发送**：`useAssistantMentionComposer.prepare` 先把手打的 `@图N` / `@ImageN`（槽位）与候选里**唯一**对上的 `@名字` 认成记号，再按 id 解析每一枚；同名补序号后在正文里写成 `「名字」`，末尾一行 `[mentioned: …]`；请求另带 `mentions`（`AssistantMentionRef`，不带地址）与 `mentionedAssets`（看得见的那几张在前、带 `nodeId`）。服务端按 id 解析：画布 `buildSnapshot({mentionedNodeIds})` 按 id 认被 `@` 的卡（**画布图片也算被 @ 到**，文本节点据此给全文），v3 板子末尾接一张 `MENTIONED` 对照表（「名字」→ 句柄），`look` 先按 `nodeId` 认图、名字只给没带 id 的老附图兜底。
 - **看图上限只有一个数**：`ASSISTANT_MENTION_LIMITS.lookImages = 6`（= `ASSISTANT_V3_LIMITS.maxLookCards`）。输入框下面一行「将看 N 张」，超了转 warning「共 N 张 · 只细看前 6 张」，⛔ 不拦；板子上同一句 `LOOK CAP`。
-- **一套胶囊**：菜单选的、素材库弹层挑的、拖进来的库里资产、结果卡「用它当参考」、别处递进来的（store `mentionInbox`）都是同一种 `<@kind:id>` 胶囊，同一条只落一次。⛔ 输入框上方那排 @ chip 已删，⛔ 画布图片不再被换成 📎（`attachmentsMountReferences` 只管 📎 那条）。名字 / 缩略图快照住 store 的 `mentions` 登记表（上限 `registry` 200 条，水化不清、发送不清）。
+- **正文里的胶囊只来自打 `@`**（owner 2026-12-25「选好图片后图片出现的位置好像有好几种」）：上传、素材库弹层、＋ 里最近的图、拖进来的库里资产、结果卡「用它当参考」、「问助手」、库里「交给助手」的图和片子，都落在字上面那一排（`requestOperatorAttachment` / 面板的 `attach`），同一件只落一次，⛔ 插进正文。例外只有没有文件可挂的角色与 LoRA：库里「交给助手」照旧是正文末尾一枚胶囊（store `mentionInbox`）。画布（`attachmentsMountReferences`）上那一排的图就是挂着的参考，发完不清。名字 / 缩略图快照住 store 的 `mentions` 登记表（上限 `registry` 200 条，水化不清、发送不清）。
 - **发出去的气泡**：每条用户消息带着自己的 `mentions`（历史 `entry.mentions`），正文里的 `「名字」` 渲染成胶囊，点一下画布卡就地定位、图开灯箱；已删的灰着不可点。
 - **候选来源 = 每张脸一个插件**：宿主契约 `host.mentions = {groups, roles, omit}`（`contexts/studio-operator-host.tsx`）。画布给「选中的卡 / 画布上的卡」（带镜号、未产出、文本节点前 200 字预览），LoRA 台给挂着的 LoRA，工作台只给用途；参考位 / 附件 / 本次对话的生成 / 角色由 composer 公共补上，`omit` 去掉这张脸不要的那几组；素材库那一组走服务端（`/api/assistant/mentions`：序号 · 提示词 · 产物名 · 文件夹 · 角色 · 模型 · 类型词，多词 AND，可按文件夹下钻，只读）。
 - **菜单**（`StudioOperatorMentionMenu`，形状由 `lib/assistant-mention-menu.ts` 纯函数算）：贴在输入框正上方、输入区里绝对定位（⛔ 不 portal，手机键盘弹起时跟着走）。空查询：「最近使用」（本机）→ 各组先露 4 条 +「查看全部」，选中的卡不止一张时多一行「全部 @」，素材库先列文件夹。有查询：多词（`@海报 夜景`，单个空格）、`#12` 只认序号，名字全等 > 前缀 > 子串 > 副标题 > 关键词，同分最近用过的在前，合计 ≤ 20 条并给素材库留 4 个位；多词一条都没中自动放掉这个 `@`。每行缩略图 + 副标题 + `#序号`，桌面宽时右侧出悬停大图 / 文本预览。正文里已经有的不再列。拼音没做（仓里没有现成依赖）。
 - **胶囊小卡片**（`StudioOperatorMentionCard`）：单击输入框里的胶囊弹出：看大图 · 在画布上定位 · 当作（主体 / 风格 / 构图，视频台多首尾帧；宿主 `mentions.roles` 说收才出）· 移除。点外面 / Esc 关。
 - **无障碍 / 手机**：输入框是 `role="combobox"`（`aria-expanded` / `aria-controls` / `aria-activedescendant`），菜单 `role="listbox"`、分组 `role="group"`、行 `role="option"`，↑↓ Home End Enter Tab Esc；Esc 记住放掉的那个 `@`，不再弹回来；结果数走 `aria-live`。工具行那颗 `@` 键（`operator-mention-button`，手机 44px）在光标处插 `@` 并打开菜单。
 
-**素材库是下行一颗独立按钮**（切片 #7c）：点开 `AssetSelectorDialog`（桌面 Dialog / 手机 Drawer），里面仍是 `AssetPickerBrowser` —— **首屏 10 条**（`STUDIO_OPERATOR_LIBRARY_PAGE_SIZE`）、左侧文件夹分类、往下拉继续翻页、多选、锁图片档。选中 → 每张成一枚 `library` 胶囊插进正文。`@` 菜单里的素材库那一组是**快捷入口**（打字搜 / 下钻），两者不互相替代。
+**素材库是下行一颗独立按钮**（切片 #7c）：点开 `AssetSelectorDialog`（桌面 Dialog / 手机 Drawer），里面仍是 `AssetPickerBrowser` —— **首屏 10 条**（`STUDIO_OPERATOR_LIBRARY_PAGE_SIZE`）、左侧文件夹分类、往下拉继续翻页、多选、锁图片档。选中 → 每张落在字上面那一排。`@` 菜单里的素材库那一组是**快捷入口**（打字搜 / 下钻），两者不互相替代。
+
+**只挂图也能发**（owner 2026-12-25）：没写字时正文就是它们的名字，气泡里原位放成图；有问题在等时，这几张就是答复。
 
 **附图只给助手看（owner 2026-10-07）**：📎 上传、素材库、`@` 递上来的图默认只进这条消息（`mentionedAssets`），规划那一步直接带上像素；⛔ 不再自动挂进工作台 / LoRA 台的出图参考位。创作者说「用这张当参考」时，助手走 `mount_reference`（附图在准入名单里，过程行可撤销）。宿主用 `attachmentsMountReferences` 声明例外：画布置 `true`，那边的参考列表本来就是助手上下文。
 

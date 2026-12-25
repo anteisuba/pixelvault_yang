@@ -143,7 +143,6 @@
     "referenceFitCrop": "居中裁切",
     "disabledOverLimit": "超出当前模型的参考图数量限制",
     "disabledUnsupported": "当前模型不支持参考图",
-    "limitReached": "参考图已达到 {max} 张上限，请先移除一张再添加。",
     "back": "返回",
     "selectAssetEmpty": "还没有保存的素材",
     "selectFromArchive": "从档案选择",
@@ -152,8 +151,16 @@
     "filterVideo": "视频",
     "referenceOnlyFor": "挂着的参考图只发给 {models}。",
     "referenceNoReceiver": "这一轮选中的模型都不收参考图。",
-    "attachedCount": "已挂 {count} 张",
-    "attachedOfMax": "已挂 {count} 张 · 最多 {max} 张"
+    "menu": {
+      "recent": "最近的图",
+      "all": "全部",
+      "empty": "素材库里还没有图",
+      "failed": "没取到最近的图",
+      "library": "从素材挑图",
+      "upload": "上传图片",
+      "attachRecent": "挂上最近的第 {index} 张",
+      "full": "已挂 {count} 张，这个型号最多 {max} 张"
+    }
   },
   "StudioForm": {
     "formLabel": "图片生成",

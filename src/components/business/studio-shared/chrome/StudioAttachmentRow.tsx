@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 import { ChevronDown, Image as ImageIcon, X } from '@/components/icons'
 import { ImagePreviewDialog } from '@/components/business/ImagePreviewDialog'
 import { Button } from '@/components/ui/button'
+import { Spinner } from '@/components/ui/spinner'
 
 interface StudioAttachmentRowProps {
   /** 图还没取到 = null，画一格占位。 */
@@ -109,7 +110,7 @@ export function StudioAttachmentRow({
     >
       <div
         className={cn(
-          'flex items-center gap-2.5 pt-2',
+          'flex items-center gap-2.5 pb-2',
           inactive && 'opacity-55',
         )}
       >
@@ -170,7 +171,7 @@ export function StudioAttachmentRow({
           inert={!open}
           className="overflow-hidden"
         >
-          <div className="flex flex-col gap-3 px-1 pt-3 pb-1">{settings}</div>
+          <div className="flex flex-col gap-3 px-1 pt-1 pb-3">{settings}</div>
         </motion.div>
       ) : null}
       {separateThumb ? (
@@ -187,10 +188,36 @@ export function StudioAttachmentRow({
   )
 }
 
+/** 还在上传的那几张：占住它们要落的那一行，传完原位换成图。 */
+export function StudioAttachmentPendingRow({ label }: { label: string }) {
+  const reducedMotion = useReducedMotion()
+  return (
+    <motion.li
+      initial={{ height: 0, opacity: 0 }}
+      animate={{ height: 'auto', opacity: 1 }}
+      exit={{ height: 0, opacity: 0 }}
+      transition={motionTransition('base', reducedMotion)}
+      data-testid="attachment-pending"
+      className="-mx-1 overflow-hidden px-1"
+    >
+      <div
+        role="status"
+        className="flex items-center gap-2.5 pb-2 text-2sm text-muted-foreground"
+      >
+        <span className="grid size-11 shrink-0 place-items-center rounded-lg border border-dashed border-border">
+          <Spinner aria-hidden="true" className="size-4" />
+        </span>
+        {label}
+      </div>
+    </motion.li>
+  )
+}
+
 /**
- * 一组挂着的图，直接放 `StudioAttachmentRow`，各自给 `key`。
+ * 一组挂着的图，直接放 `StudioAttachmentRow`，各自给 `key`。排在输入框里字的**上面**
+ * （ui-spec §9「输入框」），上传的、挑的、还在传的都在这里。
  *
- * 每一行自带上方 8px；宿主那一栏是 `gap-*` 排的，用 `className` 的负上边距把自己前面那道
+ * 每一行自带下方 8px；宿主那一栏是 `gap-*` 排的，用 `className` 的负下边距把自己后面那道
  * 缝吃掉 —— 空着的时候才一点地方都不占，进出也不会在最后一帧跳一下。
  */
 export function StudioAttachmentList({

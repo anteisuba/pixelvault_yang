@@ -83,6 +83,16 @@ import { GENERATED_VIEW_ANGLES } from '@/constants/three-d-ready-prompt'
 import { CLIENT_UPLOAD_MAX_BYTES } from '@/constants/uploads'
 import { AssetSelectorDialog } from '@/features/assets'
 import { StudioOperatorBenchDock } from '@/features/assistant'
+import { ImageSourceMenu } from '@/components/business/studio-shared/ImageSourceMenu'
+import {
+  StudioToolPopoverContent,
+  StudioToolSurface,
+  StudioToolSurfaceTrigger,
+} from '@/components/business/studio-shared/primitives/tool-surface'
+import {
+  StudioAddMenuPlus,
+  studioAddMenuContentClass,
+} from '@/components/business/studio-shared/StudioAddMenuRows'
 import { QuickSetupDialog } from '@/components/business/studio-shared/setup/QuickSetupDialog'
 import { STUDIO_COMPOSER_CARD_RESPONSIVE_CLASS } from '@/components/business/studio-shared/chrome/studio-composer-card'
 import { StudioStarterState } from '@/components/business/studio-shared/chrome/StudioStarterState'
@@ -103,7 +113,6 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
@@ -431,6 +440,7 @@ export function Studio3DWorkspace({
 
   const [sourceImage, setSourceImage] = useState<GenerationRecord | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [sourceMenuOpen, setSourceMenuOpen] = useState(false)
   // Separate picker for "open an existing 3D asset" — locked to model_3d so
   // it lists previously generated GLB rows rather than source images.
   const [existingModelPickerOpen, setExistingModelPickerOpen] = useState(false)
@@ -1244,12 +1254,7 @@ export function Studio3DWorkspace({
     fileInputRef.current?.click()
   }
 
-  const handleFileChange = async (
-    event: React.ChangeEvent<HTMLInputElement>,
-  ) => {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file) return
+  const uploadSourceFile = async (file: File) => {
     if (!file.type.startsWith('image/')) {
       toast.error(t('errorUnsupportedFile'))
       return
@@ -1271,6 +1276,12 @@ export function Studio3DWorkspace({
     } finally {
       setUploading(false)
     }
+  }
+
+  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (file) void uploadSourceFile(file)
   }
 
   const hasGenerationKey = isRodin ? hasRodinKey : hasFalKey
@@ -2309,8 +2320,11 @@ export function Studio3DWorkspace({
           <ChevronDown className="size-3.5 shrink-0" aria-hidden />
         </button>
         {!(isRodin && rodinTextMode) && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
+          <StudioToolSurface
+            open={sourceMenuOpen}
+            onOpenChange={setSourceMenuOpen}
+          >
+            <StudioToolSurfaceTrigger asChild>
               <button
                 type="button"
                 aria-label={t('sourceImageLabel')}
@@ -2318,26 +2332,39 @@ export function Studio3DWorkspace({
                 className={cn(
                   studioOutlineChipClass,
                   'w-8 justify-center px-0 max-lg:hidden',
+                  sourceMenuOpen && studioOutlineChipOpenClass,
                 )}
               >
                 {uploading ? (
                   <Spinner size="sm" />
                 ) : (
-                  <Plus className="size-4" />
+                  <StudioAddMenuPlus open={sourceMenuOpen} />
                 )}
               </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent side="top" align="start">
-              <DropdownMenuItem onSelect={() => setPickerOpen(true)}>
-                <FolderOpen className="size-4" />
-                {t('selectFromAssets')}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={handleUploadClick}>
-                <Upload className="size-4" />
-                {t('uploadButton')}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+            </StudioToolSurfaceTrigger>
+            <StudioToolPopoverContent
+              side="top"
+              align="start"
+              sideOffset={8}
+              label={t('sourceImageLabel')}
+              className={studioAddMenuContentClass}
+            >
+              {/* 3D 只收一张源图：再挑一张就是换掉，没有「满了」。 */}
+              <ImageSourceMenu
+                bench
+                count={0}
+                max={null}
+                multiple={false}
+                disabled={uploading || isGenerating}
+                onFiles={([file]) => {
+                  if (file) void uploadSourceFile(file)
+                }}
+                onPickAsset={handleSelectSourceImage}
+                onOpenLibrary={() => setPickerOpen(true)}
+                onDone={() => setSourceMenuOpen(false)}
+              />
+            </StudioToolPopoverContent>
+          </StudioToolSurface>
         )}
         {isRodin && (
           <DropdownMenu>

@@ -73,14 +73,15 @@ function readSavedTranslationStripPreference(): boolean {
  * 3. 写了东西之后，各自底下右端才出一行小字：质量 / UC 预设（就地切）· 译 · 个数。预设是
  *    我们替她拼进去的字，能出图的时候必须看得见。
  * 4. 当前页的扩展行（整体 = 画面文字；角色 = 互动 · 台词）。
- * 5. `children` = 挂着的图。
+ *
+ * 挂着的图（`references`）排在最上面，和别的台一样在字的上面（owner 2026-12-25）。
  */
 export function StudioTagsDesktopEditor({
   tagModelId,
   disabled,
   carry,
   onOpenBlocks,
-  children,
+  references,
 }: {
   tagModelId?: string
   /** 正在出图：只锁预设（质量 / UC）；写的字照改 —— 改的是下一张。 */
@@ -89,8 +90,8 @@ export function StudioTagsDesktopEditor({
   carry: ReactNode
   /** 展开右侧「提示词积木」面板（用于正向/负向写词卡内嵌的前置/后置积木条）。 */
   onOpenBlocks?: () => void
-  /** 挂着的图（`StudioTagReferenceRows`），排在滚动区最后。 */
-  children?: ReactNode
+  /** 挂着的图（`StudioTagReferenceRows`）：整张图的，换页签时不动。 */
+  references: ReactNode
 }) {
   const t = useTranslations('StudioTags')
   const tAdvanced = useTranslations('AdvancedSettings')
@@ -273,6 +274,7 @@ export function StudioTagsDesktopEditor({
       <div
         className={cn(STUDIO_BENCH_CARD_BODY_CLASS, characters.mode && 'pt-3')}
       >
+        {references}
         <motion.div
           key={activeIndex ?? WHOLE}
           initial={
@@ -519,8 +521,6 @@ export function StudioTagsDesktopEditor({
         {activeIndex !== null && onOpenBlocks ? (
           <StudioTagActiveBlocksBar onOpenBlocks={onOpenBlocks} />
         ) : null}
-
-        {children}
       </div>
     </>
   )

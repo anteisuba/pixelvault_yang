@@ -3,10 +3,7 @@ import { useLayoutEffect, type ReactElement, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AI_MODELS } from '@/constants/models'
-import {
-  clearOperatorMentions,
-  getOperatorState,
-} from '@/hooks/use-studio-operator-store'
+import { takeOperatorAttachments } from '@/hooks/use-studio-operator-store'
 import { renderWithApp } from '@/test/app-harness'
 import { stubBrowserLayout } from '@/test/browser-stubs'
 import { generationFixture } from '@/test/generation-fixture'
@@ -53,7 +50,7 @@ function Capture() {
 
 beforeEach(() => {
   stubBrowserLayout()
-  clearOperatorMentions()
+  takeOperatorAttachments()
   fakeStudioServer()
 })
 afterEach(() => vi.unstubAllGlobals())
@@ -263,7 +260,7 @@ describe('CompareGrid — 聚焦与定为最佳是两步', () => {
     fireEvent.click(screen.getByRole('button', { name: T('toolAskAssistant') }))
     fireEvent.click(screen.getByRole('button', { name: T('useAsReference') }))
 
-    expect(JSON.stringify(getOperatorState().mentions)).toContain(
+    expect(JSON.stringify(takeOperatorAttachments())).toContain(
       'https://cdn.example.com/b2.png',
     )
     expect(studioRef.current.state.panels.enhance).toBe(true)

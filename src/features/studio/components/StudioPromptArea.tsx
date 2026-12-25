@@ -66,7 +66,6 @@ import { StudioGenerateButton } from '@/components/business/studio-shared/workfl
 import { cn } from '@/lib/utils'
 import { DropOverlay } from '@/components/ui/drop-overlay'
 import { PromptInput } from '@/components/ui/prompt-input'
-import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 import { StudioReferencePromptInput } from './StudioReferencePromptInput'
 import { StudioVideoPromptInput } from './StudioVideoPromptInput'
@@ -429,20 +428,13 @@ export const StudioPromptArea = memo(function StudioPromptArea({
             unsupportedTooltip={tImageChip('disabledUnsupported')}
             variant="composer"
             dragMime={STUDIO_REFERENCE_DRAG_MIME}
+            pendingCount={imageUpload.uploadingCount}
+            pendingLabel={tImageUpload('uploading')}
           />
           <StudioCharacterReferenceStrip />
           {referenceNotice ? (
             <p className="text-2xs text-muted-foreground">{referenceNotice}</p>
           ) : null}
-          {imageUpload.isUploading && (
-            <div
-              role="status"
-              className="flex items-center gap-2 py-1 text-2sm text-muted-foreground"
-            >
-              <Spinner aria-hidden="true" className="size-4 shrink-0" />
-              {tImageUpload('uploading')}
-            </div>
-          )}
         </>
       )}
       {/* 点进来：框先长高，工具行的 chip 再从框里浮出来（动效样片 Z）。

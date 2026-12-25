@@ -6,6 +6,7 @@ import {
   useStudioVideoAssets,
   type UseStudioVideoAssetsReturn,
 } from '@/hooks/use-studio-video-assets'
+import { useStudioData } from '@/contexts/studio-context'
 import { text } from '@/test/i18n-text'
 import { fakeStudioServer, renderWithStudio } from '@/test/studio-harness'
 import { stubBrowserLayout } from '@/test/browser-stubs'
@@ -29,8 +30,8 @@ vi.mock('@/i18n/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
 }))
 
-/** 参考图身体的标志：报挂了几张的那一行。 */
-const REFERENCE = () => text('ImageChip.referenceLabel')
+/** 加图那一段的标志。 */
+const REFERENCE = () => text('ImageChip.menu.recent')
 /** 素材菜单的标志：这里还没选型号，它只写一句「先选型号」。 */
 const VIDEO_MENU = () => text('StudioVideoSlots.menu.pickModel')
 
@@ -62,6 +63,12 @@ async function openSheet() {
 const sheetOpen = () =>
   screen.queryByRole('dialog')?.getAttribute('data-state') === 'open'
 
+/** 图片档宿主：台上那一份参考图交给「＋」。 */
+function ImageHost(props: { hasHiddenSetting?: boolean }) {
+  const { imageUpload } = useStudioData()
+  return <StudioAddMenu rows={ROWS} images={imageUpload} {...props} />
+}
+
 /** 视频档宿主：真 `useStudioVideoAssets()` 那一份交给「＋」。 */
 function VideoHost({
   onAssets,
@@ -74,8 +81,8 @@ function VideoHost({
 }
 
 describe('StudioAddMenu', () => {
-  it('上半截是参考图（报挂了几张），下半截是宿主给的那几行', async () => {
-    renderWithStudio(<StudioAddMenu rows={ROWS} />)
+  it('上半截是加图，下半截是宿主给的那几行', async () => {
+    renderWithStudio(<ImageHost />)
     await openSheet()
 
     expect(screen.getByText(REFERENCE())).toBeInTheDocument()
@@ -89,7 +96,7 @@ describe('StudioAddMenu', () => {
   })
 
   it('`onSelect` 的行：收起抽屉再去别处', async () => {
-    renderWithStudio(<StudioAddMenu rows={ROWS} />)
+    renderWithStudio(<ImageHost />)
     await openSheet()
     fireEvent.click(screen.getByTestId('studio-mobile-add-templates'))
     expect(mockSelect).toHaveBeenCalledTimes(1)
@@ -97,11 +104,11 @@ describe('StudioAddMenu', () => {
   })
 
   it('`page` 的行在抽屉里推进一页，‹ 回到上一层；收起再开回到第一层', async () => {
-    renderWithStudio(<StudioAddMenu rows={ROWS} />)
+    renderWithStudio(<ImageHost />)
     await openSheet()
     fireEvent.click(screen.getByTestId('studio-mobile-add-characters'))
     expect(screen.getByTestId('characters-page')).toBeInTheDocument()
-    expect(screen.queryByText(REFERENCE())).toBeNull()
+    await waitFor(() => expect(screen.queryByText(REFERENCE())).toBeNull())
 
     fireEvent.click(
       screen.getByRole('button', { name: text('StudioMobile.back') }),
@@ -117,11 +124,11 @@ describe('StudioAddMenu', () => {
   })
 
   it('挂了输入框里看不见的东西时「＋」变灰底', () => {
-    const { rerender } = renderWithStudio(<StudioAddMenu rows={ROWS} />)
+    const { rerender } = renderWithStudio(<ImageHost />)
     expect(screen.getByTestId('studio-mobile-add')).not.toHaveAttribute(
       'data-set',
     )
-    rerender(<StudioAddMenu rows={ROWS} hasHiddenSetting />)
+    rerender(<ImageHost hasHiddenSetting />)
     expect(screen.getByTestId('studio-mobile-add')).toHaveAttribute('data-set')
   })
 
@@ -161,9 +168,7 @@ describe('StudioAddMenu · 桌面台', () => {
   }
 
   it('只有宿主给的那几行，没有挂素材那半截；去别处的行点了就收', async () => {
-    renderWithStudio(
-      <StudioAddMenu look="bench" attachments={false} rows={BENCH_ROWS} />,
-    )
+    renderWithStudio(<StudioAddMenu look="bench" rows={BENCH_ROWS} />)
     const trigger = screen.getByRole('button', {
       name: text('StudioMobile.add'),
     })
@@ -180,9 +185,7 @@ describe('StudioAddMenu · 桌面台', () => {
   })
 
   it('挑图那一页挑完了能把整张菜单收起来，再开回到第一层', async () => {
-    renderWithStudio(
-      <StudioAddMenu look="bench" attachments={false} rows={BENCH_ROWS} />,
-    )
+    renderWithStudio(<StudioAddMenu look="bench" rows={BENCH_ROWS} />)
     await openMenu()
     fireEvent.click(screen.getByTestId('studio-mobile-add-base'))
     fireEvent.click(await screen.findByRole('button', { name: 'picked' }))

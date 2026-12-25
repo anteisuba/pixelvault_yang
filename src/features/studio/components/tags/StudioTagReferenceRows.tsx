@@ -32,10 +32,11 @@ import { UserRound } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { LiquidSegmented } from '@/components/ui/liquid-segmented'
 import { Slider } from '@/components/ui/slider'
-import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
+import { ImageAttachmentPreviewStrip } from '@/components/business/ImageAttachmentPreviewStrip'
 import {
   StudioAttachmentList,
+  StudioAttachmentPendingRow,
   StudioAttachmentRow,
 } from '@/components/business/studio-shared/chrome/StudioAttachmentRow'
 import { StudioTagCapabilityControl } from './StudioTagCapabilityControl'
@@ -50,7 +51,7 @@ const KIND_MESSAGE = {
 const formatValue = (value: number) => String(Number(value.toFixed(2)))
 
 /**
- * 标签台输入卡里挂着的图（owner 2026-12-24 共用左栏）：底图一行、精确参考一张一行、
+ * 标签台输入卡里挂着的图，排在字的上面（owner 2026-12-25）：底图一行、精确参考一张一行、
  * 从角色卡来的也在这里。加图在工具行最左的「＋」，这里只管已经挂上的 —— 名字、强度或
  * 花费、去掉；点一行展开它自己的设置（底图 = 遮罩 · 重绘强度 · 噪声；精确参考 = 类型 ·
  * 强度 · 保真度 · 同套服装）。什么都没挂时一点地方不占。
@@ -62,7 +63,7 @@ export function StudioTagReferenceRows({
 }: {
   precise: NovelAiPreciseReferencesState
   disabled?: boolean
-  /** 见 `StudioAttachmentList`：吃掉宿主前面那道缝。 */
+  /** 见 `StudioAttachmentList`：吃掉宿主后面那道缝。 */
   listClassName: string
 }) {
   const t = useTranslations('StudioTags.references')
@@ -196,6 +197,16 @@ export function StudioTagReferenceRows({
               />
             ))
           : null}
+
+        {Array.from(
+          { length: imageUpload.uploadingCount + precise.uploadingCount },
+          (_, index) => (
+            <StudioAttachmentPendingRow
+              key={`pending:${index}`}
+              label={tImageUpload('uploading')}
+            />
+          ),
+        )}
       </StudioAttachmentList>
 
       {precise.hasInpaintConflict ? (
@@ -238,16 +249,48 @@ export function StudioTagReferenceRows({
         </Notice>
       ) : null}
       {receiverNotice ? <Notice>{receiverNotice}</Notice> : null}
-      {imageUpload.isUploading || precise.uploading ? (
-        <div
-          role="status"
-          className="flex shrink-0 items-center gap-2 text-2xs text-muted-foreground"
-        >
-          <Spinner aria-hidden="true" className="size-3.5 shrink-0" />
-          {tImageUpload('uploading')}
-        </div>
-      ) : null}
     </>
+  )
+}
+
+/**
+ * 手机输入框收起时的那一排小图：底图在前、精确参考在后（和展开时同一个顺序），点开看大图、
+ * × 去掉；要调强度就展开输入框。
+ */
+export function StudioTagReferenceStrip({
+  precise,
+}: {
+  precise: NovelAiPreciseReferencesState
+}) {
+  const t = useTranslations('ImageChip')
+  const tImageUpload = useTranslations('ImageUpload')
+  const { imageUpload } = useStudioData()
+  const bases = imageUpload.referenceEntries
+  return (
+    <ImageAttachmentPreviewStrip
+      variant="composer"
+      entries={[
+        ...bases,
+        ...precise.refs.map((ref) => ({
+          url: ref.url,
+          disabledReason: precise.contract ? null : ('unsupported' as const),
+        })),
+      ]}
+      previewAlt={t('referenceLabel')}
+      previewLabel={(index) => t('previewReferenceImage', { index })}
+      previewDescription={t('previewReferenceDescription')}
+      previewCloseLabel={t('closeReferencePreview')}
+      removeLabel={(index) => t('removeReferenceImage', { index })}
+      onRemove={(index) => {
+        const reference = precise.refs[index - bases.length]
+        if (reference) precise.remove(preciseReferenceKey(reference))
+        else imageUpload.removeReferenceImage(index)
+      }}
+      overLimitTooltip={t('disabledOverLimit')}
+      unsupportedTooltip={t('disabledUnsupported')}
+      pendingCount={imageUpload.uploadingCount + precise.uploadingCount}
+      pendingLabel={tImageUpload('uploading')}
+    />
   )
 }
 

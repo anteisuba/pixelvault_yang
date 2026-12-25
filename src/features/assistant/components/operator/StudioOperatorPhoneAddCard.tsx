@@ -46,7 +46,7 @@ const ADD_ROWS: readonly { id: AddRowId; icon: Icon }[] = [
 
 export interface StudioOperatorPhoneAddCardProps {
   onPickLibrary(): void
-  /** 点最近那排的一张：与素材库挑中同一条路（插 `library` 胶囊）。 */
+  /** 点最近那排的一张：与素材库挑中同一条路（落在字上面那一排）。 */
   onPickRecent(generation: GenerationRecord): void
   onPickFile(): void
   onCameraFiles(files: File[]): void

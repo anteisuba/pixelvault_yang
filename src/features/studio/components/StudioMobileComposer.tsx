@@ -34,7 +34,6 @@ import { cn } from '@/lib/utils'
 import { BlurSwap } from '@/components/ui/blur-swap'
 import { StudioChipLookProvider } from '@/components/ui/chip'
 import { PromptInput, PromptInputTextarea } from '@/components/ui/prompt-input'
-import { Spinner } from '@/components/ui/spinner'
 import { ImageAttachmentPreviewStrip } from '@/components/business/ImageAttachmentPreviewStrip'
 import { StudioCharacterReferenceStrip } from '@/features/studio/components/StudioCharacterReferenceStrip'
 import { StudioReferencePromptInput } from './StudioReferencePromptInput'
@@ -267,17 +266,10 @@ export const StudioMobileComposer = memo(function StudioMobileComposer({
               unsupportedTooltip={tImageChip('disabledUnsupported')}
               variant="composer"
               dragMime={STUDIO_REFERENCE_DRAG_MIME}
+              pendingCount={imageUpload.uploadingCount}
+              pendingLabel={tImageUpload('uploading')}
             />
             <StudioCharacterReferenceStrip />
-            {imageUpload.isUploading ? (
-              <div
-                role="status"
-                className="flex items-center gap-2 text-2sm text-muted-foreground"
-              >
-                <Spinner aria-hidden="true" className="size-4 shrink-0" />
-                {tImageUpload('uploading')}
-              </div>
-            ) : null}
           </>
         )}
 
@@ -332,7 +324,7 @@ export const StudioMobileComposer = memo(function StudioMobileComposer({
                 disabled={isGenerating}
                 rows={addRows}
                 hasHiddenSetting={!isVideo && cardCount > 0}
-                {...(isVideo ? { videoAssets } : {})}
+                {...(isVideo ? { videoAssets } : { images: imageUpload })}
               />
               {/* 模型 —— 触屏上走底部抽屉（全宽 + 遮罩 + 可搜索 + 行内展开渠道）。 */}
               <span

@@ -143,7 +143,6 @@
     "referenceFitCrop": "Center crop",
     "disabledOverLimit": "Exceeds the current model's image limit",
     "disabledUnsupported": "Current model doesn't accept reference images",
-    "limitReached": "The reference image limit ({max}) is full. Remove one to add another.",
     "back": "Back",
     "selectAssetEmpty": "No saved assets yet",
     "selectFromArchive": "Pick from archive",
@@ -152,8 +151,16 @@
     "filterVideo": "Videos",
     "referenceOnlyFor": "These reference images are only sent to {models}.",
     "referenceNoReceiver": "None of the selected models accept reference images this run.",
-    "attachedCount": "{count} attached",
-    "attachedOfMax": "{count} attached · up to {max}"
+    "menu": {
+      "recent": "Recent pictures",
+      "all": "All",
+      "empty": "No pictures in your library yet",
+      "failed": "Could not load recent pictures",
+      "library": "Choose from library",
+      "upload": "Upload pictures",
+      "attachRecent": "Attach recent picture {index}",
+      "full": "{count} attached. This model takes up to {max}"
+    }
   },
   "StudioForm": {
     "formLabel": "Image generation",

@@ -80,7 +80,7 @@ import { publishStudioOperatorActions } from '@/features/assistant/hooks/use-stu
 import {
   getOperatorState,
   subscribeOperatorAttachment,
-  takeOperatorAttachment,
+  takeOperatorAttachments,
   takeOperatorDraft,
   subscribeOperatorDraft,
 } from '@/hooks/use-studio-operator-store'
@@ -804,9 +804,13 @@ export function StudioOperatorDock({
         apply.addReference(attachment.url)
         return
       }
+      // 同一件只留一份；自动带进来的那张被点名要了，就归她：⛔ 下一批出来时再被换掉。
+      const same = (item: StudioOperatorAttachment) =>
+        item.id === attachment.id || item.url === attachment.url
+      setAutoResultIds((ids) => ids.filter((id) => id !== attachment.id))
       setLocalAttachmentsValue((current) =>
-        current.some((item) => item.id === attachment.id)
-          ? current
+        current.some(same)
+          ? current.map((item) => (same(item) ? attachment : item))
           : [...current, attachment],
       )
     },
@@ -828,7 +832,12 @@ export function StudioOperatorDock({
         }
       }
       for (const image of images) {
-        if (!referenceImages.some((entry) => entry.url === image.url)) {
+        // 宿主自己带出来的（`implicit`）不算挂上：挑中画布上已有的那张也要出一枚 chip。
+        if (
+          !referenceImages.some(
+            (entry) => !entry.implicit && entry.url === image.url,
+          )
+        ) {
           apply.addReference(image.url)
         }
       }
@@ -849,14 +858,16 @@ export function StudioOperatorDock({
 
   useEffect(() => {
     const consume = () => {
-      const attachment = takeOperatorAttachment()
-      if (!attachment) return
-      handleUploaded(attachment)
+      // 线程还没认领就先不取：取走即消费，这时取等于把图丢了。
+      if (!ownsComposer()) return
+      const attachments = takeOperatorAttachments()
+      if (attachments.length === 0) return
+      for (const attachment of attachments) handleUploaded(attachment)
       setOpen(true)
     }
     consume()
     return subscribeOperatorAttachment(consume)
-  }, [handleUploaded, setOpen])
+  }, [handleUploaded, ownsComposer, setOpen])
 
   /**
    * 别处递过来的一句话（画布角色卡「写剧本 / 写台词」）：填进输入框、打开面板，

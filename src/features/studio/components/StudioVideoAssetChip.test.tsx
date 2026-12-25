@@ -11,7 +11,7 @@ import { StudioVideoAssetChip } from './StudioVideoAssetChip'
 
 /**
  * 视频台工具行的「素材」chip（owner 2026-09-27 视频台 A）：
- *  ① 四样都在菜单里：上传图片 / 从素材库选图 / 选参考视频 / 添加音频，每行一个图标；
+ *  ① 四样都在菜单里：从素材挑图 / 上传图片 / 挑参考视频 / 添加音频，每行一个图标；
  *  ② 这个型号不收的不画；挂满了的灰着写几个；原因整张菜单最多一句；
  *  ③ 上传与素材库都走宿主那一份 assets（与输入框里的素材排同一份）。
  */
@@ -71,6 +71,8 @@ function renderChip({
 
 const item = (key: string) =>
   screen.getByRole('button', { name: new RegExp(`^${T(key)}`) })
+const upload = () => screen.getByTestId('image-source-upload')
+const library = () => screen.getByTestId('image-source-library')
 
 beforeEach(() => {
   fakeStudioServer()
@@ -81,7 +83,7 @@ afterEach(() => vi.unstubAllGlobals())
 describe('视频台 · 「素材」chip', () => {
   it('这个型号不收参考视频和音频：那两行不画，也⛔ 各带一句原因', () => {
     renderChip({ modelId: AI_MODELS.KLING_O3_PRO })
-    const rows = [item('uploadImage'), item('pickImage')]
+    const rows = [library(), upload()]
     for (const row of rows) {
       expect(row).toBeEnabled()
       expect(row.querySelector('svg')).not.toBeNull()
@@ -94,7 +96,7 @@ describe('视频台 · 「素材」chip', () => {
     expect(screen.queryByTestId('studio-video-add-note')).toBeNull()
   })
 
-  it('首尾帧两格都占了：上传与选图灰着写 2/2，原因只在底下写一句', () => {
+  it('首尾帧两格都占了：上传与挑图灰着、写 2/2，原因只写一句', () => {
     renderChip({
       modelId: AI_MODELS.KLING_O3_PRO,
       frames: [
@@ -102,13 +104,13 @@ describe('视频台 · 「素材」chip', () => {
         'https://cdn.example.com/b.png',
       ],
     })
-    const upload = item('uploadImage')
-    expect(upload).toBeDisabled()
-    expect(upload).toHaveTextContent('2/2')
-    expect(item('pickImage')).toBeDisabled()
+    expect(upload()).toBeDisabled()
+    expect(library()).toBeDisabled()
+    expect(library()).toHaveTextContent('2/2')
     expect(
-      screen.getAllByText(T('menu.imagesFull', { count: 2, max: 2 })),
+      screen.getAllByText(text('ImageChip.menu.full', { count: 2, max: 2 })),
     ).toHaveLength(1)
+    expect(screen.queryByTestId('studio-video-add-note')).toBeNull()
   })
 
   it('还没选型号：只说「先选型号」，⛔ 不说一个空名字「不收」', () => {

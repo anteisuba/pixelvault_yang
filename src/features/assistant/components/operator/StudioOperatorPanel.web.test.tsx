@@ -2604,9 +2604,10 @@ describe('StudioOperatorPanel · v2 §4.4 输入区两行', () => {
  * 素材库按钮（切片 #7c，owner 2026-09-11「@ 那边取消，最好新做一个按钮」）。
  *
  * ⭐ 这份用例存在的理由与本文件其余部分同源：弹层自己绿着、引用管线自己绿着，
- * 而「下行到底有没有这颗按钮、点了到底开不开弹层、挑完到底落不落胶囊」只有把
+ * 而「下行到底有没有这颗按钮、点了到底开不开弹层、挑完到底落在哪」只有把
  * 面板真的画出来才看得见。
- * ⚠ 挑中的图只进这条消息（§10b：正文里一枚 `library` 胶囊），⛔ 不挂工作台参考位。
+ * ⚠ 挑中的图只进这条消息，落在字上面那一排、和上传的同一处（owner 2026-12-25），
+ *   ⛔ 不插进正文、不挂工作台参考位。
  */
 describe('素材库按钮（切片 #7c）', () => {
   /** 素材库那一页（真 `useGallery` 拉的那条 api-client）。 */
@@ -2657,8 +2658,10 @@ describe('素材库按钮（切片 #7c）', () => {
     renderPanel()
     expect(libraryDialog()).toBeNull()
     const dialog = await openLibrary()
-    await vi.waitFor(() => expect(fetchGalleryImages).toHaveBeenCalled())
-    expect(fetchGalleryImages.mock.calls[0]![1]).toBe(10)
+    // 第一次是 ＋ 顶上那一排最近的图，弹层自己那一次在后面。
+    await vi.waitFor(() =>
+      expect(fetchGalleryImages.mock.calls.at(-1)?.[1]).toBe(10),
+    )
     // 多选：瓦片是可按下的开关，按下一格底下才出「加入」。
     const tile = await within(dialog).findByRole('button', {
       name: '库里那张海报',
@@ -2671,68 +2674,70 @@ describe('素材库按钮（切片 #7c）', () => {
     ).toBeTruthy()
   })
 
-  it('挑两张：正文里各留一枚 @ 胶囊（按 id 指，⛔ 不再按「图N」编号）', async () => {
+  it('挑两张：和上传的落在同一排（字上面），⛔ 不插进正文', async () => {
     renderPanel()
     const editor = screen.getByRole('combobox', { name: editorName })
     await pickFromLibrary('库里那张海报', '库里那张插画')
 
-    expect(
-      store.getOperatorState().mentions.map((item) => [item.id, item.scope]),
-    ).toEqual([
-      ['lib-1', 'library'],
-      ['lib-2', 'library'],
+    expect(changeAttachments).toHaveBeenLastCalledWith([
+      expect.objectContaining({ id: 'lib-1', kind: 'image' }),
+      expect.objectContaining({ id: 'lib-2', kind: 'image' }),
     ])
-    /**
-     * ⚠ 胶囊在正文里的先后不在这里钉：真弹层开着时 Radix 的焦点圈把 `el.focus()` 拽回
-     * 弹层，jsdom 里光标跟着丢，第二枚落到了第一枚前面 —— 真浏览器里选区不随焦点走。
-     */
-    const chips = editor.querySelectorAll('[data-mention]')
-    expect(
-      [...chips].map((chip) => chip.getAttribute('data-mention')).sort(),
-    ).toEqual(['<@image:lib-1>', '<@image:lib-2>'])
-    expect(editor.textContent).not.toContain('@Image')
+    expect(editor.querySelector('[data-mention]')).toBeNull()
   })
 
-  it('＋ 里最近那一行：开着才取，点一张直接成 @ 胶囊', async () => {
-    searchAssistantMentionLibraryAPI.mockResolvedValue({
-      success: true,
-      data: {
-        items: [
-          {
-            id: 'lib-9',
-            kind: 'image',
-            label: '图_009·海边',
-            url: 'https://cdn.test/lib-9.png',
-            seq: 9,
-            folders: [],
-            createdAt: '2026-10-01T00:00:00.000Z',
-          },
-        ],
-        folders: [],
-      },
-    })
+  it('＋ 里最近那一行：开着才取，点一张也落在那一排', async () => {
     renderPanel()
-    expect(searchAssistantMentionLibraryAPI).not.toHaveBeenCalled()
+    expect(fetchGalleryImages).not.toHaveBeenCalled()
     openAddMenu()
-    const recent = await screen.findByTestId('operator-add-recent-item')
-    expect(recent).toHaveAccessibleName('图_009·海边')
-    fireEvent.click(recent)
+    fireEvent.click(
+      (await screen.findAllByTestId('image-source-recent-item'))[0]!,
+    )
     await vi.waitFor(() =>
-      expect(store.getOperatorState().mentions.map((item) => item.id)).toEqual([
-        'lib-9',
+      expect(changeAttachments).toHaveBeenLastCalledWith([
+        expect.objectContaining({ id: 'lib-1' }),
       ]),
     )
     const editor = screen.getByRole('combobox', { name: editorName })
-    expect(editor.querySelectorAll('[data-mention]')).toHaveLength(1)
+    expect(editor.querySelector('[data-mention]')).toBeNull()
   })
 
-  it('已经在正文里的那张跳过 —— ⛔ 同一件不插第二枚', async () => {
+  it('已经挂着的那张跳过 —— ⛔ 同一件不挂第二份', async () => {
+    initialAttachments = [
+      {
+        id: 'lib-1',
+        kind: 'image',
+        url: 'https://cdn.test/lib-1.png',
+        label: '库里那张海报',
+      },
+    ]
     renderPanel()
-    const editor = screen.getByRole('combobox', { name: editorName })
     await pickFromLibrary('库里那张海报')
     await vi.waitFor(() => expect(libraryDialog()).toBeNull())
-    await pickFromLibrary('库里那张海报')
-    expect(editor.querySelectorAll('[data-mention]')).toHaveLength(1)
+    expect(changeAttachments).not.toHaveBeenCalled()
+  })
+
+  it('只挂了图、没写字也能发：正文就是它的名字（文件名里带 @ 也照发）', () => {
+    initialAttachments = [
+      {
+        id: 'up-1',
+        kind: 'image',
+        url: 'https://cdn.test/logo.png',
+        label: 'logo@2x.png',
+      },
+    ]
+    renderPanel()
+    fireEvent.click(screen.getByRole('button', { name: 'send' }))
+    expect(send).toHaveBeenCalledWith('logo@2x.png', initialAttachments, {
+      mentions: [],
+    })
+    expect(changeAttachments).toHaveBeenCalledWith([])
+  })
+
+  it('什么都没挂、也没写字：⛔ 不发空的一条', () => {
+    renderPanel()
+    fireEvent.click(screen.getByRole('button', { name: 'send' }))
+    expect(send).not.toHaveBeenCalled()
   })
 })
 
@@ -2852,35 +2857,25 @@ describe('@ 菜单（§10b）', () => {
     expect(editor.querySelector('[data-mention]')).toBeNull()
   })
 
-  it('外面递进来的（问助手 / 拖图）落成正文末尾的一枚胶囊，⛔ 没有第二排', () => {
+  it('库里「交给助手」的角色 / LoRA 落成正文末尾的一枚胶囊，同一样只落一次', () => {
     renderPanel()
     const editor = screen.getByRole('combobox', { name: editorName })
-    act(() =>
-      store.addOperatorMention({
-        id: 'gen-1',
-        kind: 'image',
-        url: HOST_RESULTS[0].url,
-        label: '第一张',
-      }),
-    )
+    const hand = () =>
+      act(() =>
+        store.queueOperatorMention({
+          kind: 'character',
+          id: 'card-1',
+          label: '小满',
+          scope: 'library',
+        }),
+      )
+    hand()
     expect(editor.querySelector('[data-mention]')).toHaveAttribute(
       'data-mention',
-      '<@image:gen-1>',
+      '<@character:card-1>',
     )
-    expect(screen.queryByTestId('operator-mention-chip')).toBeNull()
-    // 再递一次同一张：正文里还是一枚。
-    act(() =>
-      store.addOperatorMention({
-        id: 'gen-1',
-        kind: 'image',
-        url: HOST_RESULTS[0].url,
-        label: '第一张',
-      }),
-    )
+    hand()
     expect(editor.querySelectorAll('[data-mention]')).toHaveLength(1)
-    expect(screen.getByTestId('operator-mention-count')).toHaveTextContent(
-      'mention.count',
-    )
   })
 
   it('气泡里的 @ 胶囊可点：有地址的图开大图', () => {

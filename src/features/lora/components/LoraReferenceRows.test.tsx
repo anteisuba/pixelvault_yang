@@ -1,26 +1,12 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
 import type { useImageUpload } from '@/hooks/use-image-upload'
 
-import {
-  LoraReferenceImageCards,
-  LoraReferenceRows,
-} from './LoraReferenceImageCards'
+import { LoraReferenceRows } from './LoraReferenceRows'
 
-// 弹层、素材库选择器都是真的，只把「最近素材」那一次取数换掉。
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: string) => `ImageChip:${key}`,
-}))
-vi.mock('@/i18n/navigation', () => ({
-  useRouter: () => ({ push: vi.fn() }),
-}))
-vi.mock('@/lib/api-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/api-client')>()),
-  fetchGalleryImages: vi.fn().mockResolvedValue({
-    success: true,
-    data: { generations: [] },
-  }),
 }))
 
 const STRENGTH = { min: 0.01, max: 0.99, step: 0.01, default: 0.7 }
@@ -53,6 +39,7 @@ function makeImageUpload(
     handleInputChange: vi.fn(),
     clearImage: vi.fn(),
     isUploading: false,
+    uploadingCount: 0,
   } as unknown as ReturnType<typeof useImageUpload>
 }
 
@@ -69,44 +56,12 @@ beforeAll(() => {
 })
 
 const SETTINGS = {
+  autoOpen: true,
+  className: '-mb-3',
   strength: 0.7,
   onStrengthChange: vi.fn(),
   strengthConfig: STRENGTH,
 }
-
-describe('LoraReferenceImageCards · 挑图', () => {
-  const open = async (
-    props: Partial<Parameters<typeof LoraReferenceImageCards>[0]>,
-  ) => {
-    render(
-      <LoraReferenceImageCards
-        imageUpload={makeImageUpload(['https://example.com/a.png'])}
-        {...props}
-      />,
-    )
-    fireEvent.click(
-      screen.getByRole('button', { name: 'ImageChip:referenceLabel' }),
-    )
-    await screen.findByText('ImageChip:recentAssetsEmpty')
-  }
-
-  it('桌面：弹层里只有加图的路子，强度在挂上的那一行里调', async () => {
-    await open({})
-    expect(
-      screen.getByRole('button', { name: 'ImageChip:openLibrary' }),
-    ).toBeInTheDocument()
-    expect(screen.queryByText('ImageChip:referenceStrength')).toBeNull()
-  })
-
-  it('手机：挂了图，挑图页顶上带着强度；没挂就不给', async () => {
-    await open({ settings: SETTINGS })
-    expect(screen.getByText('ImageChip:referenceStrength')).toBeInTheDocument()
-    expect(screen.getByText('0.70')).toBeInTheDocument()
-    cleanup()
-    await open({ settings: SETTINGS, imageUpload: makeImageUpload([]) })
-    expect(screen.queryByText('ImageChip:referenceStrength')).toBeNull()
-  })
-})
 
 describe('LoraReferenceRows', () => {
   const upload = (
@@ -147,11 +102,31 @@ describe('LoraReferenceRows', () => {
     expect(removeReferenceImage).toHaveBeenCalledWith(1)
   })
 
-  it('还在传：那一行下面写着上传中', () => {
+  it('手机：刚挂上的不自己展开，点开才出强度滑杆', () => {
+    const one = upload([
+      { url: 'https://example.com/a.png', disabledReason: null },
+    ])
+    const { rerender } = render(
+      <LoraReferenceRows
+        {...SETTINGS}
+        autoOpen={false}
+        imageUpload={upload([])}
+      />,
+    )
+    rerender(
+      <LoraReferenceRows {...SETTINGS} autoOpen={false} imageUpload={one} />,
+    )
+    const row = () => screen.getByRole('button', { expanded: false })
+    expect(row()).toHaveTextContent('0.70')
+    fireEvent.click(row())
+    expect(screen.getByRole('button', { expanded: true })).toBeInTheDocument()
+  })
+
+  it('还在传：占住要落的那一行，写着上传中', () => {
     render(
       <LoraReferenceRows
         {...SETTINGS}
-        imageUpload={upload([], { isUploading: true })}
+        imageUpload={upload([], { uploadingCount: 1 })}
       />,
     )
     expect(screen.getByRole('status')).toHaveTextContent('ImageChip:uploading')

@@ -422,7 +422,6 @@
     "menu": {
       "pickModel": "先にモデルを選んでください",
       "noImage": "{model} は画像を受け付けません",
-      "imagesFull": "{count} 枚添付済み · このモデルは最大 {max} 枚",
       "noVideo": "{model} は参照動画を受け付けません",
       "videosFull": "{count} 本添付済み · 最大 {max} 本",
       "audiosFull": "{count} 件添付済み · 最大 {max} 件"
@@ -433,8 +432,6 @@
       "asFrame": "先頭フレームから、次は末尾フレームに",
       "asFirst": "先頭フレームになります（このモデルは 1 枚だけ）"
     },
-    "uploadImage": "画像をアップロード",
-    "pickImage": "素材ライブラリから画像を選ぶ",
     "pickVideo": "素材ライブラリから参照動画を選ぶ",
     "addAudio": "音声を追加",
     "editAudio": "音声の設定",

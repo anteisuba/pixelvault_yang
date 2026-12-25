@@ -49,7 +49,7 @@ export function useNovelAiPreciseReferences() {
   const { runModels } = useStudioRunModels()
   const characterOutlet = useStudioCharacterOutlet()
   const [openKey, setOpenKey] = useState<string | null>(null)
-  const [uploading, setUploading] = useState(false)
+  const [uploadingCount, setUploadingCount] = useState(0)
 
   const primaryModel = runModels[0]
   const contract = getNovelAiPreciseReferenceContract(
@@ -101,14 +101,9 @@ export function useNovelAiPreciseReferences() {
     [dispatch],
   )
 
-  const addUrls = useCallback(
-    (urls: readonly string[]) => {
-      if (!contract) return
-      const usable = urls.filter(
-        (url) =>
-          url && !gateNonRasterInput({ url }, (png) => addUrls([png.url])),
-      )
-      if (usable.length === 0) return
+  const attachUrls = useCallback(
+    (usable: readonly string[]) => {
+      if (!contract || usable.length === 0) return
       let added: string | null = null
       updateRefs((prev) => {
         const next = [...prev]
@@ -134,10 +129,22 @@ export function useNovelAiPreciseReferences() {
     [cardCount, contract, max, updateRefs],
   )
 
-  const addFile = useCallback(
+  const addUrls = useCallback(
+    (urls: readonly string[]) => {
+      if (!contract) return
+      // 矢量图先问要不要转成 PNG，转好了再挂。
+      attachUrls(
+        urls.filter(
+          (url) =>
+            url && !gateNonRasterInput({ url }, (png) => attachUrls([png.url])),
+        ),
+      )
+    },
+    [attachUrls, contract],
+  )
+
+  const uploadOne = useCallback(
     async (file: File) => {
-      if (!file.type.startsWith('image/') || isFull) return
-      setUploading(true)
       try {
         const maxMb = String(CLIENT_UPLOAD_MAX_BYTES / 1024 / 1024)
         const prepared = await prepareImageUpload(file, {
@@ -161,11 +168,29 @@ export function useNovelAiPreciseReferences() {
         }
       } catch {
         toast.error(tImageUpload('uploadFailed'))
-      } finally {
-        setUploading(false)
       }
     },
-    [addUrls, isFull, tErrors, tImageUpload],
+    [addUrls, tErrors, tImageUpload],
+  )
+
+  /** 一张一张传，顺序跟着选的走；放不下的那几张不传、说一声（还在路上的也占名额）。 */
+  const addFiles = useCallback(
+    async (files: readonly File[]) => {
+      const pictures = files.filter((file) => file.type.startsWith('image/'))
+      const accepted = pictures.slice(
+        0,
+        Math.max(0, remaining - uploadingCount),
+      )
+      if (accepted.length < pictures.length)
+        toast.error(tImageUpload('limitReached', { max }))
+      if (accepted.length === 0) return
+      setUploadingCount((current) => current + accepted.length)
+      for (const file of accepted) {
+        await uploadOne(file)
+        setUploadingCount((current) => current - 1)
+      }
+    },
+    [max, remaining, tImageUpload, uploadOne, uploadingCount],
   )
 
   const update = (
@@ -198,12 +223,13 @@ export function useNovelAiPreciseReferences() {
       contract && !hasInpaintConflict
         ? getNovelAiPreciseReferenceAnlasCost(count)
         : 0,
-    uploading,
+    /** 还有几张在路上。 */
+    uploadingCount,
     /** 哪一张展开着调（刚加进来的那张自动展开）。 */
     openKey,
     setOpenKey,
     addUrls,
-    addFile,
+    addFiles,
     update,
     remove,
   }

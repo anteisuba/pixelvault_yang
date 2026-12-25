@@ -22,6 +22,7 @@ import { useTranslations } from 'next-intl'
 import { Download, X } from '@/components/icons'
 
 import { Button } from '@/components/ui/button'
+import { useBackToClose } from '@/hooks/use-back-to-close'
 import { cn } from '@/lib/utils'
 
 import {
@@ -77,6 +78,8 @@ function QuickLookLayer({
     chrome: layer,
     reduce: useReducedMotion() ?? false,
   })
+
+  useBackToClose(!closing, onClose)
 
   // Esc 关闭 + ←→ 切版本挂在 document 上：焦点可能落在里面的播放器上，
   // 挂容器 `onKeyDown` 会漏掉那些不冒泡到容器的情形。

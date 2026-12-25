@@ -59,14 +59,7 @@ export function RecentImagesRow({
           bench ? 'px-2.5 pt-0.5 pb-1' : 'min-h-8.5 px-1.5',
         )}
       >
-        <span
-          className={cn(
-            'text-muted-foreground',
-            bench ? 'text-2xs' : 'text-xs',
-          )}
-        >
-          {t('recent')}
-        </span>
+        <span className="text-2xs text-muted-foreground">{t('recent')}</span>
         <Button
           type="button"
           variant="ghost"

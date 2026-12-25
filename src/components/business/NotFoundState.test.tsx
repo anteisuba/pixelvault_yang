@@ -1,18 +1,17 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { render, screen } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { hydrateWithApp, message, renderWithApp } from '@/test/app-harness'
 
 const auth = vi.hoisted(() => ({
   isSignedIn: true as boolean | undefined,
 }))
 
 vi.mock('@clerk/nextjs', () => ({ useAuth: () => auth }))
-vi.mock('next-intl', () => ({
-  useTranslations: () => (key: string) => key,
-}))
 vi.mock('@/i18n/navigation', () => ({
   Link: (props: ComponentProps<'a'>) => <a {...props} />,
 }))
@@ -25,21 +24,30 @@ beforeEach(() => {
 
 describe('NotFoundState', () => {
   it('leads signed-in people back to the studio, without a red dot', () => {
-    render(<NotFoundState />)
-    expect(screen.getByRole('link', { name: 'backToStudio' })).toHaveAttribute(
-      'href',
-      '/studio',
-    )
+    renderWithApp(<NotFoundState />)
+    expect(
+      screen.getByRole('link', { name: message('NotFound.backToStudio') }),
+    ).toHaveAttribute('href', '/studio')
     expect(screen.queryByTestId('empty-state-error-dot')).toBeNull()
   })
 
   it('leads signed-out people to the home page', () => {
     auth.isSignedIn = false
-    render(<NotFoundState />)
-    expect(screen.getByRole('link', { name: 'backHome' })).toHaveAttribute(
-      'href',
-      '/',
-    )
+    renderWithApp(<NotFoundState />)
+    expect(
+      screen.getByRole('link', { name: message('NotFound.backHome') }),
+    ).toHaveAttribute('href', '/')
+  })
+
+  it('matches the server page when the sign-in state arrives before hydration', () => {
+    auth.isSignedIn = undefined
+    const mismatches = hydrateWithApp(<NotFoundState />, () => {
+      auth.isSignedIn = false
+    })
+    expect(mismatches).toEqual([])
+    expect(
+      screen.getByRole('link', { name: message('NotFound.backHome') }),
+    ).toHaveAttribute('href', '/')
   })
 
   // `@library` 那一格接住了 `/studio/*`，`children` 这一格也得接：缺一格 Next 就丢掉

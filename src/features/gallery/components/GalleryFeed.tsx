@@ -26,6 +26,7 @@ import {
   useReportLibraryItem,
   useReportLibraryScreen,
 } from '@/hooks/use-library-view'
+import { useHasHydrated } from '@/hooks/use-has-hydrated'
 import { useIsMobile, useIsTablet } from '@/hooks/use-mobile'
 import { useMyLikes } from '@/hooks/use-my-likes'
 import { useSamePromptWorks } from '@/hooks/use-same-prompt-works'
@@ -55,6 +56,7 @@ export function GalleryFeed({
   const t = useTranslations('GalleryPage')
   const tCard = useTranslations('GalleryCard')
   const { isSignedIn } = useAuth()
+  const hasHydrated = useHasHydrated()
   const { ensureSignedIn, reportFailure } = useSignInGate()
   const {
     generations: listed,
@@ -181,11 +183,12 @@ export function GalleryFeed({
   // 登录的人搜不到自己刚出的图：画廊只有公开作品，私有的在素材里（11-19 库走查）——
   // 空态说清这一句，并给一颗带着关键词去素材里搜的键。访客没有素材，不说。
   const searchQuery = filters.search.trim()
+  const canSearchAssets = hasHydrated && isSignedIn === true
   const narrowedEmpty =
     emptyKind === 'search'
       ? {
           title: t('noResultsSearchTitle', { query: searchQuery }),
-          description: isSignedIn
+          description: canSearchAssets
             ? `${t('noResultsSearchDescription')} ${t('noResultsPrivateHint')}`
             : t('noResultsSearchDescription'),
           action: t('clearSearch'),
@@ -199,7 +202,7 @@ export function GalleryFeed({
         : null
   const emptyAction = narrowedEmpty ? (
     <div className="flex flex-wrap items-center justify-center gap-2">
-      {emptyKind === 'search' && isSignedIn ? (
+      {emptyKind === 'search' && canSearchAssets ? (
         <Button asChild className="rounded-full px-5">
           {/* 素材页认的参数也叫 `search`（assets-page `AssetsPageSearchSchema`）。 */}
           <Link
@@ -210,7 +213,9 @@ export function GalleryFeed({
         </Button>
       ) : null}
       <Button
-        variant={emptyKind === 'search' && isSignedIn ? 'secondary' : 'default'}
+        variant={
+          emptyKind === 'search' && canSearchAssets ? 'secondary' : 'default'
+        }
         className="rounded-full px-5"
         onClick={clearNarrowing}
       >

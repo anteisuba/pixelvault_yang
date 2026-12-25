@@ -9,10 +9,17 @@ import { GalleryFeed } from '@/features/gallery/components/GalleryFeed'
 import type { GalleryFilters } from '@/hooks/use-gallery'
 import { clearGalleryCache } from '@/lib/gallery-cache'
 import { FAKE_GENERATION } from '@/test/api-helpers'
-import { fakeServer, message, renderWithApp } from '@/test/app-harness'
+import {
+  fakeServer,
+  hydrateWithApp,
+  message,
+  renderWithApp,
+} from '@/test/app-harness'
 import type { GenerationRecord } from '@/types'
 
-const session = vi.hoisted(() => ({ isSignedIn: true }))
+const session = vi.hoisted(() => ({
+  isSignedIn: true as boolean | undefined,
+}))
 const push = vi.hoisted(() => vi.fn())
 
 vi.mock('@clerk/nextjs', () => ({ useAuth: () => session }))
@@ -104,15 +111,19 @@ function galleryServer() {
 /** 无限滚动的哨兵：测试里手动「滚到底」。 */
 let reachBottom: () => void = () => {}
 
-function renderFeed(
-  initial: {
-    generations?: GenerationRecord[]
-    hasMore?: boolean
-    filters?: Partial<GalleryFilters>
-  } = {},
-) {
+interface FeedStart {
+  generations?: GenerationRecord[]
+  hasMore?: boolean
+  filters?: Partial<GalleryFilters>
+}
+
+function renderFeed(initial: FeedStart = {}) {
+  return renderWithApp(feed(initial), { locale: 'en' })
+}
+
+function feed(initial: FeedStart) {
   const generations = initial.generations ?? []
-  return renderWithApp(
+  return (
     <GalleryFeed
       initialGenerations={generations}
       initialPage={1}
@@ -120,8 +131,7 @@ function renderFeed(
       initialNextCursor={initial.hasMore ? 'c1' : null}
       total={generations.length}
       initialFilters={{ ...DEFAULT_FILTERS, ...initial.filters }}
-    />,
-    { locale: 'en' },
+    />
   )
 }
 
@@ -280,6 +290,20 @@ describe('GalleryFeed', () => {
     expect(
       await screen.findAllByRole('link', { name: en('GalleryCard.openImage') }),
     ).toHaveLength(1)
+  })
+
+  it('搜索没结果、登录态比页面接管更早到：接管时与服务端画的对得上，随后出「去素材里搜」', () => {
+    galleryServer()
+    session.isSignedIn = undefined
+    const mismatches = hydrateWithApp(
+      feed({ filters: { search: 'pink hair' } }),
+      () => (session.isSignedIn = true),
+      { locale: 'en' },
+    )
+    expect(mismatches).toEqual([])
+    expect(
+      screen.getByRole('link', { name: en('GalleryPage.searchInAssets') }),
+    ).toBeInTheDocument()
   })
 
   it('搜索没结果：说「没有找到匹配」+「清除搜索」，⛔ 库是空的那句；点清除按无搜索重拉', async () => {

@@ -20,7 +20,6 @@ import {
   ChevronLeft,
   Compass,
   FileText,
-  ImageIcon,
   Plus,
   RefreshCw,
   User,
@@ -163,7 +162,6 @@ import {
 import { SearchField } from '@/components/ui/search-field'
 import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
-import { ImageAttachmentPreviewStrip } from '@/components/business/ImageAttachmentPreviewStrip'
 import { resolveLoraRestorePlan } from '@/features/lora/lib/lora-source-match-prompt'
 import {
   characterAttributionIds,
@@ -249,10 +247,9 @@ import { LoraCollocationBar } from '@/features/lora/components/LoraCollocationSt
 import { AssistantLoraParametersSchema } from '@/types/assistant-operator'
 import { PromptTriggerHighlight } from '@/features/lora/components/PromptTriggerHighlight'
 import {
-  LoraReferenceImageCards,
   LoraReferenceRows,
   type LoraReferenceFitMode,
-} from '@/features/lora/components/LoraReferenceImageCards'
+} from '@/features/lora/components/LoraReferenceRows'
 import {
   LoraBenchHandoffOff,
   useLoraBenchArrival,
@@ -741,9 +738,6 @@ function GenerateBranch({
   const pathname = usePathname()
   // 做同款 / 补挂额外 LoRA 的结果 toast（文案与旧 inline 配方面板共用）。
   const tExtra = useTranslations('LoraPromptControl.generate')
-  // 输入框里的参考图条（与图片台同一套文案）。
-  const tImageChip = useTranslations('ImageChip')
-  const tImageUpload = useTranslations('ImageUpload')
   const tDrop = useTranslations('DropZone')
   const tTemplates = useTranslations('PromptLibrary')
   const tPromptArea = useTranslations('StudioPromptArea')
@@ -1478,15 +1472,6 @@ function GenerateBranch({
   const imageUpload = useImageUpload({
     scopeKey: JSON.stringify([user?.id ?? null, 'lora']),
   })
-  // 输入框里那排参考图收起的那一拍还画着上一排（开合成对，与「触发词 ＋词」同一套）。
-  // 按内容记（换了哪几张才记），⛔ 按引用 —— 引用不稳时会每一拍都重记。
-  const referenceKey = imageUpload.referenceEntries
-    .map((entry) => entry.url)
-    .join('\n')
-  const [lastReferences, setLastReferences] = useState({
-    key: '',
-    entries: imageUpload.referenceEntries,
-  })
   const referenceOwner = useRef(user?.id ?? null)
   const clearReferences = imageUpload.clearAllImages
   useLayoutEffect(() => {
@@ -1494,17 +1479,7 @@ function GenerateBranch({
     if (referenceOwner.current === owner) return
     referenceOwner.current = owner
     clearReferences()
-    setLastReferences({ key: '', entries: [] })
   }, [clearReferences, user?.id])
-  if (
-    imageUpload.referenceEntries.length > 0 &&
-    referenceKey !== lastReferences.key
-  ) {
-    setLastReferences({
-      key: referenceKey,
-      entries: imageUpload.referenceEntries,
-    })
-  }
   const referenceAdapter = baseModelId ? resolveAdapterType(baseModelId) : null
   // Base-model capability config drives the paper's reference-image chip (B9)
   // and the spine-bar scale popover (B10 D7②) — resolve it once per base.
@@ -2087,8 +2062,6 @@ function GenerateBranch({
   // ── 助手（P4-C 起是**操作员面板**，见下方 `operatorHost`）────────────────
   // 开关状态在 root（按钮在模块 tab 行最右），这里只收 props；面板宽度由
   // `StudioOperatorDock` 自己订阅（正文不按宽度让位，见下方「恒覆盖态」注）。
-  // 手机「＋」菜单点「参考图」受控唤起参考图底部抽屉。
-  const [mobileReferenceOpen, setMobileReferenceOpen] = useState(false)
   // 来源图带：出图中与出过图后收成一行，点它长回整条（§2.2）。每点一次出图收回去。
   const [bandExpanded, setBandExpanded] = useState(false)
   // 两套骨架的分界（≥768 生成台 B / <768 手机单卡），与 root 同一个判据。
@@ -3462,24 +3435,6 @@ function GenerateBranch({
           onPick={handlePickCharacterLora}
         />
       ) : null}
-      {isMobile && referencesSupported && referenceStrengthConfig ? (
-        <LoraReferenceImageCards
-          hideTrigger
-          open={mobileReferenceOpen}
-          onOpenChange={setMobileReferenceOpen}
-          imageUpload={imageUpload}
-          settings={{
-            strength: referenceStrength,
-            onStrengthChange: setReferenceStrength,
-            strengthConfig: referenceStrengthConfig,
-            referenceFit: isRunnerBase ? runnerReferenceFit : undefined,
-            onReferenceFitChange: isRunnerBase
-              ? setRunnerReferenceFit
-              : undefined,
-          }}
-          disabled={!selectedBase?.available || isGenerating}
-        />
-      ) : null}
       {isMobile ? (
         <BenchLibrarySheet
           open={libraryOpen}
@@ -4075,62 +4030,22 @@ function GenerateBranch({
                         />
                       </div>
                     ) : null}
-                    {/* 参考图缩略条：挂了才出现，排在提示词上方（与桌面及图片台一致）。 */}
-                    {referencesSupported ? (
-                      <>
-                        <div
-                          className="lora-mixwrap"
-                          data-open={
-                            imageUpload.referenceEntries.length > 0
-                              ? 'true'
-                              : 'false'
-                          }
-                        >
-                          <div
-                            inert={imageUpload.referenceEntries.length === 0}
-                          >
-                            <ImageAttachmentPreviewStrip
-                              entries={
-                                imageUpload.referenceEntries.length > 0
-                                  ? imageUpload.referenceEntries
-                                  : lastReferences.entries
-                              }
-                              previewAlt={tImageChip('referenceLabel')}
-                              previewLabel={(index) =>
-                                tImageChip('previewReferenceImage', { index })
-                              }
-                              previewDescription={tImageChip(
-                                'previewReferenceDescription',
-                              )}
-                              previewCloseLabel={tImageChip(
-                                'closeReferencePreview',
-                              )}
-                              removeLabel={(index) =>
-                                tImageChip('removeReferenceImage', { index })
-                              }
-                              onRemove={imageUpload.removeReferenceImage}
-                              overLimitTooltip={tImageChip('disabledOverLimit')}
-                              unsupportedTooltip={tImageChip(
-                                'disabledUnsupported',
-                              )}
-                              variant="composer"
-                              className="px-0.5 pt-0 pb-0"
-                            />
-                          </div>
-                        </div>
-                        {imageUpload.isUploading ? (
-                          <p
-                            role="status"
-                            className="flex items-center gap-2 text-2xs text-muted-foreground"
-                          >
-                            <Spinner
-                              aria-hidden="true"
-                              className="size-3.5 shrink-0"
-                            />
-                            {tImageUpload('uploading')}
-                          </p>
-                        ) : null}
-                      </>
+                    {referencesSupported && referenceStrengthConfig ? (
+                      <LoraReferenceRows
+                        imageUpload={imageUpload}
+                        strength={referenceStrength}
+                        onStrengthChange={setReferenceStrength}
+                        strengthConfig={referenceStrengthConfig}
+                        referenceFit={
+                          isRunnerBase ? runnerReferenceFit : undefined
+                        }
+                        onReferenceFitChange={
+                          isRunnerBase ? setRunnerReferenceFit : undefined
+                        }
+                        disabled={isGenerating}
+                        autoOpen={false}
+                        className="-mb-2"
+                      />
                     ) : null}
                     {/* 第二层：提示词（内联触发词高亮 + 标签补全）。 */}
                     <div className="flex items-end gap-2">
@@ -4227,32 +4142,12 @@ function GenerateBranch({
                       <div className="@container flex min-w-0 items-center gap-2">
                         <StudioMobileChipRow className="flex-1 gap-1.5">
                           <StudioAddMenu
-                            attachments={false}
-                            disabled={isGenerating}
-                            hasHiddenSetting={
-                              negativePrompt.trim() !== '' ||
-                              (referencesSupported &&
-                                imageUpload.referenceEntries.length > 0)
+                            images={
+                              referencesSupported ? imageUpload : undefined
                             }
+                            disabled={isGenerating}
+                            hasHiddenSetting={negativePrompt.trim() !== ''}
                             rows={[
-                              ...(referencesSupported && referenceStrengthConfig
-                                ? [
-                                    {
-                                      key: 'reference',
-                                      icon: <ImageIcon className="size-4" />,
-                                      label: tImageChip('referenceLabel'),
-                                      detail:
-                                        imageUpload.referenceEntries.length > 0
-                                          ? String(
-                                              imageUpload.referenceEntries
-                                                .length,
-                                            )
-                                          : undefined,
-                                      onSelect: () =>
-                                        setMobileReferenceOpen(true),
-                                    },
-                                  ]
-                                : []),
                               ...(characterLorasContext
                                 ? [
                                     {
@@ -4702,6 +4597,21 @@ function GenerateBranch({
                     }
                   />
                 ) : null}
+                {referencesSupported && referenceStrengthConfig ? (
+                  <LoraReferenceRows
+                    imageUpload={imageUpload}
+                    strength={referenceStrength}
+                    onStrengthChange={setReferenceStrength}
+                    strengthConfig={referenceStrengthConfig}
+                    referenceFit={isRunnerBase ? runnerReferenceFit : undefined}
+                    onReferenceFitChange={
+                      isRunnerBase ? setRunnerReferenceFit : undefined
+                    }
+                    disabled={isGenerating}
+                    autoOpen
+                    className="-mb-3"
+                  />
+                ) : null}
                 {/* 提示词占满左栏剩下的高、写多了在框里滚，点哪都能写；上下摆的窄台跟着字长。 */}
                 <div
                   className={cn(
@@ -4791,19 +4701,6 @@ function GenerateBranch({
                     </div>
                   </div>
                 </div>
-                {referencesSupported && referenceStrengthConfig ? (
-                  <LoraReferenceRows
-                    imageUpload={imageUpload}
-                    strength={referenceStrength}
-                    onStrengthChange={setReferenceStrength}
-                    strengthConfig={referenceStrengthConfig}
-                    referenceFit={isRunnerBase ? runnerReferenceFit : undefined}
-                    onReferenceFitChange={
-                      isRunnerBase ? setRunnerReferenceFit : undefined
-                    }
-                    disabled={isGenerating}
-                  />
-                ) : null}
                 {runnerParameterError ? (
                   <p
                     role="alert"
@@ -4818,8 +4715,10 @@ function GenerateBranch({
                 <div className={STUDIO_BENCH_TOOL_ROW_CLASS}>
                   <div className="flex shrink-0 items-center gap-0.5">
                     {referencesSupported ? (
-                      <LoraReferenceImageCards
-                        imageUpload={imageUpload}
+                      <StudioAddMenu
+                        look="bench"
+                        images={imageUpload}
+                        rows={[]}
                         disabled={!selectedBase?.available || isGenerating}
                       />
                     ) : null}

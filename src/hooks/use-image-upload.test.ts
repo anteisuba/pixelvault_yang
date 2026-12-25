@@ -441,6 +441,62 @@ describe('useImageUpload', () => {
       expect(view.result.current.isUploading).toBe(false)
     })
 
+    it('一次选几张：每张占一格转圈，传完一张少一格；放不下的不传、说一声', async () => {
+      const finish: (() => void)[] = []
+      mockUpload.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            const index = finish.length
+            finish.push(() =>
+              resolve({
+                success: true,
+                data: {
+                  generation: {
+                    ...FAKE_GENERATION,
+                    url: `https://cdn/r2/${index}.png`,
+                  },
+                },
+              }),
+            )
+          }),
+      )
+      const { result } = renderHook(() => useImageUpload())
+      act(() => {
+        result.current.setMaxImages(3)
+        result.current.addReferenceImage('held.png')
+      })
+      let pending!: Promise<void>
+      await act(async () => {
+        pending = result.current.uploadFiles([
+          imageFile(),
+          imageFile(),
+          imageFile(),
+        ])
+      })
+      expect(result.current.uploadingCount).toBe(2)
+      expect(toastError).toHaveBeenCalledWith('limitReached')
+
+      // 还在路上的也占名额：这时再加就放不下了。
+      await act(async () => {
+        await result.current.uploadFiles([imageFile()])
+      })
+      expect(result.current.uploadingCount).toBe(2)
+
+      await act(async () => finish[0]!())
+      expect(result.current.uploadingCount).toBe(1)
+      await act(async () => {
+        finish[1]!()
+        await pending
+      })
+      expect(result.current.uploadingCount).toBe(0)
+      expect(mockUpload).toHaveBeenCalledTimes(2)
+      expect(result.current.referenceImages).toEqual([
+        'held.png',
+        'https://cdn/r2/0.png',
+        'https://cdn/r2/1.png',
+      ])
+    })
+
     it('uploads to R2 and stores the url — never inline base64', async () => {
       mockUpload.mockResolvedValue({
         success: true,

@@ -422,7 +422,6 @@
     "menu": {
       "pickModel": "先选一个型号",
       "noImage": "{model} 不收图片",
-      "imagesFull": "已挂 {count} 张 · 这个型号最多 {max} 张",
       "noVideo": "{model} 不收参考视频",
       "videosFull": "已挂 {count} 条 · 最多 {max} 条",
       "audiosFull": "已挂 {count} 段 · 最多 {max} 段"
@@ -433,9 +432,7 @@
       "asFrame": "先当首帧，已有首帧就当尾帧",
       "asFirst": "图当首帧，这个型号只收一张首帧"
     },
-    "uploadImage": "上传图片",
-    "pickImage": "从素材库选图",
-    "pickVideo": "从素材库选参考视频",
+    "pickVideo": "从素材挑参考视频",
     "addAudio": "添加音频",
     "editAudio": "音频设置",
     "sendLine": "这次按 <strong>{mode}</strong> 发 · {reason}",

@@ -2552,7 +2552,7 @@ describe('生成确认卡（v2 §3.3 / §5）', () => {
 })
 
 describe('歧义反问（§7）', () => {
-  it('ask（选项全带 assetUrl）→ 摆卡；点一张 = 插 @chip + 带 mentionedAssets 重发', async () => {
+  it('ask（选项全带 assetUrl）→ 摆卡；点一张 = 带着那张图（mentionedAssets）重发，输入框里不留东西', async () => {
     const { result } = render()
     act(() => {
       result.current.send('把那张改一下')
@@ -2598,8 +2598,9 @@ describe('歧义反问（§7）', () => {
     await settle()
 
     const state = store.getOperatorState()
-    // ⭐ 与另外三个入口同一条 chip 管线。
-    expect(state.mentions.map((chip) => chip.id)).toEqual(['gen-2'])
+    // 图已经随答复走了：⛔ 再在输入框里留一份，下一句会重复带。
+    expect(state.mentionInbox).toEqual([])
+    expect(store.takeOperatorAttachments()).toEqual([])
     // ⭐ 答完卡就消失（§3.4）。⚠ 缩略图那一支落的是**用户行**：服务端的准入
     //   名单读的是最后一条用户消息的附件，落成系统行那张图到不了服务端。
     expect(state.question).toBeNull()

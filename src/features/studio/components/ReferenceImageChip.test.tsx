@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import * as Toolbar from '@radix-ui/react-toolbar'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { API_ENDPOINTS } from '@/constants/config'
 import { text } from '@/test/i18n-text'
 import { fakeStudioServer, renderWithStudio } from '@/test/studio-harness'
 
@@ -36,22 +37,29 @@ function renderChip({ max = 30, references = [] as string[] } = {}) {
     imageUpload.setMaxImages(max)
     for (const url of references) imageUpload.addReferenceImage(url)
   })
-  fireEvent.click(screen.getByRole('button', { name: T('label') }))
+  fireEvent.click(screen.getByRole('button', { name: T('addReference') }))
   return view.studio
 }
 
 beforeEach(() => {
-  fakeStudioServer()
+  fakeStudioServer().on('GET', API_ENDPOINTS.IMAGES, () =>
+    Response.json({
+      success: true,
+      data: { generations: [], page: 1, limit: 12, total: 0, hasMore: false },
+    }),
+  )
   uploadImageFileAPI.mockReset()
 })
 afterEach(() => vi.unstubAllGlobals())
 
 describe('ReferenceImageChip', () => {
-  it('renders the shared image picker while empty', () => {
-    renderChip()
-    expect(
-      screen.getByRole('button', { name: new RegExp(T('dropHint')) }),
-    ).toBeEnabled()
+  it('打开就是那一段加图：最近的图 · 从素材挑图 · 上传图片，没挂时不报数', async () => {
+    renderChip({ max: 4 })
+    expect(screen.getByTestId('image-source-upload')).toBeEnabled()
+    expect(screen.getByTestId('image-source-library')).toHaveTextContent(
+      new RegExp(`^${T('menu.library')}$`),
+    )
+    expect(await screen.findByText(T('menu.empty'))).toBeInTheDocument()
   })
 
   it('⭐ 上传走 R2 那条路，不再把整张图 base64 塞进生成请求', async () => {
@@ -85,22 +93,18 @@ describe('ReferenceImageChip', () => {
       references: ['https://cdn.test/a.png', 'https://cdn.test/b.png'],
     })
 
-    const reason = T('limitReached', { max: 2 })
-    expect(screen.getByText(reason)).toHaveAttribute('role', 'status')
     expect(
-      screen.getByRole('button', { name: new RegExp(T('dropHint')) }),
-    ).toBeDisabled()
-    expect(
-      screen.getByRole('button', { name: new RegExp(T('openLibrary')) }),
-    ).toBeDisabled()
+      screen.getByText(T('menu.full', { count: 2, max: 2 })),
+    ).toHaveAttribute('role', 'status')
+    expect(screen.getByTestId('image-source-upload')).toBeDisabled()
+    expect(screen.getByTestId('image-source-library')).toBeDisabled()
+    expect(screen.getByTestId('image-source-library')).toHaveTextContent('2/2')
   })
 
   it('「素材库」弹正中的挑选框（ui-spec ㉔），弹层先收起', async () => {
     const studio = renderChip()
 
-    fireEvent.click(
-      screen.getByRole('button', { name: new RegExp(T('openLibrary')) }),
-    )
+    fireEvent.click(screen.getByTestId('image-source-library'))
 
     expect(
       await screen.findByRole('dialog', { name: T('pickTitle') }),

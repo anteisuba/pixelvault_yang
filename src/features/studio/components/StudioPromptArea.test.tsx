@@ -357,7 +357,7 @@ describe('参考图', () => {
       studio.current.dispatch({ type: 'OPEN_PANEL', payload: 'refImage' }),
     )
     fireEvent.pointerDown(
-      screen.getByRole('button', { name: text('ImageChip.label') }),
+      screen.getByRole('button', { name: text('ImageChip.addReference') }),
     )
     expect(studio.current.state.panels.refImage).toBe(true)
   })
@@ -400,9 +400,10 @@ describe('参考图', () => {
       },
     )
     await settle()
-    expect(screen.getByRole('status')).toHaveTextContent(
-      text('ImageUpload.uploading'),
-    )
+    expect(
+      screen.getByRole('status', { name: text('ImageUpload.uploading') }),
+    ).toBeInTheDocument()
+    expect(screen.getAllByTestId('attachment-pending')).toHaveLength(1)
   })
 })
 
@@ -435,7 +436,7 @@ describe('视频台', () => {
       }),
     ).toBeVisible()
     expect(
-      screen.queryByRole('button', { name: text('ImageChip.label') }),
+      screen.queryByRole('button', { name: text('ImageChip.addReference') }),
     ).toBeNull()
   })
 

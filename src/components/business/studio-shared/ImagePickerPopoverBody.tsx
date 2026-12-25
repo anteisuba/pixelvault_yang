@@ -1,7 +1,7 @@
 'use client'
 /* eslint-disable @next/next/no-img-element -- recent-asset thumbnails are remote URLs */
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 import { Library, UploadCloud, X } from '@/components/icons'
 
@@ -9,8 +9,8 @@ import { GENERATION_REVIEW_STATE_IDS } from '@/constants/assistant-operator'
 import { STUDIO_ASSISTANT_RECENT_ASSETS } from '@/constants/studio'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useRecentImages } from '@/hooks/use-recent-images'
 import { useStudioOperatorSelector } from '@/hooks/use-studio-operator-store'
-import { fetchGalleryImages } from '@/lib/api-client'
 import { getImageFileFromDataTransfer } from '@/lib/image-input'
 import { cn } from '@/lib/utils'
 import type { GenerationRecord } from '@/types'
@@ -57,25 +57,11 @@ export function ImagePickerPopoverBody({
   className,
 }: ImagePickerPopoverBodyProps) {
   const t = useTranslations('ImageChip')
-  const [assets, setAssets] = useState<GenerationRecord[] | null>(null)
+  const { images, failed } = useRecentImages()
+  const assets = failed ? [] : images
   /** 审核态住操作员 store（切片 Y）—— 这里只读，⛔ 不在选择器里改它。 */
   const reviewStates = useStudioOperatorSelector((state) => state.reviewStates)
   const [isDragOver, setIsDragOver] = useState(false)
-
-  useEffect(() => {
-    let cancelled = false
-    void fetchGalleryImages(1, STUDIO_ASSISTANT_RECENT_ASSETS, {
-      mine: true,
-      type: ['image'],
-      sort: 'newest',
-    }).then((result) => {
-      if (cancelled) return
-      setAssets(result.success ? (result.data?.generations ?? []) : [])
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [])
 
   const handlePaste = (event: React.ClipboardEvent<HTMLDivElement>) => {
     if (disabledReason) return

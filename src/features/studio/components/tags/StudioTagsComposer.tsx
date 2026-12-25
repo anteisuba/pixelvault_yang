@@ -20,6 +20,7 @@ import {
   useStudioForm,
   useStudioGen,
 } from '@/contexts/studio-context'
+import type { GenerationRecord } from '@/types'
 import { NovelAiTagModelSchema } from '@/types/novelai-tags'
 import type { StudioModelOption } from '@/types/model-option'
 import type { TagChip } from '@/types/tag-composer'
@@ -90,6 +91,7 @@ import {
   StudioBenchToolKey,
 } from '@/components/business/studio-shared/chrome/StudioBenchFoot'
 import { AssetSelectorDialog } from '@/features/assets'
+import { ImageSourceMenu } from '@/components/business/studio-shared/ImageSourceMenu'
 import { StudioMobileChipRow } from '@/components/business/studio-shared/chrome/StudioMobileChipRow'
 import { StudioGenerateButton } from '@/components/business/studio-shared/workflow/StudioGenerateButton'
 import { StudioCostPreview } from '@/features/studio/components/StudioCostPreview'
@@ -100,10 +102,9 @@ import {
 } from '@/features/studio/components/StudioAddMenu'
 import {
   ReferenceImageLibraryDialog,
-  ReferenceImagePickerBody,
+  ReferenceImageMenu,
 } from '@/features/studio/components/ReferenceImageChip'
 import { StudioDialectJumpHint } from './StudioDialectJumpHint'
-import { StudioPreciseReferencePicker } from './StudioPreciseReferencePicker'
 import {
   StudioTagCharacterExtras,
   StudioTagCountHint,
@@ -115,7 +116,10 @@ import { StudioTagPresetNote } from './StudioTagPresetNote'
 import { StudioTagsControlColumn } from './StudioTagsControlColumn'
 import { StudioTagsDesktopEditor } from './StudioTagsDesktopEditor'
 import { StudioTagActiveBlocksBar } from './StudioTagBlocksPanel'
-import { StudioTagReferenceRows } from './StudioTagReferenceRows'
+import {
+  StudioTagReferenceRows,
+  StudioTagReferenceStrip,
+} from './StudioTagReferenceRows'
 import type { TagWorkbenchPanel } from './StudioTagsWorkbench'
 
 /** 分页里「整体」那一格的值（角色页用下标）。 */
@@ -257,6 +261,13 @@ export function StudioTagsComposer({
     )
   }
 
+  const addPreciseAssets = (generations: readonly GenerationRecord[]) =>
+    precise.addUrls(
+      generations
+        .filter((generation) => generation.outputType === 'IMAGE')
+        .map((generation) => generation.url),
+    )
+
   const takesBase = imageUpload.maxImages > 0
   // 「＋」里往这一枪加图 / 读图的入口（桌面菜单与手机抽屉同一份）。
   const attachRows: StudioAddMenuRow[] = [
@@ -267,13 +278,12 @@ export function StudioTagsComposer({
             icon: <ImageIcon className="size-4.25" />,
             label: tReferences('baseSlotTitle'),
             page: (close: () => void) => (
-              <ReferenceImagePickerBody
+              <ReferenceImageMenu
+                imageUpload={imageUpload}
+                bench={!mobile}
                 disabled={isGenerating}
                 onDone={close}
-                onOpenLibrary={() => {
-                  close()
-                  setBaseLibraryOpen(true)
-                }}
+                onOpenLibrary={() => setBaseLibraryOpen(true)}
               />
             ),
           },
@@ -290,14 +300,15 @@ export function StudioTagsComposer({
                 ? `${precise.count}/${precise.max}`
                 : `+${getNovelAiPreciseReferenceAnlasCost(1)} Anlas`,
             page: (close: () => void) => (
-              <StudioPreciseReferencePicker
-                precise={precise}
+              <ImageSourceMenu
+                bench={!mobile}
+                count={precise.count + precise.uploadingCount}
+                max={precise.max}
                 disabled={isGenerating}
+                onFiles={(files) => void precise.addFiles(files)}
+                onPickAsset={(generation) => addPreciseAssets([generation])}
+                onOpenLibrary={() => setPreciseLibraryOpen(true)}
                 onDone={close}
-                onOpenLibrary={() => {
-                  close()
-                  setPreciseLibraryOpen(true)
-                }}
               />
             ),
           },
@@ -384,6 +395,10 @@ export function StudioTagsComposer({
           !mobile && takesBase && !isGenerating,
         )}
       >
+        {/* 挂着的图一律在字的上面：收起时一排小图，展开时一张一行带各自的设置。 */}
+        {mobile && compact ? (
+          <StudioTagReferenceStrip precise={precise} />
+        ) : null}
         {mobile && compact ? (
           <button
             type="button"
@@ -411,21 +426,14 @@ export function StudioTagsComposer({
                 ? positive.map((chip) => chip.text).join(', ')
                 : t('placeholder')}
             </span>
-            {imageUpload.referenceEntries.length +
-              (state.advancedParams.novelAi?.preciseReferences?.length ?? 0) >
-            0 ? (
-              <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">
-                {t('compactReferences', {
-                  count:
-                    imageUpload.referenceEntries.length +
-                    (state.advancedParams.novelAi?.preciseReferences?.length ??
-                      0),
-                })}
-              </span>
-            ) : null}
           </button>
         ) : mobile ? (
           <div className="flex min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain">
+            <StudioTagReferenceRows
+              precise={precise}
+              disabled={isGenerating}
+              listClassName="-mb-2"
+            />
             {/* 编辑谁 + 右端显式收起键。没有角色时这一行不画，收起键住在底下那行按键里
                 （⛔ 整整一行只放一个箭头）。 */}
             {characters.mode ? (
@@ -638,11 +646,6 @@ export function StudioTagsComposer({
                 )
               ) : null}
             </motion.div>
-            <StudioTagReferenceRows
-              precise={precise}
-              disabled={isGenerating}
-              listClassName="-mt-2"
-            />
           </div>
         ) : (
           <StudioTagsDesktopEditor
@@ -656,13 +659,14 @@ export function StudioTagsComposer({
                 onRetry={carry.retry}
               />
             }
-          >
-            <StudioTagReferenceRows
-              precise={precise}
-              disabled={isGenerating}
-              listClassName="-mt-3"
-            />
-          </StudioTagsDesktopEditor>
+            references={
+              <StudioTagReferenceRows
+                precise={precise}
+                disabled={isGenerating}
+                listClassName="-mb-3"
+              />
+            }
+          />
         )}
 
         {mobile ? (
@@ -680,11 +684,7 @@ export function StudioTagsComposer({
             <StudioChipLookProvider value="outline">
               <div className="@container flex min-w-0 items-center gap-2">
                 <StudioMobileChipRow className="flex-1 gap-1.5">
-                  <StudioAddMenu
-                    disabled={isGenerating}
-                    rows={phoneRows}
-                    attachments={false}
-                  />
+                  <StudioAddMenu disabled={isGenerating} rows={phoneRows} />
                   <span
                     data-assistant-field="model"
                     className="flex min-w-0 shrink"
@@ -755,7 +755,6 @@ export function StudioTagsComposer({
                   look="bench"
                   disabled={isGenerating}
                   rows={attachRows}
-                  attachments={false}
                 />
                 <Toolbar.Root
                   aria-label={t('dialect.tags')}
@@ -894,6 +893,7 @@ export function StudioTagsComposer({
       </div>
       {/* 素材库弹窗挂在菜单外面：点「素材库」先收菜单再开弹窗，⛔ 跟着菜单一起卸载。 */}
       <ReferenceImageLibraryDialog
+        imageUpload={imageUpload}
         open={baseLibraryOpen}
         onOpenChange={setBaseLibraryOpen}
       />
@@ -905,13 +905,7 @@ export function StudioTagsComposer({
         mediaType="image"
         multiSelect
         maxSelection={precise.remaining}
-        onConfirmMany={(generations) =>
-          precise.addUrls(
-            generations
-              .filter((generation) => generation.outputType === 'IMAGE')
-              .map((generation) => generation.url),
-          )
-        }
+        onConfirmMany={addPreciseAssets}
       />
     </>
   )

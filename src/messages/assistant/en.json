@@ -511,10 +511,6 @@
     },
     "addMenu": {
       "label": "Add",
-      "recent": "Recent images",
-      "all": "All",
-      "loading": "Loading…",
-      "empty": "No images in your library yet",
       "library": "Pick from library",
       "upload": "Upload files",
       "mention": "@ a character or asset"

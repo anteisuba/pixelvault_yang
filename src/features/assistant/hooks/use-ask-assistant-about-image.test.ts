@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * L2b：真 `StudioProvider`（真表单 reducer）+ 真线程 store；只假网络（`studioServer()`）。
- * 断言的是 store 里挂上的 chip 与表单里打开的面板。
+ * 断言的是递给输入框的那张图与表单里打开的面板。
  */
 import { act } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -44,10 +44,10 @@ describe('useAskAssistantAboutImage', () => {
   beforeEach(() => {
     window.localStorage.clear()
     studioServer()
-    store.clearOperatorMentions()
+    store.takeOperatorAttachments()
   })
 
-  it('⭐ 把这张图挂成新助手输入框里的 chip，再打开面板（⛔ 不再注入旧面板的 store）', () => {
+  it('⭐ 把这张图递给助手输入框（字上面那一排），再打开面板', () => {
     const { result } = renderAsk()
     act(() =>
       result.current.form.dispatch({ type: 'CLOSE_PANEL', payload: 'enhance' }),
@@ -56,7 +56,7 @@ describe('useAskAssistantAboutImage', () => {
 
     act(() => result.current.ask(generation))
 
-    expect(store.getOperatorState().mentions).toEqual([
+    expect(store.takeOperatorAttachments()).toEqual([
       expect.objectContaining({
         id: 'gen-1',
         url: 'https://cdn.example.com/gen-1.png',
@@ -73,12 +73,12 @@ describe('useAskAssistantAboutImage', () => {
       result.current.ask(generation)
       result.current.ask(generation)
     })
-    expect(store.getOperatorState().mentions).toHaveLength(1)
+    expect(store.takeOperatorAttachments()).toHaveLength(1)
   })
 
   it('没有地址的图什么都不做', () => {
     const { result } = renderAsk()
     act(() => result.current.ask({ ...generation, url: '' }))
-    expect(store.getOperatorState().mentions).toEqual([])
+    expect(store.takeOperatorAttachments()).toEqual([])
   })
 })

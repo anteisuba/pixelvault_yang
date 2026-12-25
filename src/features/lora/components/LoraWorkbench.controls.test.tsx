@@ -229,7 +229,10 @@ describe('LoraWorkbench 参考图', () => {
     expect(await screen.findByText('ImageUpload:uploading')).toBeInTheDocument()
 
     switchAccount(view)
-    expect(screen.queryByText('ImageUpload:uploading')).toBeNull()
+    // 那一行先收起再离开（收起也有动效）。
+    await waitFor(() =>
+      expect(screen.queryByText('ImageUpload:uploading')).toBeNull(),
+    )
     await act(async () => finishPending())
     fireEvent.change(promptBox(), { target: { value: 'portrait' } })
     expect((await generate()).referenceImages).toBeUndefined()

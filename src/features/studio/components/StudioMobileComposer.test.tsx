@@ -143,7 +143,7 @@ describe('StudioMobileComposer', () => {
     expect(screen.getByTestId('studio-spec-chip')).toBeInTheDocument()
     expect(generateKey()).toBeInTheDocument()
     expect(
-      screen.queryByRole('button', { name: text('ImageChip.label') }),
+      screen.queryByRole('button', { name: text('ImageChip.addReference') }),
     ).toBeNull()
     expect(screen.queryByRole('tablist')).toBeNull()
 

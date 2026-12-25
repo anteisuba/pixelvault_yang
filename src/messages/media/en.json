@@ -422,7 +422,6 @@
     "menu": {
       "pickModel": "Pick a model first",
       "noImage": "{model} doesn’t take images",
-      "imagesFull": "{count} attached · this model takes up to {max}",
       "noVideo": "{model} doesn’t take reference videos",
       "videosFull": "{count} of {max} attached",
       "audiosFull": "{count} of {max} attached"
@@ -433,8 +432,6 @@
       "asFrame": "fills the first frame, then the last",
       "asFirst": "goes in as the first frame — this model takes just one"
     },
-    "uploadImage": "Upload image",
-    "pickImage": "Pick image from library",
     "pickVideo": "Pick reference video from library",
     "addAudio": "Add audio",
     "editAudio": "Audio settings",

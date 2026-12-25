@@ -143,7 +143,6 @@
     "referenceFitCrop": "中央トリム",
     "disabledOverLimit": "現在のモデルが受け付ける枚数を超えています",
     "disabledUnsupported": "現在のモデルは参照画像を受け付けません",
-    "limitReached": "参照画像の上限（{max}枚）に達しました。追加するには1枚削除してください。",
     "back": "戻る",
     "selectAssetEmpty": "保存済みの素材はまだありません",
     "selectFromArchive": "アーカイブから選ぶ",
@@ -152,8 +151,16 @@
     "filterVideo": "動画",
     "referenceOnlyFor": "この参照画像は {models} にのみ送られます。",
     "referenceNoReceiver": "今回選択中のモデルはどれも参照画像を受け取りません。",
-    "attachedCount": "{count} 枚添付",
-    "attachedOfMax": "{count} 枚添付 · 最大 {max} 枚"
+    "menu": {
+      "recent": "最近の画像",
+      "all": "すべて",
+      "empty": "ライブラリにまだ画像がありません",
+      "failed": "最近の画像を取得できませんでした",
+      "library": "素材から選ぶ",
+      "upload": "画像をアップロード",
+      "attachRecent": "最近の {index} 枚目を添付",
+      "full": "{count} 枚添付済み。このモデルは最大 {max} 枚です"
+    }
   },
   "StudioForm": {
     "formLabel": "画像生成",

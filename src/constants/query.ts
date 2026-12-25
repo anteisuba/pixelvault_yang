@@ -21,6 +21,8 @@ export const QUERY_KEYS = {
   characterCards: ['character-cards'],
   /** 角色总览「最近」那几张卡。 */
   characterRecent: ['character-recent'],
+  /** 你最近的图：每个台「＋」顶上那一排、挑图弹层共用一份。 */
+  recentImages: ['recent-images'],
   /** 项目 / 素材文件夹列表：工作台项目、素材页左栏、挑素材弹层共用一份。 */
   projects: ['projects'],
   /** 对话记录：每个搜索词一份（空 = 全部），翻页接在同一份里。 */

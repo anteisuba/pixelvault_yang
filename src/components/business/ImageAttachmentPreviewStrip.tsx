@@ -7,6 +7,7 @@ import type { ReferenceImageEntry } from '@/hooks/use-image-upload'
 import { cn } from '@/lib/utils'
 import { ImagePreviewDialog } from '@/components/business/ImagePreviewDialog'
 import { Button } from '@/components/ui/button'
+import { Spinner } from '@/components/ui/spinner'
 
 interface ImageAttachmentPreviewStripProps {
   entries: ReadonlyArray<ReferenceImageEntry>
@@ -19,10 +20,13 @@ interface ImageAttachmentPreviewStripProps {
   overLimitTooltip?: string
   unsupportedTooltip?: string
   /**
-   * `tabs` = 标签台 A：小缩略图排在页签那一行的最前面（owner 2026-10-09 原型），
-   * 只有页签那么高。
+   * `composer` = 输入框里字上面那一排（48 方）；`panel` = 带框的一条（64 方）。
    */
-  variant?: 'composer' | 'panel' | 'tabs'
+  variant?: 'composer' | 'panel'
+  /** 还有几张在上传：排在最后，一张一格转圈，传完原位换成图。 */
+  pendingCount?: number
+  /** 转圈那几格的可访问名称（给了 `pendingCount` 就得给）。 */
+  pendingLabel?: string
   /**
    * 可选：缩略图可拖出去（原生 HTML5 拖拽），`dataTransfer` 里以这个 MIME 放图的 url。
    * 输入框参考图条传 `STUDIO_REFERENCE_DRAG_MIME`——故意不是画廊那个 MIME，
@@ -81,12 +85,14 @@ export function ImageAttachmentPreviewStrip({
   unsupportedTooltip,
   variant = 'panel',
   dragMime,
+  pendingCount = 0,
+  pendingLabel,
   className,
 }: ImageAttachmentPreviewStripProps) {
   const [previewIndex, setPreviewIndex] = useState<number | null>(null)
   const previewTriggerRef = useRef<HTMLButtonElement | null>(null)
 
-  if (entries.length === 0) return null
+  if (entries.length === 0 && pendingCount === 0) return null
 
   const isPreviewEnabled =
     previewLabel !== undefined &&
@@ -104,9 +110,7 @@ export function ImageAttachmentPreviewStrip({
           // 48 方、圆角 8、左下角「图_N」，悬停右上角出 ×（× 探出格子，留出上右边距）。
           variant === 'composer'
             ? 'px-1 pb-0.5 pt-1.5 pr-1.5'
-            : variant === 'tabs'
-              ? 'shrink-0 gap-1'
-              : 'rounded-xl border border-border/55 bg-background/45 p-2',
+            : 'rounded-xl border border-border/55 bg-background/45 p-2',
           className,
         )}
       >
@@ -132,7 +136,6 @@ export function ImageAttachmentPreviewStrip({
                 variant !== 'composer' && 'overflow-hidden',
                 variant === 'composer' &&
                   'size-12 rounded-md border-0 ring-1 ring-border ring-inset',
-                variant === 'tabs' && 'size-7 rounded-md',
                 isDisabled && 'opacity-55',
               )}
             >
@@ -192,7 +195,6 @@ export function ImageAttachmentPreviewStrip({
                 aria-label={removeLabel(index + 1)}
                 className={cn(
                   'absolute top-1 right-1 z-10 size-5 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 coarse:opacity-100',
-                  variant === 'tabs' && 'top-0 right-0 size-3.5',
                   variant === 'composer' &&
                     '-top-1.5 -right-1.5 size-4.5 bg-card text-ink-2 hover:text-foreground',
                 )}
@@ -202,6 +204,24 @@ export function ImageAttachmentPreviewStrip({
             </StripEntryShell>
           )
         })}
+        {pendingCount > 0 ? (
+          <div role="status" aria-label={pendingLabel} className="flex gap-2">
+            {Array.from({ length: pendingCount }, (_, index) => (
+              <span
+                key={index}
+                data-testid="attachment-pending"
+                className={cn(
+                  'grid shrink-0 place-items-center border border-dashed border-border text-muted-foreground',
+                  variant === 'composer'
+                    ? 'size-12 rounded-md'
+                    : 'size-16 rounded-xl',
+                )}
+              >
+                <Spinner aria-hidden="true" className="size-4" />
+              </span>
+            ))}
+          </div>
+        ) : null}
       </div>
 
       {isPreviewEnabled ? (

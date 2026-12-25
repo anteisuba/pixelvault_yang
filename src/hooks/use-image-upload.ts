@@ -79,6 +79,11 @@ interface UseImageUploadReturn {
   setIsDragging: (dragging: boolean) => void
   fileInputRef: React.RefObject<HTMLInputElement | null>
   handleFileChange: (file: File) => Promise<void>
+  /**
+   * 一次传几张（文件框多选 / 拖进来）：一张一张传，顺序跟着选的走。放不下的那几张不传、
+   * 说一声；还在路上的也占名额。
+   */
+  uploadFiles: (files: readonly File[]) => Promise<void>
   handleDrop: (e: React.DragEvent<HTMLDivElement>) => Promise<void>
   handleDragEnter: (e: React.DragEvent<Element>) => void
   handleDragOver: (e: React.DragEvent<Element>) => void
@@ -88,6 +93,8 @@ interface UseImageUploadReturn {
   clearImage: () => void
   /** True while a local file is being compressed + uploaded to R2. */
   isUploading: boolean
+  /** 还有几张在路上 —— 输入框里那一排按它画转圈的占位格。 */
+  uploadingCount: number
 }
 
 function computeDisabledReason(
@@ -148,9 +155,10 @@ export function useImageUpload(options?: {
   const [maxImages, setMaxImagesState] = useState<number>(Infinity)
   const [uploading, setUploading] = useState<{
     scope: symbol
-    token: symbol
+    count: number
   } | null>(null)
-  const isUploading = uploading !== null && uploading.scope === uploadScope
+  const uploadingCount = uploading?.scope === uploadScope ? uploading.count : 0
+  const isUploading = uploadingCount > 0
   const t = useTranslations('ImageUpload')
   const tErrors = useTranslations('Errors')
 
@@ -188,7 +196,7 @@ export function useImageUpload(options?: {
    * 4.5MB 硬上限 —— 平台层直接 413，响应不是 JSON，用户只看得到一句
    * `Failed with status 413`。2026-08-24 真机撞到过：`ReferenceImageChip` 的
    * 上传按钮自己 `readAsDataURL` 绕过了 `uploadLocalFile`。
-   * → 本地文件一律走 `handleFileChange` / `uploadLocalFile`（压缩 + multipart
+   * → 本地文件一律走 `handleFileChange` / `uploadFiles`（压缩 + multipart
    *   → R2 URL）；已有的 http(s) URL 走 `addFromUrl`。
    */
   const addReferenceImage = useCallback((image: string) => {
@@ -304,15 +312,6 @@ export function useImageUpload(options?: {
   // upload path.
   const uploadLocalFile = useCallback(
     async (file: File) => {
-      if (!isUploadScopeCurrent()) return
-      if (!file.type.startsWith('image/')) return
-      const max = maxImagesRef.current
-      if (Number.isFinite(max) && max > 0 && referenceEntries.length >= max) {
-        toast.error(t('limitReached', { max }))
-        return
-      }
-      const token = Symbol('upload')
-      setUploading({ scope: uploadScope, token })
       try {
         const maxMb = String(CLIENT_UPLOAD_MAX_BYTES / 1024 / 1024)
         const prepared = await prepareImageUpload(file, {
@@ -335,35 +334,58 @@ export function useImageUpload(options?: {
         }
       } catch {
         if (isUploadScopeCurrent()) toast.error(t('uploadFailed'))
-      } finally {
-        setUploading((current) => (current?.token === token ? null : current))
+      }
+    },
+    [t, tErrors, addReferenceImage, isUploadScopeCurrent],
+  )
+
+  const uploadFiles = useCallback(
+    async (files: readonly File[]) => {
+      if (!isUploadScopeCurrent()) return
+      const pictures = files.filter((file) => file.type.startsWith('image/'))
+      if (pictures.length === 0) return
+      const max = maxImagesRef.current
+      const room =
+        Number.isFinite(max) && max > 0
+          ? Math.max(0, max - referenceEntries.length - uploadingCount)
+          : pictures.length
+      const accepted = pictures.slice(0, room)
+      if (accepted.length < pictures.length)
+        toast.error(t('limitReached', { max }))
+      if (accepted.length === 0) return
+
+      setUploading((current) => ({
+        scope: uploadScope,
+        count:
+          (current?.scope === uploadScope ? current.count : 0) +
+          accepted.length,
+      }))
+      for (const file of accepted) {
+        // 换了台 / 换了人：剩下的不传，那边的计数也不归这一批管。
+        if (!isUploadScopeCurrent()) return
+        await uploadLocalFile(file)
+        setUploading((current) =>
+          current?.scope !== uploadScope
+            ? current
+            : current.count > 1
+              ? { ...current, count: current.count - 1 }
+              : null,
+        )
       }
     },
     [
-      t,
-      tErrors,
-      addReferenceImage,
-      referenceEntries.length,
-      uploadScope,
       isUploadScopeCurrent,
+      referenceEntries.length,
+      t,
+      uploadLocalFile,
+      uploadScope,
+      uploadingCount,
     ],
   )
 
-  const uploadReferenceFileBatch = useCallback(
-    async (files: File[]) => {
-      for (const file of files) {
-        if (!isUploadScopeCurrent()) return
-        await uploadLocalFile(file)
-      }
-    },
-    [isUploadScopeCurrent, uploadLocalFile],
-  )
-
   const handleFileChange = useCallback(
-    async (file: File) => {
-      await uploadLocalFile(file)
-    },
-    [uploadLocalFile],
+    (file: File) => uploadFiles([file]),
+    [uploadFiles],
   )
 
   const handleDrop = useCallback(
@@ -387,12 +409,9 @@ export function useImageUpload(options?: {
       }
 
       // Support dropping multiple local files
-      const files = Array.from(e.dataTransfer.files).filter((f) =>
-        f.type.startsWith('image/'),
-      )
-      await uploadReferenceFileBatch(files)
+      await uploadFiles(Array.from(e.dataTransfer.files))
     },
-    [isUploadScopeCurrent, uploadReferenceFileBatch, addFromUrl, resetDragging],
+    [isUploadScopeCurrent, uploadFiles, addFromUrl, resetDragging],
   )
 
   const openFilePicker = useCallback(() => {
@@ -404,13 +423,13 @@ export function useImageUpload(options?: {
       if (!isUploadScopeCurrent()) return
       const files = e.target.files
       if (!files) return
-      await uploadReferenceFileBatch(Array.from(files))
+      await uploadFiles(Array.from(files))
       // Reset input so the same file can be selected again
       if (isUploadScopeCurrent() && fileInputRef.current) {
         fileInputRef.current.value = ''
       }
     },
-    [isUploadScopeCurrent, uploadReferenceFileBatch],
+    [isUploadScopeCurrent, uploadFiles],
   )
 
   // Legacy clear — clears all images
@@ -432,6 +451,7 @@ export function useImageUpload(options?: {
     setIsDragging: setDragging,
     fileInputRef,
     handleFileChange,
+    uploadFiles,
     handleDrop,
     handleDragEnter,
     handleDragOver,
@@ -440,5 +460,6 @@ export function useImageUpload(options?: {
     handleInputChange,
     clearImage,
     isUploading,
+    uploadingCount,
   }
 }

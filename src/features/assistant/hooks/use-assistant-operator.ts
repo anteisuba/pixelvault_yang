@@ -94,7 +94,6 @@ import {
   useStudioOperatorHost,
 } from '@/contexts/studio-operator-host'
 import {
-  addOperatorMention,
   appendOperatorEntry,
   clearOperatorCardUndo,
   appendOperatorPendingResult,
@@ -2901,7 +2900,6 @@ export function useAssistantOperator(
       const carried = [...attachments]
       for (const item of added) {
         for (const asset of item.assets) {
-          addOperatorMention(asset)
           if (!carried.some((candidate) => candidate.id === asset.id))
             carried.push(asset)
         }

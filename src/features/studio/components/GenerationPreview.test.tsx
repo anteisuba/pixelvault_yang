@@ -5,10 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { API_ENDPOINTS, IMAGE_GENERATION } from '@/constants/config'
 import { AI_MODELS } from '@/constants/models'
-import {
-  clearOperatorMentions,
-  getOperatorState,
-} from '@/hooks/use-studio-operator-store'
+import { takeOperatorAttachments } from '@/hooks/use-studio-operator-store'
 import { buildGenerationFailureResponseFields } from '@/services/generation-failure-response.service'
 import { stubBrowserLayout } from '@/test/browser-stubs'
 import { generationFixture } from '@/test/generation-fixture'
@@ -75,7 +72,7 @@ beforeEach(() => {
   stubBrowserLayout()
   setViewportWidth(DESKTOP_WIDTH)
   // 助手的引用登记住在模块级 store，跨用例会留着上一例那张图。
-  clearOperatorMentions()
+  takeOperatorAttachments()
   server = fakeStudioServer()
 })
 afterEach(() => {
@@ -144,7 +141,7 @@ describe('GenerationPreview — 问助手入口', () => {
     await tick()
     fireEvent.click(screen.getByRole('button', { name: T('toolAskAssistant') }))
 
-    expect(JSON.stringify(getOperatorState().mentions)).toContain(IMAGE.url)
+    expect(JSON.stringify(takeOperatorAttachments())).toContain(IMAGE.url)
     expect(studio.current.state.panels.enhance).toBe(true)
   })
 
@@ -170,7 +167,7 @@ describe('GenerationPreview — 问助手入口', () => {
     )
     await tick()
     fireEvent.click(screen.getByRole('button', { name: T('toolAskAssistant') }))
-    expect(JSON.stringify(getOperatorState().mentions)).toContain(IMAGE.url)
+    expect(JSON.stringify(takeOperatorAttachments())).toContain(IMAGE.url)
     expect(studio.current.state.panels.enhance).toBe(true)
   })
 })

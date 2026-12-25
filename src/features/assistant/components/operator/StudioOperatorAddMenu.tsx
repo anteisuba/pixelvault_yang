@@ -1,26 +1,20 @@
 'use client'
 
 /**
- * 输入区左下那颗 **＋**（P4 第 4 项，owner 2026-10-16 定稿样张）。
+ * 输入区左下那颗 **＋**（P4 第 4 项，owner 2026-10-16 定稿样张；2026-12-25 起和各个台的「＋」
+ * 用同一排图、同一种行）。
  *
- * ⭐ 把原来并排的三颗图标（回形针 / 素材库 / `@`）收进一个弹层：
- *   上面一行**最近的图**（素材库最新几张，点一张直接 `@` 进输入框）+「全部」；
- *   下面三行：从素材挑图 / 上传文件 / @ 角色或素材。
+ * 上面一行**最近的图** +「全部」；下面三行：从素材挑图 / 上传文件 / @ 角色或素材。
  * ⛔ 没有「拍照」（owner 12:31 删掉）—— 手机上「上传文件」本来就能选相机。
  *
- * ⚠ 弹层从按钮正上方长出来（`side="top" align="start"`，原点跟着按钮），
- *   与模型 / 思考两颗 chip 是同一种弹法。
- * ⚠ 最近那一行**开着才取**：`useMentionLibrarySearch` 关着时一发都不打。
  * ⚠ 上传必须在点击这一拍里同步 `click()` 文件框：挪到下一拍浏览器会当成
- *   脚本弹窗拦掉。其余两样等弹层关了再做，⛔ 否则焦点被还回 ＋ 上、光标丢了。
+ *   脚本弹窗拦掉。其余几样等弹层关了再做，⛔ 否则焦点被还回 ＋ 上、光标丢了。
  */
 
 import { useState } from 'react'
-import Image from 'next/image'
-import { AtSign, Images, Paperclip, Plus } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 
-import type { AssistantMentionCandidate } from '@/types/assistant-mention'
+import { AtSign, Images, Paperclip } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import {
   ResponsivePopover,
@@ -28,22 +22,22 @@ import {
   ResponsivePopoverTrigger,
 } from '@/components/ui/responsive-popover'
 import { IconTooltip } from '@/components/ui/tooltip'
-import { useMentionLibrarySearch } from '@/features/assistant/hooks/use-assistant-mention-composer'
-import { cn } from '@/lib/utils'
-
-/** 最近那一行摆几张（窄面板 320 宽也放得下一行）。 */
-const RECENT_IMAGE_COUNT = 5
+import { RecentImagesRow } from '@/components/business/studio-shared/ImageSourceMenu'
+import {
+  StudioAddMenuDivider,
+  StudioAddMenuItem,
+  StudioAddMenuPlus,
+  studioAddMenuContentClass,
+} from '@/components/business/studio-shared/StudioAddMenuRows'
+import type { GenerationRecord } from '@/types'
 
 interface StudioOperatorAddMenuProps {
-  /** 点了最近那一行的一张：登记成 `@` 胶囊插进输入框。 */
-  onPickRecent(candidate: AssistantMentionCandidate): void
+  /** 点了最近那一行的一张：与素材库挑中同一条路，落在字上面那一排。 */
+  onPickRecent(generation: GenerationRecord): void
   onOpenLibrary(): void
   onUpload(): void
   onMention(): void
 }
-
-const ROW_CLASS =
-  'flex h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-2sm text-foreground hover:tint-hover focus-visible:outline-none focus-visible:shadow-focus'
 
 export function StudioOperatorAddMenu({
   onPickRecent,
@@ -53,19 +47,15 @@ export function StudioOperatorAddMenu({
 }: StudioOperatorAddMenuProps) {
   const t = useTranslations('StudioOperator.addMenu')
   const [open, setOpen] = useState(false)
-  const library = useMentionLibrarySearch({
-    enabled: open,
-    query: '',
-    folderId: null,
-  })
-  const recent = library.items
-    .filter((item) => item.kind === 'image' && (item.thumb ?? item.url))
-    .slice(0, RECENT_IMAGE_COUNT)
 
   /** 关掉弹层后再做：让焦点先回到输入框那一侧，而不是还给 ＋。 */
   const afterClose = (action: () => void) => {
     setOpen(false)
     window.setTimeout(action, 0)
+  }
+  const openLibrary = () => {
+    setOpen(false)
+    onOpenLibrary()
   }
 
   return (
@@ -81,13 +71,7 @@ export function StudioOperatorAddMenu({
             data-state={open ? 'open' : 'closed'}
             className="data-[state=open]:bg-fill-strong data-[state=open]:text-foreground"
           >
-            <Plus
-              className={cn(
-                'size-4 transition-transform duration-fast ease-standard motion-reduce:transition-none',
-                open && 'rotate-45',
-              )}
-              aria-hidden
-            />
+            <StudioAddMenuPlus open={open} />
           </Button>
         </ResponsivePopoverTrigger>
       </IconTooltip>
@@ -98,97 +82,40 @@ export function StudioOperatorAddMenu({
         onCloseAutoFocus={(event) => event.preventDefault()}
         /* 浮层实底（ui-spec「浮层 · 菜单」= `float` + `pop`，11-18 起不再是毛玻璃）：
            底色 / 圆角 / 阴影用 Popover 原语自带的 `bg-popover rounded-12 shadow-pop`。 */
-        className="w-64 p-0"
-        mobileClassName="px-0"
+        className={studioAddMenuContentClass}
       >
-        <div
-          data-testid="operator-add-menu"
-          className="flex flex-col gap-0.5 p-1.5"
-        >
-          <div className="flex items-center justify-between px-2.5 pt-0.5 pb-1">
-            <span className="text-2xs text-muted-foreground">
-              {t('recent')}
-            </span>
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              data-testid="operator-add-all"
-              onClick={() => {
-                setOpen(false)
-                onOpenLibrary()
-              }}
-              className="-mr-2"
-            >
-              {t('all')}
-            </Button>
-          </div>
-          <div
-            data-testid="operator-add-recent"
-            className="flex min-h-12 gap-1.5 px-2.5 pb-1.5"
-          >
-            {recent.length > 0 ? (
-              recent.map((item) => (
-                <IconTooltip key={item.id} label={item.label}>
-                  <button
-                    type="button"
-                    aria-label={item.label}
-                    data-testid="operator-add-recent-item"
-                    onClick={() => afterClose(() => onPickRecent(item))}
-                    className="touch-target relative size-10 shrink-0 overflow-hidden rounded-md bg-muted focus-visible:outline-none focus-visible:shadow-focus"
-                  >
-                    <Image
-                      src={item.thumb ?? item.url ?? ''}
-                      alt=""
-                      fill
-                      sizes="40px"
-                      unoptimized
-                      className="object-cover"
-                    />
-                  </button>
-                </IconTooltip>
-              ))
-            ) : (
-              <span className="self-center text-2xs text-muted-foreground">
-                {library.loading ? t('loading') : t('empty')}
-              </span>
-            )}
-          </div>
-          <div className="mx-1 border-t border-border" />
-          <button
-            type="button"
-            data-testid="operator-add-library"
-            onClick={() => {
-              setOpen(false)
-              onOpenLibrary()
-            }}
-            className={cn('touch-target-y', ROW_CLASS)}
-          >
-            <Images className="size-4 text-muted-foreground" aria-hidden />
-            {t('library')}
-          </button>
-          <button
-            type="button"
-            data-testid="operator-add-upload"
+        <div data-testid="operator-add-menu" className="flex flex-col">
+          <RecentImagesRow
+            bench
+            onPick={(generation) => afterClose(() => onPickRecent(generation))}
+            onOpenLibrary={openLibrary}
+          />
+          <StudioAddMenuDivider />
+          <StudioAddMenuItem
+            bench
+            icon={<Images aria-hidden />}
+            label={t('library')}
+            testId="operator-add-library"
+            onClick={openLibrary}
+          />
+          <StudioAddMenuItem
+            bench
+            icon={<Paperclip aria-hidden />}
+            label={t('upload')}
+            testId="operator-add-upload"
             onClick={() => {
               // ⚠ 同步点文件框（见头注），之后再关弹层。
               onUpload()
               setOpen(false)
             }}
-            className={cn('touch-target-y', ROW_CLASS)}
-          >
-            <Paperclip className="size-4 text-muted-foreground" aria-hidden />
-            {t('upload')}
-          </button>
-          <button
-            type="button"
-            data-testid="operator-add-mention"
+          />
+          <StudioAddMenuItem
+            bench
+            icon={<AtSign aria-hidden />}
+            label={t('mention')}
+            testId="operator-add-mention"
             onClick={() => afterClose(onMention)}
-            className={cn('touch-target-y', ROW_CLASS)}
-          >
-            <AtSign className="size-4 text-muted-foreground" aria-hidden />
-            {t('mention')}
-          </button>
+          />
         </div>
       </ResponsivePopoverContent>
     </ResponsivePopover>

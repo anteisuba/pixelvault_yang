@@ -19,10 +19,7 @@
 import { useSyncExternalStore } from 'react'
 import { scheduleFrame } from '@/lib/stream-text'
 
-import {
-  ASSISTANT_MENTION_LIMITS,
-  ASSISTANT_MENTION_SCOPE_IDS,
-} from '@/constants/assistant-mention'
+import { ASSISTANT_MENTION_LIMITS } from '@/constants/assistant-mention'
 import { ASSISTANT_PROTOCOL_DOMAIN_IDS } from '@/constants/assistant-protocol'
 import type { AssistantOperatorDomain } from '@/constants/assistant-operator'
 import {
@@ -44,11 +41,8 @@ import {
   readOperatorResume,
   writeOperatorResume,
 } from '@/lib/studio-operator-resume'
-import { mentionFromAttachment, mentionKey } from '@/lib/assistant-mention'
-import type {
-  AssistantMention,
-  AssistantMentionScope,
-} from '@/types/assistant-mention'
+import { mentionKey } from '@/lib/assistant-mention'
+import type { AssistantMention } from '@/types/assistant-mention'
 import type {
   StudioOperatorResumePlan,
   StudioOperatorResumeStep,
@@ -159,7 +153,7 @@ export interface StudioOperatorState {
    */
   mentions: readonly AssistantMention[]
   /**
-   * 外面递进来、还没写进正文的那几条的键（「问助手」/ 拖进来 / 用它当参考 / 歧义单选）。
+   * 外面递进来、还没写进正文的那几条的键（库里「交给助手」一位角色 / 一个 LoRA）。
    * 面板挂着时立刻把它们接到正文末尾（`takeOperatorMentionInbox`）；收着时就等它
    * 下次挂上来。
    */
@@ -448,6 +442,9 @@ export function getOperatorThread(
   return scope ? (threads.get(scope) ?? null) : null
 }
 
+/** 作用域 `:` 之前那一段 = 哪个账号。 */
+const accountOf = (scope: string) => scope.slice(0, scope.indexOf(':'))
+
 // ─── 「把这张图给助手看」的投递口（P4-C）──────────────────────────────
 //
 // ⭐ 与 `runner` 同一个形状、同一条论据：发起方（结果列上那颗 🤖，长在装配台深处）
@@ -457,26 +454,27 @@ export function getOperatorThread(
 //    而操作员不读那个 store —— 不接上就是一颗点了只会把面板打开、图却没跟过来的
 //    按钮。⛔ 本仓最讨厌的那种失败。
 
-let pendingAttachment: StudioOperatorAttachment | null = null
+let pendingAttachments: readonly StudioOperatorAttachment[] = []
 const attachmentListeners = new Set<() => void>()
 
 /**
- * 请求把一件东西挂成下一条消息的附件。
+ * 请求把一件东西挂到输入框里字上面那一排（库里「交给助手」/「问助手」/ 从库里拖进来 /
+ * LoRA 结果）—— 上传的也落在那一排，⛔ 挑来的另走一处（owner 2026-12-25）。
  *
- * ⚠ 只留**一件**：连点两次结果列那颗按钮，用户的意思是「看这张」而不是
- * 「看这两张」（第二次点的是同一个位置上换过的那张图）。
+ * ⚠ 排队而不是只留一件：库里一次能交好几张；同一件只排一次。
  */
 export function requestOperatorAttachment(
   attachment: StudioOperatorAttachment,
 ): void {
-  pendingAttachment = attachment
+  if (!pendingAttachments.some((item) => item.id === attachment.id))
+    pendingAttachments = [...pendingAttachments, attachment]
   for (const listener of attachmentListeners) listener()
 }
 
 /** 取走并清空 —— ⚠ 取走即消费：留着它，面板每次重挂都会再挂一遍同一张图。 */
-export function takeOperatorAttachment(): StudioOperatorAttachment | null {
-  const next = pendingAttachment
-  pendingAttachment = null
+export function takeOperatorAttachments(): readonly StudioOperatorAttachment[] {
+  const next = pendingAttachments
+  pendingAttachments = []
   return next
 }
 
@@ -510,7 +508,7 @@ export function requestOperatorDraft(
 ): void {
   const source = state.threadScope
   if (!source) return
-  const account = source.slice(0, source.indexOf(':'))
+  const account = accountOf(source)
   if (workspace === 'canvas' && !canvasProjectId && state.domain !== 'canvas')
     return
   const target =
@@ -529,7 +527,7 @@ export function takeOperatorDraft(
   workspaceKey: string | null,
 ): string | null {
   if (!scope || !workspaceKey || !pendingDraft) return null
-  if (scope.slice(0, scope.indexOf(':')) !== pendingDraft.account) return null
+  if (accountOf(scope) !== pendingDraft.account) return null
   const matches =
     pendingDraft.target === 'canvas'
       ? workspaceKey.startsWith('canvas:')
@@ -1308,20 +1306,11 @@ function upsertMentions(
 }
 
 /**
- * 从外面递一条进来（结果卡「问助手」/ 拖图 / 歧义单选 / 用它当参考）：登记，并排进
- * 「待写进正文」那一格。
+ * 从外面递一条引用进来（库里「交给助手」一位角色 / 一个 LoRA）：登记，并排进「待写进正文」
+ * 那一格。⛔ 图和片子不走这里 —— 它们落在字上面那一排（`requestOperatorAttachment`）。
  *
- * ⚠ **按键去重**：同一张图被两个入口各递一次，正文里也只有一枚胶囊 ——「将看 N 张」
- * 多数一张而助手只看到一张，是本仓明令不许的那种失败。
+ * ⚠ **按键去重**：同一样被两个入口各递一次，正文里也只有一枚胶囊。
  */
-export function addOperatorMention(
-  attachment: StudioOperatorAttachment,
-  scope: AssistantMentionScope = ASSISTANT_MENTION_SCOPE_IDS.library,
-): void {
-  queueOperatorMention(mentionFromAttachment(attachment, scope))
-}
-
-/** 同上，递进来的已经是一条引用（库里「交给助手」一位角色 / 一个 LoRA，不是一张图）。 */
 export function queueOperatorMention(mention: AssistantMention): void {
   const key = mentionKey(mention)
   emit({
@@ -1393,12 +1382,14 @@ export function claimOperatorThreadScope(
     localThreadId: crypto.randomUUID(),
     autoReviewRounds: readAutoReviewRounds(scope),
   }
-  pendingAttachment = null
+  // 还没落进输入框的图和草稿一样跟着人走：换台留着，换账号才清。
   if (
-    !scope ||
-    (pendingDraft &&
-      pendingDraft.account !== scope.slice(0, scope.indexOf(':')))
+    state.threadScope &&
+    (!scope || accountOf(state.threadScope) !== accountOf(scope))
   ) {
+    pendingAttachments = []
+  }
+  if (!scope || (pendingDraft && pendingDraft.account !== accountOf(scope))) {
     pendingDraft = null
   }
   emit({
